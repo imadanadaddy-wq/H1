@@ -215,8 +215,8 @@ function remove(col, names) {
   return { ok: true, removed: before - db[col].length };
 }
 
-/* ---------- feed: CW가 naming.json대로 이미 바꿔서 보낸 줄을 받아 저장만 ---------- */
-// naming.json은 CW가 GET /api/naming 으로 읽어 가요. 이름 바꾸기와 레벨 → 기량(level_to)은 CW에서 끝내고 와요.
+/* ---------- feed: HERV DASH가 naming.json대로 이미 바꿔서 보낸 줄을 받아 저장만 ---------- */
+// naming.json은 HERV DASH가 GET /api/naming 으로 읽어 가요. 이름 바꾸기와 레벨 → 기량(level_to)은 HERV DASH에서 끝내고 와요.
 // 여기서는 칸 정리, CAR 기량 · 퀘스트 반영, 프록시(ip:port) → COMPONENTS 이름 찾기만 해요.
 function loadNaming() {
   try { return JSON.parse(fs.readFileSync(NAMING_FILE, 'utf8')); } catch (e) { console.error('naming.json:', e.message); return {}; }
@@ -231,7 +231,7 @@ function saveLive() { const tmp = liveFile() + '.tmp'; fs.writeFileSync(tmp, JSO
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const opt = (v, max) => str(v, max) || null;
 
-// CW의 프록시 = COMPONENTS (A:B:C:D = ip:port:user:password). ip:port가 같으면 같은 부품: 비밀번호가 바뀌면 이름만 바꿈
+// HERV DASH의 프록시 = COMPONENTS (A:B:C:D = ip:port:user:password). ip:port가 같으면 같은 부품: 비밀번호가 바뀌면 이름만 바꿈
 function feedComponents(list) {
   if (!Array.isArray(list)) return 0;
   const byAddr = new Map(db.components.map((p) => [p.a + ':' + p.b, p]));

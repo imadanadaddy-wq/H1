@@ -1,5 +1,5 @@
 {
-  "_help": "CW 이름을 V1 리그 이름으로 바꾸는 표. CW가 GET /api/naming 으로 읽어 가서 바꾼 뒤에 보내요. 왼쪽(CW 이름)은 그대로 두고 오른쪽(화면 이름)만 바꾸면 돼요. 저장 후 재배포하면 CW는 5분 안에 새 표를 써요.",
+  "_help": "HERV DASH 이름을 V1 리그 이름으로 바꾸는 표. HERV DASH가 GET /api/naming 으로 읽어 가서 바꾼 뒤에 보내요. 왼쪽(HERV DASH 이름)은 그대로 두고 오른쪽(화면 이름)만 바꾸면 돼요. 저장 후 재배포하면 HERV DASH는 5분 안에 새 표를 써요.",
   "roles": {
     "worker": "RACER",
     "tower": "TOWER"
@@ -23,7 +23,7 @@
     "CHARSELECT": "그리드"
   },
   "levelTo": {
-    "_help": "CW가 보낸 레벨을 CAR의 어느 기량에 넣을지. NEW/WAIT는 default, READY의 21 run은 run1(슬롯 2) / run2(슬롯 3) / run3(첫 캐릭터)",
+    "_help": "HERV DASH가 보낸 레벨을 CAR의 어느 기량에 넣을지. NEW/WAIT는 default, READY의 21 run은 run1(슬롯 2) / run2(슬롯 3) / run3(첫 캐릭터)",
     "default": "perf",
     "run1": "speed",
     "run2": "safety",
