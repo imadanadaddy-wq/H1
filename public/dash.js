@@ -102,7 +102,7 @@
       return { component: p.name, a: p.a, b: p.b, c: p.c, d: p.d, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, grade: p.grade, condition: p.condition, status: compStatus(p.condition) };
     });
     const schedule = [];
-    const day = new Date(now).toLocaleDateString('sv');
+    const day = new Date(now).toISOString().slice(0, 10); /* 하루 기준 UTC+0 */
     raw.entries.forEach((e) => { const cs = e.cars.map((n) => carMap.get(n)).filter(Boolean); if (cs.length === 3) schedule.push(...buildSchedule(e.name, cs, day)); });
     schedule.forEach((s) => { const c = carMap.get(s.car); s.code = c && c.code; if (s.from_car) { const f = carMap.get(s.from_car); s.from_code = f && f.code; } });
     const lv = raw.leagues.map((l) => ({ league: l.name, no: l.no, brand: l.brand || '', tower: l.tower, label: l.no + (l.brand ? ' · ' + l.brand : '') }))

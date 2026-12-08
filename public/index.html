@@ -138,6 +138,7 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--cds-font-size-caption); color: var(--v1-muted); cursor: pointer; }
 .gd .gd-trk-seg.spare { color: #11151f; }
 .gd .gd-trk-seg.short { background: repeating-linear-gradient(135deg, rgba(242,85,122,.35) 0 5px, transparent 5px 10px); color: var(--v1-bad); border: 1px dashed var(--v1-bad); }
+.gd .gd-utc { font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; color: var(--v1-muted); letter-spacing: .04em; white-space: nowrap; }
 .gd .gd-trk-gap { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 6px 0 10px; font-size: 11px; color: var(--v1-muted); white-space: nowrap; overflow: hidden; }
 .gd .gd-trk-now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.6); z-index: 2; }
 .gd .gd-trk-tot { font-size: 12px; color: var(--v1-muted); text-align: right; white-space: nowrap; }
@@ -230,7 +231,8 @@ html, body { margin: 0; background: #1A202E; }
       <button class="gd-tab" role="tab" data-tab="part" aria-selected="false">PART<small>리그 운영</small></button>
       <button class="gd-tab" role="tab" data-tab="pit" aria-selected="false">PIT<small>CAR · COMPONENTS · ENTRY</small></button>
     </nav>
-    <button class="gd-btn gd-btn-sm gd-logout" id="logout-btn" type="button">나가기</button>
+    <span class="gd-utc" id="utc-clock" title="리그 기준 시간 UTC+0">UTC --:--</span>
+      <button class="gd-btn gd-btn-sm gd-logout" id="logout-btn" type="button">나가기</button>
     <img class="gd-avatar" src="/img/avatar.png" alt="">
   </div>
 
@@ -323,7 +325,7 @@ html, body { margin: 0; background: #1A202E; }
     </div>
 
     <div id="part-schedule">
-      <h2>트랙 (오늘 24시간)</h2>
+      <h2>트랙 (오늘 24시간 · UTC+0)</h2>
       <p class="gd-sub">ENTRY마다 트랙이 하나라 한 번에 한 레이서만 달려요. 8시간 교대가 기준이지만 실제 레이스처럼 전부 랜덤이에요. 달리는 시간, 쉬는 횟수와 길이, 교대 사이 빈자리가 레이서마다 매일 달라지고, 한 레이서는 하루 8시간 30분을 넘지 않아요. 누가 많이 가져가면 다른 레이서는 덜 달려요. 한 ENTRY의 빈자리는 하루 합쳐 8시간을 넘지 않고, 정규 크루(A·B·C)가 먼저 최대한 달리고, 남은 빈자리만 SPARE CAR가 같은 COMPONENTS로 출격해서 채워요 (SPARE도 ENTRY당 하루 8시간 30분까지). 그래서 리그 트랙은 24시간 내내 돌아가요. NEWBIE끼리는 시간을 주고받고, READY는 남는 시간을 NEWBIE에게 넘겨요.</p>
       <p class="gd-meta" data-draw="track-sum"></p>
       <div class="gd-card gd-trk-card">
@@ -388,7 +390,7 @@ html, body { margin: 0; background: #1A202E; }
             <label>이름(A)<input class="gd-input" name="name" required></label>
             <label>B<input class="gd-input" name="secret" type="password" autocomplete="off" placeholder="비워 두면 그대로"></label>
             <label>서버<input class="gd-input" name="server"></label>
-            <label>선호 시작(시)<input class="gd-input" name="preferred_start" type="number" min="0" max="23"></label>
+            <label>선호 시작(UTC 시)<input class="gd-input" name="preferred_start" type="number" min="0" max="23"></label>
             <label>퍼포먼스<input class="gd-input" name="perf" type="number" min="0" max="99"></label>
             <label>스피드<input class="gd-input" name="speed" type="number" min="0" max="99"></label>
             <label>안전<input class="gd-input" name="safety" type="number" min="0" max="99"></label>
@@ -542,7 +544,7 @@ dash.calc('totals', {
   title: '전체 요약', description: 'ENTRY 수, 레이서 수, TOWER 확인 대기(검토 중·반려) ENTRY 수, 판정이 정상이 아닌 부품 수입니다.',
   inputs: ['entries', 'cars', 'components'],
   fn: (entries, cars, components) => [{
-    entries: entries.length, cars: cars.length,
+    entries: entries.length, cars: cars.filter((c) => !c.spare).length,
     pending: entries.filter((e) => e.tower_check !== '승인').length,
     bad_parts: components.filter((p) => p.status !== '정상').length,
   }],
@@ -605,7 +607,7 @@ dash.draw('alert-parts', (tb) => gdRows(tb, 'components', 4, (rows) => rows.filt
 
 /* countdown */
 const GD_H = 3600 * 1000;
-const gdDate = d3.timeFormat('%m/%d %H:%M');
+const gdDate = (d) => d3.utcFormat('%m/%d %H:%M')(d) + ' UTC';
 function gdLeft(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, '0')).join(':'); }
 function gdCountdown(name, pickRows) {
   dash.draw(name, {
@@ -681,10 +683,10 @@ dash.draw('track', (el) => {
   const rows = gdTrackRows(); if (!rows) return el.replaceChildren();
   if (!rows.length) { const p = document.createElement('p'); p.className = 'gd-meta'; p.style.gridColumn = '1 / -1'; p.textContent = '이 리그에 ENTRY가 없어요.'; return el.replaceChildren(p); }
   const pct = (h) => (h / 24) * 100 + '%';
-  const now = new Date(); const nowH = now.getHours() + now.getMinutes() / 60;
+  const now = new Date(); const nowH = now.getUTCHours() + now.getUTCMinutes() / 60;
   const kids = [document.createElement('span')];
   const axis = document.createElement('div'); axis.className = 'gd-trk-axis';
-  for (let h = 0; h <= 24; h += 3) { const s = document.createElement('span'); s.style.left = pct(h); s.textContent = h + '시'; if (h === 0) s.style.transform = 'none'; if (h === 24) s.style.transform = 'translateX(-100%)'; axis.append(s); }
+  for (let h = 0; h <= 24; h += 3) { const s = document.createElement('span'); s.style.left = pct(h); s.textContent = String(h).padStart(2, '0') + ':00'; if (h === 0) s.style.transform = 'none'; if (h === 24) s.style.transform = 'translateX(-100%)'; axis.append(s); }
   kids.push(axis, document.createElement('span'));
   rows.forEach(({ e, segs, cars }) => {
     const code = document.createElement('div'); code.className = 'gd-trk-code'; code.textContent = e.code || e.entry;
@@ -712,7 +714,7 @@ dash.draw('track', (el) => {
     cov.forEach(([a, b]) => { if (a - c0 >= 0.25) gaps.push([c0, a]); c0 = Math.max(c0, b); }); if (24 - c0 >= 0.25) gaps.push([c0, 24]);
     gaps.forEach(([a, b]) => { const gEl = document.createElement('div'); gEl.className = 'gd-trk-gap'; gEl.style.left = pct(a); gEl.style.width = pct(b - a);
       if (b - a >= 1.6) gEl.textContent = '빈자리'; gEl.title = '빈자리 ' + gdHM(a) + '–' + gdHM(b) + ' (' + gdDur(b - a) + ')'; bar.append(gEl); });
-    const nl = document.createElement('i'); nl.className = 'gd-trk-now'; nl.style.left = pct(nowH); nl.title = '지금 ' + gdHM(nowH); bar.append(nl);
+    const nl = document.createElement('i'); nl.className = 'gd-trk-now'; nl.style.left = pct(nowH); nl.title = '지금 ' + gdHM(nowH) + ' UTC'; bar.append(nl);
     const run = segs.filter((r) => r.letter !== 'S').reduce((a, r) => a + r.hours, 0), spH = segs.filter((r) => r.kind === 'SPARE').reduce((a, r) => a + r.hours, 0);
     const tot = document.createElement('div'); tot.className = 'gd-trk-tot'; const b = document.createElement('b'); b.textContent = Math.round(run * 10) / 10 + 'h'; tot.append(b); tot.title = 'A·B·C 오늘 러닝 합계' + (spH ? ' · SPARE ' + Math.round(spH * 10) / 10 + 'h' : ''); if (spH) { const s2 = document.createElement('div'); s2.style.color = 'var(--trk-s)'; s2.textContent = '+S ' + Math.round(spH * 10) / 10 + 'h'; tot.append(s2); }
     kids.push(code, bar, tot);
@@ -1037,6 +1039,7 @@ dash.draw('league-cards', (el) => { const m = gdMainModel(); if (!m) return;
     GD_ST.forEach(([s, lab, col]) => { const k = cs.filter((x) => x === s).length; if (k) { const i = document.createElement('i'); i.style.flex = String(k); i.style.background = col; i.title = lab + ' ' + k; bar.append(i); } });
     c.append(h, tw, sl, bar); return c; })); });
 
+(() => { const el = document.getElementById('utc-clock'); const tick = () => { el.textContent = 'UTC ' + new Date().toISOString().slice(11, 19); }; tick(); setInterval(tick, 1000); })();
 /* controls and tabs */
 document.querySelectorAll('.gd-sel-league').forEach((sel) => sel.addEventListener('change', () => {
   window.gd.league = sel.value; ['part-master', 'part-standings', 'cd-part', 'track', 'track-sum', 'part-skills'].forEach((n) => dash.draw(n));
