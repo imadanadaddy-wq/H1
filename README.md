@@ -39,6 +39,9 @@ HERV DASH 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받�
 ### 이름 바꾸기와 점수: 허브가 보관
 게임 이름 → V1 이름 표(`naming.json`)와 점수 기준(`mesoPerPoint`), 그대로 넘길 칸(`pass`)은 HERV DASH(CW 저장소)가 보관하고 바꿔요. V1은 이미 바뀐 줄을 받아 저장하고 CAR 기량 · 퀘스트만 반영해요.
 
+### 스케줄: 여기가 기준, 허브는 그대로 실행
+PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 화면과 서버가 같은 파일을 써요. 서버는 오늘(UTC) 스케줄을 시각(ms) 구간으로 `GET /api/schedule`과 `/api/all`의 `schedule`로 내보내고, 허브는 그 차례대로 게임을 켜고 꺼요. 스케줄 규칙을 바꿀 때는 `schedule.js`만 고치면 돼요.
+
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`으로 저장돼요.
 
