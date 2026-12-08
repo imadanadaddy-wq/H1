@@ -780,9 +780,9 @@ const gdCarView = () => {
     && (!f || (f === 'free' ? !c.entry && !c.spare : f === 'spare' ? c.spare : !!c.entry)));
 };
 dash.draw('car-count', (el) => { const d = dash.data('cars'); el.textContent = d.status === 'ok' ? gdCarView().length + ' / ' + d.data.length + '대' : '—'; });
-/* LIVE: HERV DASH가 받은 hello / report (이름은 naming.json에서 바꿈) */
-const gdLiveMin = () => ((A.raw() || {}).naming || {}).liveMinutes || 3;
-const gdLab = (k, d) => (((A.raw() || {}).naming || {}).labels || {})[k] || d;
+/* LIVE: HERV DASH가 받은 hello / report (이름은 HERV DASH가 바꿔서 보냄) */
+const gdLiveMin = () => 3;
+const gdLab = (k, d) => d;
 function gdLive(x) {
   if (!x) return gdEl('span', 'gd-muted', '—');
   const ago = Math.max(0, Math.round((Date.now() - new Date(x.at).getTime()) / 60000));
