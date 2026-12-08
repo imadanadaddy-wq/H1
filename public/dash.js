@@ -22,49 +22,53 @@
     return function () { h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
   }
   const MAX_H = 8.5;
-  const q = (h) => Math.round(h * 4) / 4;
+  const q = (h) => Math.round(h * 12) / 12; /* 5분 단위 */
   function buildSchedule(entry, cars, day) {
     const R = seeded(entry + '|' + day);
+    const between = (a, b) => a + (b - a) * R();
+    const bell = (a, b) => a + (b - a) * ((R() + R() + R()) / 3); /* 가운데가 많이 나오는 랜덤 */
     const dist = (a, b) => { const d = Math.abs(a - b) % 24; return Math.min(d, 24 - d); };
     const perms = [[0, 8, 16], [0, 16, 8], [8, 0, 16], [8, 16, 0], [16, 0, 8], [16, 8, 0]];
     let best = perms[0], bestCost = Infinity;
     for (const p of perms) { const cost = cars.reduce((s, c, i) => s + dist(p[i], c.preferred_start || 0), 0); if (cost < bestCost) { bestCost = cost; best = p; } }
     const order = cars.map((c, i) => ({ c, letter: 'ABC'[i], slot: best[i] })).sort((a, b) => a.slot - b.slot);
-    const startAt = ((order[0].c.preferred_start || 0) - order[0].slot + 24) % 24;
+    const startAt = (((order[0].c.preferred_start || 0) - order[0].slot + between(-0.75, 0.75)) % 24 + 24) % 24;
+    /* 그날 컨디션: 레이서마다 연속적인 랜덤 */
     order.forEach((o) => {
-      o.plan = o.c.stage === 'READY' ? 2.5 : 8; o.recv = []; o.gave = 0;
-      const r = R(); o.mood = o.c.stage !== 'READY' && r < 0.15 ? 'sick' : r > 0.82 ? 'fire' : 'normal';
+      o.recv = []; o.gave = 0;
+      o.want = o.c.stage === 'READY' ? bell(1.3, 3.2) : Math.min(MAX_H, bell(3.5, 9.5));
     });
     const newbies = order.filter((o) => o.c.stage === 'NEWBIE');
-    /* NEWBIE끼리 시간 주고받기 */
-    if (newbies.length >= 2 && R() < 0.4) {
-      const gi = Math.floor(R() * newbies.length); const g = newbies[gi], rc = newbies[(gi + 1 + Math.floor(R() * (newbies.length - 1))) % newbies.length];
-      const x = R() < 0.5 ? 0.5 : 1; g.plan -= x; g.gave += x; rc.plan += 0; rc.recv.push({ from: g, hours: x, why: 'NEWBIE끼리 주고받음' });
-    }
-    /* READY가 남는 시간을 NEWBIE에게 */
+    /* NEWBIE끼리 시간 주고받기: 할지, 얼마나 줄지도 랜덤 */
+    newbies.forEach((g) => {
+      if (newbies.length < 2 || R() > 0.3) return;
+      const others = newbies.filter((x) => x !== g); const rc = others[Math.floor(R() * others.length)];
+      const x = q(Math.min(between(0.15, 1.5), g.want - 1)); if (x <= 0) return;
+      g.want -= x; g.gave += x; rc.recv.push({ from: g, hours: x, why: 'NEWBIE끼리 주고받음' });
+    });
+    /* READY가 남는 시간을 NEWBIE에게 (한도 8시간 30분 안에서) */
     order.filter((o) => o.c.stage === 'READY').forEach((rd) => {
-      let left = 8 - rd.plan;
-      newbies.forEach((nb) => { const room = MAX_H - nb.plan - nb.recv.reduce((s, x) => s + x.hours, 0); const x = q(Math.max(0, Math.min(room, left))); if (x > 0) { nb.recv.push({ from: rd, hours: x, why: 'READY가 넘겨줌' }); left -= x; rd.gave += x; } });
+      let left = between(3, 6.5);
+      newbies.forEach((nb) => { const room = MAX_H - nb.want - nb.recv.reduce((s, x) => s + x.hours, 0); const x = q(Math.max(0, Math.min(room, left, between(0.2, 2.5)))); if (x > 0) { nb.recv.push({ from: rd, hours: x, why: 'READY가 넘겨줌' }); left -= x; rd.gave += x; } });
     });
     const out = []; let t = startAt; const end = startAt + 24;
-    const push = (o, s, e2, kind, extra) => { if (e2 - s >= 0.25) out.push({ entry, car: o.c.car, letter: o.letter, start: s, end: e2, kind, mood: o.mood, ...extra }); };
+    const push = (o, s, e2, kind, extra) => { if (e2 - s >= 1 / 12) out.push({ entry, car: o.c.car, letter: o.letter, start: s, end: e2, kind, ...extra }); };
     order.forEach((o, i) => {
-      if (i > 0) t += q(R() * 0.5); /* 교대 사이 빈자리 */
+      if (i > 0) t += q(R() < 0.35 ? 0 : between(0.05, 0.9)); /* 교대 사이 빈자리 */
       const recvH = o.recv.reduce((s, x) => s + x.hours, 0);
-      let own = o.plan;
-      if (o.mood === 'fire') own = MAX_H - recvH;
-      else if (o.mood === 'sick') own = o.plan - 1.5 + q(R() * 0.5);
-      else own = o.plan + q((R() - 0.6) * 0.75);
-      own = q(Math.max(0.5, Math.min(own, MAX_H - recvH)));
-      const room = () => Math.max(0, end - t);
-      if (o.mood === 'sick' && own > 2) {
-        const a = q(own * (0.4 + R() * 0.15)); const run1 = Math.min(a, room()); push(o, t, t + run1, '러닝'); t += run1;
-        t += 0.5; const run2 = Math.min(own - a, room()); push(o, t, t + run2, '러닝'); t += run2;
-      } else { const run = Math.min(own, room()); push(o, t, t + run, '러닝'); t += run; }
-      o.recv.forEach((x) => { const h = Math.min(x.hours, room()); push(o, t, t + h, '이양받은 시간', { from_car: x.from.c.car, from_letter: x.from.letter, why: x.why }); t += h; });
-      o.cut = room() <= 0 && i < order.length - 1;
+      let own = q(Math.max(0.5, Math.min(o.want, MAX_H - recvH)));
+      /* 달리다 쉬는 횟수와 길이도 랜덤 */
+      const nBreaks = own < 2 ? 0 : R() < 0.45 ? 0 : R() < 0.75 ? 1 : 2;
+      const cuts = Array.from({ length: nBreaks }, () => between(0.2, 0.8)).sort((a, b) => a - b);
+      let done = 0; o.breaks = 0;
+      [...cuts, 1].forEach((cut, k) => {
+        const run = Math.min(q(own * cut) - done, Math.max(0, end - t)); push(o, t, t + run, '러닝'); t += run; done += run;
+        if (k < cuts.length) { const br = q(between(0.15, 1.2)); t += br; o.breaks++; }
+      });
+      o.ran = done;
+      o.recv.forEach((x) => { const h = Math.min(x.hours, Math.max(0, end - t)); push(o, t, t + h, '이양받은 시간', { from_car: x.from.c.car, from_letter: x.from.letter, why: x.why }); t += h; o.ran += h; });
     });
-    out.forEach((r) => { r.hours = q(r.end - r.start); });
+    out.forEach((r) => { const o = order.find((x) => x.c.car === r.car); r.hours = q(r.end - r.start); r.day_total = q(o.ran); r.breaks = o.breaks; });
     return out;
   }
 

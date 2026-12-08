@@ -320,13 +320,13 @@ html, body { margin: 0; background: #1A202E; }
 
     <div id="part-schedule">
       <h2>트랙 (오늘 24시간)</h2>
-      <p class="gd-sub">ENTRY마다 트랙이 하나라 한 번에 한 레이서만 달려요. 기본은 8시간 교대지만 매일 조금씩 달라요: 불타오르는 레이서는 최대 8시간 30분까지 달리고, 컨디션이 나쁜 레이서는 달리다 30분 쉬었다 다시 달려요. 누가 많이 가져가면 다른 레이서는 덜 달려요. NEWBIE끼리는 시간을 주고받고, READY는 남는 시간을 NEWBIE에게 넘겨요.</p>
+      <p class="gd-sub">ENTRY마다 트랙이 하나라 한 번에 한 레이서만 달려요. 8시간 교대가 기준이지만 실제 레이스처럼 전부 랜덤이에요. 달리는 시간, 쉬는 횟수와 길이, 교대 사이 빈자리가 레이서마다 매일 달라지고, 한 레이서는 하루 8시간 30분을 넘지 않아요. 누가 많이 가져가면 다른 레이서는 덜 달려요. NEWBIE끼리는 시간을 주고받고, READY는 남는 시간을 NEWBIE에게 넘겨요.</p>
       <p class="gd-meta" data-draw="track-sum"></p>
       <div class="gd-card gd-trk-card">
         <div class="gd-trk" data-draw="track"></div>
         <div class="gd-trk-legend">
           <span style="--c: var(--trk-a)">A</span><span style="--c: var(--trk-b)">B</span><span style="--c: var(--trk-c)">C</span>
-          <span class="lg-recv">이양받은 시간</span><span class="lg-gap">빈자리 · 휴식</span><span>🔥 불타오름</span><span>🤒 컨디션 난조</span><span class="lg-now">지금</span>
+          <span class="lg-recv">이양받은 시간</span><span class="lg-gap">빈자리 · 휴식</span><span>🔥 오늘 8시간 이상</span><span>☕ 달리다 쉼</span><span class="lg-now">지금</span>
         </div>
       </div>
     </div>
@@ -668,9 +668,9 @@ function gdTrackRows() {
 }
 dash.draw('track-sum', (el) => { const rows = gdTrackRows(); if (!rows) return el.textContent = '';
   const segs = rows.flatMap((r) => r.segs); const run = segs.reduce((a, r) => a + r.hours, 0);
-  const moods = new Map(); segs.forEach((r) => moods.set(r.car, r.mood));
-  const fire = [...moods.values()].filter((m) => m === 'fire').length, sick = [...moods.values()].filter((m) => m === 'sick').length;
-  el.textContent = rows.length ? '이 리그 오늘 총 러닝 ' + Math.round(run * 10) / 10 + '시간 · ENTRY 평균 ' + Math.round((run / rows.length) * 10) / 10 + '시간 · 🔥 ' + fire + '명 · 🤒 ' + sick + '명' : ''; });
+  const per = new Map(); segs.forEach((r) => per.set(r.car, r));
+  const fire = [...per.values()].filter((r) => r.day_total >= 8).length, sick = [...per.values()].filter((r) => r.breaks).length;
+  el.textContent = rows.length ? '이 리그 오늘 총 러닝 ' + Math.round(run * 10) / 10 + '시간 · ENTRY 평균 ' + Math.round((run / rows.length) * 10) / 10 + '시간 · 🔥 8시간 이상 ' + fire + '명 · ☕ 쉬어 간 레이서 ' + sick + '명' : ''; });
 dash.draw('track', (el) => {
   const rows = gdTrackRows(); if (!rows) return el.replaceChildren();
   if (!rows.length) { const p = document.createElement('p'); p.className = 'gd-meta'; p.style.gridColumn = '1 / -1'; p.textContent = '이 리그에 ENTRY가 없어요.'; return el.replaceChildren(p); }
@@ -688,22 +688,24 @@ dash.draw('track', (el) => {
     segs.forEach((r) => { const s0 = ((r.start % 24) + 24) % 24, len = r.end - r.start;
       if (s0 + len <= 24.001) pieces.push({ r, a: s0, b: s0 + len, cont: '' });
       else { pieces.push({ r, a: s0, b: 24, cont: '→' }); pieces.push({ r, a: 0, b: s0 + len - 24, cont: '←' }); } });
-    pieces.forEach(({ r, a, b, cont }) => {
+    const seen = new Set(); pieces.sort((x, y) => x.a - y.a).forEach(({ r, a, b, cont }) => {
       const d = document.createElement('div'); d.className = 'gd-trk-seg' + (r.kind === '이양받은 시간' ? ' recv' : '');
       d.style.left = pct(a); d.style.width = pct(b - a); d.style.setProperty('--c', GD_LETTER_C[r.letter]);
-      const icon = r.kind === '러닝' ? (r.mood === 'fire' ? ' 🔥' : r.mood === 'sick' ? ' 🤒' : '') : '';
-      const txt = r.kind === '이양받은 시간' ? '+' + r.from_letter : r.letter + icon + ' ' + gdDur(r.hours).replace('시간', 'h').replace(' ', '').replace('분', 'm');
-      d.textContent = (cont === '←' ? '← ' : '') + txt + (cont === '→' ? ' →' : '');
+      const icon = r.kind === '러닝' ? (r.day_total >= 8 ? ' 🔥' : r.breaks ? ' ☕' : '') : '';
+      const sh = (h) => { const hh = Math.floor(h + 1e-6), mm = Math.round((h - hh) * 60); return (hh ? hh + 'h' : '') + (mm ? mm + 'm' : ''); };
+      const first = r.kind === '러닝' && !seen.has(r.car); if (first) seen.add(r.car); const w = b - a;
+      const txt = w < 0.6 ? '' : r.kind === '이양받은 시간' ? '+' + r.from_letter : r.letter + (first ? icon : '') + (w >= 1.4 ? ' ' + sh(r.hours) : '');
+      d.textContent = txt ? (cont === '←' && w >= 1 ? '← ' : '') + txt + (cont === '→' && w >= 1 ? ' →' : '') : '';
       const car = cars['ABC'.indexOf(r.letter)];
       d.title = (e.code ? e.code + '-' : '') + r.letter + ' ' + (car ? car.car + ' · ' + car.stage : '') + '\n' + r.kind + ' ' + gdHM(r.start) + '–' + gdHM(r.end) + ' (' + gdDur(r.hours) + ')'
-        + (r.kind === '이양받은 시간' ? '\n' + r.from_letter + '에게서 받음 · ' + r.why : r.mood === 'fire' ? '\n불타오름: 최대 8시간 30분' : r.mood === 'sick' ? '\n컨디션 난조: 달리다 30분 쉬었다 다시 달림' : '');
+        + (r.kind === '이양받은 시간' ? '\n' + r.from_letter + '에게서 받음 · ' + r.why : '') + '\n오늘 이 레이서 합계 ' + gdDur(r.day_total) + (r.breaks ? ' · 쉬는 시간 ' + r.breaks + '번' : '');
       bar.append(d);
     });
     /* 빈자리 표시 */
     const cov = pieces.map((p) => [p.a, p.b]).sort((x, y) => x[0] - y[0]); let c0 = 0; const gaps = [];
     cov.forEach(([a, b]) => { if (a - c0 >= 0.25) gaps.push([c0, a]); c0 = Math.max(c0, b); }); if (24 - c0 >= 0.25) gaps.push([c0, 24]);
     gaps.forEach(([a, b]) => { const gEl = document.createElement('div'); gEl.className = 'gd-trk-gap'; gEl.style.left = pct(a); gEl.style.width = pct(b - a);
-      if (b - a >= 1) gEl.textContent = '빈자리'; gEl.title = '빈자리 ' + gdHM(a) + '–' + gdHM(b) + ' (' + gdDur(b - a) + ')'; bar.append(gEl); });
+      if (b - a >= 1.6) gEl.textContent = '빈자리'; gEl.title = '빈자리 ' + gdHM(a) + '–' + gdHM(b) + ' (' + gdDur(b - a) + ')'; bar.append(gEl); });
     const nl = document.createElement('i'); nl.className = 'gd-trk-now'; nl.style.left = pct(nowH); nl.title = '지금 ' + gdHM(nowH); bar.append(nl);
     const run = segs.reduce((a, r) => a + r.hours, 0);
     const tot = document.createElement('div'); tot.className = 'gd-trk-tot'; const b = document.createElement('b'); b.textContent = Math.round(run * 10) / 10 + 'h'; tot.append(b); tot.title = '오늘 러닝 합계';
