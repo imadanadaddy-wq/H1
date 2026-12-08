@@ -236,8 +236,26 @@ function levelField(row) {
   return lt.default || 'perf';
 }
 
-function feed(rows) {
+// CW의 프록시 = COMPONENTS (A:B:C:D = ip:port:user:password). ip:port가 같으면 같은 부품: 비밀번호가 바뀌면 이름만 바꿈
+function feedComponents(list) {
+  if (!Array.isArray(list)) return 0;
+  const byAddr = new Map(db.components.map((p) => [p.a + ':' + p.b, p]));
+  const rows = [];
+  for (const x of list.slice(0, 5000)) {
+    const a = str(x && x.a, 200), b = str(x && x.b, 200), c = str(x && x.c, 200), d = str(x && x.d, 200);
+    if (!a || !b || !c || !d) continue;
+    const old = byAddr.get(a + ':' + b);
+    if (old && old.c === c && old.d === d) continue;
+    rows.push(old ? { _from: old.name, a, b, c, d } : { a, b, c, d });
+  }
+  if (rows.length) upsert('components', rows);
+  return rows.length;
+}
+
+function feed(rows, components) {
   if (!Array.isArray(rows)) throw new Bad('rows는 배열이어야 해요');
+  const compChanged = feedComponents(components);
+  const compByAddr = new Map(db.components.map((p) => [p.a + ':' + p.b, p.name]));
   const cars = byName('cars');
   const updates = [];
   let matched = 0;
@@ -253,6 +271,8 @@ function feed(rows) {
       stage: str(r.stage, 20) || null, stage_label: r.stage ? nm('stages', str(r.stage, 20)) : null,
       run: num(r.run), run_main: !!r.runMain, runs: num(r.runs), quests: num(r.quests),
       ch: num(r.ch), map: num(r.map), map_name: str(r.mapName, 60) || null, meso: num(r.meso), pc: num(r.pc),
+      proxy: str(r.proxy, 120) || null, component: r.proxy ? compByAddr.get(str(r.proxy, 120)) || null : null,
+      group: str(r.group, 40) || null, group_cars: Array.isArray(r.groupAccounts) ? r.groupAccounts.slice(0, 3).map((x) => str(x, 120)) : null,
     };
     if (car) {
       matched++;
@@ -267,7 +287,7 @@ function feed(rows) {
   for (const k of keys.slice(0, Math.max(0, keys.length - LIVE_MAX))) delete live[k];
   if (updates.length) upsert('cars', updates);
   saveLive();
-  return { ok: true, count: rows.length, matched, updated: updates.length };
+  return { ok: true, count: rows.length, matched, updated: updates.length, components: compChanged };
 }
 
 /* ---------- http ---------- */
@@ -302,7 +322,7 @@ async function api(req, res, parts) {
   if (col === 'all' && req.method === 'GET') return send(res, 200, { ...db, live: Object.values(live), naming });
   if (col === 'naming' && req.method === 'GET') return send(res, 200, naming);
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
-  if (col === 'feed' && req.method === 'POST') { const body = await readJson(req); return send(res, 200, feed(body.rows)); }
+  if (col === 'feed' && req.method === 'POST') { const body = await readJson(req); return send(res, 200, feed(body.rows || [], body.components)); }
   if (!COLLECTIONS.includes(col)) return send(res, 404, { error: 'unknown collection' });
   if (req.method === 'GET' && !action) return send(res, 200, db[col]);
   const body = await readJson(req);

@@ -29,6 +29,8 @@ CW 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받아요. 
 - CW의 계정 로그인 = CAR 이름(A). PIT에 등록된 CAR만 기량이 바뀌고, 없는 이름은 LIVE에만 보여요 (PIT CAR 위에 "CAR에 없는 이름 n개")
 - 레벨은 단계에 따라 들어가요: NEWBIE/READY 기간은 퍼포먼스, 21 run 1번째는 스피드, 2번째는 안전, 3번째(첫 캐릭터)는 퍼포먼스. 퀘스트 수도 같이
 - PIT CAR 표의 LIVE 칸: ● = 3분 안에 보고 있음. 마우스를 올리면 단계 · 채널 · 구간 · 상금 · PIT
+- CW의 프록시 = COMPONENTS: CW가 프록시 목록(ip:port:user:password)을 보내면 COMPONENTS에 자동으로 추가돼요. ip:port가 같으면 같은 부품이라 비밀번호가 바뀌어도 ENTRY 연결은 그대로예요
+- LIVE 줄에 그 계정의 COMPONENTS와 CW 그룹(ENTRY 후보, 계정 3개)도 같이 남아요
 - 받은 그대로는 `DATA_DIR/live.json`에 남고 `GET /api/live`로 볼 수 있어요
 
 ### 이름 바꾸기: `naming.json`

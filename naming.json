@@ -35,7 +35,9 @@
     "map": "구간",
     "meso": "상금",
     "pc": "PIT",
-    "live": "LIVE"
+    "live": "LIVE",
+    "proxy": "COMPONENTS",
+    "group": "ENTRY"
   },
   "liveMinutes": 3
 }
