@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const API_TOKEN = process.env.API_TOKEN || '';
+const HUB_TOKEN = process.env.HUB_TOKEN || '';   // 허브(HERV DASH) 전용: /api/all · /api/schedule 읽기와 /api/feed 보내기만
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const V1Schedule = require('./public/schedule.js'); // PART 운영탭과 같은 스케줄 계산 (화면과 같은 파일)
 const SCHEMA = '2';
@@ -363,12 +364,17 @@ function send(res, code, body, type) {
 }
 // 테스트 기간: OPEN_ACCESS=1 이면 토큰 없이 읽기/쓰기 허용. 변수를 지우면 다시 토큰 필요
 const OPEN_ACCESS = process.env.OPEN_ACCESS === '1';
-function authorized(req) {
-  if (OPEN_ACCESS) return true;
-  if (!API_TOKEN) return false;
-  const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  const a = Buffer.from(got), b = Buffer.from(API_TOKEN);
+function same(got, want) {
+  if (!want) return false;
+  const a = Buffer.from(got), b = Buffer.from(want);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function authorized(req, col) {
+  if (OPEN_ACCESS) return true;
+  const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (same(got, API_TOKEN)) return true;
+  const hubPath = (col === 'feed' && req.method === 'POST') || ((col === 'all' || col === 'schedule') && req.method === 'GET');
+  return hubPath && same(got, HUB_TOKEN);
 }
 function readJson(req) {
   return new Promise((resolve, reject) => {
@@ -382,7 +388,7 @@ function readJson(req) {
 async function api(req, res, parts) {
   const [col, action] = parts;
   // 모든 데이터(읽기 포함)는 로그인한 사람만
-  if (!authorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
+  if (!authorized(req, col)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') return send(res, 200, { ...db, live: Object.values(live), schedule: scheduleNow() });
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());

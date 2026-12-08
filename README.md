@@ -25,7 +25,7 @@ V1 리그 운영 대시보드 (MAIN / PART / PIT). 메인 게임은 따로 있�
 - 단계는 레벨로 자동 계산: 퍼포먼스 15 미만 NEWBIE → 15 달성 후 72시간 READY → CHALLENGE WEEK → 세 기량 20 + 퀘스트 2개면 FINAL DAY
 
 ## HERV DASH(옛 HERV DASH)에서 같이 받기 (LIVE)
-HERV DASH 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받아요. HERV DASH 쪽에서 `MIRROR_URL`(이 사이트 주소)과 `MIRROR_TOKEN`(여기의 `API_TOKEN`)을 넣으면 켜져요.
+HERV DASH 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받아요. HERV DASH 쪽에서 `MIRROR_URL`(이 사이트 주소)과 `MIRROR_TOKEN`(여기의 `HUB_TOKEN`, 또는 `API_TOKEN`)을 넣으면 켜져요. `HUB_TOKEN`은 허브 전용이라 `/api/all` · `/api/schedule` 읽기와 `/api/feed` 보내기만 돼요.
 - HERV DASH의 계정 로그인 = CAR 이름(A). PIT에 등록된 CAR만 기량이 바뀌고, 없는 이름은 LIVE에만 보여요 (PIT CAR 위에 "CAR에 없는 이름 n개")
 - 레벨은 단계에 따라 들어가요: NEWBIE/READY 기간은 퍼포먼스, 21 run 1번째는 스피드, 2번째는 안전, 3번째(첫 캐릭터)는 퍼포먼스. 퀘스트 수도 같이
 - PIT CAR 표의 LIVE 칸: ● = 3분 안에 보고 있음. 마우스를 올리면 단계 · 채널 · 구간 · 상금 · PIT
@@ -72,6 +72,7 @@ curl -X POST https://h1-v1.up.railway.app/api/cars/upsert \
 - `PORT` : Railway가 자동으로 넣어줌
 - `DATA_DIR` : 데이터 폴더 (`/data`)
 - `API_TOKEN` : 로그인 겸 API 토큰
+- `HUB_TOKEN` : 허브(HERV DASH) 전용 토큰 (`/api/all`, `/api/schedule`, `/api/feed`만)
 - `OPEN_ACCESS` : `1`이면 토큰 없이 열림 (테스트용)
 
 ## 로컬 실행
