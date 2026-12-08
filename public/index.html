@@ -298,6 +298,24 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-match-n { color: #f5b041; font-weight: 700; font-size: 12px; white-space: nowrap; }
 .gd .gd-trait-legend { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; font-size: var(--cds-font-size-caption); color: var(--v1-muted); margin-top: 8px; }
 
+/* SIMULATION */
+.gd .gd-sim { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: var(--cds-gap-md); align-items: start; }
+@media (max-width: 900px) { .gd .gd-sim { grid-template-columns: 1fr; } }
+.gd .gd-sim-act { position: sticky; top: 76px; }
+.gd .gd-sim-act h2 b { color: #C39BF2; }
+.gd .gd-sim-act h3 { font-size: 13px; color: var(--v1-muted); font-weight: 600; margin: 16px 0 8px; }
+.gd .gd-sim-btns { display: flex; flex-direction: column; gap: 8px; }
+.gd .gd-sim-go { appearance: none; font: inherit; text-align: left; color: var(--v1-fg); background: var(--v1-panel2); border: 1px solid var(--v1-line); border-left: 4px solid var(--s, var(--v1-line)); border-radius: 10px; padding: 9px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.gd .gd-sim-go:hover { border-color: var(--s, var(--v1-accent)); background: color-mix(in srgb, var(--s, var(--v1-accent)) 10%, var(--v1-panel2)); }
+.gd .gd-sim-go small { color: var(--v1-muted); font-size: 12px; line-height: 1.35; }
+.gd .gd-sim-go[data-to="NEWBIE"] { --s: #9CA5BB; } .gd .gd-sim-go[data-to="READY"] { --s: var(--v1-warn); } .gd .gd-sim-go[data-to="CHALLENGE WEEK"] { --s: var(--v1-accent); }
+.gd .gd-sim-go[data-to="NEXT"] { --s: #5cc8ff; } .gd .gd-sim-go[data-to="FINAL DAY"] { --s: var(--v1-ok); }
+.gd .gd-sim-free.on { border-color: var(--v1-warn); color: var(--v1-warn); }
+.gd .gd-free { color: var(--v1-warn); font-weight: 600; white-space: nowrap; }
+.gd .gd-diff { color: var(--v1-bad); font-weight: 600; }
+.gd .gd-sk3 { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.gd .gd-sk3 span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+
 /* SCORE */
 .gd .gd-sc-top { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--cds-gap-md); }
 @media (max-width: 860px) { .gd .gd-sc-top { grid-template-columns: 1fr; } }
@@ -337,6 +355,7 @@ html, body { margin: 0; background: #1A202E; }
       <button class="gd-tab" role="tab" data-tab="part" aria-selected="false">PART<small>리그 운영</small></button>
       <button class="gd-tab" role="tab" data-tab="pit" aria-selected="false">PIT<small>CAR · COMPONENTS · ENTRY</small></button>
       <button class="gd-tab" role="tab" data-tab="repair" aria-selected="false">REPAIR<small>고장 처리</small></button>
+      <button class="gd-tab" role="tab" data-tab="sim" aria-selected="false">SIMULATION<small>시험</small></button>
     </nav>
     <span class="gd-utc" id="utc-clock" title="리그 기준 시간 UTC+0">UTC --:--</span>
       <button class="gd-btn gd-btn-sm gd-logout" id="logout-btn" type="button">나가기</button>
@@ -677,6 +696,44 @@ html, body { margin: 0; background: #1A202E; }
         <thead><tr><th>ENTRY</th><th>어느 리그에서</th><th>고장 처리 (UTC)</th><th>고장 난 CAR</th><th>CAR 3대</th><th>COMPONENTS</th><th>재사용 가능 (UTC)</th><th>멈춘 SPARE CAR</th></tr></thead>
         <tbody data-draw="repair-rows"></tbody>
       </table>
+    </div>
+  </section>
+
+  <section id="sim" class="gd-page" hidden>
+    <div class="gd-head">
+      <div><h2>SIMULATION</h2><p class="gd-sub">달리고 있는 RACER의 단계를 직접 바꾸거나, 트랙 차례가 아니어도 꺼지지 않게 해서 잘 돌아가는지 시험해요. V1 값이 먼저 바뀌고, 허브는 1초 안에 읽어서 그대로 실행해요.</p></div>
+      <span class="gd-meta" data-draw="sim-count"></span>
+    </div>
+    <div class="gd-sim">
+      <div class="gd-card gd-sim-act">
+        <h2>체크한 CAR <b data-draw="sim-picked">0대</b></h2>
+        <h3>단계 바꾸기</h3>
+        <div class="gd-sim-btns">
+          <button type="button" class="gd-sim-go" data-to="NEWBIE"><b>NEWBIE</b><small>새 슬롯에서 처음부터. 기량 · 성격을 비워요 (FINAL DAY 뒤 다시 달릴 때)</small></button>
+          <button type="button" class="gd-sim-go" data-to="READY"><b>READY</b><small>첫 기량 15 달성으로. 지금부터 72시간</small></button>
+          <button type="button" class="gd-sim-go" data-to="CHALLENGE WEEK"><b>CHALLENGE WEEK</b><small>72시간이 지난 걸로. 바로 다음 기량을 키워요</small></button>
+          <button type="button" class="gd-sim-go" data-to="NEXT"><b>다음 기량으로</b><small>지금 키우는 기량을 목표 달성으로</small></button>
+          <button type="button" class="gd-sim-go" data-to="FINAL DAY"><b>FINAL DAY</b><small>기량 3개를 모두 마친 걸로</small></button>
+        </div>
+        <h3>꺼짐 신호 끄기</h3>
+        <p class="gd-sub" style="margin:0 0 8px">트랙 차례가 아닐 때 허브가 보내는 꺼짐 신호를 이 CAR에만 안 보내요. 손으로 켜면 그대로 달려요. 시간이 지나면 저절로 돌아와요.</p>
+        <div class="gd-chips">
+          <button type="button" class="gd-chip-f gd-sim-free" data-m="60">1시간</button>
+          <button type="button" class="gd-chip-f gd-sim-free" data-m="180">3시간</button>
+          <button type="button" class="gd-chip-f gd-sim-free" data-m="720">12시간</button>
+          <button type="button" class="gd-chip-f gd-sim-free" data-m="0">다시 켜기</button>
+        </div>
+        <p class="gd-msg" id="sim-msg"></p>
+      </div>
+      <div class="gd-card" style="padding-bottom:6px">
+        <div class="gd-grid-head"><input class="gd-input" id="sim-search" placeholder="CAR · ENTRY 찾기" style="max-width:240px"><span class="gd-meta">허브 단계가 V1과 다르면 빨간 글씨예요</span></div>
+        <div class="gd-tablewrap gd-tall" style="border:0;background:transparent;margin-top:8px">
+          <table>
+            <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="sim-rows"></th><th>RACER</th><th>V1 단계</th><th>허브 단계</th><th>기량 · 성격</th><th>지금</th><th>꺼짐 신호</th><th>마지막 바꾸기</th></tr></thead>
+            <tbody id="sim-rows" data-draw="sim-rows"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -1323,6 +1380,37 @@ dash.draw('lv-unknown', (el) => { const u = dash.data('unknown'); if (u.status !
   [['speed', '승부사'], ['perf', '모험가'], ['safety', '순항파']].forEach(([k, t]) => { const w = document.createElement('span'); w.append(GD_SKILL[k] + ' + ', gdTrait(t, k)); el.append(w); });
   const w = document.createElement('span'); w.append(gdTrait('몽상가', 'perf'), ' 와일드카드'); el.append(w); }));
 
+/* ---------- SIMULATION ---------- */
+const GD_FORCE = { NEWBIE: 'NEWBIE', READY: 'READY', 'CHALLENGE WEEK': 'CHALLENGE WEEK', NEXT: '다음 기량으로', 'FINAL DAY': 'FINAL DAY' };
+const gdSimView = () => { const d = dash.data('cars'); if (d.status !== 'ok') return [];
+  const q = (document.getElementById('sim-search').value || '').toLowerCase();
+  return d.data.filter((c) => !q || [c.car, c.code, c.entry].some((v) => v && String(v).toLowerCase().includes(q))); };
+const gdSimLeft = (iso, now) => { const ms = new Date(iso).getTime() - now; if (ms <= 0) return null; const m = Math.ceil(ms / 60000); return m >= 60 ? Math.floor(m / 60) + '시간 ' + (m % 60) + '분' : m + '분'; };
+dash.draw('sim-count', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; const now = Date.now(); el.textContent = '꺼짐 신호 끈 CAR ' + d.data.filter((c) => c.free_until && gdSimLeft(c.free_until, now)).length + '대'; });
+dash.draw('sim-rows', (tb) => gdRows(tb, 'cars', 8, () => { const now = Date.now(); const keep = new Set(gdChecked('sim-rows')); return gdSimView().map((c) => {
+  const x = c.live || {}; const hub = x.state_label || null;
+  const sk = gdEl('span', 'gd-sk3'); [['perf', '퍼포'], ['speed', '스피드'], ['safety', '안전']].forEach(([k, lab]) => { const r = gdEl('span'); r.append(lab + ' ' + (c[k] ?? '—')); const t = gdTrait(c[k + '_trait'], k); if (t) r.append(t); sk.append(r); });
+  const left = c.free_until ? gdSimLeft(c.free_until, now) : null;
+  const f = c.force; const fx = f ? gdEl('span', 'gd-muted', (GD_FORCE[f.to] || f.to) + ' · ' + gdAgo(f.at, now)) : '—';
+  const cb = gdCheckCell(c.car); if (keep.has(c.car)) cb.firstChild.checked = true;
+  return gdTr([cb, gdTd(gdCodeName(c.code || (c.spare ? 'SPARE' : '—'), c.car)), gdTd(gdPill(c.stage)), gdTd(hub ? gdEl('span', hub !== c.stage && c.stage !== 'SPARE' ? 'gd-diff' : '', hub) : '—'), gdTd(sk),
+    gdTd(GD_RUN[c.run] || '—'), gdTd(left ? gdEl('span', 'gd-free', '꺼짐 신호 끔 · ' + left) : '켜짐'), gdTd(fx)]); }); }));
+document.getElementById('sim-search').addEventListener('input', () => dash.draw('sim-rows'));
+document.getElementById('sim-rows').addEventListener('change', () => dash.draw('sim-picked'));
+document.querySelector('#sim .gd-checkall').addEventListener('change', () => setTimeout(() => dash.draw('sim-picked')));
+dash.draw('sim-picked', (el) => { el.textContent = gdChecked('sim-rows').length + '대'; });
+document.querySelectorAll('.gd-sim-go').forEach((b) => b.addEventListener('click', () => {
+  const names = gdChecked('sim-rows'); if (!names.length) return gdMsg('sim-msg', 'CAR를 먼저 체크해 주세요', true);
+  const label = GD_FORCE[b.dataset.to];
+  if (!window.confirm(names.length + '대를 ' + label + '(으)로 바꿀까요?' + (b.dataset.to === 'NEWBIE' ? '\n기량과 성격이 모두 비워지고 새 슬롯에서 처음부터 달려요.' : ''))) return;
+  gdRun('sim-msg', async () => { const r = await A.force(names, b.dataset.to); return r.cars.length + '대를 ' + label + '(으)로 바꿨어요. 허브가 곧 따라가요.'; });
+}));
+document.querySelectorAll('.gd-sim-free').forEach((b) => b.addEventListener('click', () => {
+  const names = gdChecked('sim-rows'); if (!names.length) return gdMsg('sim-msg', 'CAR를 먼저 체크해 주세요', true);
+  const m = +b.dataset.m;
+  gdRun('sim-msg', async () => { const r = await A.free(names, m); return r.cars.length + '대 ' + (m ? '꺼짐 신호 끔 (' + b.textContent + ')' : '꺼짐 신호 다시 켬'); });
+}));
+
 /* ---------- SCORE ---------- */
 window.gd.scBy = 'car'; window.gd.scSort = 'today';
 function gdScModel() {
@@ -1383,7 +1471,7 @@ function gdOpen(tab) {
 }
 document.querySelectorAll('.gd-tab').forEach((b) => b.addEventListener('click', () => gdOpen(b.dataset.tab)));
 const gdHash = (location.hash || '').slice(1);
-if (['main', 'live', 'score', 'part', 'pit', 'repair'].includes(gdHash)) gdOpen(gdHash);
+if (['main', 'live', 'score', 'part', 'pit', 'repair', 'sim'].includes(gdHash)) gdOpen(gdHash);
 window.addEventListener('beforeprint', () => document.querySelectorAll('.gd-page').forEach((p) => { p.hidden = false; }));
 window.addEventListener('afterprint', () => { const b = document.querySelector('.gd-tab[aria-selected="true"]'); gdOpen(b ? b.dataset.tab : 'main'); });
 </script>

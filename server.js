@@ -98,6 +98,8 @@ function cleanCar(r, prev) {
     preferred_start: int(get('preferred_start'), 0, 23, 0),
     ready_at: iso(get('ready_at')),
     spare: get('spare') === true || get('spare') === 'true' || get('spare') === 1,
+    force: prev ? prev.force || null : null,               // SIMULATION 단계 바꾸기 (허브가 한 번 실행): { id, to, at }
+    free_until: prev ? prev.free_until || null : null,     // SIMULATION 꺼짐 신호 끄기: 이 시각까지 트랙 차례가 아니어도 안 끔
     repair: prev ? prev.repair || null : null,             // 고장 처리된 시각 (ENTRY CAR: 계속, SPARE: repair_until까지)
     repair_until: prev ? prev.repair_until || null : null,
   };
@@ -336,7 +338,8 @@ function feed(rows, components) {
     if (car) {
       matched++;
       const up = { name };
-      if (rec.level_to && rec.level != null && rec.level >= 1) up[rec.level_to] = rec.level;
+      // 기량은 오르기만 해요 (새 슬롯은 SIMULATION의 NEWBIE가 1로 비움). 휴식 러닝 · 다른 캐릭터의 낮은 레벨로 내려가지 않게
+      if (rec.level_to && rec.level != null && rec.level >= 1 && rec.level > (car[rec.level_to] || 0)) up[rec.level_to] = rec.level;
       if (rec.level_to && rec.trait && car[rec.level_to + '_trait'] !== rec.trait) up[rec.level_to + '_trait'] = rec.trait;   // 그 기량의 성격
       if (rec.quests != null && rec.quests > (car.quests_done || 0)) up.quests_done = rec.quests;
       if (Object.keys(up).length > 1) updates.push(up);
@@ -349,6 +352,40 @@ function feed(rows, components) {
   if (updates.length) upsert('cars', updates);
   saveLive();
   return { ok: true, count: rows.length, matched, updated: updates.length, components: compChanged };
+}
+
+/* ---------- SIMULATION: 운영자가 RACER 단계를 직접 바꾸고, 꺼짐 신호를 잠깐 끄기 ---------- */
+// V1 값을 먼저 바꾸고 (그래서 V1 단계가 바로 바뀜), 허브는 /api/all에서 force를 읽어 한 번만 실행해요.
+const FORCE_TO = ['NEWBIE', 'READY', 'CHALLENGE WEEK', 'NEXT', 'FINAL DAY'];
+const FREE_MAX_MIN = 12 * 60;
+function forceStage(names, to) {
+  if (!FORCE_TO.includes(to)) throw new Bad('바꿀 단계가 아니에요: ' + to);
+  if (!Array.isArray(names) || !names.length) throw new Bad('CAR를 골라 주세요');
+  const now = Date.now(), at = new Date(now).toISOString(), cars = byName('cars'), done = [];
+  for (const n of names.slice(0, 500)) {
+    const c = cars.get(str(n, 120)); if (!c) continue;
+    if (to === 'NEWBIE') Object.assign(c, { perf: 1, speed: 1, safety: 1, perf_trait: null, speed_trait: null, safety_trait: null, quests_done: 0, ready_at: null });
+    if (to === 'READY') Object.assign(c, { perf: Math.max(c.perf || 1, 15), ready_at: at });
+    if (to === 'CHALLENGE WEEK') {
+      const back = new Date(now - 72 * 3600 * 1000).toISOString();
+      Object.assign(c, { perf: Math.max(c.perf || 1, 15), ready_at: c.ready_at && c.ready_at < back ? c.ready_at : back });
+    }
+    if (to === 'FINAL DAY') Object.assign(c, { perf: Math.max(c.perf || 1, 20), speed: Math.max(c.speed || 1, 20), safety: Math.max(c.safety || 1, 20),
+      quests_done: Math.max(c.quests_done || 0, 2), ready_at: c.ready_at || new Date(now - 72 * 3600 * 1000).toISOString() });
+    c.force = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), to, at };
+    done.push(c.name);
+  }
+  save('cars');
+  return { ok: true, cars: done, to };
+}
+function setFree(names, minutes) {
+  const m = int(minutes, 0, FREE_MAX_MIN, null);
+  if (m == null) throw new Bad('시간(분)이 필요해요');
+  if (!Array.isArray(names) || !names.length) throw new Bad('CAR를 골라 주세요');
+  const cars = byName('cars'), until = m ? new Date(Date.now() + m * 60000).toISOString() : null, done = [];
+  for (const n of names.slice(0, 500)) { const c = cars.get(str(n, 120)); if (c) { c.free_until = until; done.push(c.name); } }
+  save('cars');
+  return { ok: true, cars: done, free_until: until };
 }
 
 /* ---------- 고장 → 반려 → REPAIR ---------- */
@@ -481,6 +518,8 @@ async function api(req, res, parts) {
   const body = await readJson(req);
   if (req.method === 'POST' && !EDITABLE.includes(col)) return send(res, 405, { error: 'REPAIR는 고장 신호로만 바뀌어요' });
   if (req.method === 'POST' && action === 'upsert') return send(res, 200, upsert(col, body.rows));
+  if (col === 'cars' && req.method === 'POST' && action === 'force') return send(res, 200, forceStage(body.names, body.to));
+  if (col === 'cars' && req.method === 'POST' && action === 'free') return send(res, 200, setFree(body.names, body.minutes));
   if (req.method === 'POST' && action === 'delete') return send(res, 200, remove(col, body.names));
   if (req.method === 'PUT' && !action) {
     const rows = Array.isArray(body) ? body : body.rows;
