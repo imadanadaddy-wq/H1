@@ -525,7 +525,7 @@ html, body { margin: 0; background: #1A202E; }
             <th data-field="perf">퍼포먼스</th>
             <th data-field="speed">스피드</th>
             <th data-field="safety">안전</th>
-            <th data-field="quests_done" class="gd-num">퀘스트</th>
+            <th data-field="quests_done" class="gd-num">임무</th>
             <th>다음 목표</th>
           </tr></thead>
           <tbody data-draw="part-skills"></tbody>
@@ -562,7 +562,7 @@ html, body { margin: 0; background: #1A202E; }
             <label>퍼포먼스<input class="gd-input" name="perf" type="number" min="0" max="99"></label>
             <label>스피드<input class="gd-input" name="speed" type="number" min="0" max="99"></label>
             <label>안전<input class="gd-input" name="safety" type="number" min="0" max="99"></label>
-            <label>퀘스트<input class="gd-input" name="quests_done" type="number" min="0" max="99"></label>
+            <label>임무<input class="gd-input" name="quests_done" type="number" min="0" max="99"></label>
             <div class="gd-row gd-span"><button class="gd-btn gd-btn-primary" type="submit">저장</button><button class="gd-btn" type="reset">비우기</button><span class="gd-msg" id="car-form-msg"></span></div>
           </form>
         </div>
@@ -578,7 +578,7 @@ html, body { margin: 0; background: #1A202E; }
       </div>
       <div class="gd-tablewrap gd-tall">
         <table>
-          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="car-rows"></th><th>코드</th><th>CAR(A)</th><th>B</th><th>서버</th><th>ENTRY</th><th>단계</th><th class="gd-num">퍼포</th><th class="gd-num">스피드</th><th class="gd-num">안전</th><th class="gd-num">퀘스트</th><th class="gd-num">선호</th><th>LIVE</th><th></th></tr></thead>
+          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="car-rows"></th><th>코드</th><th>CAR(A)</th><th>B</th><th>서버</th><th>ENTRY</th><th>단계</th><th class="gd-num">퍼포</th><th class="gd-num">스피드</th><th class="gd-num">안전</th><th class="gd-num">임무</th><th class="gd-num">선호</th><th>LIVE</th><th></th></tr></thead>
           <tbody data-draw="car-rows" id="car-rows"></tbody>
         </table>
       </div>
@@ -936,7 +936,7 @@ function gdNextGoal(c) {
   if (c.speed < 20) return { key: 'speed', text: '스피드 20' };
   if (c.safety < 20) return { key: 'safety', text: '안전 20' };
   if (c.perf < 20) return { key: 'perf', text: '퍼포먼스 20' };
-  return { key: null, text: '퀘스트 ' + Math.max(0, 2 - c.quests_done) + '개 더' };
+  return { key: null, text: '임무 ' + Math.max(0, 2 - c.quests_done) + '개 더' };
 }
 function gdSkill(v, active, max) {
   const wrap = document.createElement('span'); wrap.className = 'gd-skill';
@@ -1363,7 +1363,7 @@ dash.draw('lv-board', {
       if (n('lost')) { meta.append(' · '); meta.append(gdEl('span', 'bad', '끊김 ' + n('lost'))); } head.append(meta);
       const tw = document.createElement('div'); tw.className = 'gd-tablewrap';
       const tb = document.createElement('table'); tb.className = 'gd-lv';
-      tb.innerHTML = '<colgroup><col style="width:11%"><col style="width:20%"><col style="width:9%"><col style="width:15%"><col style="width:14%"><col style="width:7%"><col style="width:5%"><col style="width:6%"><col style="width:7%"><col style="width:8%"></colgroup><thead><tr><th>상태</th><th>RACER</th><th>단계</th><th>하는 일</th><th>기량</th><th>run</th><th class="gd-num">퀘스트</th><th>PIT</th><th class="gd-num">점수</th><th>마지막 소식</th></tr></thead>';
+      tb.innerHTML = '<colgroup><col style="width:11%"><col style="width:20%"><col style="width:9%"><col style="width:15%"><col style="width:14%"><col style="width:7%"><col style="width:5%"><col style="width:6%"><col style="width:7%"><col style="width:8%"></colgroup><thead><tr><th>상태</th><th>RACER</th><th>단계</th><th>하는 일</th><th>기량</th><th>run</th><th class="gd-num">임무</th><th>PIT</th><th class="gd-num">점수</th><th>마지막 소식</th></tr></thead>';
       const body = document.createElement('tbody');
       body.append(...cars.sort((a, b) => rank[a.run] - rank[b.run] || (a.code || '~').localeCompare(b.code || '~', undefined, { numeric: true })).map((c) => gdLvRow(c, m.now)));
       tb.append(body); tw.append(tb); wrap.append(head, tw); return wrap; }));
