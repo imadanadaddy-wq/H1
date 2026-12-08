@@ -110,6 +110,8 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-narrow { max-width: 640px; }
 .gd .gd-btn { appearance: none; font: inherit; font-size: 13.5px; font-weight: 600; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--v1-line); background: var(--v1-panel2); color: var(--v1-fg); cursor: pointer; }
 .gd .gd-btn:hover { border-color: var(--v1-accent); }
+.gd .gd-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.gd .gd-btn-lg { padding: 11px 20px; font-size: var(--cds-font-size-body); font-weight: 700; }
 .gd .gd-btn-primary { background: var(--v1-accent); border-color: var(--v1-accent); box-shadow: 0 0 18px rgba(138,66,218,.35); }
 .gd .gd-btn-primary:hover { filter: brightness(1.1); }
 .gd .gd-btn-danger { color: var(--v1-bad); }
@@ -158,7 +160,7 @@ html, body { margin: 0; background: #1A202E; }
     <nav class="gd-tabs" role="tablist" aria-label="페이지">
       <button class="gd-tab" role="tab" data-tab="main" aria-selected="true">MAIN<small>총괄</small></button>
       <button class="gd-tab" role="tab" data-tab="part" aria-selected="false">PART<small>리그 운영</small></button>
-      <button class="gd-tab" role="tab" data-tab="pit" aria-selected="false">PIT<small>CAR · COMPONENTS · BRAND</small></button>
+      <button class="gd-tab" role="tab" data-tab="pit" aria-selected="false">PIT<small>CAR · COMPONENTS · ENTRY</small></button>
     </nav>
     <button class="gd-btn gd-btn-sm gd-logout" id="logout-btn" type="button">나가기</button>
     <img class="gd-avatar" src="/img/avatar.png" alt="">
@@ -183,6 +185,12 @@ html, body { margin: 0; background: #1A202E; }
       <h1>V1 LEAGUE</h1>
       <p class="gd-lede">리그 <b data-draw="lede-leagues" data-source="leagues" class="dash-skeleton">—</b>개에서 ENTRY <b data-draw="lede-entries" data-source="totals" data-field="entries" data-row="0" class="dash-skeleton">—</b>개, 레이서 <b data-draw="lede-cars" data-source="totals" data-field="cars" data-row="0" class="dash-skeleton">—</b>대가 달리고 있어요. TOWER 확인을 기다리는 ENTRY <b data-draw="lede-pending" data-source="totals" data-field="pending" data-row="0" class="dash-skeleton">—</b>개, 손봐야 할 부품 <b data-draw="lede-parts" data-source="totals" data-field="bad_parts" data-row="0" class="dash-skeleton">—</b>개가 있어요.</p>
       <p class="gd-sub" style="margin:0" data-draw="hero-hint">—</p>
+      <div class="gd-actions">
+        <button class="gd-btn gd-btn-primary gd-btn-lg" data-go="pit-cars" data-focus="car-paste">+ CAR 추가하기</button>
+        <button class="gd-btn gd-btn-primary gd-btn-lg" data-go="pit-components" data-focus="comp-paste">+ COMPONENTS 추가하기</button>
+        <button class="gd-btn gd-btn-primary gd-btn-lg" data-go="pit-entries" data-focus="auto-form">+ ENTRY 만들기</button>
+        <button class="gd-btn gd-btn-lg" data-go="pit-leagues" data-focus="league-form">+ 리그 만들기</button>
+      </div>
     </div>
   </header>
 
@@ -273,7 +281,7 @@ html, body { margin: 0; background: #1A202E; }
         <table data-source="entries" data-row-key="entry">
           <thead><tr>
             <th>코드</th>
-            <th>BRAND</th>
+            <th>ENTRY</th>
             <th>TOWER 확인</th>
             <th>레이서 A · B · C</th>
             <th>15레벨 이상</th>
@@ -340,17 +348,17 @@ html, body { margin: 0; background: #1A202E; }
     <nav class="gd-subtabs" aria-label="PIT 메뉴">
       <button class="gd-subtab" data-sub="pit-cars" aria-selected="true">CAR</button>
       <button class="gd-subtab" data-sub="pit-components" aria-selected="false">COMPONENTS</button>
-      <button class="gd-subtab" data-sub="pit-entries" aria-selected="false">BRAND (ENTRY)</button>
+      <button class="gd-subtab" data-sub="pit-entries" aria-selected="false">ENTRY 만들기</button>
       <button class="gd-subtab" data-sub="pit-leagues" aria-selected="false">LEAGUE</button>
     </nav>
 
     <div id="pit-cars" class="gd-sub-page">
       <div class="gd-two">
         <div class="gd-card">
-          <h2>CAR 한꺼번에 넣기</h2>
+          <h2>CAR 추가하기 (여러 줄 붙여 넣기)</h2>
           <p class="gd-sub">한 줄에 하나씩 붙여 넣으세요. <code>A:B:C:D:E:F</code> 형식이면 <b>A:B만 저장</b>하고 나머지는 버려요. A가 CAR 이름, B는 가려서 저장돼요. 이미 있는 이름은 B만 새로 바뀌어요.</p>
           <textarea class="gd-input gd-paste" id="car-paste" rows="7" placeholder="name1:value1:...&#10;name2:value2"></textarea>
-          <div class="gd-row gd-mt"><button class="gd-btn gd-btn-primary" id="car-import">가져오기</button><span class="gd-msg" id="car-import-msg"></span></div>
+          <div class="gd-row gd-mt"><button class="gd-btn gd-btn-primary" id="car-import">+ CAR 추가하기</button><span class="gd-msg" id="car-import-msg"></span></div>
         </div>
         <div class="gd-card">
           <h2>CAR 하나 추가 · 수정</h2>
@@ -387,10 +395,10 @@ html, body { margin: 0; background: #1A202E; }
     <div id="pit-components" class="gd-sub-page" hidden>
       <div class="gd-two">
         <div class="gd-card">
-          <h2>COMPONENTS 한꺼번에 넣기</h2>
+          <h2>COMPONENTS 추가하기 (여러 줄 붙여 넣기)</h2>
           <p class="gd-sub">한 줄에 하나씩 <code>A:B:C:D</code> 형식으로 붙여 넣으세요. <b>네 칸 모두 저장</b>하고, 화면에는 A:B:C만 보이고 D는 가려요.</p>
           <textarea class="gd-input gd-paste" id="comp-paste" rows="7" placeholder="a:b:c:d"></textarea>
-          <div class="gd-row gd-mt"><button class="gd-btn gd-btn-primary" id="comp-import">가져오기</button><span class="gd-msg" id="comp-import-msg"></span></div>
+          <div class="gd-row gd-mt"><button class="gd-btn gd-btn-primary" id="comp-import">+ COMPONENTS 추가하기</button><span class="gd-msg" id="comp-import-msg"></span></div>
         </div>
         <div class="gd-card">
           <h2>등급 · 상태 수정</h2>
@@ -422,7 +430,7 @@ html, body { margin: 0; background: #1A202E; }
     <div id="pit-entries" class="gd-sub-page" hidden>
       <div class="gd-two">
         <div class="gd-card">
-          <h2>ENTRY 직접 묶기</h2>
+          <h2>ENTRY 하나 만들기</h2>
           <p class="gd-sub">CAR 3대 + COMPONENTS 1개. 목록에는 아직 ENTRY가 없는 것만 나와요. 이미 있는 이름으로 저장하면 그 ENTRY를 고쳐요.</p>
           <form id="entry-form" class="gd-form">
             <label class="gd-span">ENTRY 이름<input class="gd-input" name="name" required></label>
@@ -438,15 +446,15 @@ html, body { margin: 0; background: #1A202E; }
           <datalist id="dl-free-comps" data-draw="dl-free-comps"></datalist>
         </div>
         <div class="gd-card">
-          <h2>자동 묶기</h2>
+          <h2>ENTRY 자동으로 만들기</h2>
           <p class="gd-sub">ENTRY가 없는 CAR를 넣은 순서대로 3대씩, 남은 COMPONENTS를 1개씩 붙여서 한 번에 만들어요.</p>
           <form id="auto-form" class="gd-form">
-            <label>이름 앞부분<input class="gd-input" name="prefix" value="BRAND-"></label>
+            <label>이름 앞부분<input class="gd-input" name="prefix" value="ENTRY-"></label>
             <label>시작 번호<input class="gd-input" name="start" type="number" min="1" value="1"></label>
             <label>최대 개수<input class="gd-input" name="max" type="number" min="1" placeholder="가능한 만큼"></label>
             <label>리그<select class="dash-select gd-league-select" name="league" data-draw="league-opts-b"></select></label>
             <p class="gd-meta gd-span" data-draw="auto-possible">—</p>
-            <div class="gd-row gd-span"><button class="gd-btn gd-btn-primary" type="submit">자동 묶기</button><span class="gd-msg" id="auto-msg"></span></div>
+            <div class="gd-row gd-span"><button class="gd-btn gd-btn-primary" type="submit">+ ENTRY 자동으로 만들기</button><span class="gd-msg" id="auto-msg"></span></div>
           </form>
         </div>
       </div>
@@ -466,7 +474,7 @@ html, body { margin: 0; background: #1A202E; }
       </div>
       <div class="gd-tablewrap gd-tall">
         <table>
-          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="entry-rows"></th><th>코드</th><th>BRAND</th><th>리그</th><th>TOWER</th><th>확인</th><th>레이서</th><th>COMPONENTS</th><th></th></tr></thead>
+          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="entry-rows"></th><th>코드</th><th>ENTRY</th><th>리그</th><th>TOWER</th><th>확인</th><th>레이서</th><th>COMPONENTS</th><th></th></tr></thead>
           <tbody data-draw="entry-rows" id="entry-rows"></tbody>
         </table>
       </div>
@@ -478,7 +486,7 @@ html, body { margin: 0; background: #1A202E; }
         <p class="gd-sub">리그마다 ENTRY 10~15개가 보통이에요. 범위를 벗어나면 표에서 노란색으로 보여요.</p>
         <form id="league-form" class="gd-form">
           <label>리그 번호<input class="gd-input" name="no" type="number" min="1" required></label>
-          <label>브랜드 이름 (선택)<input class="gd-input" name="brand" placeholder="예: Ferrari"></label>
+          <label>리그 이름 (선택)<input class="gd-input" name="brand" placeholder="예: Ferrari"></label>
           <label>TOWER<input class="gd-input" name="tower"></label>
           <div class="gd-row gd-span"><button class="gd-btn gd-btn-primary" type="submit">저장</button><button class="gd-btn" type="reset">비우기</button><span class="gd-msg" id="league-form-msg"></span></div>
         </form>
@@ -929,6 +937,10 @@ document.querySelectorAll('.gd-subtab').forEach((b) => b.addEventListener('click
   document.querySelectorAll('.gd-subtab').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
   document.querySelectorAll('.gd-sub-page').forEach((p) => { p.hidden = p.id !== b.dataset.sub; });
   dash.setLink('pit');
+}));
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
+  gdOpen('pit'); document.querySelector('.gd-subtab[data-sub="' + b.dataset.go + '"]').click();
+  const f = document.getElementById(b.dataset.focus); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = f.matches('input,textarea') ? f : f.querySelector('input,textarea'); if (i) setTimeout(() => i.focus({ preventScroll: true }), 300); }
 }));
 
 /* 로그인 */
