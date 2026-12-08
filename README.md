@@ -33,6 +33,9 @@ HERV DASH 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받�
 - LIVE 줄에 그 계정의 COMPONENTS와 HERV DASH 그룹(ENTRY 후보, 계정 3개)도 같이 남아요
 - 받은 그대로는 `DATA_DIR/live.json`에 남고 `GET /api/live`로 볼 수 있어요
 
+### CAR / COMPONENTS / ENTRY는 여기가 기준
+계정(CAR) · 프록시(COMPONENTS) · 그룹(ENTRY)은 여기서만 만들어요. HERV DASH가 `GET /api/all`을 15초마다 읽어서 게임 쪽(계정 · 프록시 · 그룹)으로 바꿔 넣고, 컨트롤러에 내려보내요. V1은 보내는 일을 하지 않아요. 리그에 등록된 ENTRY만 그룹이 되고(그룹 이름 = ENTRY 번호, 예 `1-3`), TOWER가 `반려`한 ENTRY는 빠져요.
+
 ### 이름 바꾸기: `naming.json`
 HERV DASH 이름(왼쪽)을 화면 이름(오른쪽)으로 바꾸는 표예요. 오른쪽만 고치고 재배포하면 돼요.
 바꾸는 일은 HERV DASH가 해요: HERV DASH가 `GET /api/naming`으로 이 표를 읽어 가서(5분마다 새로 읽음) 이름 · 단계 · 레벨을 넣을 기량(`level_to`)까지 정한 줄을 보내요. 여기(V1)는 받은 줄을 저장하고 CAR 기량 · 퀘스트만 반영해요.
