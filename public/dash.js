@@ -23,12 +23,12 @@
     const expected = new Set(schedule0.filter((s) => s.car && s.kind !== 'SPARE 부족' && [hNow, hNow + 24, hNow - 24].some((h) => s.start <= h && h < s.end)).map((s) => s.car));
     const liveOn = (x) => !!x && now - new Date(x.at).getTime() <= LIVE_OK_MS;
     const runOf = (name) => { const x = liveBy.get(name); const on = liveOn(x);
-      return on ? (x.activity === 'leveling' ? 'run' : 'idle') : expected.has(name) ? 'lost' : 'off'; };
+      return on ? (x.activity === 'running' ? 'run' : 'idle') : expected.has(name) ? 'lost' : 'off'; };
     const cars = raw.cars.map((c) => {
       const e = carEntry.get(c.name);
       const code = codeOf(e) ? codeOf(e) + '-' + 'ABC'[e.cars.indexOf(c.name)] : null;
       return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, spare: !!c.spare, repair: inRepair(c), repair_until: c.repair_until || null, stage: c.spare ? 'SPARE' : stageOf(c, now),
-        preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, perf_trait: c.perf_trait || null, speed_trait: c.speed_trait || null, safety_trait: c.safety_trait || null, force: c.force || null, free_until: c.free_until || null, quests_done: c.quests_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null,
+        preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, perf_trait: c.perf_trait || null, speed_trait: c.speed_trait || null, safety_trait: c.safety_trait || null, force: c.force || null, free_until: c.free_until || null, missions_done: c.missions_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null,
         run: runOf(c.name), due: expected.has(c.name), points: (liveBy.get(c.name) || {}).points ?? (sc.cars[c.name] || {}).now ?? null, today: (sc.cars[c.name] || {}).today || 0, week: (sc.cars[c.name] || {}).week || [] };
     });
     const carMap = new Map(cars.map((c) => [c.car, c]));
@@ -44,7 +44,7 @@
       .sort((a, b) => a.no - b.no);
     const repairs = (raw.repairs || []).map((r) => ({ ...r, code: r.from_league && r.from_slot ? r.from_league + '-' + r.from_slot : null,
       reusable: new Date(r.reuse_at).getTime() <= now })).sort((a, b) => b.at.localeCompare(a.at));
-    const unknown = (raw.live || []).filter((x) => x.role === 'worker' && !carMap.has(x.name) && liveOn(x));
+    const unknown = (raw.live || []).filter((x) => !carMap.has(x.name) && liveOn(x));
     views = { leagues: lv, entries, cars, components, schedule, repairs, score: [sc], unknown, now: [{ at: now }] };
   }
 

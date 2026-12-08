@@ -1,12 +1,12 @@
 // V1 하루 트랙 스케줄: 서버(server.js, /api/schedule)와 화면(dash.js, PART 운영탭)이 같은 파일을 써요.
-// 허브(HERV DASH)는 /api/schedule을 읽어서 그 차례대로 게임을 켜고 꺼요. 스케줄 규칙은 여기만 고치면 돼요.
+// 허브(HERV DASH)는 /api/schedule을 읽어서 그 차례대로 RACER를 트랙에 올리고 내려요. 스케줄 규칙은 여기만 고치면 돼요.
 (function (root) {
   const H = 3600 * 1000;
   function stageOf(c, now) {
     if (c.perf < 15) return 'NEWBIE';
     const readyAt = c.ready_at ? new Date(c.ready_at).getTime() : now;
     if (now - readyAt < 72 * H) return 'READY';
-    if (c.speed >= 20 && c.safety >= 20 && c.perf >= 20 && c.quests_done >= 2) return 'FINAL DAY';
+    if (c.speed >= 20 && c.safety >= 20 && c.perf >= 20 && c.missions_done >= 2) return 'FINAL DAY';
     return 'CHALLENGE WEEK';
   }
   function compStatus(cond) { return cond < 50 ? '교체 필요' : cond < 65 ? '점검 필요' : '정상'; }
