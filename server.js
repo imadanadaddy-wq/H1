@@ -237,7 +237,42 @@ const SKILLS = new Set(['perf', 'speed', 'safety']);
 let live = {};
 function liveFile() { return path.join(DATA_DIR, 'live.json'); }
 function loadLive() { try { live = JSON.parse(fs.readFileSync(liveFile(), 'utf8')) || {}; } catch { live = {}; } }
-function saveLive() { const tmp = liveFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(live)); fs.renameSync(tmp, liveFile()); }
+function writeJson(f, v) { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(v)); fs.renameSync(tmp, f); }
+// 허브가 1초마다 보내서, 파일은 5초에 한 번만 써요 (메모리는 바로 바뀜)
+let liveDirty = null;
+function saveLive() {
+  if (liveDirty) return;
+  liveDirty = setTimeout(() => { liveDirty = null; writeJson(liveFile(), live); writeJson(scoreFile(), score); }, 5000);
+}
+
+/* ---------- 점수 기록: 허브가 1만 = 1점으로 바꿔 보낸 점수를 CAR마다 하루(UTC) 시작 · 마지막 값으로 남겨요 ---------- */
+// days: { 'YYYY-MM-DD': { car: [시작 점수, 마지막 점수] } }, 14일만 보관. 오늘 얻은 점수 = 마지막 - 시작
+const SCORE_DAYS = 14;
+let score = { days: {} };
+function scoreFile() { return path.join(DATA_DIR, 'score.json'); }
+function loadScore() { try { score = JSON.parse(fs.readFileSync(scoreFile(), 'utf8')) || { days: {} }; if (!score.days) score.days = {}; } catch { score = { days: {} }; } }
+function notePoints(car, pts, atMs) {
+  if (pts == null) return;
+  const day = new Date(atMs).toISOString().slice(0, 10);
+  const d = score.days[day] || (score.days[day] = {});
+  if (!d[car]) d[car] = [pts, pts]; else d[car][1] = pts;
+  const keys = Object.keys(score.days).sort();
+  for (const k of keys.slice(0, Math.max(0, keys.length - SCORE_DAYS))) delete score.days[k];
+}
+// 화면용: CAR마다 지금 점수, 오늘 얻은 점수, 지난 7일 하루씩 얻은 점수 (오늘이 마지막)
+function scoreView(now) {
+  const days = [];
+  for (let i = 6; i >= 0; i--) days.push(new Date(now - i * 86400000).toISOString().slice(0, 10));
+  const cars = {};
+  for (const [name, r] of Object.entries(live)) if (r.role === 'worker' && r.points != null) cars[name] = { now: r.points, today: 0, week: days.map(() => 0) };
+  days.forEach((day, i) => {
+    for (const [car, [a, b]] of Object.entries(score.days[day] || {})) {
+      const c = cars[car] || (cars[car] = { now: null, today: 0, week: days.map(() => 0) });
+      const gain = Math.max(0, b - a); c.week[i] = gain; if (i === 6) c.today = gain;
+    }
+  });
+  return { days, cars };
+}
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const opt = (v, max) => str(v, max) || null;
 
@@ -301,6 +336,7 @@ function feed(rows, components) {
       if (rec.level_to && rec.level != null && rec.level >= 1) up[rec.level_to] = rec.level;
       if (rec.quests != null && rec.quests > (car.quests_done || 0)) up.quests_done = rec.quests;
       if (Object.keys(up).length > 1) updates.push(up);
+      notePoints(name, rec.points, new Date(rec.at).getTime());
     }
     delete live[name]; live[name] = rec;
   }
@@ -373,6 +409,13 @@ function sendHub(req, res, body) {
   res.end(gz ? zlib.gzipSync(raw) : raw);
 }
 
+function sendGz(req, res, body) {
+  const raw = Buffer.from(JSON.stringify(body));
+  const gz = raw.length > 2048 && /gzip/i.test(req.headers['accept-encoding'] || '');
+  res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(gz ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}) });
+  res.end(gz ? zlib.gzipSync(raw) : raw);
+}
+
 /* ---------- http ---------- */
 const SECURITY = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 function send(res, code, body, type) {
@@ -416,11 +459,13 @@ async function api(req, res, parts) {
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') {
     const sched = scheduleNow();
-    if (!/[?&]hub=1/.test(req.url)) return send(res, 200, { ...db, live: Object.values(live), schedule: sched });
+    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(Date.now()), schedule: sched });
     return sendHub(req, res, { ...db, schedule: sched });
   }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
+  // 화면이 5초마다 읽는 실시간 현황: RACER 상태 줄과 점수 (gzip)
+  if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView(Date.now()) });
   if (col === 'feed' && req.method === 'POST') {
     const body = await readJson(req);
     const out = feed(body.rows || [], body.components);
@@ -456,6 +501,7 @@ function serveStatic(req, res, urlPath) {
 
 init();
 loadLive();
+loadScore();
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });

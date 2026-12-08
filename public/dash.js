@@ -2,6 +2,7 @@
 // Loads /api/all, derives the joined views the page draws from, and exposes admin write helpers.
 (function () {
   const H = 3600 * 1000;
+  const LIVE_OK_MS = 60 * 1000;   /* 허브는 안 바뀐 RACER도 30초마다 다시 보내요: 60초 넘게 소식이 없으면 끊김 */
   let raw = null, status = 'loading', views = {}, scheduled = false;
   const calcs = {}, draws = [], listeners = [];
 
@@ -15,11 +16,20 @@
     raw.entries.forEach((e) => { e.cars.forEach((c) => carEntry.set(c, e)); compEntry.set(e.component, e); });
     const codeOf = (e) => (e && e.league && e.slot ? e.league + '-' + e.slot : null);
     const liveBy = new Map((raw.live || []).map((x) => [x.name, x]));
+    const sc = raw.score && raw.score.cars ? raw.score : { days: [], cars: {} };
+    /* 지금 스케줄상 달려야 하는 CAR (오늘 UTC 시간으로) */
+    const schedule0 = window.V1Schedule.build(raw.cars.filter((c) => !inRepair(c)), raw.entries, now);
+    const hNow = (now % 86400000) / 3600000;
+    const expected = new Set(schedule0.filter((s) => s.car && s.kind !== 'SPARE 부족' && [hNow, hNow + 24, hNow - 24].some((h) => s.start <= h && h < s.end)).map((s) => s.car));
+    const liveOn = (x) => !!x && now - new Date(x.at).getTime() <= LIVE_OK_MS;
+    const runOf = (name) => { const x = liveBy.get(name); const on = liveOn(x);
+      return on ? (x.activity === 'leveling' ? 'run' : 'idle') : expected.has(name) ? 'lost' : 'off'; };
     const cars = raw.cars.map((c) => {
       const e = carEntry.get(c.name);
       const code = codeOf(e) ? codeOf(e) + '-' + 'ABC'[e.cars.indexOf(c.name)] : null;
       return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, spare: !!c.spare, repair: inRepair(c), repair_until: c.repair_until || null, stage: c.spare ? 'SPARE' : stageOf(c, now),
-        preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, quests_done: c.quests_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null };
+        preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, quests_done: c.quests_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null,
+        run: runOf(c.name), due: expected.has(c.name), points: (liveBy.get(c.name) || {}).points ?? (sc.cars[c.name] || {}).now ?? null, today: (sc.cars[c.name] || {}).today || 0, week: (sc.cars[c.name] || {}).week || [] };
     });
     const carMap = new Map(cars.map((c) => [c.car, c]));
     const entries = raw.entries.map((e) => ({ entry: e.name, code: codeOf(e), slot: e.slot, league: e.league, component: e.component, cars: e.cars }))
@@ -28,13 +38,14 @@
       const e = compEntry.get(p.name);
       return { component: p.name, a: p.a, b: p.b, c: p.c, d: p.d, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, grade: p.grade, condition: p.condition, status: compStatus(p.condition), repair: inRepair(p), repair_until: p.repair_until || null };
     });
-    const schedule = window.V1Schedule.build(raw.cars.filter((c) => !inRepair(c)), raw.entries, now);
+    const schedule = schedule0;
     schedule.forEach((s) => { const c = carMap.get(s.car); s.code = c && c.code; if (s.from_car) { const f = carMap.get(s.from_car); s.from_code = f && f.code; } });
     const lv = raw.leagues.map((l) => ({ league: l.name, no: l.no, brand: l.brand || '', label: l.no + (l.brand ? ' · ' + l.brand : '') }))
       .sort((a, b) => a.no - b.no);
     const repairs = (raw.repairs || []).map((r) => ({ ...r, code: r.from_league && r.from_slot ? r.from_league + '-' + r.from_slot : null,
       reusable: new Date(r.reuse_at).getTime() <= now })).sort((a, b) => b.at.localeCompare(a.at));
-    views = { leagues: lv, entries, cars, components, schedule, repairs };
+    const unknown = (raw.live || []).filter((x) => x.role === 'worker' && !carMap.has(x.name) && liveOn(x));
+    views = { leagues: lv, entries, cars, components, schedule, repairs, score: [sc], unknown, now: [{ at: now }] };
   }
 
   let build = null;
@@ -124,5 +135,15 @@
   window.v1 = { admin, reload, stageOf };
   let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(schedule, 150); });
   setInterval(() => { if (!document.hidden && !document.querySelector('.gd-admin-busy')) reload(); }, 60000);
+  /* 실시간 현황: 5초마다 RACER 상태 줄과 점수만 새로 읽어요 */
+  function pollNow() {
+    if (status !== 'ok' || !raw || document.hidden || document.querySelector('.gd-admin-busy')) return;
+    const tok = localStorage.getItem('v1-admin-token') || '';
+    fetch('/api/now', { cache: 'no-store', headers: tok ? { Authorization: 'Bearer ' + tok } : {} })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!d || !raw) return; raw.live = d.live; raw.score = d.score; derive(); schedule(); })
+      .catch(() => {});
+  }
+  setInterval(pollNow, 5000);
   reload();
 })();

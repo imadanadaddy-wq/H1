@@ -51,6 +51,12 @@ ENTRY를 사람이 승인하는 단계는 없어요. 리그에 넣은 ENTRY는 �
 - COMPONENTS와 멈춘 SPARE CAR는 보고 7일 뒤 다시 쓸 수 있어요. 고장 난 ENTRY의 CAR 3대는 REPAIR에 남아요.
 - REPAIR는 화면에서 고칠 수 없고 고장 신호로만 생겨요.
 
+### LIVE · SCORE 탭과 실시간 표시
+- 화면은 1분마다 전체를, 5초마다 `GET /api/now`(RACER 상태 줄 + 점수, gzip)만 새로 읽어요.
+- RACER 상태: 60초 안에 소식이 있으면 러닝(하는 일이 러닝) 또는 대기 · 휴식, PART 스케줄상 지금 달려야 하는데 60초 넘게 소식이 없으면 끊김, 소식은 있는데 지금 스케줄에 없으면 스케줄 밖이에요.
+- MAIN `ENTRY 한눈에` 칸, LEAGUE 카드, PART `ENTRY 현황` 칩은 단계 색 그대로에 흰 테두리(러닝) · 옅은 테두리(대기 · 휴식) · 빨간 테두리(끊김)를 겹쳐 보여요.
+- SCORE: 허브가 메소와 주문서 값을 1만 = 1점으로 바꿔 보낸 점수예요. CAR마다 하루(UTC) 처음 · 마지막 점수를 `score.json`에 14일 남기고, 오늘 · 어제 · 7일 동안 얻은 점수와 CAR · ENTRY · LEAGUE 순위를 보여요. PART `ENTRY 현황`의 점수칸은 A·B·C 합계예요.
+
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`으로 저장돼요.
 
