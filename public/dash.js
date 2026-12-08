@@ -64,6 +64,14 @@
     views = { leagues: lv, entries, cars, components, schedule };
   }
 
+  let build = null;
+  function checkBuild() {
+    fetch('/health', { cache: 'no-store' }).then((r) => r.json()).then((j) => {
+      if (!j.build) return; if (build && build !== j.build) location.reload(); build = j.build;
+    }).catch(() => {});
+  }
+  checkBuild(); setInterval(checkBuild, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
   function reload() {
     if (!sessionStorage.getItem('v1-gate')) { status = 'gate'; schedule(); return Promise.resolve(); }
     const tok = localStorage.getItem('v1-admin-token') || '';

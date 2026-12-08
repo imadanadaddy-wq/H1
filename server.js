@@ -255,6 +255,7 @@ async function api(req, res, parts) {
   return send(res, 405, { error: 'method not allowed' });
 }
 
+const BUILD = process.env.RAILWAY_DEPLOYMENT_ID || process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now());
 function serveStatic(req, res, urlPath) {
   let rel = decodeURIComponent(urlPath);
   if (rel === '/' || rel === '') rel = '/index.html';
@@ -262,7 +263,7 @@ function serveStatic(req, res, urlPath) {
   if (!f.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'forbidden', 'text/plain');
   fs.readFile(f, (err, buf) => {
     if (err) return send(res, 404, 'not found', 'text/plain');
-    res.writeHead(200, { ...SECURITY, 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { ...SECURITY, 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': path.extname(f) === '.html' ? 'no-store' : 'no-cache' });
     res.end(buf);
   });
 }
@@ -270,7 +271,7 @@ function serveStatic(req, res, urlPath) {
 init();
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  if (url.pathname === '/health') return send(res, 200, { ok: true });
+  if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });
   const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+))?$/);
   if (m) return api(req, res, [m[1], m[2]]).catch((e) => send(res, e.code || 500, { error: e instanceof Bad ? e.message : '서버 오류' }));
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
