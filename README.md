@@ -6,8 +6,15 @@ V1 리그 운영 대시보드 (MAIN / PART / PIT). 메인 게임은 따로 있�
 - `server.js` : 의존성 없는 Node 서버. 정적 페이지(`public/`)와 데이터 API(`/api/*`)를 제공
 - `public/` : 대시보드 화면 (`index.html`, `dash.js`, d3)
 
-## 로그인
-사이트와 모든 데이터는 로그인해야 보여요. 로그인 토큰 = 서버 환경 변수 `API_TOKEN`.
+## 들어가기
+첫 화면의 V 로고를 다섯 번 누르면 들어가요.
+- 테스트 기간: 환경 변수 `OPEN_ACCESS=1` 이면 토큰 없이 읽기/쓰기가 열려 있어요
+- 테스트가 끝나면 `OPEN_ACCESS`를 지우세요. 그러면 로고 다섯 번 뒤에 토큰(`API_TOKEN`)을 물어보고, API도 토큰이 있어야만 열려요
+
+## 코드
+- 리그는 번호로 관리 (브랜드 이름은 선택, 예: `3 · Ferrari`)
+- ENTRY는 리그 안 순번이 자동으로 붙어요: `1-3` = 1번 리그 3번째 ENTRY
+- ENTRY 안의 차는 `1-3-A`, `1-3-B`, `1-3-C`
 
 ## 입력 (PIT)
 - CAR: `A:B:C:D:E:F` 줄을 붙여 넣으면 A:B만 저장 (A = 이름, B = 가려서 저장)
@@ -19,7 +26,7 @@ V1 리그 운영 대시보드 (MAIN / PART / PIT). 메인 게임은 따로 있�
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`으로 저장돼요.
 
-## API (모두 `Authorization: Bearer <API_TOKEN>` 필요)
+## API (`OPEN_ACCESS`가 꺼져 있으면 `Authorization: Bearer <API_TOKEN>` 필요)
 - `GET /api/all` : 전체
 - `GET /api/<컬렉션>` : leagues, cars, components, entries
 - `POST /api/<컬렉션>/upsert` `{ "rows": [...] }` : 이름 기준으로 추가/수정. CAR·COMPONENTS는 `{ "line": "A:B:..." }` 도 가능. 이름 바꾸기는 `"_from": "옛이름"`
@@ -37,6 +44,7 @@ curl -X POST https://h1-v1.up.railway.app/api/cars/upsert \
 - `PORT` : Railway가 자동으로 넣어줌
 - `DATA_DIR` : 데이터 폴더 (`/data`)
 - `API_TOKEN` : 로그인 겸 API 토큰
+- `OPEN_ACCESS` : `1`이면 토큰 없이 열림 (테스트용)
 
 ## 로컬 실행
 ```bash

@@ -27,6 +27,17 @@ function init() {
     if (fresh || !fs.existsSync(file(c))) db[c] = [];
     else { try { db[c] = JSON.parse(fs.readFileSync(file(c), 'utf8')); } catch { db[c] = []; } }
   }
+  // 예전 이름 리그 → 번호 리그로 옮기기
+  let next = Math.max(0, ...db.leagues.filter((l) => l.no).map((l) => l.no)) + 1;
+  const ren = new Map();
+  db.leagues = db.leagues.map((l) => {
+    if (l.no) return l;
+    const n = /^\d+$/.test(l.name) ? Number(l.name) : next++;
+    ren.set(l.name, String(n));
+    return { name: String(n), no: n, brand: /^\d+$/.test(l.name) ? '' : l.name, tower: l.tower || '' };
+  });
+  if (ren.size) db.entries.forEach((e) => { if (ren.has(e.league)) e.league = ren.get(e.league); });
+  assignSlots();
   if (fresh) {
     for (const old of ['schedule.json']) { try { fs.unlinkSync(path.join(DATA_DIR, old)); } catch {} }
     COLLECTIONS.forEach(save);
@@ -56,9 +67,12 @@ const iso = (v) => {
 };
 const byName = (c) => new Map(db[c].map((r) => [r.name, r]));
 
-function cleanLeague(r) {
-  const name = str(r.name); if (!name) throw new Bad('리그 이름이 비어 있어요');
-  return { name, tower: str(r.tower) };
+function cleanLeague(r, prev) {
+  // 리그는 번호로 관리. 브랜드 이름은 선택
+  const get = (k) => (r[k] !== undefined ? r[k] : prev ? prev[k] : undefined);
+  const no = int(get('no') !== undefined ? get('no') : r.name, 1, 9999, null);
+  if (!no) throw new Bad('리그 번호가 필요해요');
+  return { name: String(no), no, brand: str(get('brand'), 40), tower: str(get('tower')) };
 }
 function cleanCar(r, prev) {
   // 붙여넣기 줄 A:B:C:D:E:F 에서 A:B만 저장 (A = 이름, B = 비밀값)
@@ -101,10 +115,13 @@ function cleanEntry(r, prev) {
   const component = str(get('component'));
   const league = str(get('league')) || null;
   const check = str(get('tower_check')) || '검토 중';
+  // 리그 안 순번(1-1의 뒤 숫자). 리그가 바뀌면 새로 매김
+  let slot = r.slot !== undefined ? int(r.slot, 1, 9999, null) : prev && prev.league === league ? prev.slot || null : null;
+  if (!league) slot = null;
   if (cars.length !== 3 || new Set(cars).size !== 3) throw new Bad(name + ': CAR는 서로 다른 3대여야 해요');
   if (!component) throw new Bad(name + ': COMPONENTS 1개가 필요해요');
   if (!['승인', '검토 중', '반려'].includes(check)) throw new Bad(name + ': TOWER 확인은 승인/검토 중/반려 중 하나');
-  return { name, league, tower_check: check, cars, component };
+  return { name, league, tower_check: check, cars, component, slot };
 }
 const CLEAN = { leagues: cleanLeague, cars: cleanCar, components: cleanComponent, entries: cleanEntry };
 
@@ -124,6 +141,20 @@ function checkEntryRefs(entries) {
   }
 }
 
+// 리그마다 ENTRY 순번을 1부터 겹치지 않게 채움 (이미 있는 번호는 유지)
+function assignSlots() {
+  const used = new Map();
+  for (const e of db.entries) {
+    if (!e.league) { e.slot = null; continue; }
+    const u = used.get(e.league) || new Set(); used.set(e.league, u);
+    if (e.slot && !u.has(e.slot)) u.add(e.slot); else e.slot = null;
+  }
+  for (const e of db.entries) {
+    if (!e.league || e.slot) continue;
+    const u = used.get(e.league); let n = 1; while (u.has(n)) n++; e.slot = n; u.add(n);
+  }
+}
+
 /* rows: upsert by name. rename: {from, to} handled via r._from */
 function upsert(col, rows) {
   if (!Array.isArray(rows)) throw new Bad('rows는 배열이어야 해요');
@@ -134,6 +165,7 @@ function upsert(col, rows) {
     let key = str(raw && raw.name);
     if (col === 'cars' && raw && raw.line != null) key = String(raw.line).trim().split(':')[0];
     if (col === 'components' && raw && raw.line != null) key = String(raw.line).trim().split(':').slice(0, 4).join(':');
+    if (col === 'leagues' && raw && raw.no != null && !raw.name) key = String(raw.no);
     const prev = map.get(from || key);
     const row = CLEAN[col](raw || {}, prev);
     if (from && from !== row.name) {
@@ -160,7 +192,8 @@ function upsert(col, rows) {
   const before = { [col]: db[col], entries: db.entries };
   db[col] = next; if (col !== 'entries') db.entries = entries;
   try { checkEntryRefs(db.entries); } catch (e) { db[col] = before[col]; db.entries = before.entries; throw e; }
-  save(col); if (col !== 'entries' && renames.length) save('entries');
+  assignSlots();
+  save(col); save('entries');
   return { ok: true, count: rows.length, total: db[col].length };
 }
 
@@ -173,8 +206,9 @@ function remove(col, names) {
   }
   const before = db[col].length;
   db[col] = db[col].filter((r) => !set.has(r.name));
-  if (col === 'leagues') { db.entries = db.entries.map((e) => (set.has(e.league) ? { ...e, league: null } : e)); save('entries'); }
-  save(col);
+  if (col === 'leagues') db.entries = db.entries.map((e) => (set.has(e.league) ? { ...e, league: null, slot: null } : e));
+  assignSlots();
+  save(col); save('entries');
   return { ok: true, removed: before - db[col].length };
 }
 
@@ -184,7 +218,10 @@ function send(res, code, body, type) {
   res.writeHead(code, { ...SECURITY, 'Content-Type': type || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
+// 테스트 기간: OPEN_ACCESS=1 이면 토큰 없이 읽기/쓰기 허용. 변수를 지우면 다시 토큰 필요
+const OPEN_ACCESS = process.env.OPEN_ACCESS === '1';
 function authorized(req) {
+  if (OPEN_ACCESS) return true;
   if (!API_TOKEN) return false;
   const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   const a = Buffer.from(got), b = Buffer.from(API_TOKEN);

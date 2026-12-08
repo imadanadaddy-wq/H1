@@ -41,27 +41,33 @@
     const leagues = new Map(raw.leagues.map((l) => [l.name, l]));
     const carEntry = new Map(), compEntry = new Map();
     raw.entries.forEach((e) => { e.cars.forEach((c) => carEntry.set(c, e)); compEntry.set(e.component, e); });
+    const codeOf = (e) => (e && e.league && e.slot ? e.league + '-' + e.slot : null);
     const cars = raw.cars.map((c) => {
       const e = carEntry.get(c.name);
-      return { car: c.name, secret: c.secret, entry: e ? e.name : null, league: e ? e.league : null, server: c.server, stage: stageOf(c, now),
+      const code = codeOf(e) ? codeOf(e) + '-' + 'ABC'[e.cars.indexOf(c.name)] : null;
+      return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, stage: stageOf(c, now),
         preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, quests_done: c.quests_done, ready_at: c.ready_at };
     });
     const carMap = new Map(cars.map((c) => [c.car, c]));
-    const entries = raw.entries.map((e) => ({ entry: e.name, league: e.league, tower: e.league && leagues.get(e.league) ? leagues.get(e.league).tower : '',
-      tower_check: e.tower_check, component: e.component, cars: e.cars }));
+    const entries = raw.entries.map((e) => ({ entry: e.name, code: codeOf(e), slot: e.slot, league: e.league, tower: e.league && leagues.get(e.league) ? leagues.get(e.league).tower : '',
+      tower_check: e.tower_check, component: e.component, cars: e.cars }))
+      .sort((a, b) => (Number(a.league) || 1e9) - (Number(b.league) || 1e9) || (a.slot || 0) - (b.slot || 0) || a.entry.localeCompare(b.entry));
     const components = raw.components.map((p) => {
       const e = compEntry.get(p.name);
-      return { component: p.name, a: p.a, b: p.b, c: p.c, d: p.d, entry: e ? e.name : null, league: e ? e.league : null, grade: p.grade, condition: p.condition, status: compStatus(p.condition) };
+      return { component: p.name, a: p.a, b: p.b, c: p.c, d: p.d, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, grade: p.grade, condition: p.condition, status: compStatus(p.condition) };
     });
     const schedule = [];
     raw.entries.forEach((e) => { const cs = e.cars.map((n) => carMap.get(n)).filter(Boolean); if (cs.length === 3) schedule.push(...buildSchedule(e.name, cs)); });
-    views = { leagues: raw.leagues.map((l) => ({ league: l.name, tower: l.tower })), entries, cars, components, schedule };
+    schedule.forEach((s) => { const c = carMap.get(s.car); s.code = c && c.code; if (s.from_car) { const f = carMap.get(s.from_car); s.from_code = f && f.code; } });
+    const lv = raw.leagues.map((l) => ({ league: l.name, no: l.no, brand: l.brand || '', tower: l.tower, label: l.no + (l.brand ? ' · ' + l.brand : '') }))
+      .sort((a, b) => a.no - b.no);
+    views = { leagues: lv, entries, cars, components, schedule };
   }
 
   function reload() {
-    const tok = localStorage.getItem('v1-admin-token');
-    if (!tok) { status = 'login'; raw = null; schedule(); return Promise.resolve(); }
-    return fetch('/api/all', { cache: 'no-store', headers: { Authorization: 'Bearer ' + tok } })
+    if (!sessionStorage.getItem('v1-gate')) { status = 'gate'; schedule(); return Promise.resolve(); }
+    const tok = localStorage.getItem('v1-admin-token') || '';
+    return fetch('/api/all', { cache: 'no-store', headers: tok ? { Authorization: 'Bearer ' + tok } : {} })
       .then((r) => {
         if (r.status === 401) { localStorage.removeItem('v1-admin-token'); status = 'login'; raw = null; schedule(); throw new Error('login'); }
         if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
@@ -105,9 +111,11 @@
       if (!r.ok) throw new Error('토큰이 맞지 않아요');
       localStorage.setItem(TOKEN_KEY, t); await reload();
     },
-    logout() { localStorage.removeItem(TOKEN_KEY); reload(); },
+    logout() { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem('v1-gate'); reload(); },
+    enter() { sessionStorage.setItem('v1-gate', '1'); return reload(); },
     async call(col, action, body) {
-      const r = await fetch('/api/' + col + '/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + admin.token() }, body: JSON.stringify(body) });
+      const h = { 'Content-Type': 'application/json' }; if (admin.token()) h.Authorization = 'Bearer ' + admin.token();
+      const r = await fetch('/api/' + col + '/' + action, { method: 'POST', headers: h, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) { localStorage.removeItem(TOKEN_KEY); reload(); }
       if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
