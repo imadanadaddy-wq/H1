@@ -231,6 +231,7 @@ html, body { margin: 0; background: #1A202E; }
       <button class="gd-tab" role="tab" data-tab="main" aria-selected="true">MAIN<small>총괄</small></button>
       <button class="gd-tab" role="tab" data-tab="part" aria-selected="false">PART<small>리그 운영</small></button>
       <button class="gd-tab" role="tab" data-tab="pit" aria-selected="false">PIT<small>CAR · COMPONENTS · ENTRY</small></button>
+      <button class="gd-tab" role="tab" data-tab="repair" aria-selected="false">REPAIR<small>고장 처리</small></button>
     </nav>
     <span class="gd-utc" id="utc-clock" title="리그 기준 시간 UTC+0">UTC --:--</span>
       <button class="gd-btn gd-btn-sm gd-logout" id="logout-btn" type="button">나가기</button>
@@ -254,7 +255,7 @@ html, body { margin: 0; background: #1A202E; }
   <header id="top" class="gd-hero">
     <div class="gd-hero-text">
       <h1>V1 LEAGUE</h1>
-      <p class="gd-lede">리그 <b data-draw="lede-leagues" data-source="leagues" class="dash-skeleton">—</b>개에서 ENTRY <b data-draw="lede-entries" data-source="totals" data-field="entries" data-row="0" class="dash-skeleton">—</b>개, RACER <b data-draw="lede-cars" data-source="totals" data-field="cars" data-row="0" class="dash-skeleton">—</b>명이 달리고 있어요. TOWER 확인을 기다리는 ENTRY <b data-draw="lede-pending" data-source="totals" data-field="pending" data-row="0" class="dash-skeleton">—</b>개, 손봐야 할 부품 <b data-draw="lede-parts" data-source="totals" data-field="bad_parts" data-row="0" class="dash-skeleton">—</b>개가 있어요.</p>
+      <p class="gd-lede">리그 <b data-draw="lede-leagues" data-source="leagues" class="dash-skeleton">—</b>개에서 ENTRY <b data-draw="lede-entries" data-source="totals" data-field="entries" data-row="0" class="dash-skeleton">—</b>개, RACER <b data-draw="lede-cars" data-source="totals" data-field="cars" data-row="0" class="dash-skeleton">—</b>명이 달리고 있어요. REPAIR 중인 ENTRY <b data-draw="lede-repairs" class="dash-skeleton">—</b>개, 손봐야 할 부품 <b data-draw="lede-parts" data-source="totals" data-field="bad_parts" data-row="0" class="dash-skeleton">—</b>개가 있어요.</p>
       <p class="gd-sub" style="margin:0" data-draw="hero-hint">—</p>
       <div class="gd-actions">
         <button class="gd-btn gd-btn-primary gd-btn-lg" data-go="pit-cars" data-focus="car-paste">+ CAR 추가하기</button>
@@ -268,7 +269,7 @@ html, body { margin: 0; background: #1A202E; }
 
   <section id="main" class="gd-page">
     <div class="gd-sum" id="main-summary">
-      <div class="gd-card"><div class="gd-sum-k">TOWER · 리그</div><div class="gd-sum-v" data-draw="sum-leagues">—</div><div class="gd-sum-n" data-draw="sum-leagues-n">—</div></div>
+      <div class="gd-card"><div class="gd-sum-k">리그</div><div class="gd-sum-v" data-draw="sum-leagues">—</div><div class="gd-sum-n" data-draw="sum-leagues-n">—</div></div>
       <div class="gd-card"><div class="gd-sum-k">ENTRY</div><div class="gd-sum-v" data-draw="sum-entries">—</div><div class="gd-sum-n" data-draw="sum-entries-n">—</div></div>
       <div class="gd-card"><div class="gd-sum-k">RACER · CAR</div><div class="gd-sum-v" data-draw="sum-cars">—</div><div class="gd-sum-n" data-draw="sum-cars-n">—</div></div>
       <div class="gd-card"><div class="gd-sum-k">COMPONENTS</div><div class="gd-sum-v" data-draw="sum-comps">—</div><div class="gd-sum-n" data-draw="sum-comps-n">—</div></div>
@@ -286,7 +287,7 @@ html, body { margin: 0; background: #1A202E; }
         <div class="gd-chips" data-draw="grid-chips"></div>
       </div>
       <div class="gd-mlegend">
-        <span style="--c: var(--v1-rest)">NEWBIE</span><span style="--c: var(--v1-warn)">READY</span><span style="--c: var(--v1-accent)">CHALLENGE</span><span style="--c: var(--v1-ok)">FINAL</span><span class="gd-legend-bad">문제 (반려 · 부품)</span>
+        <span style="--c: var(--v1-rest)">NEWBIE</span><span style="--c: var(--v1-warn)">READY</span><span style="--c: var(--v1-accent)">CHALLENGE</span><span style="--c: var(--v1-ok)">FINAL</span><span class="gd-legend-bad">문제 (부품)</span>
       </div>
       <div class="gd-egrid" data-draw="entry-grid"></div>
     </div>
@@ -298,7 +299,6 @@ html, body { margin: 0; background: #1A202E; }
   <section id="part" class="gd-page" hidden>
     <div class="gd-row">
       <select class="dash-select gd-sel-league" aria-label="리그 선택" data-draw="part-league-opts"></select>
-      <span class="gd-meta">TOWER <b data-draw="part-master" data-source="leagues" data-field="tower">—</b></span>
     </div>
 
     <div id="part-standings">
@@ -309,7 +309,6 @@ html, body { margin: 0; background: #1A202E; }
           <thead><tr>
             <th>코드</th>
             <th>ENTRY</th>
-            <th>TOWER 확인</th>
             <th>RACER A · B · C</th>
             <th>15레벨 이상</th>
             <th class="gd-num">점수</th>
@@ -464,7 +463,6 @@ html, body { margin: 0; background: #1A202E; }
             <label>CAR 3<input class="gd-input" name="car3" list="dl-free-cars" required></label>
             <label>COMPONENTS<input class="gd-input" name="component" list="dl-free-comps" required></label>
             <label>리그<select class="dash-select gd-league-select" name="league" data-draw="league-opts-a"></select></label>
-            <label>TOWER 확인<select class="dash-select" name="tower_check"><option>검토 중</option><option>승인</option><option>반려</option></select></label>
             <div class="gd-row gd-span"><button class="gd-btn gd-btn-primary" type="submit">저장</button><button class="gd-btn" type="reset">비우기</button><span class="gd-msg" id="entry-form-msg"></span></div>
           </form>
           <datalist id="dl-free-cars" data-draw="dl-free-cars"></datalist>
@@ -492,14 +490,12 @@ html, body { margin: 0; background: #1A202E; }
         <span class="gd-meta">선택한 ENTRY를</span>
         <select class="dash-select gd-league-select" id="entry-bulk-league" data-draw="league-opts-c"></select>
         <button class="gd-btn" id="entry-bulk-assign">리그에 등록</button>
-        <select class="dash-select" id="entry-bulk-check"><option>승인</option><option>검토 중</option><option>반려</option></select>
-        <button class="gd-btn" id="entry-bulk-check-btn">TOWER 확인 변경</button>
         <button class="gd-btn gd-btn-danger" id="entry-delete">풀기(삭제)</button>
         <span class="gd-msg" id="entry-bulk-msg"></span>
       </div>
       <div class="gd-tablewrap gd-tall">
         <table>
-          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="entry-rows"></th><th>코드</th><th>ENTRY</th><th>리그</th><th>TOWER</th><th>확인</th><th>RACER</th><th>COMPONENTS</th><th></th></tr></thead>
+          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="entry-rows"></th><th>코드</th><th>ENTRY</th><th>리그</th><th>RACER</th><th>COMPONENTS</th><th></th></tr></thead>
           <tbody data-draw="entry-rows" id="entry-rows"></tbody>
         </table>
       </div>
@@ -512,19 +508,28 @@ html, body { margin: 0; background: #1A202E; }
         <form id="league-form" class="gd-form">
           <label>리그 번호<input class="gd-input" name="no" type="number" min="1" required></label>
           <label>리그 이름 (선택)<input class="gd-input" name="brand" placeholder="예: Ferrari"></label>
-          <label>TOWER<input class="gd-input" name="tower"></label>
           <div class="gd-row gd-span"><button class="gd-btn gd-btn-primary" type="submit">저장</button><button class="gd-btn" type="reset">비우기</button><span class="gd-msg" id="league-form-msg"></span></div>
         </form>
       </div>
       <div class="gd-tablewrap gd-mt">
         <table>
-          <thead><tr><th>리그</th><th>TOWER</th><th class="gd-num">ENTRY</th><th class="gd-num">승인</th><th class="gd-num">CAR</th><th></th></tr></thead>
+          <thead><tr><th>리그</th><th class="gd-num">ENTRY</th><th class="gd-num">CAR</th><th></th></tr></thead>
           <tbody data-draw="league-rows"></tbody>
         </table>
       </div>
     </div>
   </section>
 
+  <section id="repair" class="gd-page" hidden>
+    <h2>REPAIR</h2>
+    <p class="gd-sub">허브가 고장 신호를 보내면 그 CAR의 ENTRY가 리그에서 빠져 여기로 와요. 그 ENTRY의 CAR 3대와, 같은 COMPONENTS를 쓰고 있거나 썼던 SPARE CAR는 바로 멈춰요 (다음 스케줄부터 빠짐). COMPONENTS와 멈춘 SPARE CAR는 보고 7일 뒤에 다시 쓸 수 있어요.</p>
+    <div class="gd-tablewrap gd-tall">
+      <table>
+        <thead><tr><th>ENTRY</th><th>어느 리그에서</th><th>고장 처리 (UTC)</th><th>고장 난 CAR</th><th>CAR 3대</th><th>COMPONENTS</th><th>재사용 가능 (UTC)</th><th>멈춘 SPARE CAR</th></tr></thead>
+        <tbody data-draw="repair-rows"></tbody>
+      </table>
+    </div>
+  </section>
 
 </div>
 
@@ -543,21 +548,20 @@ dash.calc('stage_counts', {
   fn: (cars) => ['NEWBIE', 'READY', 'CHALLENGE WEEK', 'FINAL DAY'].map((stage) => ({ stage, count: cars.filter((c) => c.stage === stage).length })),
 });
 dash.calc('totals', {
-  title: '전체 요약', description: 'ENTRY 수, RACER 수, TOWER 확인 대기(검토 중·반려) ENTRY 수, 판정이 정상이 아닌 부품 수입니다.',
+  title: '전체 요약', description: 'ENTRY 수, RACER 수, 판정이 정상이 아닌 부품 수입니다.',
   inputs: ['entries', 'cars', 'components'],
   fn: (entries, cars, components) => [{
     entries: entries.length, cars: cars.filter((c) => !c.spare).length,
-    pending: entries.filter((e) => e.tower_check !== '승인').length,
     bad_parts: components.filter((p) => p.status !== '정상').length,
   }],
 });
 dash.calc('league_summary', {
-  title: '리그별 현황', description: '리그마다 ENTRY 수, 승인된 ENTRY 수, 단계별 RACER 수입니다.',
+  title: '리그별 현황', description: '리그마다 ENTRY 수, 단계별 RACER 수입니다.',
   inputs: ['leagues', 'entries', 'cars'],
   fn: (leagues, entries, cars) => leagues.map((l) => {
     const es = entries.filter((e) => e.league === l.league); const cs = cars.filter((c) => c.league === l.league);
     const n = (s) => cs.filter((c) => c.stage === s).length;
-    return { league: l.league, no: l.no, brand: l.brand, tower: l.tower, entries: es.length, approved: es.filter((e) => e.tower_check === '승인').length,
+    return { league: l.league, no: l.no, brand: l.brand, entries: es.length,
       newbie: n('NEWBIE'), ready: n('READY'), challenge: n('CHALLENGE WEEK'), final: n('FINAL DAY') };
   }),
 });
@@ -570,7 +574,7 @@ gdText('lede-leagues', 'leagues', (d) => d.length);
 dash.draw('hero-hint', (el) => { const c = dash.data('cars'); el.textContent = c.status === 'ok' && !c.data.length ? '아직 입력한 데이터가 없어요. PIT에서 CAR와 COMPONENTS를 붙여 넣고 ENTRY로 묶어 주세요.' : '데이터는 1분마다 새로 불러와요.'; });
 gdText('lede-entries', 'totals', (d) => d[0] && d[0].entries);
 gdText('lede-cars', 'totals', (d) => d[0] && d[0].cars);
-gdText('lede-pending', 'totals', (d) => d[0] && d[0].pending);
+gdText('lede-repairs', 'repairs', (d) => d.length);
 gdText('lede-parts', 'totals', (d) => d[0] && d[0].bad_parts);
 GD_STAGES.forEach((s) => gdText('tile-' + s, 'stage_counts', (d) => { const r = d.find((x) => x.stage === s); return r ? r.count : null; }));
 
@@ -597,12 +601,9 @@ function gdRows(tb, src, cols, build) {
 function gdTr(cells, key) { const tr = document.createElement('tr'); if (key) tr.dataset.key = key; tr.append(...cells); return tr; }
 
 dash.draw('league-summary', (tb) => gdRows(tb, 'league_summary', 8, (rows) => rows.map((r) => gdTr([
-  gdTd(gdLeagueTag(r)), gdTd(r.tower || '—'), gdTd(r.entries, 'gd-num'), gdTd(r.approved, 'gd-num'), gdTd(r.newbie, 'gd-num'),
+  gdTd(gdLeagueTag(r)), gdTd(r.entries, 'gd-num'), gdTd(r.newbie, 'gd-num'),
   gdTd(r.ready, 'gd-num'), gdTd(r.challenge, 'gd-num'), gdTd(r.final, 'gd-num')]))));
 
-dash.draw('alert-entries', (tb) => gdRows(tb, 'entries', 3, (rows) => rows.filter((e) => e.tower_check !== '승인')
-  .sort((a, b) => a.tower_check.localeCompare(b.tower_check))
-  .map((e) => gdTr([gdTd(gdCodeName(e.code, e.entry)), gdTd(e.league || '—'), gdTd(gdPill(e.tower_check))]))));
 dash.draw('alert-parts', (tb) => gdRows(tb, 'components', 4, (rows) => rows.filter((p) => p.status !== '정상')
   .sort((a, b) => a.condition - b.condition)
   .map((p) => gdTr([gdTd(p.a + ':' + p.b), gdTd(p.entry_code || p.entry || '—'), gdTd(p.condition, 'gd-num'), gdTd(gdPill(p.status))]))));
@@ -650,11 +651,6 @@ gdCountdown('cd-main', (rows) => rows.slice(0, 6));
 gdCountdown('cd-part', (rows) => rows.filter((r) => r.c.league === window.gd.league));
 
 /* PART */
-dash.draw('part-master', (el) => {
-  const d = dash.data('leagues'); const r = d.status === 'ok' ? d.data.find((l) => l.league === window.gd.league) : null;
-  el.textContent = r ? r.tower : '—';
-  if (r) el.dataset.where = 'league=' + encodeURIComponent(r.league);
-});
 dash.draw('part-standings', (tb) => {
   const cd = dash.data('cars'); const cars = cd.status === 'ok' ? cd.data : [];
   const up = (e) => cars.filter((c) => c.entry === e.entry && c.stage !== 'NEWBIE').length;
@@ -663,7 +659,7 @@ dash.draw('part-standings', (tb) => {
       const st = document.createElement('span'); st.className = 'gd-chips';
       cars.filter((c) => c.entry === e.entry).sort((a, b) => (a.code || '').localeCompare(b.code || '')).forEach((c) => st.appendChild(gdChip(c)));
       const tbd = document.createElement('span'); tbd.className = 'gd-tbd'; tbd.textContent = '미정';
-      return gdTr([gdTd(gdCode(e.code)), gdTd(e.entry, 'gd-muted'), gdTd(gdPill(e.tower_check)), gdTd(st), gdTd(up(e) + ' / 3'), gdTd(tbd, 'gd-num')]);
+      return gdTr([gdTd(gdCode(e.code)), gdTd(e.entry, 'gd-muted'), gdTd(st), gdTd(up(e) + ' / 3'), gdTd(tbd, 'gd-num')]);
     }));
 });
 const GD_LETTER_C = { A: 'var(--trk-a)', B: 'var(--trk-b)', C: 'var(--trk-c)', S: 'var(--trk-s)' };
@@ -871,8 +867,8 @@ document.getElementById('comp-delete').addEventListener('click', () => {
 
 /* ENTRY */
 const gdCompLabel = (p) => p.a + ':' + p.b + ':' + p.c;
-dash.draw('dl-free-cars', (dl) => { const d = dash.data('cars'); dl.replaceChildren(...(d.status === 'ok' ? d.data.filter((c) => !c.entry && !c.spare) : []).map((c) => new Option(c.car))); });
-dash.draw('dl-free-comps', (dl) => { const d = dash.data('components'); dl.replaceChildren(...(d.status === 'ok' ? d.data.filter((p) => !p.entry) : []).map((p) => new Option(gdCompLabel(p)))); });
+dash.draw('dl-free-cars', (dl) => { const d = dash.data('cars'); dl.replaceChildren(...(d.status === 'ok' ? d.data.filter((c) => !c.entry && !c.spare && !c.repair) : []).map((c) => new Option(c.car))); });
+dash.draw('dl-free-comps', (dl) => { const d = dash.data('components'); dl.replaceChildren(...(d.status === 'ok' ? d.data.filter((p) => !p.entry && !p.repair) : []).map((p) => new Option(gdCompLabel(p)))); });
 function gdFindComp(label) {
   const d = dash.data('components').data || [];
   const hit = d.find((p) => gdCompLabel(p) === label || p.component === label);
@@ -894,17 +890,15 @@ function gdEntryRaw(name) { return (A.raw().entries || []).find((e) => e.name ==
 dash.draw('entry-rows', (tb) => {
   const comps = new Map((dash.data('components').data || []).map((p) => [p.component, p]));
   const leagues = dash.data('leagues').data || [];
-  gdRows(tb, 'entries', 9, () => gdEntryView().map((e) => {
+  gdRows(tb, 'entries', 7, () => gdEntryView().map((e) => {
     const lsel = gdEl('select', 'dash-select gd-select-sm');
     lsel.append(new Option('리그 없음', ''), ...leagues.map((l) => new Option(l.label, l.league))); lsel.value = e.league || '';
     lsel.addEventListener('change', () => gdRun('entry-bulk-msg', async () => { await A.upsert('entries', [{ ...gdEntryRaw(e.entry), league: lsel.value }]); return e.entry + ' → ' + (lsel.value || '리그 없음'); }));
-    const csel = gdEl('select', 'dash-select gd-select-sm'); ['승인', '검토 중', '반려'].forEach((v) => csel.add(new Option(v, v))); csel.value = e.tower_check;
-    csel.addEventListener('change', () => gdRun('entry-bulk-msg', async () => { await A.upsert('entries', [{ ...gdEntryRaw(e.entry), tower_check: csel.value }]); return e.entry + ' TOWER 확인: ' + csel.value; }));
     const comp = comps.get(e.component);
-    const tr = gdTr([gdCheckCell(e.entry), gdTd(gdCode(e.code)), gdTd(e.entry), gdTd(lsel), gdTd(e.tower || '—'), gdTd(csel), gdTd(e.cars.join(', ')), gdTd(comp ? gdCompLabel(comp) : e.component)]);
+    const tr = gdTr([gdCheckCell(e.entry), gdTd(gdCode(e.code)), gdTd(e.entry), gdTd(lsel), gdTd(e.cars.join(', ')), gdTd(comp ? gdCompLabel(comp) : e.component)]);
     const td = document.createElement('td'); td.appendChild(gdBtn('수정', () => {
       const f = document.getElementById('entry-form');
-      gdFill(f, { name: e.entry, car1: e.cars[0], car2: e.cars[1], car3: e.cars[2], component: comp ? gdCompLabel(comp) : '', league: e.league || '', tower_check: e.tower_check });
+      gdFill(f, { name: e.entry, car1: e.cars[0], car2: e.cars[1], car3: e.cars[2], component: comp ? gdCompLabel(comp) : '', league: e.league || '' });
       f.scrollIntoView({ behavior: 'smooth', block: 'center' });
     })); tr.appendChild(td); return tr;
   }));
@@ -912,15 +906,15 @@ dash.draw('entry-rows', (tb) => {
 document.getElementById('entry-form').addEventListener('submit', (ev) => {
   ev.preventDefault(); const f = ev.target; const v = Object.fromEntries(new FormData(f));
   gdRun('entry-form-msg', async () => {
-    const row = { name: v.name, cars: [v.car1, v.car2, v.car3].map((s) => s.trim()), component: gdFindComp(v.component.trim()), league: v.league || null, tower_check: v.tower_check };
+    const row = { name: v.name, cars: [v.car1, v.car2, v.car3].map((s) => s.trim()), component: gdFindComp(v.component.trim()), league: v.league || null };
     await A.upsert('entries', [row]); f.reset(); return v.name + ' 저장했어요';
   });
 });
 document.getElementById('auto-form').addEventListener('submit', (ev) => {
   ev.preventDefault(); const f = ev.target;
   gdRun('auto-msg', async () => {
-    const freeCars = (dash.data('cars').data || []).filter((c) => !c.entry && !c.spare).map((c) => c.car);
-    const freeComps = (dash.data('components').data || []).filter((p) => !p.entry).map((p) => p.component);
+    const freeCars = (dash.data('cars').data || []).filter((c) => !c.entry && !c.spare && !c.repair).map((c) => c.car);
+    const freeComps = (dash.data('components').data || []).filter((p) => !p.entry && !p.repair).map((p) => p.component);
     const existing = new Set((dash.data('entries').data || []).map((e) => e.entry));
     let n = Math.min(Math.floor(freeCars.length / 3), freeComps.length);
     if (f.elements.max.value) n = Math.min(n, Number(f.elements.max.value));
@@ -928,7 +922,7 @@ document.getElementById('auto-form').addEventListener('submit', (ev) => {
     const rows = []; let num = Number(f.elements.start.value) || 1;
     for (let i = 0; i < n; i++) {
       let name; do { name = f.elements.prefix.value + String(num++).padStart(3, '0'); } while (existing.has(name));
-      rows.push({ name, cars: freeCars.slice(i * 3, i * 3 + 3), component: freeComps[i], league: f.elements.league.value || null, tower_check: '검토 중' });
+      rows.push({ name, cars: freeCars.slice(i * 3, i * 3 + 3), component: freeComps[i], league: f.elements.league.value || null });
     }
     await A.upsert('entries', rows); return rows.length + '개 만들었어요 (' + rows[0].name + ' ~ ' + rows[rows.length - 1].name + ')';
   });
@@ -938,25 +932,28 @@ document.getElementById('entry-bulk-assign').addEventListener('click', () => {
   const lg = document.getElementById('entry-bulk-league').value;
   gdRun('entry-bulk-msg', async () => { await A.upsert('entries', names.map((n) => ({ ...gdEntryRaw(n), league: lg || null }))); return names.length + '개를 ' + (lg || '리그 없음') + '(으)로'; });
 });
-document.getElementById('entry-bulk-check-btn').addEventListener('click', () => {
-  const names = gdChecked('entry-rows'); if (!names.length) return gdMsg('entry-bulk-msg', 'ENTRY를 체크해 주세요', true);
-  const v = document.getElementById('entry-bulk-check').value;
-  gdRun('entry-bulk-msg', async () => { await A.upsert('entries', names.map((n) => ({ ...gdEntryRaw(n), tower_check: v }))); return names.length + '개 TOWER 확인: ' + v; });
-});
 document.getElementById('entry-delete').addEventListener('click', () => {
   const names = gdChecked('entry-rows'); if (!names.length) return gdMsg('entry-bulk-msg', '풀 ENTRY를 체크해 주세요', true);
   gdRun('entry-bulk-msg', async () => { const r = await A.remove('entries', names); return r.removed + '개 풀었어요. CAR와 부품은 그대로 남아요'; });
 });
 
+/* REPAIR: 고장 신호로 빠진 ENTRY */
+const gdUtc = (v) => (v ? String(v).slice(0, 16).replace('T', ' ') : '—');
+dash.draw('repair-rows', (tb) => gdRows(tb, 'repairs', 8, (rows) => rows.map((r) => {
+  const reuse = gdTd(gdUtc(r.reuse_at) + (r.reusable ? ' · 지금 가능' : '')); if (r.reusable) reuse.style.color = 'var(--v1-ok)';
+  return gdTr([gdTd(r.name), gdTd(r.code ? r.code + '번 (리그 ' + r.from_league + ')' : '리그 없음'), gdTd(gdUtc(r.at)), gdTd(r.car + (r.why ? ' · ' + r.why : '')),
+    gdTd(r.cars.join(', ')), gdTd(r.component.split(':').slice(0, 2).join(':')), reuse, gdTd(r.spares && r.spares.length ? r.spares.join(', ') : '없음')], r.name);
+})));
+
 /* LEAGUE */
 dash.draw('league-rows', (tb) => {
   const entries = dash.data('entries').data || [], cars = dash.data('cars').data || [];
-  gdRows(tb, 'leagues', 6, (rows) => rows.map((l) => {
+  gdRows(tb, 'leagues', 4, (rows) => rows.map((l) => {
     const es = entries.filter((e) => e.league === l.league);
     const cnt = gdTd(es.length, 'gd-num'); if (es.length < 10 || es.length > 15) cnt.classList.add('gd-warn');
-    const tr = gdTr([gdTd(gdLeagueTag(l)), gdTd(l.tower || '—'), cnt, gdTd(es.filter((e) => e.tower_check === '승인').length, 'gd-num'), gdTd(cars.filter((c) => c.league === l.league).length, 'gd-num')]);
+    const tr = gdTr([gdTd(gdLeagueTag(l)), cnt, gdTd(cars.filter((c) => c.league === l.league).length, 'gd-num')]);
     const td = document.createElement('td');
-    td.append(gdBtn('수정', () => { const f = document.getElementById('league-form'); gdFill(f, { no: l.no, brand: l.brand, tower: l.tower }); f.dataset.from = l.league; }),
+    td.append(gdBtn('수정', () => { const f = document.getElementById('league-form'); gdFill(f, { no: l.no, brand: l.brand }); f.dataset.from = l.league; }),
       gdBtn('삭제', () => gdRun('league-form-msg', async () => { await A.remove('leagues', [l.league]); return l.label + ' 삭제. 소속 ENTRY는 리그 없음으로'; }), 'gd-btn-danger'));
     tr.appendChild(td); return tr;
   }));
@@ -1013,19 +1010,19 @@ function gdMainModel() {
   const es = entries.map((e) => {
     const st = e.cars.map((n) => (carMap.get(n) || {}).stage);
     const comp = compMap.get(e.component);
-    const why = []; if (e.tower_check === '반려') why.push('TOWER 반려'); if (comp && comp.status !== '정상') why.push('부품 ' + comp.status);
+    const why = []; if (comp && comp.status !== '정상') why.push('부품 ' + comp.status);
     const low = GD_ST.findIndex((x) => st.includes(x[0]));
     return { ...e, st, bad: why.length > 0, why, low: low < 0 ? null : GD_ST[low][0] };
   });
   return { leagues, entries: es, cars, comps };
 }
-const GD_FILTERS = [['all', '전체', () => true], ['bad', '문제', (e) => e.bad], ['free', '리그 없음', (e) => !e.league], ['wait', 'TOWER 검토 중', (e) => e.tower_check === '검토 중'],
+const GD_FILTERS = [['all', '전체', () => true], ['bad', '문제', (e) => e.bad], ['free', '리그 없음', (e) => !e.league],
   ...GD_ST.map(([s, l]) => [s, l + ' 있음', (e) => e.st.includes(s)])];
 dash.draw('sum-leagues', (el) => { const m = gdMainModel(); el.textContent = m ? m.leagues.length : '—'; });
 dash.draw('sum-leagues-n', (el) => { const m = gdMainModel(); if (!m) return; const off = m.leagues.filter((l) => { const n = m.entries.filter((e) => e.league === l.league).length; return n < 10 || n > 15; }).length;
-  el.textContent = 'TOWER 지정 ' + m.leagues.filter((l) => l.tower).length + ' / ' + m.leagues.length + (off ? ' · 10~15 벗어난 리그 ' + off : ''); });
+  el.textContent = off ? '10~15 벗어난 리그 ' + off : 'ENTRY 10~15개 범위 안'; });
 dash.draw('sum-entries', (el) => { const m = gdMainModel(); if (!m) return; el.innerHTML = ''; el.append(String(m.entries.length)); const s = document.createElement('small'); s.textContent = '/ 리그 배정 ' + m.entries.filter((e) => e.league).length; el.append(s); });
-dash.draw('sum-entries-n', (el) => { const m = gdMainModel(); if (!m) return; el.replaceChildren('승인 ' + m.entries.filter((e) => e.tower_check === '승인').length + ' · 검토 중 ' + m.entries.filter((e) => e.tower_check === '검토 중').length + ' · ');
+dash.draw('sum-entries-n', (el) => { const m = gdMainModel(); if (!m) return; el.replaceChildren('REPAIR ' + (dash.data('repairs').data || []).length + ' · ');
   const b = document.createElement('span'); b.className = 'bad'; b.textContent = '문제 ' + m.entries.filter((e) => e.bad).length; el.append(b); });
 dash.draw('sum-cars', (el) => { const m = gdMainModel(); if (!m) return; el.innerHTML = ''; el.append(String(m.cars.length)); const s = document.createElement('small'); s.textContent = '/ ENTRY 소속 ' + m.cars.filter((c) => c.entry).length; el.append(s); });
 dash.draw('sum-cars-n', (el) => { const m = gdMainModel(); if (!m) return; el.textContent = 'SPARE ' + m.cars.filter((c) => c.spare).length + '대 · 남은 CAR ' + m.cars.filter((c) => !c.entry && !c.spare).length + '대 · 15레벨 이상 ' + m.cars.filter((c) => (c.perf || 0) >= 15).length; });
@@ -1049,13 +1046,13 @@ dash.draw('entry-grid', (el) => { const m = gdMainModel(); if (!m) return;
   el.replaceChildren(...list.map((e) => { const b = document.createElement('button'); b.className = 'gd-et' + (e.bad ? ' is-bad' : '') + (e.league ? '' : ' is-free');
     const lb = document.createElement('b'); lb.textContent = e.code || e.entry.replace(/^ENTRY-?/, '#'); const sq = document.createElement('div'); sq.className = 'sq';
     e.st.forEach((s) => { const i = document.createElement('i'); i.style.setProperty('--c', gdStColor(s)); sq.append(i); }); b.append(lb, sq);
-    b.title = [e.code ? e.code + ' · ' + e.entry : e.entry + ' (리그 없음)', ...e.cars.map((n, k) => 'ABC'[k] + ' ' + n + ' · ' + (e.st[k] || '—')), 'COMPONENTS ' + e.component, 'TOWER ' + e.tower_check, ...e.why].join('\n');
+    b.title = [e.code ? e.code + ' · ' + e.entry : e.entry + ' (리그 없음)', ...e.cars.map((n, k) => 'ABC'[k] + ' ' + n + ' · ' + (e.st[k] || '—')), 'COMPONENTS ' + e.component, ...e.why].join('\n');
     b.addEventListener('click', () => { gdOpen('pit'); document.querySelector('.gd-subtab[data-sub="pit-entries"]').click(); const s = document.getElementById('entry-search'); s.value = e.entry; dash.draw('entry-rows'); dash.draw('entry-count'); s.scrollIntoView({ block: 'center' }); });
     return b; })); });
 dash.draw('league-cards', (el) => { const m = gdMainModel(); if (!m) return;
   el.replaceChildren(...m.leagues.map((l) => { const es = m.entries.filter((e) => e.league === l.league); const c = document.createElement('div'); c.className = 'gd-card';
     const h = document.createElement('div'); h.className = 'gd-lc-head'; const n = document.createElement('span'); n.className = 'gd-meta' + (es.length < 10 || es.length > 15 ? ' warn' : ''); n.textContent = es.length + '/15'; h.append(gdLeagueTag(l), n);
-    const tw = document.createElement('div'); tw.className = 'gd-lc-tower'; tw.textContent = 'TOWER ' + (l.tower || '—') + ' · 승인 ' + es.filter((e) => e.tower_check === '승인').length;
+    const tw = document.createElement('div'); tw.className = 'gd-lc-tower'; tw.textContent = 'ENTRY ' + es.length;
     const sl = document.createElement('div'); sl.className = 'gd-lc-slots'; const bySlot = new Map(es.map((e) => [e.slot, e]));
     for (let k = 1; k <= Math.max(15, ...es.map((e) => e.slot || 0)); k++) { const e = bySlot.get(k); const i = document.createElement('i'); i.textContent = k;
       if (!e) i.className = 'empty'; else { i.style.setProperty('--c', gdStColor(e.low)); if (e.bad) i.className = 'bad'; i.title = l.no + '-' + k + ' ' + e.entry + ' · 가장 느린 RACER ' + (e.low || '—'); } sl.append(i); }
@@ -1076,7 +1073,7 @@ function gdOpen(tab) {
 }
 document.querySelectorAll('.gd-tab').forEach((b) => b.addEventListener('click', () => gdOpen(b.dataset.tab)));
 const gdHash = (location.hash || '').slice(1);
-if (['main', 'part', 'pit'].includes(gdHash)) gdOpen(gdHash);
+if (['main', 'part', 'pit', 'repair'].includes(gdHash)) gdOpen(gdHash);
 window.addEventListener('beforeprint', () => document.querySelectorAll('.gd-page').forEach((p) => { p.hidden = false; }));
 window.addEventListener('afterprint', () => { const b = document.querySelector('.gd-tab[aria-selected="true"]'); gdOpen(b ? b.dataset.tab : 'main'); });
 </script>
