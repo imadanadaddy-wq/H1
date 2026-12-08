@@ -780,9 +780,9 @@ const gdCarView = () => {
     && (!f || (f === 'free' ? !c.entry && !c.spare : f === 'spare' ? c.spare : !!c.entry)));
 };
 dash.draw('car-count', (el) => { const d = dash.data('cars'); el.textContent = d.status === 'ok' ? gdCarView().length + ' / ' + d.data.length + '대' : '—'; });
-/* LIVE: HERV DASH가 받은 hello / report (이름은 naming.json에서 바꿈) */
-const gdLiveMin = () => ((A.raw() || {}).naming || {}).liveMinutes || 3;
-const gdLab = (k, d) => (((A.raw() || {}).naming || {}).labels || {})[k] || d;
+/* LIVE: HERV DASH가 받은 hello / report (이름은 HERV DASH가 바꿔서 보냄) */
+const gdLiveMin = () => 3;
+const gdLab = (k, d) => d;
 function gdLive(x) {
   if (!x) return gdEl('span', 'gd-muted', '—');
   const ago = Math.max(0, Math.round((Date.now() - new Date(x.at).getTime()) / 60000));
@@ -792,7 +792,7 @@ function gdLive(x) {
   if (x.ch != null) parts.push(gdLab('ch', '채널') + ' ' + x.ch);
   if (x.level != null) parts.push(gdLab('level', '기량') + ' ' + x.level);
   const s = gdEl('span', on ? '' : 'gd-muted', parts.join(' · ') + ' · ' + (ago < 1 ? '방금' : ago + '분 전'));
-  s.title = [x.state_label && '단계 ' + x.state_label, x.stage_label, x.map_name || (x.map != null && gdLab('map', '구간') + ' ' + x.map), x.meso != null && gdLab('meso', '상금') + ' ' + x.meso.toLocaleString(), x.pc && gdLab('pc', 'PIT') + ' ' + x.pc, x.group && gdLab('group', 'ENTRY') + ' ' + x.group, x.proxy && gdLab('proxy', 'COMPONENTS') + ' ' + x.proxy].filter(Boolean).join(' · ');
+  s.title = [x.state_label && '단계 ' + x.state_label, x.stage_label, x.map_name || (x.map != null && gdLab('map', '구간') + ' ' + x.map), x.points != null && gdLab('points', '점수') + ' ' + x.points.toLocaleString(), x.pc && gdLab('pc', 'PIT') + ' ' + x.pc, x.group && gdLab('group', 'ENTRY') + ' ' + x.group, x.proxy && gdLab('proxy', 'COMPONENTS') + ' ' + x.proxy].filter(Boolean).join(' · ');
   return s;
 }
 dash.draw('car-feed', (el) => {

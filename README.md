@@ -36,20 +36,15 @@ HERV DASH 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받�
 ### CAR / COMPONENTS / ENTRY는 여기가 기준
 계정(CAR) · 프록시(COMPONENTS) · 그룹(ENTRY)은 여기서만 만들어요. HERV DASH가 `GET /api/all`을 15초마다 읽어서 게임 쪽(계정 · 프록시 · 그룹)으로 바꿔 넣고, 컨트롤러에 내려보내요. V1은 보내는 일을 하지 않아요. 리그에 등록된 ENTRY만 그룹이 되고(그룹 이름 = ENTRY 번호, 예 `1-3`), TOWER가 `반려`한 ENTRY는 빠져요.
 
-### 이름 바꾸기: `naming.json`
-HERV DASH 이름(왼쪽)을 화면 이름(오른쪽)으로 바꾸는 표예요. 오른쪽만 고치고 재배포하면 돼요.
-바꾸는 일은 HERV DASH가 해요: HERV DASH가 `GET /api/naming`으로 이 표를 읽어 가서(5분마다 새로 읽음) 이름 · 단계 · 레벨을 넣을 기량(`level_to`)까지 정한 줄을 보내요. 여기(V1)는 받은 줄을 저장하고 CAR 기량 · 퀘스트만 반영해요.
-- `roles`: `worker` → `RACER`, `tower` → `TOWER`
-- `states`: HERV DASH State(NEW / WAIT / ON / COMPLETE) → NEWBIE / READY / CHALLENGE WEEK / FINAL DAY
-- `levelTo`: 레벨을 넣을 기량 (perf / speed / safety)
-- `labels`: 채널, 구간, 상금(메소) 같은 칸 이름 · `liveMinutes`: LIVE ●로 볼 시간(분)
+### 이름 바꾸기와 점수: 허브가 보관
+게임 이름 → V1 이름 표(`naming.json`)와 점수 기준(`mesoPerPoint`), 그대로 넘길 칸(`pass`)은 HERV DASH(CW 저장소)가 보관하고 바꿔요. V1은 이미 바뀐 줄을 받아 저장하고 CAR 기량 · 퀘스트만 반영해요.
 
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`으로 저장돼요.
 
 ## API (`OPEN_ACCESS`가 꺼져 있으면 `Authorization: Bearer <API_TOKEN>` 필요)
-- `GET /api/all` : 전체 (+ `live`, `naming`)
-- `POST /api/feed` `{ "rows": [...] }` : HERV DASH가 naming.json대로 바꿔서 보내는 LIVE 데이터 · `GET /api/live` · `GET /api/naming`
+- `GET /api/all` : 전체 (+ `live`, `schedule`)
+- `POST /api/feed` `{ "rows": [...] }` : HERV DASH가 바꿔서 보내는 LIVE 데이터 · `GET /api/live` · `GET /api/schedule`
 - `GET /api/<컬렉션>` : leagues, cars, components, entries
 - `POST /api/<컬렉션>/upsert` `{ "rows": [...] }` : 이름 기준으로 추가/수정. CAR·COMPONENTS는 `{ "line": "A:B:..." }` 도 가능. 이름 바꾸기는 `"_from": "옛이름"`
 - `POST /api/<컬렉션>/delete` `{ "names": [...] }`

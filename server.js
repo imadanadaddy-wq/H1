@@ -9,7 +9,6 @@ const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const API_TOKEN = process.env.API_TOKEN || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const NAMING_FILE = path.join(__dirname, 'naming.json');
 const SCHEMA = '2';
 const MAX_BODY = 10 * 1024 * 1024;
 
@@ -215,13 +214,9 @@ function remove(col, names) {
   return { ok: true, removed: before - db[col].length };
 }
 
-/* ---------- feed: HERV DASH가 naming.json대로 이미 바꿔서 보낸 줄을 받아 저장만 ---------- */
-// naming.json은 HERV DASH가 GET /api/naming 으로 읽어 가요. 이름 바꾸기와 레벨 → 기량(level_to)은 HERV DASH에서 끝내고 와요.
+/* ---------- feed: HERV DASH가 이미 바꿔서 보낸 줄을 받아 저장만 ---------- */
+// 이름 표(naming.json)와 점수 기준은 HERV DASH가 보관해요. 이름 바꾸기, 레벨 → 기량(level_to), 점수는 HERV DASH에서 끝내고 와요.
 // 여기서는 칸 정리, CAR 기량 · 퀘스트 반영, 프록시(ip:port) → COMPONENTS 이름 찾기만 해요.
-function loadNaming() {
-  try { return JSON.parse(fs.readFileSync(NAMING_FILE, 'utf8')); } catch (e) { console.error('naming.json:', e.message); return {}; }
-}
-const naming = loadNaming();
 const LIVE_MAX = 5000;
 const SKILLS = new Set(['perf', 'speed', 'safety']);
 let live = {};
@@ -247,6 +242,17 @@ function feedComponents(list) {
   return rows.length;
 }
 
+// 허브 naming.json의 pass 목록대로 허브가 그대로 넘겨준 칸 (숫자 · 짧은 글 · 참/거짓만)
+function passThrough(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(x).slice(0, 40)) {
+    if (typeof v === 'boolean' || num(v) != null) out[str(k, 40)] = v;
+    else if (typeof v === 'string') out[str(k, 40)] = str(v, 120);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 function feed(rows, components) {
   if (!Array.isArray(rows)) throw new Bad('rows는 배열이어야 해요');
   const compChanged = feedComponents(components);
@@ -267,7 +273,10 @@ function feed(rows, components) {
       activity: opt(r.activity, 20), activity_label: opt(r.activity_label, 40),
       stage: opt(r.stage, 20), stage_label: opt(r.stage_label, 40),
       run: num(r.run), run_main: !!r.run_main, runs: num(r.runs), quests: num(r.quests),
-      ch: num(r.ch), map: num(r.map), map_name: opt(r.map_name, 60), meso: num(r.meso), pc: num(r.pc),
+      ch: num(r.ch), map: num(r.map), map_name: opt(r.map_name, 60), pc: num(r.pc),
+      // 점수: 허브가 메소 + 주문서(시세 메소)를 허브 naming.json의 points 기준으로 바꿔서 보낸 값
+      points: num(r.points), points_meso: num(r.points_meso), points_items: num(r.points_items),
+      x: passThrough(r.x),
       proxy, component: proxy ? compByAddr.get(proxy) || null : null,
       group: opt(r.group, 40), group_cars: Array.isArray(r.group_cars) ? r.group_cars.slice(0, 3).map((x) => str(x, 120)) : null,
     };
@@ -316,8 +325,7 @@ async function api(req, res, parts) {
   // 모든 데이터(읽기 포함)는 로그인한 사람만
   if (!authorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
-  if (col === 'all' && req.method === 'GET') return send(res, 200, { ...db, live: Object.values(live), naming });
-  if (col === 'naming' && req.method === 'GET') return send(res, 200, naming);
+  if (col === 'all' && req.method === 'GET') return send(res, 200, { ...db, live: Object.values(live) });
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
   if (col === 'feed' && req.method === 'POST') { const body = await readJson(req); return send(res, 200, feed(body.rows || [], body.components)); }
   if (!COLLECTIONS.includes(col)) return send(res, 404, { error: 'unknown collection' });
