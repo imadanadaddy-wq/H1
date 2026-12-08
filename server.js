@@ -1,5 +1,5 @@
-// V1 League dashboard server: serves the static site and a small JSON data API.
-// Data lives in DATA_DIR (a Railway volume in production) and is seeded from ./seed on first boot.
+// V1 League dashboard server: serves the static site and a JSON data API.
+// Data lives in DATA_DIR (a Railway volume in production), one JSON file per collection.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -9,80 +9,233 @@ const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const API_TOKEN = process.env.API_TOKEN || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const SEED_DIR = path.join(__dirname, 'seed');
-const COLLECTIONS = ['leagues', 'entries', 'cars', 'components', 'schedule'];
-const MAX_BODY = 5 * 1024 * 1024;
+const SCHEMA = '2';
+const MAX_BODY = 10 * 1024 * 1024;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml' };
 
-function seed() {
+/* ---------- storage ---------- */
+const COLLECTIONS = ['leagues', 'cars', 'components', 'entries'];
+const db = {};
+function file(c) { return path.join(DATA_DIR, c + '.json'); }
+function init() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+  const marker = path.join(DATA_DIR, '_schema');
+  const fresh = !fs.existsSync(marker) || fs.readFileSync(marker, 'utf8').trim() !== SCHEMA;
   for (const c of COLLECTIONS) {
-    const target = path.join(DATA_DIR, c + '.json');
-    if (!fs.existsSync(target)) fs.copyFileSync(path.join(SEED_DIR, c + '.json'), target);
+    if (fresh || !fs.existsSync(file(c))) db[c] = [];
+    else { try { db[c] = JSON.parse(fs.readFileSync(file(c), 'utf8')); } catch { db[c] = []; } }
+  }
+  if (fresh) {
+    for (const old of ['schedule.json']) { try { fs.unlinkSync(path.join(DATA_DIR, old)); } catch {} }
+    COLLECTIONS.forEach(save);
+    fs.writeFileSync(marker, SCHEMA);
+  }
+}
+function save(c) {
+  const tmp = file(c) + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db[c]));
+  fs.renameSync(tmp, file(c));
+}
+
+/* ---------- validation ---------- */
+class Bad extends Error { constructor(msg, code) { super(msg); this.code = code || 400; } }
+const str = (v, max = 80) => (v == null ? '' : String(v)).trim().slice(0, max);
+const int = (v, lo, hi, def) => {
+  if (v === '' || v == null) return def;
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) throw new Bad('숫자가 아닌 값: ' + v);
+  return Math.max(lo, Math.min(hi, n));
+};
+const iso = (v) => {
+  if (v === '' || v == null) return null;
+  const d = new Date(v);
+  if (isNaN(d)) throw new Bad('날짜 형식이 아님: ' + v);
+  return d.toISOString();
+};
+const byName = (c) => new Map(db[c].map((r) => [r.name, r]));
+
+function cleanLeague(r) {
+  const name = str(r.name); if (!name) throw new Bad('리그 이름이 비어 있어요');
+  return { name, tower: str(r.tower) };
+}
+function cleanCar(r, prev) {
+  // 붙여넣기 줄 A:B:C:D:E:F 에서 A:B만 저장 (A = 이름, B = 비밀값)
+  if (r.line != null) { const p = String(r.line).trim().split(':'); r = { ...r, name: p[0], secret: p[1] || '' }; }
+  const name = str(r.name); if (!name) throw new Bad('CAR 이름이 비어 있어요');
+  const get = (k) => (r[k] !== undefined ? r[k] : prev ? prev[k] : undefined);
+  const car = {
+    name,
+    secret: str(get('secret'), 200),
+    server: str(get('server'), 40),
+    perf: int(get('perf'), 0, 99, 1),
+    speed: int(get('speed'), 0, 99, 1),
+    safety: int(get('safety'), 0, 99, 1),
+    quests_done: int(get('quests_done'), 0, 99, 0),
+    preferred_start: int(get('preferred_start'), 0, 23, 0),
+    ready_at: iso(get('ready_at')),
+  };
+  // READY 시각: 퍼포먼스 15를 처음 넘긴 순간을 기록하고, 15 아래로 내려가면 지움
+  if (car.perf >= 15 && !car.ready_at) car.ready_at = new Date().toISOString();
+  if (car.perf < 15) car.ready_at = null;
+  return car;
+}
+function cleanComponent(r, prev) {
+  // 붙여넣기 줄 A:B:C:D 네 칸 모두 저장
+  if (r.line != null) {
+    const p = String(r.line).trim().split(':');
+    if (p.length < 4) throw new Bad('COMPONENTS는 A:B:C:D 네 칸이 필요해요: ' + String(r.line).slice(0, 30));
+    r = { ...r, a: p[0], b: p[1], c: p[2], d: p.slice(3).join(':') };
+  }
+  const get = (k) => (r[k] !== undefined ? r[k] : prev ? prev[k] : undefined);
+  const a = str(get('a'), 200), b = str(get('b'), 200), c = str(get('c'), 200), d = str(get('d'), 200);
+  if (!a || !b || !c || !d) throw new Bad('COMPONENTS는 A:B:C:D 네 칸이 모두 필요해요');
+  const name = [a, b, c, d].join(':');
+  return { name, a, b, c, d, grade: str(get('grade'), 10).toUpperCase(), condition: int(get('condition'), 0, 100, 100) };
+}
+function cleanEntry(r, prev) {
+  const name = str(r.name); if (!name) throw new Bad('ENTRY 이름이 비어 있어요');
+  const get = (k) => (r[k] !== undefined ? r[k] : prev ? prev[k] : undefined);
+  const cars = (get('cars') || []).map((x) => str(x)).filter(Boolean);
+  const component = str(get('component'));
+  const league = str(get('league')) || null;
+  const check = str(get('tower_check')) || '검토 중';
+  if (cars.length !== 3 || new Set(cars).size !== 3) throw new Bad(name + ': CAR는 서로 다른 3대여야 해요');
+  if (!component) throw new Bad(name + ': COMPONENTS 1개가 필요해요');
+  if (!['승인', '검토 중', '반려'].includes(check)) throw new Bad(name + ': TOWER 확인은 승인/검토 중/반려 중 하나');
+  return { name, league, tower_check: check, cars, component };
+}
+const CLEAN = { leagues: cleanLeague, cars: cleanCar, components: cleanComponent, entries: cleanEntry };
+
+function checkEntryRefs(entries) {
+  const cars = byName('cars'), comps = byName('components'), leagues = byName('leagues');
+  const carOwner = new Map(), compOwner = new Map();
+  for (const e of entries) {
+    for (const c of e.cars) {
+      if (!cars.has(c)) throw new Bad(e.name + ': 없는 CAR "' + c + '"');
+      if (carOwner.has(c)) throw new Bad('CAR "' + c + '"가 ' + carOwner.get(c) + '와 ' + e.name + '에 동시에 들어갈 수 없어요');
+      carOwner.set(c, e.name);
+    }
+    if (!comps.has(e.component)) throw new Bad(e.name + ': 없는 부품 "' + e.component + '"');
+    if (compOwner.has(e.component)) throw new Bad('부품 "' + e.component + '"가 ' + compOwner.get(e.component) + '와 ' + e.name + '에 동시에 들어갈 수 없어요');
+    compOwner.set(e.component, e.name);
+    if (e.league && !leagues.has(e.league)) throw new Bad(e.name + ': 없는 리그 "' + e.league + '"');
   }
 }
 
-function send(res, code, body, type) {
-  res.writeHead(code, { 'Content-Type': type || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+/* rows: upsert by name. rename: {from, to} handled via r._from */
+function upsert(col, rows) {
+  if (!Array.isArray(rows)) throw new Bad('rows는 배열이어야 해요');
+  const map = new Map(db[col].map((r) => [r.name, r]));
+  const renames = [];
+  for (const raw of rows) {
+    const from = raw && raw._from ? str(raw._from) : null;
+    let key = str(raw && raw.name);
+    if (col === 'cars' && raw && raw.line != null) key = String(raw.line).trim().split(':')[0];
+    if (col === 'components' && raw && raw.line != null) key = String(raw.line).trim().split(':').slice(0, 4).join(':');
+    const prev = map.get(from || key);
+    const row = CLEAN[col](raw || {}, prev);
+    if (from && from !== row.name) {
+      if (!map.has(from)) throw new Bad('바꿀 대상이 없어요: ' + from);
+      if (map.has(row.name)) throw new Bad('이미 있는 이름: ' + row.name);
+      map.delete(from); renames.push([from, row.name]);
+    }
+    map.set(row.name, row);
+  }
+  const next = [...map.values()];
+  // 이름이 바뀌면 ENTRY 안의 참조도 같이 바꿈
+  let entries = db.entries;
+  if (renames.length && col !== 'entries') {
+    entries = entries.map((e) => {
+      const n = { ...e, cars: [...e.cars] };
+      for (const [a, b] of renames) {
+        if (col === 'cars') n.cars = n.cars.map((x) => (x === a ? b : x));
+        if (col === 'components' && n.component === a) n.component = b;
+        if (col === 'leagues' && n.league === a) n.league = b;
+      }
+      return n;
+    });
+  }
+  const before = { [col]: db[col], entries: db.entries };
+  db[col] = next; if (col !== 'entries') db.entries = entries;
+  try { checkEntryRefs(db.entries); } catch (e) { db[col] = before[col]; db.entries = before.entries; throw e; }
+  save(col); if (col !== 'entries' && renames.length) save('entries');
+  return { ok: true, count: rows.length, total: db[col].length };
 }
 
+function remove(col, names) {
+  if (!Array.isArray(names)) throw new Bad('names는 배열이어야 해요');
+  const set = new Set(names.map((n) => str(n)));
+  if (col === 'cars' || col === 'components') {
+    const used = db.entries.filter((e) => (col === 'cars' ? e.cars.some((c) => set.has(c)) : set.has(e.component)));
+    if (used.length) throw new Bad('ENTRY에 묶여 있어서 지울 수 없어요: ' + used.slice(0, 5).map((e) => e.name).join(', ') + (used.length > 5 ? ' 외' : '') + '. 먼저 ENTRY를 풀어 주세요', 409);
+  }
+  const before = db[col].length;
+  db[col] = db[col].filter((r) => !set.has(r.name));
+  if (col === 'leagues') { db.entries = db.entries.map((e) => (set.has(e.league) ? { ...e, league: null } : e)); save('entries'); }
+  save(col);
+  return { ok: true, removed: before - db[col].length };
+}
+
+/* ---------- http ---------- */
+const SECURITY = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+function send(res, code, body, type) {
+  res.writeHead(code, { ...SECURITY, 'Content-Type': type || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+}
 function authorized(req) {
   if (!API_TOKEN) return false;
   const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   const a = Buffer.from(got), b = Buffer.from(API_TOKEN);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
-
-function readBody(req) {
+function readJson(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { reject(new Bad('요청이 너무 커요', 413)); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(new Bad('JSON 형식이 아니에요')); } });
     req.on('error', reject);
   });
 }
 
-async function handleApi(req, res, name) {
-  if (!COLLECTIONS.includes(name)) return send(res, 404, { error: 'unknown collection' });
-  const file = path.join(DATA_DIR, name + '.json');
-  if (req.method === 'GET') {
-    return fs.readFile(file, (err, buf) => err ? send(res, 500, { error: 'read failed' }) : send(res, 200, buf));
+async function api(req, res, parts) {
+  const [col, action] = parts;
+  // 모든 데이터(읽기 포함)는 로그인한 사람만
+  if (!authorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
+  if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
+  if (col === 'all' && req.method === 'GET') return send(res, 200, db);
+  if (!COLLECTIONS.includes(col)) return send(res, 404, { error: 'unknown collection' });
+  if (req.method === 'GET' && !action) return send(res, 200, db[col]);
+  const body = await readJson(req);
+  if (req.method === 'POST' && action === 'upsert') return send(res, 200, upsert(col, body.rows));
+  if (req.method === 'POST' && action === 'delete') return send(res, 200, remove(col, body.names));
+  if (req.method === 'PUT' && !action) {
+    const rows = Array.isArray(body) ? body : body.rows;
+    const keep = db[col]; db[col] = [];
+    try { return send(res, 200, upsert(col, rows)); } catch (e) { db[col] = keep; throw e; }
   }
-  if (req.method === 'PUT') {
-    if (!authorized(req)) return send(res, 401, { error: 'unauthorized' });
-    let rows;
-    try { rows = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: 'invalid JSON' }); }
-    if (!Array.isArray(rows)) return send(res, 400, { error: 'body must be a JSON array of rows' });
-    const tmp = file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(rows));
-    fs.renameSync(tmp, file);
-    return send(res, 200, { ok: true, rows: rows.length });
-  }
-  res.setHeader('Allow', 'GET, PUT');
   return send(res, 405, { error: 'method not allowed' });
 }
 
 function serveStatic(req, res, urlPath) {
   let rel = decodeURIComponent(urlPath);
   if (rel === '/' || rel === '') rel = '/index.html';
-  const file = path.normalize(path.join(PUBLIC_DIR, rel));
-  if (!file.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'forbidden', 'text/plain');
-  fs.readFile(file, (err, buf) => {
+  const f = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!f.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'forbidden', 'text/plain');
+  fs.readFile(f, (err, buf) => {
     if (err) return send(res, 404, 'not found', 'text/plain');
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'public, max-age=300' });
+    res.writeHead(200, { ...SECURITY, 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(buf);
   });
 }
 
-seed();
+init();
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/health') return send(res, 200, { ok: true });
-  const m = url.pathname.match(/^\/api\/([a-z]+)$/);
-  if (m) return handleApi(req, res, m[1]).catch(() => send(res, 500, { error: 'server error' }));
+  const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+))?$/);
+  if (m) return api(req, res, [m[1], m[2]]).catch((e) => send(res, e.code || 500, { error: e instanceof Bad ? e.message : '서버 오류' }));
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
   return serveStatic(req, res, url.pathname);
 }).listen(PORT, () => console.log(`V1 league dashboard on :${PORT}, data in ${DATA_DIR}`));
