@@ -9,6 +9,7 @@ const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const API_TOKEN = process.env.API_TOKEN || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const NAMING_FILE = path.join(__dirname, 'naming.json');
 const SCHEMA = '2';
 const MAX_BODY = 10 * 1024 * 1024;
 
@@ -214,6 +215,78 @@ function remove(col, names) {
   return { ok: true, removed: before - db[col].length };
 }
 
+/* ---------- feed: HERV DASH가 naming.json대로 이미 바꿔서 보낸 줄을 받아 저장만 ---------- */
+// naming.json은 HERV DASH가 GET /api/naming 으로 읽어 가요. 이름 바꾸기와 레벨 → 기량(level_to)은 HERV DASH에서 끝내고 와요.
+// 여기서는 칸 정리, CAR 기량 · 퀘스트 반영, 프록시(ip:port) → COMPONENTS 이름 찾기만 해요.
+function loadNaming() {
+  try { return JSON.parse(fs.readFileSync(NAMING_FILE, 'utf8')); } catch (e) { console.error('naming.json:', e.message); return {}; }
+}
+const naming = loadNaming();
+const LIVE_MAX = 5000;
+const SKILLS = new Set(['perf', 'speed', 'safety']);
+let live = {};
+function liveFile() { return path.join(DATA_DIR, 'live.json'); }
+function loadLive() { try { live = JSON.parse(fs.readFileSync(liveFile(), 'utf8')) || {}; } catch { live = {}; } }
+function saveLive() { const tmp = liveFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(live)); fs.renameSync(tmp, liveFile()); }
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const opt = (v, max) => str(v, max) || null;
+
+// HERV DASH의 프록시 = COMPONENTS (A:B:C:D = ip:port:user:password). ip:port가 같으면 같은 부품: 비밀번호가 바뀌면 이름만 바꿈
+function feedComponents(list) {
+  if (!Array.isArray(list)) return 0;
+  const byAddr = new Map(db.components.map((p) => [p.a + ':' + p.b, p]));
+  const rows = [];
+  for (const x of list.slice(0, 5000)) {
+    const a = str(x && x.a, 200), b = str(x && x.b, 200), c = str(x && x.c, 200), d = str(x && x.d, 200);
+    if (!a || !b || !c || !d) continue;
+    const old = byAddr.get(a + ':' + b);
+    if (old && old.c === c && old.d === d) continue;
+    rows.push(old ? { _from: old.name, a, b, c, d } : { a, b, c, d });
+  }
+  if (rows.length) upsert('components', rows);
+  return rows.length;
+}
+
+function feed(rows, components) {
+  if (!Array.isArray(rows)) throw new Bad('rows는 배열이어야 해요');
+  const compChanged = feedComponents(components);
+  const compByAddr = new Map(db.components.map((p) => [p.a + ':' + p.b, p.name]));
+  const cars = byName('cars');
+  const updates = [];
+  let matched = 0;
+  for (const r of rows.slice(0, LIVE_MAX)) {
+    const name = str(r && r.name, 120); if (!name) continue;
+    const role = r.role === 'tower' ? 'tower' : 'worker';
+    const car = role === 'worker' ? cars.get(name) : null;
+    const proxy = opt(r.proxy, 120);
+    const rec = {
+      name, role, role_label: opt(r.role_label, 40) || role, matched: !!car,
+      at: new Date(num(r.t) || Date.now()).toISOString(),
+      level: num(r.level), level_to: SKILLS.has(r.level_to) ? r.level_to : null,
+      state: opt(r.state, 20), state_label: opt(r.state_label, 40),
+      activity: opt(r.activity, 20), activity_label: opt(r.activity_label, 40),
+      stage: opt(r.stage, 20), stage_label: opt(r.stage_label, 40),
+      run: num(r.run), run_main: !!r.run_main, runs: num(r.runs), quests: num(r.quests),
+      ch: num(r.ch), map: num(r.map), map_name: opt(r.map_name, 60), meso: num(r.meso), pc: num(r.pc),
+      proxy, component: proxy ? compByAddr.get(proxy) || null : null,
+      group: opt(r.group, 40), group_cars: Array.isArray(r.group_cars) ? r.group_cars.slice(0, 3).map((x) => str(x, 120)) : null,
+    };
+    if (car) {
+      matched++;
+      const up = { name };
+      if (rec.level_to && rec.level != null && rec.level >= 1) up[rec.level_to] = rec.level;
+      if (rec.quests != null && rec.quests > (car.quests_done || 0)) up.quests_done = rec.quests;
+      if (Object.keys(up).length > 1) updates.push(up);
+    }
+    delete live[name]; live[name] = rec;
+  }
+  const keys = Object.keys(live);
+  for (const k of keys.slice(0, Math.max(0, keys.length - LIVE_MAX))) delete live[k];
+  if (updates.length) upsert('cars', updates);
+  saveLive();
+  return { ok: true, count: rows.length, matched, updated: updates.length, components: compChanged };
+}
+
 /* ---------- http ---------- */
 const SECURITY = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 function send(res, code, body, type) {
@@ -243,7 +316,10 @@ async function api(req, res, parts) {
   // 모든 데이터(읽기 포함)는 로그인한 사람만
   if (!authorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
-  if (col === 'all' && req.method === 'GET') return send(res, 200, db);
+  if (col === 'all' && req.method === 'GET') return send(res, 200, { ...db, live: Object.values(live), naming });
+  if (col === 'naming' && req.method === 'GET') return send(res, 200, naming);
+  if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
+  if (col === 'feed' && req.method === 'POST') { const body = await readJson(req); return send(res, 200, feed(body.rows || [], body.components)); }
   if (!COLLECTIONS.includes(col)) return send(res, 404, { error: 'unknown collection' });
   if (req.method === 'GET' && !action) return send(res, 200, db[col]);
   const body = await readJson(req);
@@ -271,6 +347,7 @@ function serveStatic(req, res, urlPath) {
 }
 
 init();
+loadLive();
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });

@@ -87,11 +87,12 @@
     const carEntry = new Map(), compEntry = new Map();
     raw.entries.forEach((e) => { e.cars.forEach((c) => carEntry.set(c, e)); compEntry.set(e.component, e); });
     const codeOf = (e) => (e && e.league && e.slot ? e.league + '-' + e.slot : null);
+    const liveBy = new Map((raw.live || []).map((x) => [x.name, x]));
     const cars = raw.cars.map((c) => {
       const e = carEntry.get(c.name);
       const code = codeOf(e) ? codeOf(e) + '-' + 'ABC'[e.cars.indexOf(c.name)] : null;
       return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, spare: !!c.spare, stage: c.spare ? 'SPARE' : stageOf(c, now),
-        preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, quests_done: c.quests_done, ready_at: c.ready_at };
+        preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, quests_done: c.quests_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null };
     });
     const carMap = new Map(cars.map((c) => [c.car, c]));
     const entries = raw.entries.map((e) => ({ entry: e.name, code: codeOf(e), slot: e.slot, league: e.league, tower: e.league && leagues.get(e.league) ? leagues.get(e.league).tower : '',

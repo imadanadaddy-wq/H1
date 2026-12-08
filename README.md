@@ -24,11 +24,32 @@ V1 리그 운영 대시보드 (MAIN / PART / PIT). 메인 게임은 따로 있�
 - LEAGUE: 리그 이름 + TOWER. ENTRY를 리그에 등록
 - 단계는 레벨로 자동 계산: 퍼포먼스 15 미만 NEWBIE → 15 달성 후 72시간 READY → CHALLENGE WEEK → 세 기량 20 + 퀘스트 2개면 FINAL DAY
 
+## HERV DASH(옛 HERV DASH)에서 같이 받기 (LIVE)
+HERV DASH 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받아요. HERV DASH 쪽에서 `MIRROR_URL`(이 사이트 주소)과 `MIRROR_TOKEN`(여기의 `API_TOKEN`)을 넣으면 켜져요.
+- HERV DASH의 계정 로그인 = CAR 이름(A). PIT에 등록된 CAR만 기량이 바뀌고, 없는 이름은 LIVE에만 보여요 (PIT CAR 위에 "CAR에 없는 이름 n개")
+- 레벨은 단계에 따라 들어가요: NEWBIE/READY 기간은 퍼포먼스, 21 run 1번째는 스피드, 2번째는 안전, 3번째(첫 캐릭터)는 퍼포먼스. 퀘스트 수도 같이
+- PIT CAR 표의 LIVE 칸: ● = 3분 안에 보고 있음. 마우스를 올리면 단계 · 채널 · 구간 · 상금 · PIT
+- HERV DASH의 프록시 = COMPONENTS: HERV DASH가 프록시 목록(ip:port:user:password)을 보내면 COMPONENTS에 자동으로 추가돼요. ip:port가 같으면 같은 부품이라 비밀번호가 바뀌어도 ENTRY 연결은 그대로예요
+- LIVE 줄에 그 계정의 COMPONENTS와 HERV DASH 그룹(ENTRY 후보, 계정 3개)도 같이 남아요
+- 받은 그대로는 `DATA_DIR/live.json`에 남고 `GET /api/live`로 볼 수 있어요
+
+### CAR / COMPONENTS / ENTRY는 여기가 기준
+계정(CAR) · 프록시(COMPONENTS) · 그룹(ENTRY)은 여기서만 만들어요. HERV DASH가 `GET /api/all`을 15초마다 읽어서 게임 쪽(계정 · 프록시 · 그룹)으로 바꿔 넣고, 컨트롤러에 내려보내요. V1은 보내는 일을 하지 않아요. 리그에 등록된 ENTRY만 그룹이 되고(그룹 이름 = ENTRY 번호, 예 `1-3`), TOWER가 `반려`한 ENTRY는 빠져요.
+
+### 이름 바꾸기: `naming.json`
+HERV DASH 이름(왼쪽)을 화면 이름(오른쪽)으로 바꾸는 표예요. 오른쪽만 고치고 재배포하면 돼요.
+바꾸는 일은 HERV DASH가 해요: HERV DASH가 `GET /api/naming`으로 이 표를 읽어 가서(5분마다 새로 읽음) 이름 · 단계 · 레벨을 넣을 기량(`level_to`)까지 정한 줄을 보내요. 여기(V1)는 받은 줄을 저장하고 CAR 기량 · 퀘스트만 반영해요.
+- `roles`: `worker` → `RACER`, `tower` → `TOWER`
+- `states`: HERV DASH State(NEW / WAIT / ON / COMPLETE) → NEWBIE / READY / CHALLENGE WEEK / FINAL DAY
+- `levelTo`: 레벨을 넣을 기량 (perf / speed / safety)
+- `labels`: 채널, 구간, 상금(메소) 같은 칸 이름 · `liveMinutes`: LIVE ●로 볼 시간(분)
+
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`으로 저장돼요.
 
 ## API (`OPEN_ACCESS`가 꺼져 있으면 `Authorization: Bearer <API_TOKEN>` 필요)
-- `GET /api/all` : 전체
+- `GET /api/all` : 전체 (+ `live`, `naming`)
+- `POST /api/feed` `{ "rows": [...] }` : HERV DASH가 naming.json대로 바꿔서 보내는 LIVE 데이터 · `GET /api/live` · `GET /api/naming`
 - `GET /api/<컬렉션>` : leagues, cars, components, entries
 - `POST /api/<컬렉션>/upsert` `{ "rows": [...] }` : 이름 기준으로 추가/수정. CAR·COMPONENTS는 `{ "line": "A:B:..." }` 도 가능. 이름 바꾸기는 `"_from": "옛이름"`
 - `POST /api/<컬렉션>/delete` `{ "names": [...] }`
