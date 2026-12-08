@@ -124,7 +124,7 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-meta { font-size: var(--cds-font-size-caption); color: var(--v1-muted); }
 .gd .gd-cd-track { height: 6px; border-radius: 3px; background: var(--v1-grid); overflow: hidden; margin-top: var(--cds-gap-sm); }
 .gd .gd-cd-track > i { display: block; height: 100%; background: var(--v1-accent); }
-.gd { --trk-a: #8A42DA; --trk-b: #2dd4bf; --trk-c: #f5b041; }
+.gd { --trk-a: #8A42DA; --trk-b: #2dd4bf; --trk-c: #f5b041; --trk-s: #f472b6; }
 .gd .gd-trk-card { padding: 14px 16px; }
 .gd .gd-trk { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px 10px; align-items: center; }
 .gd .gd-trk-axis { position: relative; height: 16px; font-size: 11px; color: var(--v1-muted); }
@@ -135,6 +135,9 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-trk-bar .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.06); }
 .gd .gd-trk-seg { position: absolute; top: 0; bottom: 0; background: var(--c); display: flex; align-items: center; padding: 0 6px; font-size: 11px; font-weight: 700; color: #11151f; white-space: nowrap; overflow: hidden; box-shadow: inset -1px 0 0 rgba(0,0,0,.25); }
 .gd .gd-trk-seg.recv { background: repeating-linear-gradient(135deg, var(--c) 0 6px, color-mix(in srgb, var(--c) 60%, #11151f) 6px 12px); }
+.gd .gd-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--cds-font-size-caption); color: var(--v1-muted); cursor: pointer; }
+.gd .gd-trk-seg.spare { color: #11151f; }
+.gd .gd-trk-seg.short { background: repeating-linear-gradient(135deg, rgba(242,85,122,.35) 0 5px, transparent 5px 10px); color: var(--v1-bad); border: 1px dashed var(--v1-bad); }
 .gd .gd-trk-gap { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 6px 0 10px; font-size: 11px; color: var(--v1-muted); white-space: nowrap; overflow: hidden; }
 .gd .gd-trk-now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.6); z-index: 2; }
 .gd .gd-trk-tot { font-size: 12px; color: var(--v1-muted); text-align: right; white-space: nowrap; }
@@ -252,6 +255,7 @@ html, body { margin: 0; background: #1A202E; }
       <p class="gd-sub" style="margin:0" data-draw="hero-hint">—</p>
       <div class="gd-actions">
         <button class="gd-btn gd-btn-primary gd-btn-lg" data-go="pit-cars" data-focus="car-paste">+ CAR 추가하기</button>
+        <button class="gd-btn gd-btn-primary gd-btn-lg" data-go="pit-cars" data-focus="car-paste" data-spare="1">+ SPARE CAR 추가하기</button>
         <button class="gd-btn gd-btn-primary gd-btn-lg" data-go="pit-components" data-focus="comp-paste">+ COMPONENTS 추가하기</button>
         <button class="gd-btn gd-btn-primary gd-btn-lg" data-go="pit-entries" data-focus="auto-form">+ ENTRY 만들기</button>
         <button class="gd-btn gd-btn-lg" data-go="pit-leagues" data-focus="league-form">+ 리그 만들기</button>
@@ -320,12 +324,12 @@ html, body { margin: 0; background: #1A202E; }
 
     <div id="part-schedule">
       <h2>트랙 (오늘 24시간)</h2>
-      <p class="gd-sub">ENTRY마다 트랙이 하나라 한 번에 한 레이서만 달려요. 8시간 교대가 기준이지만 실제 레이스처럼 전부 랜덤이에요. 달리는 시간, 쉬는 횟수와 길이, 교대 사이 빈자리가 레이서마다 매일 달라지고, 한 레이서는 하루 8시간 30분을 넘지 않아요. 누가 많이 가져가면 다른 레이서는 덜 달려요. NEWBIE끼리는 시간을 주고받고, READY는 남는 시간을 NEWBIE에게 넘겨요.</p>
+      <p class="gd-sub">ENTRY마다 트랙이 하나라 한 번에 한 레이서만 달려요. 8시간 교대가 기준이지만 실제 레이스처럼 전부 랜덤이에요. 달리는 시간, 쉬는 횟수와 길이, 교대 사이 빈자리가 레이서마다 매일 달라지고, 한 레이서는 하루 8시간 30분을 넘지 않아요. 누가 많이 가져가면 다른 레이서는 덜 달려요. 한 ENTRY의 빈자리는 하루 합쳐 8시간을 넘지 않고, 그 빈자리는 SPARE CAR가 같은 COMPONENTS로 출격해서 채워요. 그래서 리그 트랙은 24시간 내내 돌아가요. NEWBIE끼리는 시간을 주고받고, READY는 남는 시간을 NEWBIE에게 넘겨요.</p>
       <p class="gd-meta" data-draw="track-sum"></p>
       <div class="gd-card gd-trk-card">
         <div class="gd-trk" data-draw="track"></div>
         <div class="gd-trk-legend">
-          <span style="--c: var(--trk-a)">A</span><span style="--c: var(--trk-b)">B</span><span style="--c: var(--trk-c)">C</span>
+          <span style="--c: var(--trk-a)">A</span><span style="--c: var(--trk-b)">B</span><span style="--c: var(--trk-c)">C</span><span style="--c: var(--trk-s)">SPARE</span>
           <span class="lg-recv">이양받은 시간</span><span class="lg-gap">빈자리 · 휴식</span><span>🔥 오늘 8시간 이상</span><span>☕ 달리다 쉼</span><span class="lg-now">지금</span>
         </div>
       </div>
@@ -374,6 +378,7 @@ html, body { margin: 0; background: #1A202E; }
           <h2>CAR 추가하기 (여러 줄 붙여 넣기)</h2>
           <p class="gd-sub">한 줄에 하나씩 붙여 넣으세요. <code>A:B:C:D:E:F</code> 형식이면 <b>A:B만 저장</b>하고 나머지는 버려요. A가 CAR 이름, B는 가려서 저장돼요. 이미 있는 이름은 B만 새로 바뀌어요.</p>
           <textarea class="gd-input gd-paste" id="car-paste" rows="7" placeholder="name1:value1:...&#10;name2:value2"></textarea>
+          <label class="gd-check"><input type="checkbox" id="car-spare"> SPARE CAR로 등록 (ENTRY에 안 들어가고, 트랙 빈자리를 같은 COMPONENTS로 채워요)</label>
           <div class="gd-row gd-mt"><button class="gd-btn gd-btn-primary" id="car-import">+ CAR 추가하기</button><span class="gd-msg" id="car-import-msg"></span></div>
         </div>
         <div class="gd-card">
@@ -395,7 +400,7 @@ html, body { margin: 0; background: #1A202E; }
       <div class="gd-row gd-mt">
         <input class="gd-input gd-search" id="car-search" placeholder="이름 · 서버 · ENTRY 검색">
         <select class="dash-select" id="car-filter" aria-label="묶음 상태">
-          <option value="">전체</option><option value="free">ENTRY 없음</option><option value="used">ENTRY 있음</option>
+          <option value="">전체</option><option value="free">ENTRY 없음</option><option value="used">ENTRY 있음</option><option value="spare">SPARE</option>
         </select>
         <span class="gd-meta" data-draw="car-count">—</span>
         <button class="gd-btn gd-btn-danger" id="car-delete">선택 삭제</button><span class="gd-msg" id="car-del-msg"></span>
@@ -657,7 +662,7 @@ dash.draw('part-standings', (tb) => {
       return gdTr([gdTd(gdCode(e.code)), gdTd(e.entry, 'gd-muted'), gdTd(gdPill(e.tower_check)), gdTd(st), gdTd(up(e) + ' / 3'), gdTd(tbd, 'gd-num')]);
     }));
 });
-const GD_LETTER_C = { A: 'var(--trk-a)', B: 'var(--trk-b)', C: 'var(--trk-c)' };
+const GD_LETTER_C = { A: 'var(--trk-a)', B: 'var(--trk-b)', C: 'var(--trk-c)', S: 'var(--trk-s)' };
 const gdHM = (h) => { const x = ((h % 24) + 24) % 24; const hh = Math.floor(x), mm = Math.round((x - hh) * 60); return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
 const gdDur = (h) => { const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return hh + '시간' + (mm ? ' ' + mm + '분' : ''); };
 function gdTrackRows() {
@@ -667,10 +672,11 @@ function gdTrackRows() {
   return ed.data.filter((e) => e.league === window.gd.league).map((e) => ({ e, segs: s.data.filter((r) => r.entry === e.entry), cars: e.cars.map((n) => carMap.get(n)) }));
 }
 dash.draw('track-sum', (el) => { const rows = gdTrackRows(); if (!rows) return el.textContent = '';
-  const segs = rows.flatMap((r) => r.segs); const run = segs.reduce((a, r) => a + r.hours, 0);
-  const per = new Map(); segs.forEach((r) => per.set(r.car, r));
+  const segs = rows.flatMap((r) => r.segs); const own = segs.filter((r) => r.letter !== 'S');
+  const run = own.reduce((a, r) => a + r.hours, 0), sp = segs.filter((r) => r.kind === 'SPARE').reduce((a, r) => a + r.hours, 0), short = segs.filter((r) => r.kind === 'SPARE 부족').reduce((a, r) => a + r.hours, 0);
+  const per = new Map(); own.forEach((r) => per.set(r.car, r));
   const fire = [...per.values()].filter((r) => r.day_total >= 8).length, sick = [...per.values()].filter((r) => r.breaks).length;
-  el.textContent = rows.length ? '이 리그 오늘 총 러닝 ' + Math.round(run * 10) / 10 + '시간 · ENTRY 평균 ' + Math.round((run / rows.length) * 10) / 10 + '시간 · 🔥 8시간 이상 ' + fire + '명 · ☕ 쉬어 간 레이서 ' + sick + '명' : ''; });
+  el.textContent = rows.length ? '이 리그 오늘 총 러닝 ' + Math.round(run * 10) / 10 + '시간 · ENTRY 평균 ' + Math.round((run / rows.length) * 10) / 10 + '시간 · SPARE 투입 ' + Math.round(sp * 10) / 10 + '시간' + (short ? ' · SPARE 부족 ' + Math.round(short * 10) / 10 + '시간' : '') + ' · 🔥 8시간 이상 ' + fire + '명 · ☕ 쉬어 간 레이서 ' + sick + '명' : ''; });
 dash.draw('track', (el) => {
   const rows = gdTrackRows(); if (!rows) return el.replaceChildren();
   if (!rows.length) { const p = document.createElement('p'); p.className = 'gd-meta'; p.style.gridColumn = '1 / -1'; p.textContent = '이 리그에 ENTRY가 없어요.'; return el.replaceChildren(p); }
@@ -689,15 +695,15 @@ dash.draw('track', (el) => {
       if (s0 + len <= 24.001) pieces.push({ r, a: s0, b: s0 + len, cont: '' });
       else { pieces.push({ r, a: s0, b: 24, cont: '→' }); pieces.push({ r, a: 0, b: s0 + len - 24, cont: '←' }); } });
     const seen = new Set(); pieces.sort((x, y) => x.a - y.a).forEach(({ r, a, b, cont }) => {
-      const d = document.createElement('div'); d.className = 'gd-trk-seg' + (r.kind === '이양받은 시간' ? ' recv' : '');
+      const d = document.createElement('div'); d.className = 'gd-trk-seg' + (r.kind === '이양받은 시간' ? ' recv' : r.kind === 'SPARE' ? ' spare' : r.kind === 'SPARE 부족' ? ' short' : '');
       d.style.left = pct(a); d.style.width = pct(b - a); d.style.setProperty('--c', GD_LETTER_C[r.letter]);
       const icon = r.kind === '러닝' ? (r.day_total >= 8 ? ' 🔥' : r.breaks ? ' ☕' : '') : '';
       const sh = (h) => { const hh = Math.floor(h + 1e-6), mm = Math.round((h - hh) * 60); return (hh ? hh + 'h' : '') + (mm ? mm + 'm' : ''); };
       const first = r.kind === '러닝' && !seen.has(r.car); if (first) seen.add(r.car); const w = b - a;
-      const txt = w < 0.6 ? '' : r.kind === '이양받은 시간' ? '+' + r.from_letter : r.letter + (first ? icon : '') + (w >= 1.4 ? ' ' + sh(r.hours) : '');
+      const txt = w < 0.6 ? '' : r.kind === 'SPARE 부족' ? (w >= 1.6 ? 'SPARE 부족' : '!') : r.kind === 'SPARE' ? 'S' + (w >= 1.4 ? ' ' + sh(r.hours) : '') : r.kind === '이양받은 시간' ? '+' + r.from_letter : r.letter + (first ? icon : '') + (w >= 1.4 ? ' ' + sh(r.hours) : '');
       d.textContent = txt ? (cont === '←' && w >= 1 ? '← ' : '') + txt + (cont === '→' && w >= 1 ? ' →' : '') : '';
       const car = cars['ABC'.indexOf(r.letter)];
-      d.title = (e.code ? e.code + '-' : '') + r.letter + ' ' + (car ? car.car + ' · ' + car.stage : '') + '\n' + r.kind + ' ' + gdHM(r.start) + '–' + gdHM(r.end) + ' (' + gdDur(r.hours) + ')'
+      d.title = r.letter === 'S' ? (r.kind === 'SPARE' ? 'SPARE ' + r.car + ' · 같은 COMPONENTS로 출격' : 'SPARE CAR가 모자라서 비어 있어요') + '\n' + gdHM(r.start) + '–' + gdHM(r.end) + ' (' + gdDur(r.hours) + ')' : (e.code ? e.code + '-' : '') + r.letter + ' ' + (car ? car.car + ' · ' + car.stage : '') + '\n' + r.kind + ' ' + gdHM(r.start) + '–' + gdHM(r.end) + ' (' + gdDur(r.hours) + ')'
         + (r.kind === '이양받은 시간' ? '\n' + r.from_letter + '에게서 받음 · ' + r.why : '') + '\n오늘 이 레이서 합계 ' + gdDur(r.day_total) + (r.breaks ? ' · 쉬는 시간 ' + r.breaks + '번' : '');
       bar.append(d);
     });
@@ -707,8 +713,8 @@ dash.draw('track', (el) => {
     gaps.forEach(([a, b]) => { const gEl = document.createElement('div'); gEl.className = 'gd-trk-gap'; gEl.style.left = pct(a); gEl.style.width = pct(b - a);
       if (b - a >= 1.6) gEl.textContent = '빈자리'; gEl.title = '빈자리 ' + gdHM(a) + '–' + gdHM(b) + ' (' + gdDur(b - a) + ')'; bar.append(gEl); });
     const nl = document.createElement('i'); nl.className = 'gd-trk-now'; nl.style.left = pct(nowH); nl.title = '지금 ' + gdHM(nowH); bar.append(nl);
-    const run = segs.reduce((a, r) => a + r.hours, 0);
-    const tot = document.createElement('div'); tot.className = 'gd-trk-tot'; const b = document.createElement('b'); b.textContent = Math.round(run * 10) / 10 + 'h'; tot.append(b); tot.title = '오늘 러닝 합계';
+    const run = segs.filter((r) => r.letter !== 'S').reduce((a, r) => a + r.hours, 0), spH = segs.filter((r) => r.kind === 'SPARE').reduce((a, r) => a + r.hours, 0);
+    const tot = document.createElement('div'); tot.className = 'gd-trk-tot'; const b = document.createElement('b'); b.textContent = Math.round(run * 10) / 10 + 'h'; tot.append(b); tot.title = 'A·B·C 오늘 러닝 합계' + (spH ? ' · SPARE ' + Math.round(spH * 10) / 10 + 'h' : ''); if (spH) { const s2 = document.createElement('div'); s2.style.color = 'var(--trk-s)'; s2.textContent = '+S ' + Math.round(spH * 10) / 10 + 'h'; tot.append(s2); }
     kids.push(code, bar, tot);
   });
   el.replaceChildren(...kids);
@@ -768,11 +774,11 @@ const gdCarView = () => {
   const d = dash.data('cars'); if (d.status !== 'ok') return [];
   const q = (document.getElementById('car-search').value || '').toLowerCase(); const f = document.getElementById('car-filter').value;
   return d.data.filter((c) => (!q || [c.car, c.server, c.entry].some((v) => v && String(v).toLowerCase().includes(q)))
-    && (!f || (f === 'free' ? !c.entry : !!c.entry)));
+    && (!f || (f === 'free' ? !c.entry && !c.spare : f === 'spare' ? c.spare : !!c.entry)));
 };
 dash.draw('car-count', (el) => { const d = dash.data('cars'); el.textContent = d.status === 'ok' ? gdCarView().length + ' / ' + d.data.length + '대' : '—'; });
 dash.draw('car-rows', (tb) => gdRows(tb, 'cars', 13, () => gdCarView().map((c) => {
-  const tr = gdTr([gdCheckCell(c.car), gdTd(gdCode(c.code)), gdTd(c.car), gdTd(gdMask(c.secret), 'gd-masked'), gdTd(c.server || '—'), gdTd(c.entry || '—'), gdTd(gdPill(c.stage)),
+  const tr = gdTr([gdCheckCell(c.car), gdTd(gdCode(c.code)), gdTd(c.car), gdTd(gdMask(c.secret), 'gd-masked'), gdTd(c.server || '—'), gdTd(c.spare ? gdPill('SPARE') : c.entry || '—'), gdTd(gdPill(c.stage)),
     gdTd(c.perf, 'gd-num'), gdTd(c.speed, 'gd-num'), gdTd(c.safety, 'gd-num'), gdTd(c.quests_done, 'gd-num'), gdTd(c.preferred_start + '시', 'gd-num')]);
   const td = document.createElement('td'); td.appendChild(gdBtn('수정', () => {
     const f = document.getElementById('car-form'); gdFill(f, { ...c, name: c.car, secret: '' }); f.dataset.from = c.car; f.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -783,9 +789,10 @@ document.getElementById('car-import').addEventListener('click', () => gdRun('car
   if (!lines.length) throw new Error('붙여 넣은 줄이 없어요');
   const bad = lines.filter((l) => l.split(':').length < 2);
   if (bad.length) throw new Error('A:B 형식이 아닌 줄 ' + bad.length + '개: ' + bad[0].split(':')[0].slice(0, 20));
-  const r = await A.upsert('cars', lines.map((line) => ({ line })));
+  const spare = document.getElementById('car-spare').checked;
+  const r = await A.upsert('cars', lines.map((line) => ({ line, spare })));
   document.getElementById('car-paste').value = '';
-  return lines.length + '줄 저장 (전체 ' + r.total + '대)';
+  return lines.length + '줄 ' + (spare ? 'SPARE CAR로 ' : '') + '저장 (전체 ' + r.total + '대)';
 }));
 document.getElementById('car-form').addEventListener('submit', (ev) => {
   ev.preventDefault(); const f = ev.target; const v = Object.fromEntries(new FormData(f));
@@ -838,7 +845,7 @@ document.getElementById('comp-delete').addEventListener('click', () => {
 
 /* ENTRY */
 const gdCompLabel = (p) => p.a + ':' + p.b + ':' + p.c;
-dash.draw('dl-free-cars', (dl) => { const d = dash.data('cars'); dl.replaceChildren(...(d.status === 'ok' ? d.data.filter((c) => !c.entry) : []).map((c) => new Option(c.car))); });
+dash.draw('dl-free-cars', (dl) => { const d = dash.data('cars'); dl.replaceChildren(...(d.status === 'ok' ? d.data.filter((c) => !c.entry && !c.spare) : []).map((c) => new Option(c.car))); });
 dash.draw('dl-free-comps', (dl) => { const d = dash.data('components'); dl.replaceChildren(...(d.status === 'ok' ? d.data.filter((p) => !p.entry) : []).map((p) => new Option(gdCompLabel(p)))); });
 function gdFindComp(label) {
   const d = dash.data('components').data || [];
@@ -854,7 +861,7 @@ const gdEntryView = () => {
 };
 dash.draw('entry-count', (el) => { const d = dash.data('entries'); el.textContent = d.status === 'ok' ? gdEntryView().length + ' / ' + d.data.length + '개' : '—'; });
 dash.draw('auto-possible', (el) => {
-  const c = (dash.data('cars').data || []).filter((x) => !x.entry).length, p = (dash.data('components').data || []).filter((x) => !x.entry).length;
+  const c = (dash.data('cars').data || []).filter((x) => !x.entry && !x.spare).length, p = (dash.data('components').data || []).filter((x) => !x.entry).length;
   el.textContent = 'ENTRY 없는 CAR ' + c + '대, COMPONENTS ' + p + '개 → 지금 ' + Math.min(Math.floor(c / 3), p) + '개 만들 수 있어요';
 });
 function gdEntryRaw(name) { return (A.raw().entries || []).find((e) => e.name === name); }
@@ -886,7 +893,7 @@ document.getElementById('entry-form').addEventListener('submit', (ev) => {
 document.getElementById('auto-form').addEventListener('submit', (ev) => {
   ev.preventDefault(); const f = ev.target;
   gdRun('auto-msg', async () => {
-    const freeCars = (dash.data('cars').data || []).filter((c) => !c.entry).map((c) => c.car);
+    const freeCars = (dash.data('cars').data || []).filter((c) => !c.entry && !c.spare).map((c) => c.car);
     const freeComps = (dash.data('components').data || []).filter((p) => !p.entry).map((p) => p.component);
     const existing = new Set((dash.data('entries').data || []).map((e) => e.entry));
     let n = Math.min(Math.floor(freeCars.length / 3), freeComps.length);
@@ -951,6 +958,7 @@ document.querySelectorAll('.gd-subtab').forEach((b) => b.addEventListener('click
 }));
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
   gdOpen('pit'); document.querySelector('.gd-subtab[data-sub="' + b.dataset.go + '"]').click();
+  if (b.dataset.go === 'pit-cars') document.getElementById('car-spare').checked = !!b.dataset.spare;
   const f = document.getElementById(b.dataset.focus); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = f.matches('input,textarea') ? f : f.querySelector('input,textarea'); if (i) setTimeout(() => i.focus({ preventScroll: true }), 300); }
 }));
 
@@ -994,7 +1002,7 @@ dash.draw('sum-entries', (el) => { const m = gdMainModel(); if (!m) return; el.i
 dash.draw('sum-entries-n', (el) => { const m = gdMainModel(); if (!m) return; el.replaceChildren('승인 ' + m.entries.filter((e) => e.tower_check === '승인').length + ' · 검토 중 ' + m.entries.filter((e) => e.tower_check === '검토 중').length + ' · ');
   const b = document.createElement('span'); b.className = 'bad'; b.textContent = '문제 ' + m.entries.filter((e) => e.bad).length; el.append(b); });
 dash.draw('sum-cars', (el) => { const m = gdMainModel(); if (!m) return; el.innerHTML = ''; el.append(String(m.cars.length)); const s = document.createElement('small'); s.textContent = '/ ENTRY 소속 ' + m.cars.filter((c) => c.entry).length; el.append(s); });
-dash.draw('sum-cars-n', (el) => { const m = gdMainModel(); if (!m) return; el.textContent = '남은 CAR ' + m.cars.filter((c) => !c.entry).length + '대 · 15레벨 이상 ' + m.cars.filter((c) => (c.perf || 0) >= 15).length; });
+dash.draw('sum-cars-n', (el) => { const m = gdMainModel(); if (!m) return; el.textContent = 'SPARE ' + m.cars.filter((c) => c.spare).length + '대 · 남은 CAR ' + m.cars.filter((c) => !c.entry && !c.spare).length + '대 · 15레벨 이상 ' + m.cars.filter((c) => (c.perf || 0) >= 15).length; });
 dash.draw('sum-comps', (el) => { const m = gdMainModel(); if (!m) return; el.innerHTML = ''; el.append(String(m.comps.length)); const s = document.createElement('small'); s.textContent = '/ 사용 중 ' + m.comps.filter((p) => p.entry).length; el.append(s); });
 dash.draw('sum-comps-n', (el) => { const m = gdMainModel(); if (!m) return; el.replaceChildren('남은 부품 ' + m.comps.filter((p) => !p.entry).length + ' · ');
   const b = document.createElement('span'); b.className = 'bad'; b.textContent = '손봐야 할 부품 ' + m.comps.filter((p) => p.status !== '정상').length; el.append(b); });

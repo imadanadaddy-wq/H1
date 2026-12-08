@@ -19,6 +19,7 @@ V1 리그 운영 대시보드 (MAIN / PART / PIT). 메인 게임은 따로 있�
 ## 입력 (PIT)
 - CAR: `A:B:C:D:E:F` 줄을 붙여 넣으면 A:B만 저장 (A = 이름, B = 가려서 저장)
 - COMPONENTS: `A:B:C:D` 줄을 붙여 넣으면 네 칸 모두 저장 (화면엔 D를 가림)
+- SPARE CAR: PIT CAR에서 "SPARE CAR로 등록" 체크 후 붙여 넣기. ENTRY에는 못 들어가고, 트랙 빈자리를 같은 COMPONENTS로 채움 (1대 하루 최대 8.5시간)
 - ENTRY: CAR 3대 + COMPONENTS 1개. 직접 묶기 또는 자동 묶기(남은 CAR 3대씩 + 부품 1개)
 - LEAGUE: 리그 이름 + TOWER. ENTRY를 리그에 등록
 - 단계는 레벨로 자동 계산: 퍼포먼스 15 미만 NEWBIE → 15 달성 후 72시간 READY → CHALLENGE WEEK → 세 기량 20 + 퀘스트 2개면 FINAL DAY

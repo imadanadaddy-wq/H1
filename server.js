@@ -89,6 +89,7 @@ function cleanCar(r, prev) {
     quests_done: int(get('quests_done'), 0, 99, 0),
     preferred_start: int(get('preferred_start'), 0, 23, 0),
     ready_at: iso(get('ready_at')),
+    spare: get('spare') === true || get('spare') === 'true' || get('spare') === 1,
   };
   // READY 시각: 퍼포먼스 15를 처음 넘긴 순간을 기록하고, 15 아래로 내려가면 지움
   if (car.perf >= 15 && !car.ready_at) car.ready_at = new Date().toISOString();
@@ -131,6 +132,7 @@ function checkEntryRefs(entries) {
   for (const e of entries) {
     for (const c of e.cars) {
       if (!cars.has(c)) throw new Bad(e.name + ': 없는 CAR "' + c + '"');
+      if (cars.get(c).spare) throw new Bad('SPARE CAR "' + c + '"는 ENTRY에 넣을 수 없어요');
       if (carOwner.has(c)) throw new Bad('CAR "' + c + '"가 ' + carOwner.get(c) + '와 ' + e.name + '에 동시에 들어갈 수 없어요');
       carOwner.set(c, e.name);
     }
