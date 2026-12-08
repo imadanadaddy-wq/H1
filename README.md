@@ -36,15 +36,8 @@ HERV DASH 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받�
 ### CAR / COMPONENTS / ENTRY는 여기가 기준
 계정(CAR) · 프록시(COMPONENTS) · 그룹(ENTRY)은 여기서만 만들어요. HERV DASH가 `GET /api/all`을 15초마다 읽어서 게임 쪽(계정 · 프록시 · 그룹)으로 바꿔 넣고, 컨트롤러에 내려보내요. V1은 보내는 일을 하지 않아요. 리그에 등록된 ENTRY만 그룹이 되고(그룹 이름 = ENTRY 번호, 예 `1-3`), TOWER가 `반려`한 ENTRY는 빠져요.
 
-### 이름 바꾸기: `naming.json`
-HERV DASH 이름(왼쪽)을 화면 이름(오른쪽)으로 바꾸는 표예요. 오른쪽만 고치고 재배포하면 돼요.
-바꾸는 일은 HERV DASH가 해요: HERV DASH가 `GET /api/naming`으로 이 표를 읽어 가서(5분마다 새로 읽음) 이름 · 단계 · 레벨을 넣을 기량(`level_to`)까지 정한 줄을 보내요. 여기(V1)는 받은 줄을 저장하고 CAR 기량 · 퀘스트만 반영해요.
-- `roles`: `worker` → `RACER`, `tower` → `TOWER`
-- `states`: HERV DASH State(NEW / WAIT / ON / COMPLETE) → NEWBIE / READY / CHALLENGE WEEK / FINAL DAY
-- `levelTo`: 레벨을 넣을 기량 (perf / speed / safety)
-- `points`: 점수 기준. 허브가 메소 + 주문서(시세 메소 값)를 `mesoPerPoint` 메소 = 1점으로 바꿔서 보내요 (`itemWeight` = 아이템 값에 곱하는 수). 메소 숫자는 오지 않아요
-- `pass`: 게임 보고에서 허브가 그대로 넘겨줄 칸 이름. LIVE 줄의 `x`에 들어가요. 허브를 안 고쳐도 돼요
-- `labels`: 채널, 구간, 점수 같은 칸 이름 · `liveMinutes`: LIVE ●로 볼 시간(분)
+### 이름 바꾸기와 점수: 허브가 보관
+게임 이름 → V1 이름 표(`naming.json`)와 점수 기준(`mesoPerPoint`), 그대로 넘길 칸(`pass`)은 HERV DASH(CW 저장소)가 보관하고 바꿔요. V1은 이미 바뀐 줄을 받아 저장하고 CAR 기량 · 퀘스트만 반영해요.
 
 ### 스케줄: 여기가 기준, 허브는 그대로 실행
 PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 화면과 서버가 같은 파일을 써요. 서버는 오늘(UTC) 스케줄을 시각(ms) 구간으로 `GET /api/schedule`과 `/api/all`의 `schedule`로 내보내고, 허브는 그 차례대로 게임을 켜고 꺼요. 스케줄 규칙을 바꿀 때는 `schedule.js`만 고치면 돼요.
@@ -53,8 +46,8 @@ PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`으로 저장돼요.
 
 ## API (`OPEN_ACCESS`가 꺼져 있으면 `Authorization: Bearer <API_TOKEN>` 필요)
-- `GET /api/all` : 전체 (+ `live`, `naming`)
-- `POST /api/feed` `{ "rows": [...] }` : HERV DASH가 naming.json대로 바꿔서 보내는 LIVE 데이터 · `GET /api/live` · `GET /api/naming`
+- `GET /api/all` : 전체 (+ `live`, `schedule`)
+- `POST /api/feed` `{ "rows": [...] }` : HERV DASH가 바꿔서 보내는 LIVE 데이터 · `GET /api/live` · `GET /api/schedule`
 - `GET /api/<컬렉션>` : leagues, cars, components, entries
 - `POST /api/<컬렉션>/upsert` `{ "rows": [...] }` : 이름 기준으로 추가/수정. CAR·COMPONENTS는 `{ "line": "A:B:..." }` 도 가능. 이름 바꾸기는 `"_from": "옛이름"`
 - `POST /api/<컬렉션>/delete` `{ "names": [...] }`
