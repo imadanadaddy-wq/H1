@@ -21,7 +21,7 @@ V1 리그 운영 대시보드 (MAIN / PART / PIT). 메인 게임은 따로 있�
 - COMPONENTS: `A:B:C:D` 줄을 붙여 넣으면 네 칸 모두 저장 (화면엔 D를 가림)
 - SPARE CAR: PIT CAR에서 "SPARE CAR로 등록" 체크 후 붙여 넣기. ENTRY에는 못 들어가고, 트랙 빈자리를 같은 COMPONENTS로 채움 (1대 하루 최대 8.5시간)
 - ENTRY: CAR 3대 + COMPONENTS 1개. 직접 묶기 또는 자동 묶기(남은 CAR 3대씩 + 부품 1개)
-- LEAGUE: 리그 이름 + TOWER. ENTRY를 리그에 등록
+- LEAGUE: 리그 번호 (+ 이름 선택). ENTRY를 리그에 등록
 - 단계는 레벨로 자동 계산: 퍼포먼스 15 미만 NEWBIE → 15 달성 후 72시간 READY → CHALLENGE WEEK → 세 기량 20 + 퀘스트 2개면 FINAL DAY
 
 ## HERV DASH(옛 HERV DASH)에서 같이 받기 (LIVE)
@@ -34,13 +34,21 @@ HERV DASH 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받�
 - 받은 그대로는 `DATA_DIR/live.json`에 남고 `GET /api/live`로 볼 수 있어요
 
 ### CAR / COMPONENTS / ENTRY는 여기가 기준
-계정(CAR) · 프록시(COMPONENTS) · 그룹(ENTRY)은 여기서만 만들어요. HERV DASH가 `GET /api/all`을 15초마다 읽어서 게임 쪽(계정 · 프록시 · 그룹)으로 바꿔 넣고, 컨트롤러에 내려보내요. V1은 보내는 일을 하지 않아요. 리그에 등록된 ENTRY만 그룹이 되고(그룹 이름 = ENTRY 번호, 예 `1-3`), TOWER가 `반려`한 ENTRY는 빠져요.
+계정(CAR) · 프록시(COMPONENTS) · 그룹(ENTRY)은 여기서만 만들어요. HERV DASH가 `GET /api/all`을 15초마다 읽어서 게임 쪽(계정 · 프록시 · 그룹)으로 바꿔 넣고, 컨트롤러에 내려보내요. V1은 보내는 일을 하지 않아요. 리그에 등록된 ENTRY만 그룹이 돼요(그룹 이름 = ENTRY 번호, 예 `1-3`).
 
 ### 이름 바꾸기와 점수: 허브가 보관
 게임 이름 → V1 이름 표(`naming.json`)와 점수 기준(`mesoPerPoint`), 그대로 넘길 칸(`pass`)은 HERV DASH(CW 저장소)가 보관하고 바꿔요. V1은 이미 바뀐 줄을 받아 저장하고 CAR 기량 · 퀘스트만 반영해요.
 
 ### 스케줄: 여기가 기준, 허브는 그대로 실행
 PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 화면과 서버가 같은 파일을 써요. 서버는 오늘(UTC) 스케줄을 시각(ms) 구간으로 `GET /api/schedule`과 `/api/all`의 `schedule`로 내보내고, 허브는 그 차례대로 게임을 켜고 꺼요. 스케줄 규칙을 바꿀 때는 `schedule.js`만 고치면 돼요.
+
+### 밴 → REPAIR (승인 단계는 없음)
+ENTRY를 사람이 승인하는 단계는 없어요. 리그에 넣은 ENTRY는 모두 달려요. 빠지는 경우는 밴 하나뿐이에요.
+- 허브의 에이전트가 Violet 화면에서 밴 안내를 보면, 허브는 그 신호를 그대로 `POST /api/feed`의 `bans`로 보내요 (허브는 판단하지 않음).
+- V1은 그 CAR의 ENTRY를 리그에서 빼서 **REPAIR 탭**으로 옮겨요. 어느 리그 몇 번이었는지, 언제 고장 처리됐는지, 어떤 CAR가 밴인지 남아요.
+- 그 ENTRY의 CAR 3대와, 같은 COMPONENTS를 오늘 쓰거나 쓰고 있던 SPARE CAR는 바로 스케줄에서 빠져요. 허브는 답을 받자마자 스케줄을 다시 읽어 게임을 닫아요.
+- COMPONENTS와 멈춘 SPARE CAR는 보고 7일 뒤 다시 쓸 수 있어요. 밴된 ENTRY의 CAR 3대는 REPAIR에 남아요.
+- REPAIR는 화면에서 고칠 수 없고 밴 신호로만 생겨요.
 
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`으로 저장돼요.

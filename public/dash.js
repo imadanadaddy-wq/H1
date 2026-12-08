@@ -9,6 +9,7 @@
 
   function derive() {
     const now = Date.now();
+    const inRepair = (c) => (c.repair_until ? new Date(c.repair_until).getTime() > now : !!c.repair);   /* 밴으로 REPAIR 중 */
     const leagues = new Map(raw.leagues.map((l) => [l.name, l]));
     const carEntry = new Map(), compEntry = new Map();
     raw.entries.forEach((e) => { e.cars.forEach((c) => carEntry.set(c, e)); compEntry.set(e.component, e); });
@@ -17,22 +18,23 @@
     const cars = raw.cars.map((c) => {
       const e = carEntry.get(c.name);
       const code = codeOf(e) ? codeOf(e) + '-' + 'ABC'[e.cars.indexOf(c.name)] : null;
-      return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, spare: !!c.spare, stage: c.spare ? 'SPARE' : stageOf(c, now),
+      return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, spare: !!c.spare, repair: inRepair(c), repair_until: c.repair_until || null, stage: c.spare ? 'SPARE' : stageOf(c, now),
         preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, quests_done: c.quests_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null };
     });
     const carMap = new Map(cars.map((c) => [c.car, c]));
-    const entries = raw.entries.map((e) => ({ entry: e.name, code: codeOf(e), slot: e.slot, league: e.league, tower: e.league && leagues.get(e.league) ? leagues.get(e.league).tower : '',
-      tower_check: e.tower_check, component: e.component, cars: e.cars }))
+    const entries = raw.entries.map((e) => ({ entry: e.name, code: codeOf(e), slot: e.slot, league: e.league, component: e.component, cars: e.cars }))
       .sort((a, b) => (Number(a.league) || 1e9) - (Number(b.league) || 1e9) || (a.slot || 0) - (b.slot || 0) || a.entry.localeCompare(b.entry));
     const components = raw.components.map((p) => {
       const e = compEntry.get(p.name);
-      return { component: p.name, a: p.a, b: p.b, c: p.c, d: p.d, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, grade: p.grade, condition: p.condition, status: compStatus(p.condition) };
+      return { component: p.name, a: p.a, b: p.b, c: p.c, d: p.d, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, grade: p.grade, condition: p.condition, status: compStatus(p.condition), repair: inRepair(p), repair_until: p.repair_until || null };
     });
-    const schedule = window.V1Schedule.build(raw.cars, raw.entries, now);
+    const schedule = window.V1Schedule.build(raw.cars.filter((c) => !inRepair(c)), raw.entries, now);
     schedule.forEach((s) => { const c = carMap.get(s.car); s.code = c && c.code; if (s.from_car) { const f = carMap.get(s.from_car); s.from_code = f && f.code; } });
-    const lv = raw.leagues.map((l) => ({ league: l.name, no: l.no, brand: l.brand || '', tower: l.tower, label: l.no + (l.brand ? ' · ' + l.brand : '') }))
+    const lv = raw.leagues.map((l) => ({ league: l.name, no: l.no, brand: l.brand || '', label: l.no + (l.brand ? ' · ' + l.brand : '') }))
       .sort((a, b) => a.no - b.no);
-    views = { leagues: lv, entries, cars, components, schedule };
+    const repairs = (raw.repairs || []).map((r) => ({ ...r, code: r.from_league && r.from_slot ? r.from_league + '-' + r.from_slot : null,
+      reusable: new Date(r.reuse_at).getTime() <= now })).sort((a, b) => b.at.localeCompare(a.at));
+    views = { leagues: lv, entries, cars, components, schedule, repairs };
   }
 
   let build = null;

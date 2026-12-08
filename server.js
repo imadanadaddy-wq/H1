@@ -17,7 +17,9 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml' };
 
 /* ---------- storage ---------- */
-const COLLECTIONS = ['leagues', 'cars', 'components', 'entries'];
+const COLLECTIONS = ['leagues', 'cars', 'components', 'entries', 'repairs'];
+const EDITABLE = ['leagues', 'cars', 'components', 'entries']; // repairs는 밴 신호로만 생겨요 (repairBan)
+const REUSE_MS = 7 * 24 * 3600 * 1000; // 고장 처리된 COMPONENTS · 멈춘 SPARE CAR는 7일 뒤 다시 쓸 수 있어요
 const db = {};
 function file(c) { return path.join(DATA_DIR, c + '.json'); }
 function init() {
@@ -35,7 +37,7 @@ function init() {
     if (l.no) return l;
     const n = /^\d+$/.test(l.name) ? Number(l.name) : next++;
     ren.set(l.name, String(n));
-    return { name: String(n), no: n, brand: /^\d+$/.test(l.name) ? '' : l.name, tower: l.tower || '' };
+    return { name: String(n), no: n, brand: /^\d+$/.test(l.name) ? '' : l.name };
   });
   if (ren.size) db.entries.forEach((e) => { if (ren.has(e.league)) e.league = ren.get(e.league); });
   assignSlots();
@@ -73,7 +75,7 @@ function cleanLeague(r, prev) {
   const get = (k) => (r[k] !== undefined ? r[k] : prev ? prev[k] : undefined);
   const no = int(get('no') !== undefined ? get('no') : r.name, 1, 9999, null);
   if (!no) throw new Bad('리그 번호가 필요해요');
-  return { name: String(no), no, brand: str(get('brand'), 40), tower: str(get('tower')) };
+  return { name: String(no), no, brand: str(get('brand'), 40) };
 }
 function cleanCar(r, prev) {
   // 붙여넣기 줄 A:B:C:D:E:F 에서 A:B만 저장 (A = 이름, B = 비밀값)
@@ -91,6 +93,8 @@ function cleanCar(r, prev) {
     preferred_start: int(get('preferred_start'), 0, 23, 0),
     ready_at: iso(get('ready_at')),
     spare: get('spare') === true || get('spare') === 'true' || get('spare') === 1,
+    repair: prev ? prev.repair || null : null,             // 밴으로 고장 처리된 시각 (ENTRY CAR: 계속, SPARE: repair_until까지)
+    repair_until: prev ? prev.repair_until || null : null,
   };
   // READY 시각: 퍼포먼스 15를 처음 넘긴 순간을 기록하고, 15 아래로 내려가면 지움
   if (car.perf >= 15 && !car.ready_at) car.ready_at = new Date().toISOString();
@@ -108,7 +112,8 @@ function cleanComponent(r, prev) {
   const a = str(get('a'), 200), b = str(get('b'), 200), c = str(get('c'), 200), d = str(get('d'), 200);
   if (!a || !b || !c || !d) throw new Bad('COMPONENTS는 A:B:C:D 네 칸이 모두 필요해요');
   const name = [a, b, c, d].join(':');
-  return { name, a, b, c, d, grade: str(get('grade'), 10).toUpperCase(), condition: int(get('condition'), 0, 100, 100) };
+  return { name, a, b, c, d, grade: str(get('grade'), 10).toUpperCase(), condition: int(get('condition'), 0, 100, 100),
+    repair_until: prev ? prev.repair_until || null : null };   // 고장 처리 뒤 다시 쓸 수 있는 시각 (보고 + 7일)
 }
 function cleanEntry(r, prev) {
   const name = str(r.name); if (!name) throw new Bad('ENTRY 이름이 비어 있어요');
@@ -116,16 +121,21 @@ function cleanEntry(r, prev) {
   const cars = (get('cars') || []).map((x) => str(x)).filter(Boolean);
   const component = str(get('component'));
   const league = str(get('league')) || null;
-  const check = str(get('tower_check')) || '검토 중';
   // 리그 안 순번(1-1의 뒤 숫자). 리그가 바뀌면 새로 매김
   let slot = r.slot !== undefined ? int(r.slot, 1, 9999, null) : prev && prev.league === league ? prev.slot || null : null;
   if (!league) slot = null;
   if (cars.length !== 3 || new Set(cars).size !== 3) throw new Bad(name + ': CAR는 서로 다른 3대여야 해요');
   if (!component) throw new Bad(name + ': COMPONENTS 1개가 필요해요');
-  if (!['승인', '검토 중', '반려'].includes(check)) throw new Bad(name + ': TOWER 확인은 승인/검토 중/반려 중 하나');
-  return { name, league, tower_check: check, cars, component, slot };
+  return { name, league, cars, component, slot };
 }
 const CLEAN = { leagues: cleanLeague, cars: cleanCar, components: cleanComponent, entries: cleanEntry };
+
+// REPAIR 중인지: repair_until이 있으면 그때까지, 없이 repair만 있으면 계속 (밴된 ENTRY의 CAR)
+function inRepair(x, now = Date.now()) {
+  if (!x) return false;
+  if (x.repair_until) return new Date(x.repair_until).getTime() > now;
+  return !!x.repair;
+}
 
 function checkEntryRefs(entries) {
   const cars = byName('cars'), comps = byName('components'), leagues = byName('leagues');
@@ -134,10 +144,12 @@ function checkEntryRefs(entries) {
     for (const c of e.cars) {
       if (!cars.has(c)) throw new Bad(e.name + ': 없는 CAR "' + c + '"');
       if (cars.get(c).spare) throw new Bad('SPARE CAR "' + c + '"는 ENTRY에 넣을 수 없어요');
+      if (inRepair(cars.get(c))) throw new Bad('CAR "' + c + '"는 REPAIR 중이라 ENTRY에 넣을 수 없어요');
       if (carOwner.has(c)) throw new Bad('CAR "' + c + '"가 ' + carOwner.get(c) + '와 ' + e.name + '에 동시에 들어갈 수 없어요');
       carOwner.set(c, e.name);
     }
     if (!comps.has(e.component)) throw new Bad(e.name + ': 없는 부품 "' + e.component + '"');
+    if (inRepair(comps.get(e.component))) throw new Bad('부품 "' + e.component + '"는 ' + comps.get(e.component).repair_until.slice(0, 16).replace('T', ' ') + ' (UTC)까지 REPAIR 중이에요');
     if (compOwner.has(e.component)) throw new Bad('부품 "' + e.component + '"가 ' + compOwner.get(e.component) + '와 ' + e.name + '에 동시에 들어갈 수 없어요');
     compOwner.set(e.component, e.name);
     if (e.league && !leagues.has(e.league)) throw new Bad(e.name + ': 없는 리그 "' + e.league + '"');
@@ -297,11 +309,49 @@ function feed(rows, components) {
   return { ok: true, count: rows.length, matched, updated: updates.length, components: compChanged };
 }
 
+/* ---------- 밴 → 반려 → REPAIR ---------- */
+// 허브는 에이전트가 본 밴 신호를 전달만 해요 (bans: [{car, t, why}]). 반려와 중단은 여기서 정해요:
+// 1) 밴된 CAR의 ENTRY를 리그에서 빼서 REPAIR로 옮김 (어느 리그 몇 번이었는지, 언제 고장 처리됐는지 남김)
+// 2) 그 ENTRY의 CAR 3대는 REPAIR (계속), COMPONENTS는 7일 뒤 다시 쓸 수 있음
+// 3) 그 COMPONENTS를 쓰고 있거나 썼던 SPARE CAR도 7일 동안 멈춤
+// 스케줄은 entries로만 만들어서, 빠진 ENTRY와 멈춘 SPARE는 다음 스케줄(허브가 15초마다 읽음)부터 사라져요.
+function repairBan(bans) {
+  const now = Date.now(), done = [];
+  const cars = byName('cars'), comps = byName('components');
+  const todays = V1Schedule.build(db.cars.filter((c) => !inRepair(c, now)), db.entries, now);
+  for (const b of bans.slice(0, 200)) {
+    const car = str(b && b.car, 120); if (!car) continue;
+    const at = new Date(num(b.t) || now).toISOString();
+    const why = str(b.why, 200) || '밴 신호';
+    let e = db.entries.find((x) => x.cars.includes(car));
+    if (!e && cars.get(car) && cars.get(car).spare) {            // SPARE CAR가 밴: 그때 달리던 ENTRY (같은 COMPONENTS)
+      const comp = (live[car] || {}).component;
+      e = db.entries.find((x) => x.component === comp) || null;
+    }
+    if (!e) { if (cars.get(car)) cars.get(car).repair = at; continue; }
+    const until = new Date(new Date(at).getTime() + REUSE_MS).toISOString();
+    const comp = comps.get(e.component);
+    const usedBy = new Set(todays.filter((s) => s.entry === e.name && s.kind === 'SPARE' && s.car).map((s) => s.car));
+    for (const [n, r] of Object.entries(live)) if (r.component === e.component && cars.get(n) && cars.get(n).spare) usedBy.add(n);
+    for (const n of e.cars) if (cars.get(n)) cars.get(n).repair = at;
+    for (const n of usedBy) { const c = cars.get(n); if (c) { c.repair = at; c.repair_until = until; } }
+    if (comp) comp.repair_until = until;
+    const rec = { name: e.name, from_league: e.league || null, from_slot: e.slot || null, cars: e.cars, component: e.component,
+      at, car, why, reuse_at: until, spares: [...usedBy] };
+    db.repairs = db.repairs.filter((r) => r.name !== e.name).concat(rec);
+    db.entries = db.entries.filter((x) => x !== e);
+    done.push(rec.name);
+  }
+  assignSlots();
+  for (const c of ['cars', 'components', 'entries', 'repairs']) save(c);
+  return done;
+}
+
 /* ---------- schedule: 허브가 이 차례대로 게임을 켜고 꺼요 ---------- */
 // 오늘(UTC) 스케줄을 ms 구간으로. PART 화면과 똑같이 모든 ENTRY로 계산해요 (허브는 자기 그룹이 된 ENTRY만 써요)
 function scheduleNow() {
   const now = Date.now();
-  const blocks = V1Schedule.blocks(V1Schedule.build(db.cars, db.entries, now), now);
+  const blocks = V1Schedule.blocks(V1Schedule.build(db.cars.filter((c) => !inRepair(c, now)), db.entries, now), now);
   return { now, day: new Date(now).toISOString().slice(0, 10), blocks };
 }
 
@@ -337,10 +387,16 @@ async function api(req, res, parts) {
   if (col === 'all' && req.method === 'GET') return send(res, 200, { ...db, live: Object.values(live), schedule: scheduleNow() });
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
-  if (col === 'feed' && req.method === 'POST') { const body = await readJson(req); return send(res, 200, feed(body.rows || [], body.components)); }
+  if (col === 'feed' && req.method === 'POST') {
+    const body = await readJson(req);
+    const out = feed(body.rows || [], body.components);
+    if (Array.isArray(body.bans) && body.bans.length) out.repairs = repairBan(body.bans);
+    return send(res, 200, out);
+  }
   if (!COLLECTIONS.includes(col)) return send(res, 404, { error: 'unknown collection' });
   if (req.method === 'GET' && !action) return send(res, 200, db[col]);
   const body = await readJson(req);
+  if (req.method === 'POST' && !EDITABLE.includes(col)) return send(res, 405, { error: 'REPAIR는 밴 신호로만 바뀌어요' });
   if (req.method === 'POST' && action === 'upsert') return send(res, 200, upsert(col, body.rows));
   if (req.method === 'POST' && action === 'delete') return send(res, 200, remove(col, body.names));
   if (req.method === 'PUT' && !action) {
