@@ -405,11 +405,12 @@ html, body { margin: 0; background: #1A202E; }
           <option value="">전체</option><option value="free">ENTRY 없음</option><option value="used">ENTRY 있음</option><option value="spare">SPARE</option>
         </select>
         <span class="gd-meta" data-draw="car-count">—</span>
+        <span class="gd-meta" data-draw="car-feed">—</span>
         <button class="gd-btn gd-btn-danger" id="car-delete">선택 삭제</button><span class="gd-msg" id="car-del-msg"></span>
       </div>
       <div class="gd-tablewrap gd-tall">
         <table>
-          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="car-rows"></th><th>코드</th><th>CAR(A)</th><th>B</th><th>서버</th><th>ENTRY</th><th>단계</th><th class="gd-num">퍼포</th><th class="gd-num">스피드</th><th class="gd-num">안전</th><th class="gd-num">퀘스트</th><th class="gd-num">선호</th><th></th></tr></thead>
+          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="car-rows"></th><th>코드</th><th>CAR(A)</th><th>B</th><th>서버</th><th>ENTRY</th><th>단계</th><th class="gd-num">퍼포</th><th class="gd-num">스피드</th><th class="gd-num">안전</th><th class="gd-num">퀘스트</th><th class="gd-num">선호</th><th>LIVE</th><th></th></tr></thead>
           <tbody data-draw="car-rows" id="car-rows"></tbody>
         </table>
       </div>
@@ -779,9 +780,31 @@ const gdCarView = () => {
     && (!f || (f === 'free' ? !c.entry && !c.spare : f === 'spare' ? c.spare : !!c.entry)));
 };
 dash.draw('car-count', (el) => { const d = dash.data('cars'); el.textContent = d.status === 'ok' ? gdCarView().length + ' / ' + d.data.length + '대' : '—'; });
-dash.draw('car-rows', (tb) => gdRows(tb, 'cars', 13, () => gdCarView().map((c) => {
+/* LIVE: CW가 받은 hello / report (이름은 naming.json에서 바꿈) */
+const gdLiveMin = () => ((A.raw() || {}).naming || {}).liveMinutes || 3;
+const gdLab = (k, d) => (((A.raw() || {}).naming || {}).labels || {})[k] || d;
+function gdLive(x) {
+  if (!x) return gdEl('span', 'gd-muted', '—');
+  const ago = Math.max(0, Math.round((Date.now() - new Date(x.at).getTime()) / 60000));
+  const on = ago <= gdLiveMin();
+  const parts = [(on ? '● ' : '○ ') + (x.role_label || x.role)];
+  if (x.activity_label) parts.push(x.activity_label);
+  if (x.ch != null) parts.push(gdLab('ch', '채널') + ' ' + x.ch);
+  if (x.level != null) parts.push(gdLab('level', '기량') + ' ' + x.level);
+  const s = gdEl('span', on ? '' : 'gd-muted', parts.join(' · ') + ' · ' + (ago < 1 ? '방금' : ago + '분 전'));
+  s.title = [x.state_label && '단계 ' + x.state_label, x.stage_label, x.map_name || (x.map != null && gdLab('map', '구간') + ' ' + x.map), x.meso != null && gdLab('meso', '상금') + ' ' + x.meso.toLocaleString(), x.pc && gdLab('pc', 'PIT') + ' ' + x.pc].filter(Boolean).join(' · ');
+  return s;
+}
+dash.draw('car-feed', (el) => {
+  const lv = (A.raw() || {}).live || []; if (!lv.length) { el.textContent = ''; return; }
+  const on = lv.filter((x) => Date.now() - new Date(x.at).getTime() <= gdLiveMin() * 60000);
+  const role = (r) => (lv.find((x) => x.role === r) || {}).role_label || r.toUpperCase();
+  const miss = lv.filter((x) => x.role === 'worker' && !x.matched).length;
+  el.textContent = 'LIVE ' + role('worker') + ' ' + on.filter((x) => x.role === 'worker').length + ' · ' + role('tower') + ' ' + on.filter((x) => x.role === 'tower').length + (miss ? ' · CAR에 없는 이름 ' + miss + '개' : '');
+});
+dash.draw('car-rows', (tb) => gdRows(tb, 'cars', 14, () => gdCarView().map((c) => {
   const tr = gdTr([gdCheckCell(c.car), gdTd(gdCode(c.code)), gdTd(c.car), gdTd(gdMask(c.secret), 'gd-masked'), gdTd(c.server || '—'), gdTd(c.spare ? gdPill('SPARE') : c.entry || '—'), gdTd(gdPill(c.stage)),
-    gdTd(c.perf, 'gd-num'), gdTd(c.speed, 'gd-num'), gdTd(c.safety, 'gd-num'), gdTd(c.quests_done, 'gd-num'), gdTd(c.preferred_start + '시', 'gd-num')]);
+    gdTd(c.perf, 'gd-num'), gdTd(c.speed, 'gd-num'), gdTd(c.safety, 'gd-num'), gdTd(c.quests_done, 'gd-num'), gdTd(c.preferred_start + '시', 'gd-num'), gdTd(gdLive(c.live))]);
   const td = document.createElement('td'); td.appendChild(gdBtn('수정', () => {
     const f = document.getElementById('car-form'); gdFill(f, { ...c, name: c.car, secret: '' }); f.dataset.from = c.car; f.scrollIntoView({ behavior: 'smooth', block: 'center' });
   })); tr.appendChild(td); return tr;

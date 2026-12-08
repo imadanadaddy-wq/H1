@@ -9,6 +9,7 @@ const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const API_TOKEN = process.env.API_TOKEN || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const NAMING_FILE = path.join(__dirname, 'naming.json');
 const SCHEMA = '2';
 const MAX_BODY = 10 * 1024 * 1024;
 
@@ -214,6 +215,61 @@ function remove(col, names) {
   return { ok: true, removed: before - db[col].length };
 }
 
+/* ---------- feed: CW가 받은 hello / report를 그대로 받아서 V1 리그 이름으로 ---------- */
+// 이름 바꾸는 표는 naming.json (worker → RACER, State → 단계, 레벨 → 퍼포먼스/스피드/안전 ...)
+function loadNaming() {
+  try { return JSON.parse(fs.readFileSync(NAMING_FILE, 'utf8')); } catch (e) { console.error('naming.json:', e.message); return {}; }
+}
+const naming = loadNaming();
+const nm = (group, key) => (key != null && naming[group] && naming[group][key] != null ? naming[group][key] : key);
+const LIVE_MAX = 5000;
+let live = {};
+function liveFile() { return path.join(DATA_DIR, 'live.json'); }
+function loadLive() { try { live = JSON.parse(fs.readFileSync(liveFile(), 'utf8')) || {}; } catch { live = {}; } }
+function saveLive() { const tmp = liveFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(live)); fs.renameSync(tmp, liveFile()); }
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+// 레벨이 어느 기량으로 갈지: READY의 21 run이면 run 번호로, 아니면 default
+function levelField(row) {
+  const lt = naming.levelTo || {};
+  if (row.state === 'ON' && row.run) return lt['run' + (row.runMain ? 3 : row.run)] || lt.default || 'perf';
+  return lt.default || 'perf';
+}
+
+function feed(rows) {
+  if (!Array.isArray(rows)) throw new Bad('rows는 배열이어야 해요');
+  const cars = byName('cars');
+  const updates = [];
+  let matched = 0;
+  for (const r of rows.slice(0, LIVE_MAX)) {
+    const name = str(r && r.name, 120); if (!name) continue;
+    const role = r.role === 'tower' ? 'tower' : 'worker';
+    const car = role === 'worker' ? cars.get(name) : null;
+    const rec = {
+      name, role, role_label: nm('roles', role), matched: !!car,
+      at: new Date(num(r.t) || Date.now()).toISOString(),
+      level: num(r.level), state: str(r.state, 20) || null, state_label: r.state ? nm('states', str(r.state, 20)) : null,
+      activity: str(r.activity, 20) || null, activity_label: r.activity ? nm('activity', str(r.activity, 20)) : null,
+      stage: str(r.stage, 20) || null, stage_label: r.stage ? nm('stages', str(r.stage, 20)) : null,
+      run: num(r.run), run_main: !!r.runMain, runs: num(r.runs), quests: num(r.quests),
+      ch: num(r.ch), map: num(r.map), map_name: str(r.mapName, 60) || null, meso: num(r.meso), pc: num(r.pc),
+    };
+    if (car) {
+      matched++;
+      const up = { name };
+      if (rec.level != null && rec.level >= 1) { rec.level_to = levelField(r); up[rec.level_to] = rec.level; }
+      if (rec.quests != null && rec.quests > (car.quests_done || 0)) up.quests_done = rec.quests;
+      if (Object.keys(up).length > 1) updates.push(up);
+    }
+    delete live[name]; live[name] = rec;
+  }
+  const keys = Object.keys(live);
+  for (const k of keys.slice(0, Math.max(0, keys.length - LIVE_MAX))) delete live[k];
+  if (updates.length) upsert('cars', updates);
+  saveLive();
+  return { ok: true, count: rows.length, matched, updated: updates.length };
+}
+
 /* ---------- http ---------- */
 const SECURITY = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 function send(res, code, body, type) {
@@ -243,7 +299,10 @@ async function api(req, res, parts) {
   // 모든 데이터(읽기 포함)는 로그인한 사람만
   if (!authorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
-  if (col === 'all' && req.method === 'GET') return send(res, 200, db);
+  if (col === 'all' && req.method === 'GET') return send(res, 200, { ...db, live: Object.values(live), naming });
+  if (col === 'naming' && req.method === 'GET') return send(res, 200, naming);
+  if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
+  if (col === 'feed' && req.method === 'POST') { const body = await readJson(req); return send(res, 200, feed(body.rows)); }
   if (!COLLECTIONS.includes(col)) return send(res, 404, { error: 'unknown collection' });
   if (req.method === 'GET' && !action) return send(res, 200, db[col]);
   const body = await readJson(req);
@@ -271,6 +330,7 @@ function serveStatic(req, res, urlPath) {
 }
 
 init();
+loadLive();
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });

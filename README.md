@@ -24,11 +24,26 @@ V1 리그 운영 대시보드 (MAIN / PART / PIT). 메인 게임은 따로 있�
 - LEAGUE: 리그 이름 + TOWER. ENTRY를 리그에 등록
 - 단계는 레벨로 자동 계산: 퍼포먼스 15 미만 NEWBIE → 15 달성 후 72시간 READY → CHALLENGE WEEK → 세 기량 20 + 퀘스트 2개면 FINAL DAY
 
+## CW에서 같이 받기 (LIVE)
+CW 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받아요. CW 쪽에서 `MIRROR_URL`(이 사이트 주소)과 `MIRROR_TOKEN`(여기의 `API_TOKEN`)을 넣으면 켜져요.
+- CW의 계정 로그인 = CAR 이름(A). PIT에 등록된 CAR만 기량이 바뀌고, 없는 이름은 LIVE에만 보여요 (PIT CAR 위에 "CAR에 없는 이름 n개")
+- 레벨은 단계에 따라 들어가요: NEWBIE/READY 기간은 퍼포먼스, 21 run 1번째는 스피드, 2번째는 안전, 3번째(첫 캐릭터)는 퍼포먼스. 퀘스트 수도 같이
+- PIT CAR 표의 LIVE 칸: ● = 3분 안에 보고 있음. 마우스를 올리면 단계 · 채널 · 구간 · 상금 · PIT
+- 받은 그대로는 `DATA_DIR/live.json`에 남고 `GET /api/live`로 볼 수 있어요
+
+### 이름 바꾸기: `naming.json`
+CW 이름(왼쪽)을 화면 이름(오른쪽)으로 바꾸는 표예요. 오른쪽만 고치고 재배포하면 돼요.
+- `roles`: `worker` → `RACER`, `tower` → `TOWER`
+- `states`: CW State(NEW / WAIT / ON / COMPLETE) → NEWBIE / READY / CHALLENGE WEEK / FINAL DAY
+- `levelTo`: 레벨을 넣을 기량 (perf / speed / safety)
+- `labels`: 채널, 구간, 상금(메소) 같은 칸 이름 · `liveMinutes`: LIVE ●로 볼 시간(분)
+
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`으로 저장돼요.
 
 ## API (`OPEN_ACCESS`가 꺼져 있으면 `Authorization: Bearer <API_TOKEN>` 필요)
-- `GET /api/all` : 전체
+- `GET /api/all` : 전체 (+ `live`, `naming`)
+- `POST /api/feed` `{ "rows": [...] }` : CW가 보내는 LIVE 데이터 · `GET /api/live` · `GET /api/naming`
 - `GET /api/<컬렉션>` : leagues, cars, components, entries
 - `POST /api/<컬렉션>/upsert` `{ "rows": [...] }` : 이름 기준으로 추가/수정. CAR·COMPONENTS는 `{ "line": "A:B:..." }` 도 가능. 이름 바꾸기는 `"_from": "옛이름"`
 - `POST /api/<컬렉션>/delete` `{ "names": [...] }`
