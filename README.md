@@ -42,7 +42,9 @@ HERV DASH 이름(왼쪽)을 화면 이름(오른쪽)으로 바꾸는 표예요. 
 - `roles`: `worker` → `RACER`, `tower` → `TOWER`
 - `states`: HERV DASH State(NEW / WAIT / ON / COMPLETE) → NEWBIE / READY / CHALLENGE WEEK / FINAL DAY
 - `levelTo`: 레벨을 넣을 기량 (perf / speed / safety)
-- `labels`: 채널, 구간, 상금(메소) 같은 칸 이름 · `liveMinutes`: LIVE ●로 볼 시간(분)
+- `points`: 점수 기준. 허브가 메소 + 주문서(시세 메소 값)를 `mesoPerPoint` 메소 = 1점으로 바꿔서 보내요 (`itemWeight` = 아이템 값에 곱하는 수). 메소 숫자는 오지 않아요
+- `pass`: 게임 보고에서 허브가 그대로 넘겨줄 칸 이름. LIVE 줄의 `x`에 들어가요. 허브를 안 고쳐도 돼요
+- `labels`: 채널, 구간, 점수 같은 칸 이름 · `liveMinutes`: LIVE ●로 볼 시간(분)
 
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`으로 저장돼요.

@@ -247,6 +247,17 @@ function feedComponents(list) {
   return rows.length;
 }
 
+// naming.json의 pass 목록대로 허브가 그대로 넘겨준 칸 (숫자 · 짧은 글 · 참/거짓만)
+function passThrough(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(x).slice(0, 40)) {
+    if (typeof v === 'boolean' || num(v) != null) out[str(k, 40)] = v;
+    else if (typeof v === 'string') out[str(k, 40)] = str(v, 120);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 function feed(rows, components) {
   if (!Array.isArray(rows)) throw new Bad('rows는 배열이어야 해요');
   const compChanged = feedComponents(components);
@@ -267,7 +278,10 @@ function feed(rows, components) {
       activity: opt(r.activity, 20), activity_label: opt(r.activity_label, 40),
       stage: opt(r.stage, 20), stage_label: opt(r.stage_label, 40),
       run: num(r.run), run_main: !!r.run_main, runs: num(r.runs), quests: num(r.quests),
-      ch: num(r.ch), map: num(r.map), map_name: opt(r.map_name, 60), meso: num(r.meso), pc: num(r.pc),
+      ch: num(r.ch), map: num(r.map), map_name: opt(r.map_name, 60), pc: num(r.pc),
+      // 점수: 허브가 메소 + 주문서(시세 메소)를 naming.json의 points 기준으로 바꿔서 보낸 값
+      points: num(r.points), points_meso: num(r.points_meso), points_items: num(r.points_items),
+      x: passThrough(r.x),
       proxy, component: proxy ? compByAddr.get(proxy) || null : null,
       group: opt(r.group, 40), group_cars: Array.isArray(r.group_cars) ? r.group_cars.slice(0, 3).map((x) => str(x, 120)) : null,
     };

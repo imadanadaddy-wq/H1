@@ -33,11 +33,18 @@
     "level": "기량",
     "ch": "채널",
     "map": "구간",
-    "meso": "상금",
     "pc": "PIT",
     "live": "LIVE",
     "proxy": "COMPONENTS",
-    "group": "ENTRY"
+    "group": "ENTRY",
+    "points": "점수"
   },
-  "liveMinutes": 3
+  "liveMinutes": 3,
+  "points": {
+    "_help": "허브가 메소와 주문서(시세로 매긴 메소 값)를 점수로 바꿔서 보내요. mesoPerPoint 메소 = 1점. itemWeight는 아이템 값에 곱하는 수 (1 = 메소와 같게). 여기만 바꾸면 허브는 5분 안에 새 기준을 써요.",
+    "mesoPerPoint": 10000,
+    "itemWeight": 1
+  },
+  "pass": [],
+  "_pass_help": "게임 보고에서 허브가 손대지 않고 그대로 넘겨줄 칸 이름. 예: [\"hp\", \"charName\"]. V1의 live 줄 x 안에 들어가요. 루아가 이미 보내는 칸이면 허브는 안 바꿔도 돼요."
 }
