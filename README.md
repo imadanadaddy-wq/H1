@@ -26,6 +26,7 @@ V1 리그 운영 대시보드 (MAIN / PART / PIT). 메인 게임은 따로 있�
 
 ## HERV DASH(옛 HERV DASH)에서 같이 받기 (LIVE)
 HERV DASH 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받아요. HERV DASH 쪽에서 `MIRROR_URL`(이 사이트 주소)과 `MIRROR_TOKEN`(여기의 `HUB_TOKEN`, 또는 `API_TOKEN`)을 넣으면 켜져요. `HUB_TOKEN`은 허브 전용이라 `/api/all` · `/api/schedule` 읽기와 `/api/feed` 보내기만 돼요.
+허브는 1초마다 `GET /api/all?hub=1`을 읽어요. 이 주소는 live 줄을 빼고 gzip으로 보내고, 내용이 그대로면(ETag) 빈 304만 보내요. `/api/feed`도 gzip 본문(`Content-Encoding: gzip`)을 받아요.
 - HERV DASH의 계정 로그인 = CAR 이름(A). PIT에 등록된 CAR만 기량이 바뀌고, 없는 이름은 LIVE에만 보여요 (PIT CAR 위에 "CAR에 없는 이름 n개")
 - 레벨은 단계에 따라 들어가요: NEWBIE/READY 기간은 퍼포먼스, 21 run 1번째는 스피드, 2번째는 안전, 3번째(첫 캐릭터)는 퍼포먼스. 퀘스트 수도 같이
 - PIT CAR 표의 LIVE 칸: ● = 3분 안에 보고 있음. 마우스를 올리면 단계 · 채널 · 구간 · 상금 · PIT
