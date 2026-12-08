@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
@@ -356,6 +357,22 @@ function scheduleNow() {
   return { now, day: new Date(now).toISOString().slice(0, 10), blocks };
 }
 
+/* ---------- 허브용 읽기: live 없이, 압축, 안 바뀌면 304 ---------- */
+// 허브는 1초마다 읽어요. 같은 내용이면 ETag로 빈 304만 가고, 바뀌면 gzip으로 보내요 (schedule.now는 비교에서 빼요)
+function sendHub(req, res, body) {
+  const { now, ...rest } = body.schedule;
+  const tag = '"' + crypto.createHash('sha1').update(JSON.stringify({ ...body, schedule: rest })).digest('base64url') + '"';
+  if ((req.headers['if-none-match'] || '') === tag) {
+    res.writeHead(304, { ...SECURITY, ETag: tag, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+  const raw = Buffer.from(JSON.stringify(body));
+  const gz = /gzip/i.test(req.headers['accept-encoding'] || '');
+  res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ETag: tag,
+    ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
+  res.end(gz ? zlib.gzipSync(raw) : raw);
+}
+
 /* ---------- http ---------- */
 const SECURITY = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 function send(res, code, body, type) {
@@ -379,8 +396,15 @@ function authorized(req, col) {
 function readJson(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
+    const gz = /gzip/i.test(req.headers['content-encoding'] || '');   // 허브는 압축해서 보내요
     req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { reject(new Bad('요청이 너무 커요', 413)); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(new Bad('JSON 형식이 아니에요')); } });
+    req.on('end', () => {
+      try {
+        let buf = Buffer.concat(chunks);
+        if (gz) buf = zlib.gunzipSync(buf, { maxOutputLength: MAX_BODY });
+        resolve(JSON.parse(buf.toString('utf8') || '{}'));
+      } catch { reject(new Bad('JSON 형식이 아니에요')); }
+    });
     req.on('error', reject);
   });
 }
@@ -390,7 +414,11 @@ async function api(req, res, parts) {
   // 모든 데이터(읽기 포함)는 로그인한 사람만
   if (!authorized(req, col)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
-  if (col === 'all' && req.method === 'GET') return send(res, 200, { ...db, live: Object.values(live), schedule: scheduleNow() });
+  if (col === 'all' && req.method === 'GET') {
+    const sched = scheduleNow();
+    if (!/[?&]hub=1/.test(req.url)) return send(res, 200, { ...db, live: Object.values(live), schedule: sched });
+    return sendHub(req, res, { ...db, schedule: sched });
+  }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
   if (col === 'feed' && req.method === 'POST') {
