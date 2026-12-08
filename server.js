@@ -236,7 +236,7 @@ function remove(col, names) {
 
 /* ---------- feed: HERV DASH가 이미 바꿔서 보낸 줄을 받아 저장만 ---------- */
 // 이름 표(naming.json)와 점수 기준은 HERV DASH가 보관해요. 이름 바꾸기, 레벨 → 기량(level_to), 점수는 HERV DASH에서 끝내고 와요.
-// 여기서는 칸 정리, CAR 기량 · 퀘스트 반영, 프록시(ip:port) → COMPONENTS 이름 찾기만 해요.
+// 여기서는 칸 정리, CAR 기량 · 임무 반영, 프록시(ip:port) → COMPONENTS 이름 찾기만 해요.
 const LIVE_MAX = 5000;
 const SKILLS = new Set(['perf', 'speed', 'safety']);
 let live = {};
