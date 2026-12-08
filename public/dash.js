@@ -27,12 +27,12 @@
   function buildSchedule(entry, cars, day) {
     const R = seeded(entry + '|' + day); let best = null, bestGap = Infinity;
     for (let k = 0; k < 25; k++) {
-      const out = buildOnce(entry, cars, R); const gap = 24 - out.reduce((s, r) => s + r.hours, 0);
+      const out = buildOnce(entry, cars, R, Math.min(1, k / 10)); const gap = 24 - out.reduce((s, r) => s + r.hours, 0);
       if (gap <= 8) return out; if (gap < bestGap) { bestGap = gap; best = out; }
     }
     return best;
   }
-  function buildOnce(entry, cars, R) {
+  function buildOnce(entry, cars, R, boost) {
     const between = (a, b) => a + (b - a) * R();
     const bell = (a, b) => a + (b - a) * ((R() + R() + R()) / 3); /* 가운데가 많이 나오는 랜덤 */
     const dist = (a, b) => { const d = Math.abs(a - b) % 24; return Math.min(d, 24 - d); };
@@ -44,7 +44,8 @@
     /* 그날 컨디션: 레이서마다 연속적인 랜덤 */
     order.forEach((o) => {
       o.recv = []; o.gave = 0;
-      o.want = o.c.stage === 'READY' ? bell(1.3, 3.2) : Math.min(MAX_H, bell(3.5, 9.5));
+      /* 정규 크루가 먼저 많이 달리게: 빈자리가 크면 다시 굴릴 때마다 더 달림 */
+      o.want = Math.min(MAX_H, o.c.stage === 'READY' ? bell(3 + 3 * boost, 6.5 + 2 * boost) : bell(5 + 2.5 * boost, 9.5));
     });
     const newbies = order.filter((o) => o.c.stage === 'NEWBIE');
     /* NEWBIE끼리 시간 주고받기: 할지, 얼마나 줄지도 랜덤 */
@@ -56,7 +57,7 @@
     });
     /* READY가 남는 시간을 NEWBIE에게 (한도 8시간 30분 안에서) */
     order.filter((o) => o.c.stage === 'READY').forEach((rd) => {
-      let left = between(3, 6.5);
+      let left = Math.max(0, between(1, 4) - 2 * boost);
       newbies.forEach((nb) => { const room = MAX_H - nb.want - nb.recv.reduce((s, x) => s + x.hours, 0); const x = q(Math.max(0, Math.min(room, left, between(0.2, 2.5)))); if (x > 0) { nb.recv.push({ from: rd, hours: x, why: 'READY가 넘겨줌' }); left -= x; rd.gave += x; } });
     });
     const out = []; let t = startAt; const end = startAt + 24;
@@ -116,13 +117,15 @@
       mine.forEach((s) => { const a = ((s.start % 24) + 24) % 24, len = s.end - s.start; if (a + len <= 24) cov.push([a, a + len]); else { cov.push([a, 24]); cov.push([0, a + len - 24]); } });
       cov.sort((x, y) => x[0] - y[0]); let c0 = 0; const gaps = [];
       cov.forEach(([a, b]) => { if (a - c0 >= 1 / 12) gaps.push([c0, a]); c0 = Math.max(c0, b); }); if (24 - c0 >= 1 / 12) gaps.push([c0, 24]);
+      let entryLeft = MAX_H; /* SPARE도 ENTRY당 하루 8시간 30분까지 */
       gaps.forEach(([a, b]) => {
         let t = a;
         while (b - t >= 1 / 12) {
           let tries = 0; while (pool.length && pool[pi % pool.length].left < 1 / 12 && tries < pool.length) { pi++; tries++; }
           const sp = pool.length ? pool[pi % pool.length] : null;
+          if (entryLeft < 1 / 12) break;
           if (!sp || sp.left < 1 / 12) { schedule.push({ entry: e.name, car: null, letter: 'S', start: t, end: b, kind: 'SPARE 부족', hours: q(b - t) }); break; }
-          const h = Math.min(b - t, sp.left); sp.left -= h;
+          const h = Math.min(b - t, sp.left, entryLeft); sp.left -= h; entryLeft -= h;
           schedule.push({ entry: e.name, car: sp.car, letter: 'S', start: t, end: t + h, kind: 'SPARE', hours: q(h), why: '같은 COMPONENTS로 출격' }); t += h;
         }
       });
