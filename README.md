@@ -46,6 +46,9 @@ HERV DASH 이름(왼쪽)을 화면 이름(오른쪽)으로 바꾸는 표예요. 
 - `pass`: 게임 보고에서 허브가 그대로 넘겨줄 칸 이름. LIVE 줄의 `x`에 들어가요. 허브를 안 고쳐도 돼요
 - `labels`: 채널, 구간, 점수 같은 칸 이름 · `liveMinutes`: LIVE ●로 볼 시간(분)
 
+### 스케줄: 여기가 기준, 허브는 그대로 실행
+PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 화면과 서버가 같은 파일을 써요. 서버는 오늘(UTC) 스케줄을 시각(ms) 구간으로 `GET /api/schedule`과 `/api/all`의 `schedule`로 내보내고, 허브는 그 차례대로 게임을 켜고 꺼요. 스케줄 규칙을 바꿀 때는 `schedule.js`만 고치면 돼요.
+
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`으로 저장돼요.
 

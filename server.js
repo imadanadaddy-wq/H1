@@ -10,6 +10,7 @@ const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH |
 const API_TOKEN = process.env.API_TOKEN || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const NAMING_FILE = path.join(__dirname, 'naming.json');
+const V1Schedule = require('./public/schedule.js'); // PART 운영탭과 같은 스케줄 계산 (화면과 같은 파일)
 const SCHEMA = '2';
 const MAX_BODY = 10 * 1024 * 1024;
 
@@ -301,6 +302,14 @@ function feed(rows, components) {
   return { ok: true, count: rows.length, matched, updated: updates.length, components: compChanged };
 }
 
+/* ---------- schedule: 허브가 이 차례대로 게임을 켜고 꺼요 ---------- */
+// 오늘(UTC) 스케줄을 ms 구간으로. PART 화면과 똑같이 모든 ENTRY로 계산해요 (허브는 자기 그룹이 된 ENTRY만 써요)
+function scheduleNow() {
+  const now = Date.now();
+  const blocks = V1Schedule.blocks(V1Schedule.build(db.cars, db.entries, now), now);
+  return { now, day: new Date(now).toISOString().slice(0, 10), blocks };
+}
+
 /* ---------- http ---------- */
 const SECURITY = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 function send(res, code, body, type) {
@@ -330,7 +339,8 @@ async function api(req, res, parts) {
   // 모든 데이터(읽기 포함)는 로그인한 사람만
   if (!authorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
-  if (col === 'all' && req.method === 'GET') return send(res, 200, { ...db, live: Object.values(live), naming });
+  if (col === 'all' && req.method === 'GET') return send(res, 200, { ...db, live: Object.values(live), naming, schedule: scheduleNow() });
+  if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'naming' && req.method === 'GET') return send(res, 200, naming);
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
   if (col === 'feed' && req.method === 'POST') { const body = await readJson(req); return send(res, 200, feed(body.rows || [], body.components)); }
