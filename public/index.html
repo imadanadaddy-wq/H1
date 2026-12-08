@@ -48,6 +48,50 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-hero h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.05; font-weight: 800; color: var(--v1-accent); letter-spacing: -.01em; text-shadow: 0 0 30px rgba(138,66,218,.35); }
 .gd .gd-lede { margin: 10px 0 4px; color: #DDE1EA; }
 .gd .gd-lede b { color: var(--v1-fg); }
+.gd .gd-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--cds-gap-md); }
+.gd .gd-sum-k { font-size: var(--cds-font-size-caption); color: var(--v1-muted); letter-spacing: .04em; }
+.gd .gd-sum-v { font-size: 1.9rem; font-weight: 800; margin-top: 6px; line-height: 1.1; }
+.gd .gd-sum-v small { font-size: .85rem; font-weight: 500; color: var(--v1-muted); margin-left: 4px; }
+.gd .gd-sum-n { font-size: var(--cds-font-size-caption); color: var(--v1-muted); margin-top: 6px; }
+.gd .gd-sum-n .bad { color: var(--v1-bad); }
+.gd .gd-prog-head { display: flex; align-items: baseline; gap: 12px; }
+.gd .gd-prog-head h2 { margin: 0; }
+.gd .gd-prog-bar { display: flex; gap: 3px; height: 10px; margin: 16px 0 14px; border-radius: 99px; overflow: hidden; background: var(--v1-panel2); }
+.gd .gd-prog-bar i { display: block; height: 100%; border-radius: 99px; }
+.gd .gd-prog-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.gd .gd-prog-nums div span { font-size: var(--cds-font-size-caption); color: var(--v1-muted); display: flex; align-items: center; gap: 6px; }
+.gd .gd-prog-nums div span::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
+.gd .gd-prog-nums div b { display: block; font-size: 1.6rem; font-weight: 800; margin-top: 4px; }
+.gd .gd-grid-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.gd .gd-grid-head h2 { margin: 0; }
+.gd .gd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.gd .gd-chip-f { appearance: none; font: inherit; font-size: var(--cds-font-size-caption); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--v1-line); background: transparent; color: var(--v1-fg); cursor: pointer; }
+.gd .gd-chip-f[aria-pressed="true"] { background: var(--v1-accent-soft); border-color: var(--v1-accent); }
+.gd .gd-chip-f.is-bad em { color: var(--v1-bad); }
+.gd .gd-chip-f em { font-style: normal; color: var(--v1-muted); margin-left: 4px; }
+.gd .gd-mlegend { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 0; font-size: var(--cds-font-size-caption); color: var(--v1-muted); }
+.gd .gd-mlegend span { display: inline-flex; align-items: center; gap: 6px; }
+.gd .gd-mlegend span::before { content: ""; width: 9px; height: 9px; border-radius: 3px; background: var(--c); }
+.gd .gd-mlegend .gd-legend-bad::before { background: transparent; border: 1.5px solid var(--v1-bad); }
+.gd .gd-egrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
+.gd .gd-et { appearance: none; font: inherit; text-align: left; background: var(--v1-bg); border: 1px solid var(--v1-line); border-radius: 8px; padding: 5px 6px 6px; cursor: pointer; color: var(--v1-fg); min-width: 0; }
+.gd .gd-et:hover { border-color: var(--v1-accent); }
+.gd .gd-et.is-bad { border-color: var(--v1-bad); background: rgba(242,85,122,.08); }
+.gd .gd-et.is-free { border-style: dashed; }
+.gd .gd-et b { display: block; font-size: 11px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--v1-muted); }
+.gd .gd-et .sq { display: flex; gap: 3px; margin-top: 4px; }
+.gd .gd-et .sq i { flex: 1; height: 12px; border-radius: 3px; background: var(--c); }
+.gd .gd-lcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--cds-gap-md); }
+.gd .gd-lc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; white-space: nowrap; }
+.gd .gd-lc-head .gd-league { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gd .gd-lc-head .gd-meta.warn { color: var(--v1-warn); }
+.gd .gd-lc-tower { font-size: var(--cds-font-size-caption); color: var(--v1-muted); margin-top: 4px; }
+.gd .gd-lc-slots { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 12px 0; }
+.gd .gd-lc-slots i { font-style: normal; font-size: 11px; font-weight: 700; text-align: center; padding: 4px 0; border-radius: 5px; background: var(--c); color: #11151f; }
+.gd .gd-lc-slots i.empty { background: transparent; border: 1px dashed var(--v1-line); color: var(--v1-muted); }
+.gd .gd-lc-slots i.bad { outline: 2px solid var(--v1-bad); outline-offset: -2px; }
+.gd .gd-lc-bar { display: flex; height: 5px; border-radius: 99px; overflow: hidden; background: var(--v1-panel2); }
+.gd .gd-lc-bar i { height: 100%; }
 .gd .gd-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--cds-gap-md); }
 .gd .gd-card { background: var(--v1-panel); border: 1px solid var(--v1-line); border-radius: 14px; padding: var(--cds-pad-lg); }
 .gd .gd-tile-label { font-size: var(--cds-font-size-caption); color: var(--v1-muted); letter-spacing: .06em; display: flex; align-items: center; gap: 6px; }
@@ -195,48 +239,31 @@ html, body { margin: 0; background: #1A202E; }
   </header>
 
   <section id="main" class="gd-page">
-    <div class="gd-tiles" id="main-stages">
-      <div class="gd-card">
-        <div class="gd-tile-label" style="--dot: var(--v1-muted)">NEWBIE</div>
-        <div class="gd-tile-num dash-skeleton" data-draw="tile-NEWBIE" data-source="stage_counts" data-field="count" data-where="stage=NEWBIE">—</div>
-        <div class="gd-tile-note">퍼포먼스 15 전, 하루 8시간</div>
-      </div>
-      <div class="gd-card">
-        <div class="gd-tile-label" style="--dot: var(--v1-warn)">READY</div>
-        <div class="gd-tile-num dash-skeleton" data-draw="tile-READY" data-source="stage_counts" data-field="count" data-where="stage=READY">—</div>
-        <div class="gd-tile-note">72시간 정비, 하루 2~3시간</div>
-      </div>
-      <div class="gd-card">
-        <div class="gd-tile-label" style="--dot: var(--v1-accent)">CHALLENGE WEEK</div>
-        <div class="gd-tile-num dash-skeleton" data-draw="tile-CHALLENGE WEEK" data-source="stage_counts" data-field="count" data-where="stage=CHALLENGE WEEK">—</div>
-        <div class="gd-tile-note">스피드 20 → 안전 20 → 퍼포먼스 20</div>
-      </div>
-      <div class="gd-card">
-        <div class="gd-tile-label" style="--dot: var(--v1-ok)">FINAL DAY</div>
-        <div class="gd-tile-num dash-skeleton" data-draw="tile-FINAL DAY" data-source="stage_counts" data-field="count" data-where="stage=FINAL DAY">—</div>
-        <div class="gd-tile-note">모든 기량 20 + 퀘스트 2개, 평가 대기</div>
-      </div>
+    <div class="gd-sum" id="main-summary">
+      <div class="gd-card"><div class="gd-sum-k">TOWER · 리그</div><div class="gd-sum-v" data-draw="sum-leagues">—</div><div class="gd-sum-n" data-draw="sum-leagues-n">—</div></div>
+      <div class="gd-card"><div class="gd-sum-k">ENTRY</div><div class="gd-sum-v" data-draw="sum-entries">—</div><div class="gd-sum-n" data-draw="sum-entries-n">—</div></div>
+      <div class="gd-card"><div class="gd-sum-k">CAR · 레이서</div><div class="gd-sum-v" data-draw="sum-cars">—</div><div class="gd-sum-n" data-draw="sum-cars-n">—</div></div>
+      <div class="gd-card"><div class="gd-sum-k">COMPONENTS</div><div class="gd-sum-v" data-draw="sum-comps">—</div><div class="gd-sum-n" data-draw="sum-comps-n">—</div></div>
     </div>
 
-    <div id="main-leagues">
-      <h2>리그 현황</h2>
-      <p class="gd-sub">리그마다 ENTRY 10~15개, 리그를 총괄하는 TOWER 1명. 숫자는 레이서(CAR) 수예요.</p>
-      <div class="gd-tablewrap">
-        <table data-source="league_summary" data-row-key="league">
-          <thead><tr>
-            <th data-field="league">리그</th>
-            <th data-field="tower">TOWER</th>
-            <th data-field="entries" class="gd-num">ENTRY</th>
-            <th data-field="approved" class="gd-num">승인</th>
-            <th data-field="newbie" class="gd-num">NEWBIE</th>
-            <th data-field="ready" class="gd-num">READY</th>
-            <th data-field="challenge" class="gd-num">CHALLENGE</th>
-            <th data-field="final" class="gd-num">FINAL</th>
-          </tr></thead>
-          <tbody data-draw="league-summary"></tbody>
-        </table>
-      </div>
+    <div class="gd-card" id="main-progress">
+      <div class="gd-prog-head"><h2>진척도</h2><span class="gd-meta" data-draw="prog-meta">—</span></div>
+      <div class="gd-prog-bar" data-draw="prog-bar"></div>
+      <div class="gd-prog-nums" data-draw="prog-nums"></div>
     </div>
+
+    <div class="gd-card" id="main-grid">
+      <div class="gd-grid-head">
+        <h2>ENTRY 한눈에 <span class="gd-meta" data-draw="grid-meta"></span></h2>
+        <div class="gd-chips" data-draw="grid-chips"></div>
+      </div>
+      <div class="gd-mlegend">
+        <span style="--c: var(--v1-rest)">NEWBIE</span><span style="--c: var(--v1-warn)">READY</span><span style="--c: var(--v1-accent)">CHALLENGE</span><span style="--c: var(--v1-ok)">FINAL</span><span class="gd-legend-bad">문제 (반려 · 부품)</span>
+      </div>
+      <div class="gd-egrid" data-draw="entry-grid"></div>
+    </div>
+
+    <div class="gd-lcards" data-draw="league-cards"></div>
 
     <div id="main-countdown">
       <h2>곧 CHALLENGE WEEK 시작</h2>
@@ -248,7 +275,7 @@ html, body { margin: 0; background: #1A202E; }
       <div>
         <h2>TOWER 확인이 필요한 ENTRY</h2>
         <p class="gd-sub">TOWER가 적법성을 확인해야 리그에 정식 등록돼요.</p>
-        <div class="gd-tablewrap">
+        <div class="gd-tablewrap gd-tall">
           <table data-source="entries" data-row-key="entry">
             <thead><tr><th data-field="entry">ENTRY</th><th data-field="league">리그</th><th data-field="tower_check">상태</th></tr></thead>
             <tbody data-draw="alert-entries"></tbody>
@@ -258,7 +285,7 @@ html, body { margin: 0; background: #1A202E; }
       <div>
         <h2>손봐야 할 COMPONENTS</h2>
         <p class="gd-sub">상태 65% 미만은 점검, 50% 미만은 교체 필요로 표시했어요.</p>
-        <div class="gd-tablewrap">
+        <div class="gd-tablewrap gd-tall">
           <table data-source="components" data-row-key="component">
             <thead><tr><th data-field="component">부품</th><th data-field="entry">ENTRY</th><th data-field="condition" class="gd-num">상태 %</th><th data-field="status">판정</th></tr></thead>
             <tbody data-draw="alert-parts"></tbody>
@@ -954,6 +981,69 @@ document.getElementById('login-form').addEventListener('submit', async (ev) => {
   try { await A.login(t); ev.target.reset(); gdMsg('login-msg', ''); } catch (e) { gdMsg('login-msg', e.message, true); }
 });
 document.getElementById('logout-btn').addEventListener('click', () => A.logout());
+
+
+/* MAIN: 한눈에 보기 */
+const GD_ST = [['NEWBIE', 'NEWBIE', 'var(--v1-rest)'], ['READY', 'READY', 'var(--v1-warn)'], ['CHALLENGE WEEK', 'CHALLENGE', 'var(--v1-accent)'], ['FINAL DAY', 'FINAL', 'var(--v1-ok)']];
+const gdStColor = (s) => (GD_ST.find((x) => x[0] === s) || [0, 0, 'var(--v1-line)'])[2];
+window.gd.gridFilter = 'all';
+function gdMainModel() {
+  const d = ['leagues', 'entries', 'cars', 'components'].map((k) => dash.data(k));
+  if (d.some((x) => x.status !== 'ok')) return null;
+  const [leagues, entries, cars, comps] = d.map((x) => x.data);
+  const carMap = new Map(cars.map((c) => [c.car, c])), compMap = new Map(comps.map((p) => [p.component, p]));
+  const es = entries.map((e) => {
+    const st = e.cars.map((n) => (carMap.get(n) || {}).stage);
+    const comp = compMap.get(e.component);
+    const why = []; if (e.tower_check === '반려') why.push('TOWER 반려'); if (comp && comp.status !== '정상') why.push('부품 ' + comp.status);
+    const low = GD_ST.findIndex((x) => st.includes(x[0]));
+    return { ...e, st, bad: why.length > 0, why, low: low < 0 ? null : GD_ST[low][0] };
+  });
+  return { leagues, entries: es, cars, comps };
+}
+const GD_FILTERS = [['all', '전체', () => true], ['bad', '문제', (e) => e.bad], ['free', '리그 없음', (e) => !e.league], ['wait', 'TOWER 검토 중', (e) => e.tower_check === '검토 중'],
+  ...GD_ST.map(([s, l]) => [s, l + ' 있음', (e) => e.st.includes(s)])];
+dash.draw('sum-leagues', (el) => { const m = gdMainModel(); el.textContent = m ? m.leagues.length : '—'; });
+dash.draw('sum-leagues-n', (el) => { const m = gdMainModel(); if (!m) return; const off = m.leagues.filter((l) => { const n = m.entries.filter((e) => e.league === l.league).length; return n < 10 || n > 15; }).length;
+  el.textContent = 'TOWER 지정 ' + m.leagues.filter((l) => l.tower).length + ' / ' + m.leagues.length + (off ? ' · 10~15 벗어난 리그 ' + off : ''); });
+dash.draw('sum-entries', (el) => { const m = gdMainModel(); if (!m) return; el.innerHTML = ''; el.append(String(m.entries.length)); const s = document.createElement('small'); s.textContent = '/ 리그 배정 ' + m.entries.filter((e) => e.league).length; el.append(s); });
+dash.draw('sum-entries-n', (el) => { const m = gdMainModel(); if (!m) return; el.replaceChildren('승인 ' + m.entries.filter((e) => e.tower_check === '승인').length + ' · 검토 중 ' + m.entries.filter((e) => e.tower_check === '검토 중').length + ' · ');
+  const b = document.createElement('span'); b.className = 'bad'; b.textContent = '문제 ' + m.entries.filter((e) => e.bad).length; el.append(b); });
+dash.draw('sum-cars', (el) => { const m = gdMainModel(); if (!m) return; el.innerHTML = ''; el.append(String(m.cars.length)); const s = document.createElement('small'); s.textContent = '/ ENTRY 소속 ' + m.cars.filter((c) => c.entry).length; el.append(s); });
+dash.draw('sum-cars-n', (el) => { const m = gdMainModel(); if (!m) return; el.textContent = '남은 CAR ' + m.cars.filter((c) => !c.entry).length + '대 · 15레벨 이상 ' + m.cars.filter((c) => (c.perf || 0) >= 15).length; });
+dash.draw('sum-comps', (el) => { const m = gdMainModel(); if (!m) return; el.innerHTML = ''; el.append(String(m.comps.length)); const s = document.createElement('small'); s.textContent = '/ 사용 중 ' + m.comps.filter((p) => p.entry).length; el.append(s); });
+dash.draw('sum-comps-n', (el) => { const m = gdMainModel(); if (!m) return; el.replaceChildren('남은 부품 ' + m.comps.filter((p) => !p.entry).length + ' · ');
+  const b = document.createElement('span'); b.className = 'bad'; b.textContent = '손봐야 할 부품 ' + m.comps.filter((p) => p.status !== '정상').length; el.append(b); });
+dash.draw('prog-meta', (el) => { const m = gdMainModel(); if (!m) return; el.textContent = 'CAR ' + m.cars.length + '대 · ENTRY ' + m.entries.length + '개 · 리그 배정 ' + m.entries.filter((e) => e.league).length; });
+dash.draw('prog-bar', (el) => { const m = gdMainModel(); if (!m) return; const n = m.cars.length || 1;
+  el.replaceChildren(...GD_ST.map(([s, l, c]) => [l, c, m.cars.filter((x) => x.stage === s).length]).filter((x) => x[2] > 0).map(([l, c, k]) => { const i = document.createElement('i'); i.style.flex = k + ' 1 0'; i.style.background = c; i.title = l + ' ' + k; return i; })); });
+dash.draw('prog-nums', (el) => { const m = gdMainModel(); if (!m) return;
+  const cell = (l, c, v) => { const d = document.createElement('div'); const s = document.createElement('span'); s.style.setProperty('--c', c); s.textContent = l; const b = document.createElement('b'); b.textContent = v; d.append(s, b); return d; };
+  el.replaceChildren(...GD_ST.map(([s, l, c]) => cell(l, c, m.cars.filter((x) => x.stage === s).length)), cell('문제 ENTRY', 'var(--v1-bad)', m.entries.filter((e) => e.bad).length)); });
+dash.draw('grid-meta', (el) => { const m = gdMainModel(); el.textContent = m ? 'ENTRY ' + m.entries.length + '개' : ''; });
+dash.draw('grid-chips', (el) => { const m = gdMainModel(); if (!m) return;
+  el.replaceChildren(...GD_FILTERS.map(([k, l, f]) => { const b = document.createElement('button'); b.className = 'gd-chip-f' + (k === 'bad' ? ' is-bad' : ''); b.setAttribute('aria-pressed', String(window.gd.gridFilter === k));
+    b.append(l); const em = document.createElement('em'); em.textContent = m.entries.filter(f).length; b.append(em);
+    b.addEventListener('click', () => { window.gd.gridFilter = k; dash.draw('grid-chips'); dash.draw('entry-grid'); }); return b; })); });
+dash.draw('entry-grid', (el) => { const m = gdMainModel(); if (!m) return;
+  const f = (GD_FILTERS.find((x) => x[0] === window.gd.gridFilter) || GD_FILTERS[0])[2]; const list = m.entries.filter(f);
+  if (!list.length) { const p = document.createElement('p'); p.className = 'gd-meta'; p.textContent = m.entries.length ? '해당하는 ENTRY가 없어요.' : '아직 ENTRY가 없어요. 위의 + ENTRY 만들기로 묶어 주세요.'; return el.replaceChildren(p); }
+  el.replaceChildren(...list.map((e) => { const b = document.createElement('button'); b.className = 'gd-et' + (e.bad ? ' is-bad' : '') + (e.league ? '' : ' is-free');
+    const lb = document.createElement('b'); lb.textContent = e.code || e.entry.replace(/^ENTRY-?/, '#'); const sq = document.createElement('div'); sq.className = 'sq';
+    e.st.forEach((s) => { const i = document.createElement('i'); i.style.setProperty('--c', gdStColor(s)); sq.append(i); }); b.append(lb, sq);
+    b.title = [e.code ? e.code + ' · ' + e.entry : e.entry + ' (리그 없음)', ...e.cars.map((n, k) => 'ABC'[k] + ' ' + n + ' · ' + (e.st[k] || '—')), 'COMPONENTS ' + e.component, 'TOWER ' + e.tower_check, ...e.why].join('\n');
+    b.addEventListener('click', () => { gdOpen('pit'); document.querySelector('.gd-subtab[data-sub="pit-entries"]').click(); const s = document.getElementById('entry-search'); s.value = e.entry; dash.draw('entry-rows'); dash.draw('entry-count'); s.scrollIntoView({ block: 'center' }); });
+    return b; })); });
+dash.draw('league-cards', (el) => { const m = gdMainModel(); if (!m) return;
+  el.replaceChildren(...m.leagues.map((l) => { const es = m.entries.filter((e) => e.league === l.league); const c = document.createElement('div'); c.className = 'gd-card';
+    const h = document.createElement('div'); h.className = 'gd-lc-head'; const n = document.createElement('span'); n.className = 'gd-meta' + (es.length < 10 || es.length > 15 ? ' warn' : ''); n.textContent = es.length + '/15'; h.append(gdLeagueTag(l), n);
+    const tw = document.createElement('div'); tw.className = 'gd-lc-tower'; tw.textContent = 'TOWER ' + (l.tower || '—') + ' · 승인 ' + es.filter((e) => e.tower_check === '승인').length;
+    const sl = document.createElement('div'); sl.className = 'gd-lc-slots'; const bySlot = new Map(es.map((e) => [e.slot, e]));
+    for (let k = 1; k <= Math.max(15, ...es.map((e) => e.slot || 0)); k++) { const e = bySlot.get(k); const i = document.createElement('i'); i.textContent = k;
+      if (!e) i.className = 'empty'; else { i.style.setProperty('--c', gdStColor(e.low)); if (e.bad) i.className = 'bad'; i.title = l.no + '-' + k + ' ' + e.entry + ' · 가장 느린 레이서 ' + (e.low || '—'); } sl.append(i); }
+    const bar = document.createElement('div'); bar.className = 'gd-lc-bar'; const cs = es.flatMap((e) => e.st);
+    GD_ST.forEach(([s, lab, col]) => { const k = cs.filter((x) => x === s).length; if (k) { const i = document.createElement('i'); i.style.flex = String(k); i.style.background = col; i.title = lab + ' ' + k; bar.append(i); } });
+    c.append(h, tw, sl, bar); return c; })); });
 
 /* controls and tabs */
 document.querySelectorAll('.gd-sel-league').forEach((sel) => sel.addEventListener('change', () => {
