@@ -79,6 +79,7 @@ function cleanLeague(r, prev) {
   if (!no) throw new Bad('리그 번호가 필요해요');
   return { name: String(no), no, brand: str(get('brand'), 40) };
 }
+const trait = (v) => str(v, 20) || null;
 function cleanCar(r, prev) {
   // 붙여넣기 줄 A:B:C:D:E:F 에서 A:B만 저장 (A = 이름, B = 비밀값)
   if (r.line != null) { const p = String(r.line).trim().split(':'); r = { ...r, name: p[0], secret: p[1] || '' }; }
@@ -91,6 +92,8 @@ function cleanCar(r, prev) {
     perf: int(get('perf'), 0, 99, 1),
     speed: int(get('speed'), 0, 99, 1),
     safety: int(get('safety'), 0, 99, 1),
+    // RACER 성격: 기량마다 하나 (허브가 그 기량을 키우기 시작할 때 무작위로 붙음). 승부사 · 모험가 · 순항파 · 몽상가
+    perf_trait: trait(get('perf_trait')), speed_trait: trait(get('speed_trait')), safety_trait: trait(get('safety_trait')),
     quests_done: int(get('quests_done'), 0, 99, 0),
     preferred_start: int(get('preferred_start'), 0, 23, 0),
     ready_at: iso(get('ready_at')),
@@ -318,7 +321,7 @@ function feed(rows, components) {
     const rec = {
       name, role, role_label: opt(r.role_label, 40) || role, matched: !!car,
       at: new Date(num(r.t) || Date.now()).toISOString(),
-      level: num(r.level), level_to: SKILLS.has(r.level_to) ? r.level_to : null,
+      level: num(r.level), level_to: SKILLS.has(r.level_to) ? r.level_to : null, trait: opt(r.trait, 20),
       state: opt(r.state, 20), state_label: opt(r.state_label, 40),
       activity: opt(r.activity, 20), activity_label: opt(r.activity_label, 40),
       stage: opt(r.stage, 20), stage_label: opt(r.stage_label, 40),
@@ -334,6 +337,7 @@ function feed(rows, components) {
       matched++;
       const up = { name };
       if (rec.level_to && rec.level != null && rec.level >= 1) up[rec.level_to] = rec.level;
+      if (rec.level_to && rec.trait && car[rec.level_to + '_trait'] !== rec.trait) up[rec.level_to + '_trait'] = rec.trait;   // 그 기량의 성격
       if (rec.quests != null && rec.quests > (car.quests_done || 0)) up.quests_done = rec.quests;
       if (Object.keys(up).length > 1) updates.push(up);
       notePoints(name, rec.points, new Date(rec.at).getTime());
