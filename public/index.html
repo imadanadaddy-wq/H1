@@ -231,7 +231,7 @@ html, body { margin: 0; background: #1A202E; }
       <button class="gd-tab" role="tab" data-tab="main" aria-selected="true">MAIN<small>총괄</small></button>
       <button class="gd-tab" role="tab" data-tab="part" aria-selected="false">PART<small>리그 운영</small></button>
       <button class="gd-tab" role="tab" data-tab="pit" aria-selected="false">PIT<small>CAR · COMPONENTS · ENTRY</small></button>
-      <button class="gd-tab" role="tab" data-tab="repair" aria-selected="false">REPAIR<small>밴 · 고장 처리</small></button>
+      <button class="gd-tab" role="tab" data-tab="repair" aria-selected="false">REPAIR<small>고장 처리</small></button>
     </nav>
     <span class="gd-utc" id="utc-clock" title="리그 기준 시간 UTC+0">UTC --:--</span>
       <button class="gd-btn gd-btn-sm gd-logout" id="logout-btn" type="button">나가기</button>
@@ -522,10 +522,10 @@ html, body { margin: 0; background: #1A202E; }
 
   <section id="repair" class="gd-page" hidden>
     <h2>REPAIR</h2>
-    <p class="gd-sub">허브의 에이전트가 밴 신호를 받으면 그 CAR의 ENTRY가 리그에서 빠져 여기로 와요. 그 ENTRY의 CAR 3대와, 같은 COMPONENTS를 쓰고 있거나 썼던 SPARE CAR는 바로 멈춰요 (다음 스케줄부터 빠짐). COMPONENTS와 멈춘 SPARE CAR는 보고 7일 뒤에 다시 쓸 수 있어요.</p>
+    <p class="gd-sub">허브가 고장 신호를 보내면 그 CAR의 ENTRY가 리그에서 빠져 여기로 와요. 그 ENTRY의 CAR 3대와, 같은 COMPONENTS를 쓰고 있거나 썼던 SPARE CAR는 바로 멈춰요 (다음 스케줄부터 빠짐). COMPONENTS와 멈춘 SPARE CAR는 보고 7일 뒤에 다시 쓸 수 있어요.</p>
     <div class="gd-tablewrap gd-tall">
       <table>
-        <thead><tr><th>ENTRY</th><th>어느 리그에서</th><th>고장 처리 (UTC)</th><th>밴된 CAR</th><th>CAR 3대</th><th>COMPONENTS</th><th>재사용 가능 (UTC)</th><th>멈춘 SPARE CAR</th></tr></thead>
+        <thead><tr><th>ENTRY</th><th>어느 리그에서</th><th>고장 처리 (UTC)</th><th>고장 난 CAR</th><th>CAR 3대</th><th>COMPONENTS</th><th>재사용 가능 (UTC)</th><th>멈춘 SPARE CAR</th></tr></thead>
         <tbody data-draw="repair-rows"></tbody>
       </table>
     </div>
@@ -937,7 +937,7 @@ document.getElementById('entry-delete').addEventListener('click', () => {
   gdRun('entry-bulk-msg', async () => { const r = await A.remove('entries', names); return r.removed + '개 풀었어요. CAR와 부품은 그대로 남아요'; });
 });
 
-/* REPAIR: 밴 신호로 빠진 ENTRY */
+/* REPAIR: 고장 신호로 빠진 ENTRY */
 const gdUtc = (v) => (v ? String(v).slice(0, 16).replace('T', ' ') : '—');
 dash.draw('repair-rows', (tb) => gdRows(tb, 'repairs', 8, (rows) => rows.map((r) => {
   const reuse = gdTd(gdUtc(r.reuse_at) + (r.reusable ? ' · 지금 가능' : '')); if (r.reusable) reuse.style.color = 'var(--v1-ok)';

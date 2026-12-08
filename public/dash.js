@@ -9,7 +9,7 @@
 
   function derive() {
     const now = Date.now();
-    const inRepair = (c) => (c.repair_until ? new Date(c.repair_until).getTime() > now : !!c.repair);   /* 밴으로 REPAIR 중 */
+    const inRepair = (c) => (c.repair_until ? new Date(c.repair_until).getTime() > now : !!c.repair);   /* 고장으로 REPAIR 중 */
     const leagues = new Map(raw.leagues.map((l) => [l.name, l]));
     const carEntry = new Map(), compEntry = new Map();
     raw.entries.forEach((e) => { e.cars.forEach((c) => carEntry.set(c, e)); compEntry.set(e.component, e); });

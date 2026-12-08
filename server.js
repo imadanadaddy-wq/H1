@@ -18,7 +18,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 /* ---------- storage ---------- */
 const COLLECTIONS = ['leagues', 'cars', 'components', 'entries', 'repairs'];
-const EDITABLE = ['leagues', 'cars', 'components', 'entries']; // repairs는 밴 신호로만 생겨요 (repairBan)
+const EDITABLE = ['leagues', 'cars', 'components', 'entries']; // repairs는 고장 신호로만 생겨요 (repairFault)
 const REUSE_MS = 7 * 24 * 3600 * 1000; // 고장 처리된 COMPONENTS · 멈춘 SPARE CAR는 7일 뒤 다시 쓸 수 있어요
 const db = {};
 function file(c) { return path.join(DATA_DIR, c + '.json'); }
@@ -93,7 +93,7 @@ function cleanCar(r, prev) {
     preferred_start: int(get('preferred_start'), 0, 23, 0),
     ready_at: iso(get('ready_at')),
     spare: get('spare') === true || get('spare') === 'true' || get('spare') === 1,
-    repair: prev ? prev.repair || null : null,             // 밴으로 고장 처리된 시각 (ENTRY CAR: 계속, SPARE: repair_until까지)
+    repair: prev ? prev.repair || null : null,             // 고장 처리된 시각 (ENTRY CAR: 계속, SPARE: repair_until까지)
     repair_until: prev ? prev.repair_until || null : null,
   };
   // READY 시각: 퍼포먼스 15를 처음 넘긴 순간을 기록하고, 15 아래로 내려가면 지움
@@ -130,7 +130,7 @@ function cleanEntry(r, prev) {
 }
 const CLEAN = { leagues: cleanLeague, cars: cleanCar, components: cleanComponent, entries: cleanEntry };
 
-// REPAIR 중인지: repair_until이 있으면 그때까지, 없이 repair만 있으면 계속 (밴된 ENTRY의 CAR)
+// REPAIR 중인지: repair_until이 있으면 그때까지, 없이 repair만 있으면 계속 (고장 난 ENTRY의 CAR)
 function inRepair(x, now = Date.now()) {
   if (!x) return false;
   if (x.repair_until) return new Date(x.repair_until).getTime() > now;
@@ -309,22 +309,22 @@ function feed(rows, components) {
   return { ok: true, count: rows.length, matched, updated: updates.length, components: compChanged };
 }
 
-/* ---------- 밴 → 반려 → REPAIR ---------- */
-// 허브는 에이전트가 본 밴 신호를 전달만 해요 (bans: [{car, t, why}]). 반려와 중단은 여기서 정해요:
-// 1) 밴된 CAR의 ENTRY를 리그에서 빼서 REPAIR로 옮김 (어느 리그 몇 번이었는지, 언제 고장 처리됐는지 남김)
+/* ---------- 고장 → 반려 → REPAIR ---------- */
+// 허브가 보낸 고장 신호 (faults: [{car, t, why}]). 반려와 중단은 여기서 정해요:
+// 1) 고장 난 CAR의 ENTRY를 리그에서 빼서 REPAIR로 옮김 (어느 리그 몇 번이었는지, 언제 고장 처리됐는지 남김)
 // 2) 그 ENTRY의 CAR 3대는 REPAIR (계속), COMPONENTS는 7일 뒤 다시 쓸 수 있음
 // 3) 그 COMPONENTS를 쓰고 있거나 썼던 SPARE CAR도 7일 동안 멈춤
 // 스케줄은 entries로만 만들어서, 빠진 ENTRY와 멈춘 SPARE는 다음 스케줄(허브가 15초마다 읽음)부터 사라져요.
-function repairBan(bans) {
+function repairFault(faults) {
   const now = Date.now(), done = [];
   const cars = byName('cars'), comps = byName('components');
   const todays = V1Schedule.build(db.cars.filter((c) => !inRepair(c, now)), db.entries, now);
-  for (const b of bans.slice(0, 200)) {
+  for (const b of faults.slice(0, 200)) {
     const car = str(b && b.car, 120); if (!car) continue;
     const at = new Date(num(b.t) || now).toISOString();
-    const why = str(b.why, 200) || '밴 신호';
+    const why = str(b.why, 200) || '고장';
     let e = db.entries.find((x) => x.cars.includes(car));
-    if (!e && cars.get(car) && cars.get(car).spare) {            // SPARE CAR가 밴: 그때 달리던 ENTRY (같은 COMPONENTS)
+    if (!e && cars.get(car) && cars.get(car).spare) {            // SPARE CAR가 고장: 그때 달리던 ENTRY (같은 COMPONENTS)
       const comp = (live[car] || {}).component;
       e = db.entries.find((x) => x.component === comp) || null;
     }
@@ -390,13 +390,13 @@ async function api(req, res, parts) {
   if (col === 'feed' && req.method === 'POST') {
     const body = await readJson(req);
     const out = feed(body.rows || [], body.components);
-    if (Array.isArray(body.bans) && body.bans.length) out.repairs = repairBan(body.bans);
+    if (Array.isArray(body.faults) && body.faults.length) out.repairs = repairFault(body.faults);
     return send(res, 200, out);
   }
   if (!COLLECTIONS.includes(col)) return send(res, 404, { error: 'unknown collection' });
   if (req.method === 'GET' && !action) return send(res, 200, db[col]);
   const body = await readJson(req);
-  if (req.method === 'POST' && !EDITABLE.includes(col)) return send(res, 405, { error: 'REPAIR는 밴 신호로만 바뀌어요' });
+  if (req.method === 'POST' && !EDITABLE.includes(col)) return send(res, 405, { error: 'REPAIR는 고장 신호로만 바뀌어요' });
   if (req.method === 'POST' && action === 'upsert') return send(res, 200, upsert(col, body.rows));
   if (req.method === 'POST' && action === 'delete') return send(res, 200, remove(col, body.names));
   if (req.method === 'PUT' && !action) {

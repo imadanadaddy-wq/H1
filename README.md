@@ -42,13 +42,13 @@ HERV DASH 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받�
 ### 스케줄: 여기가 기준, 허브는 그대로 실행
 PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 화면과 서버가 같은 파일을 써요. 서버는 오늘(UTC) 스케줄을 시각(ms) 구간으로 `GET /api/schedule`과 `/api/all`의 `schedule`로 내보내고, 허브는 그 차례대로 게임을 켜고 꺼요. 스케줄 규칙을 바꿀 때는 `schedule.js`만 고치면 돼요.
 
-### 밴 → REPAIR (승인 단계는 없음)
-ENTRY를 사람이 승인하는 단계는 없어요. 리그에 넣은 ENTRY는 모두 달려요. 빠지는 경우는 밴 하나뿐이에요.
-- 허브의 에이전트가 Violet 화면에서 밴 안내를 보면, 허브는 그 신호를 그대로 `POST /api/feed`의 `bans`로 보내요 (허브는 판단하지 않음).
-- V1은 그 CAR의 ENTRY를 리그에서 빼서 **REPAIR 탭**으로 옮겨요. 어느 리그 몇 번이었는지, 언제 고장 처리됐는지, 어떤 CAR가 밴인지 남아요.
+### 고장 → REPAIR (승인 단계는 없음)
+ENTRY를 사람이 승인하는 단계는 없어요. 리그에 넣은 ENTRY는 모두 달려요. 빠지는 경우는 고장 하나뿐이에요.
+- 허브가 게임 쪽 신호를 고장 신호로 바꿔 `POST /api/feed`의 `faults` (`[{car, t, why}]`)로 보내요. 문구(`why`)도 허브가 정해요.
+- V1은 그 CAR의 ENTRY를 리그에서 빼서 **REPAIR 탭**으로 옮겨요. 어느 리그 몇 번이었는지, 언제 고장 처리됐는지, 어떤 CAR가 고장인지 남아요.
 - 그 ENTRY의 CAR 3대와, 같은 COMPONENTS를 오늘 쓰거나 쓰고 있던 SPARE CAR는 바로 스케줄에서 빠져요. 허브는 답을 받자마자 스케줄을 다시 읽어 게임을 닫아요.
-- COMPONENTS와 멈춘 SPARE CAR는 보고 7일 뒤 다시 쓸 수 있어요. 밴된 ENTRY의 CAR 3대는 REPAIR에 남아요.
-- REPAIR는 화면에서 고칠 수 없고 밴 신호로만 생겨요.
+- COMPONENTS와 멈춘 SPARE CAR는 보고 7일 뒤 다시 쓸 수 있어요. 고장 난 ENTRY의 CAR 3대는 REPAIR에 남아요.
+- REPAIR는 화면에서 고칠 수 없고 고장 신호로만 생겨요.
 
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`으로 저장돼요.
