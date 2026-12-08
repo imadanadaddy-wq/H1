@@ -35,6 +35,7 @@ CW 서버가 받은 hello / report를 5초마다 `POST /api/feed`로 받아요. 
 
 ### 이름 바꾸기: `naming.json`
 CW 이름(왼쪽)을 화면 이름(오른쪽)으로 바꾸는 표예요. 오른쪽만 고치고 재배포하면 돼요.
+바꾸는 일은 CW가 해요: CW가 `GET /api/naming`으로 이 표를 읽어 가서(5분마다 새로 읽음) 이름 · 단계 · 레벨을 넣을 기량(`level_to`)까지 정한 줄을 보내요. 여기(V1)는 받은 줄을 저장하고 CAR 기량 · 퀘스트만 반영해요.
 - `roles`: `worker` → `RACER`, `tower` → `TOWER`
 - `states`: CW State(NEW / WAIT / ON / COMPLETE) → NEWBIE / READY / CHALLENGE WEEK / FINAL DAY
 - `levelTo`: 레벨을 넣을 기량 (perf / speed / safety)
@@ -45,7 +46,7 @@ CW 이름(왼쪽)을 화면 이름(오른쪽)으로 바꾸는 표예요. 오른�
 
 ## API (`OPEN_ACCESS`가 꺼져 있으면 `Authorization: Bearer <API_TOKEN>` 필요)
 - `GET /api/all` : 전체 (+ `live`, `naming`)
-- `POST /api/feed` `{ "rows": [...] }` : CW가 보내는 LIVE 데이터 · `GET /api/live` · `GET /api/naming`
+- `POST /api/feed` `{ "rows": [...] }` : CW가 naming.json대로 바꿔서 보내는 LIVE 데이터 · `GET /api/live` · `GET /api/naming`
 - `GET /api/<컬렉션>` : leagues, cars, components, entries
 - `POST /api/<컬렉션>/upsert` `{ "rows": [...] }` : 이름 기준으로 추가/수정. CAR·COMPONENTS는 `{ "line": "A:B:..." }` 도 가능. 이름 바꾸기는 `"_from": "옛이름"`
 - `POST /api/<컬렉션>/delete` `{ "names": [...] }`

@@ -215,26 +215,21 @@ function remove(col, names) {
   return { ok: true, removed: before - db[col].length };
 }
 
-/* ---------- feed: CW가 받은 hello / report를 그대로 받아서 V1 리그 이름으로 ---------- */
-// 이름 바꾸는 표는 naming.json (worker → RACER, State → 단계, 레벨 → 퍼포먼스/스피드/안전 ...)
+/* ---------- feed: CW가 naming.json대로 이미 바꿔서 보낸 줄을 받아 저장만 ---------- */
+// naming.json은 CW가 GET /api/naming 으로 읽어 가요. 이름 바꾸기와 레벨 → 기량(level_to)은 CW에서 끝내고 와요.
+// 여기서는 칸 정리, CAR 기량 · 퀘스트 반영, 프록시(ip:port) → COMPONENTS 이름 찾기만 해요.
 function loadNaming() {
   try { return JSON.parse(fs.readFileSync(NAMING_FILE, 'utf8')); } catch (e) { console.error('naming.json:', e.message); return {}; }
 }
 const naming = loadNaming();
-const nm = (group, key) => (key != null && naming[group] && naming[group][key] != null ? naming[group][key] : key);
 const LIVE_MAX = 5000;
+const SKILLS = new Set(['perf', 'speed', 'safety']);
 let live = {};
 function liveFile() { return path.join(DATA_DIR, 'live.json'); }
 function loadLive() { try { live = JSON.parse(fs.readFileSync(liveFile(), 'utf8')) || {}; } catch { live = {}; } }
 function saveLive() { const tmp = liveFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(live)); fs.renameSync(tmp, liveFile()); }
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-
-// 레벨이 어느 기량으로 갈지: READY의 21 run이면 run 번호로, 아니면 default
-function levelField(row) {
-  const lt = naming.levelTo || {};
-  if (row.state === 'ON' && row.run) return lt['run' + (row.runMain ? 3 : row.run)] || lt.default || 'perf';
-  return lt.default || 'perf';
-}
+const opt = (v, max) => str(v, max) || null;
 
 // CW의 프록시 = COMPONENTS (A:B:C:D = ip:port:user:password). ip:port가 같으면 같은 부품: 비밀번호가 바뀌면 이름만 바꿈
 function feedComponents(list) {
@@ -263,21 +258,23 @@ function feed(rows, components) {
     const name = str(r && r.name, 120); if (!name) continue;
     const role = r.role === 'tower' ? 'tower' : 'worker';
     const car = role === 'worker' ? cars.get(name) : null;
+    const proxy = opt(r.proxy, 120);
     const rec = {
-      name, role, role_label: nm('roles', role), matched: !!car,
+      name, role, role_label: opt(r.role_label, 40) || role, matched: !!car,
       at: new Date(num(r.t) || Date.now()).toISOString(),
-      level: num(r.level), state: str(r.state, 20) || null, state_label: r.state ? nm('states', str(r.state, 20)) : null,
-      activity: str(r.activity, 20) || null, activity_label: r.activity ? nm('activity', str(r.activity, 20)) : null,
-      stage: str(r.stage, 20) || null, stage_label: r.stage ? nm('stages', str(r.stage, 20)) : null,
-      run: num(r.run), run_main: !!r.runMain, runs: num(r.runs), quests: num(r.quests),
-      ch: num(r.ch), map: num(r.map), map_name: str(r.mapName, 60) || null, meso: num(r.meso), pc: num(r.pc),
-      proxy: str(r.proxy, 120) || null, component: r.proxy ? compByAddr.get(str(r.proxy, 120)) || null : null,
-      group: str(r.group, 40) || null, group_cars: Array.isArray(r.groupAccounts) ? r.groupAccounts.slice(0, 3).map((x) => str(x, 120)) : null,
+      level: num(r.level), level_to: SKILLS.has(r.level_to) ? r.level_to : null,
+      state: opt(r.state, 20), state_label: opt(r.state_label, 40),
+      activity: opt(r.activity, 20), activity_label: opt(r.activity_label, 40),
+      stage: opt(r.stage, 20), stage_label: opt(r.stage_label, 40),
+      run: num(r.run), run_main: !!r.run_main, runs: num(r.runs), quests: num(r.quests),
+      ch: num(r.ch), map: num(r.map), map_name: opt(r.map_name, 60), meso: num(r.meso), pc: num(r.pc),
+      proxy, component: proxy ? compByAddr.get(proxy) || null : null,
+      group: opt(r.group, 40), group_cars: Array.isArray(r.group_cars) ? r.group_cars.slice(0, 3).map((x) => str(x, 120)) : null,
     };
     if (car) {
       matched++;
       const up = { name };
-      if (rec.level != null && rec.level >= 1) { rec.level_to = levelField(r); up[rec.level_to] = rec.level; }
+      if (rec.level_to && rec.level != null && rec.level >= 1) up[rec.level_to] = rec.level;
       if (rec.quests != null && rec.quests > (car.quests_done || 0)) up.quests_done = rec.quests;
       if (Object.keys(up).length > 1) updates.push(up);
     }
