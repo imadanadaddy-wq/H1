@@ -317,7 +317,11 @@ function writeJson(f, v) { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.st
 let liveDirty = null;
 function saveLive() {
   if (liveDirty) return;
-  liveDirty = setTimeout(() => { liveDirty = null; pruneUsed(Date.now()); writeJson(liveFile(), live); writeJson(scoreFile(), score); writeJson(usedFile(), used); }, 5000);
+  liveDirty = setTimeout(() => {
+    liveDirty = null;
+    // 파일 쓰기가 실패해도 (디스크 가득 등) 서버는 계속 떠 있고, 다음 저장 때 다시 써요
+    try { pruneUsed(Date.now()); writeJson(liveFile(), live); writeJson(scoreFile(), score); writeJson(usedFile(), used); } catch (e) { console.error('live save failed:', e.message); }
+  }, 5000);
 }
 
 /* ---------- 점수: CAR마다 세 기량(perf · speed · safety)의 마지막으로 본 점수를 그대로 남겨요 ---------- */
@@ -651,7 +655,8 @@ async function api(req, res, parts) {
 
 const BUILD = process.env.RAILWAY_DEPLOYMENT_ID || process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now());
 function serveStatic(req, res, urlPath) {
-  let rel = decodeURIComponent(urlPath);
+  let rel;
+  try { rel = decodeURIComponent(urlPath); } catch { return send(res, 400, 'bad request', 'text/plain'); }
   if (rel === '/' || rel === '') rel = '/index.html';
   const f = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!f.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'forbidden', 'text/plain');
@@ -667,11 +672,22 @@ loadLive();
 loadTerms();
 loadScore();
 loadUsed();
+// 이상한 주소나 요청 하나로 서버 전체가 꺼지지 않게: 오류는 그 요청에만 답하고 끝내요
+function fail(res, e) {
+  if (!(e instanceof Bad)) console.error('request failed:', e && e.stack || e);
+  if (res.headersSent) { try { res.end(); } catch { /* 이미 닫힘 */ } return; }
+  // 파일 오류 등은 code가 'ENOENT' 같은 글자라 상태 번호로 못 써요 → V1의 Bad만 그 번호, 나머지는 500
+  const code = e instanceof Bad && Number.isInteger(e.code) ? e.code : 500;
+  try { send(res, code, { error: e instanceof Bad ? e.message : '서버 오류' }); } catch { /* 이미 닫힘 */ }
+}
 http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://localhost');
-  if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });
-  const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+))?$/);
-  if (m) return api(req, res, [m[1], m[2]]).catch((e) => send(res, e.code || 500, { error: e instanceof Bad ? e.message : '서버 오류' }));
-  if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
-  return serveStatic(req, res, url.pathname);
+  try {
+    let url;
+    try { url = new URL(req.url, 'http://localhost'); } catch { return send(res, 400, 'bad request', 'text/plain'); }
+    if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });
+    const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+))?$/);
+    if (m) return api(req, res, [m[1], m[2]]).catch((e) => fail(res, e));
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
+    return serveStatic(req, res, url.pathname);
+  } catch (e) { return fail(res, e); }
 }).listen(PORT, () => console.log(`V1 league dashboard on :${PORT}, data in ${DATA_DIR}`));
