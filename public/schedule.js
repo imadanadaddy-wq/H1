@@ -6,7 +6,8 @@
     if (c.perf < 15) return 'NEWBIE';
     const readyAt = c.ready_at ? new Date(c.ready_at).getTime() : now;
     if (now - readyAt < 72 * H) return 'READY';
-    if (c.speed >= 20 && c.safety >= 20 && c.perf >= 20 && c.missions_done >= 2) return 'FINAL DAY';
+    /* FINAL DAY: 세 기량 모두 20 + 기량마다 임무 2개 (모두 6개). 여기서부터는 더 달리지 않아요 */
+    if (c.speed >= 20 && c.safety >= 20 && c.perf >= 20 && c.missions_done >= 6) return 'FINAL DAY';
     return 'CHALLENGE WEEK';
   }
   function compStatus(cond) { return cond < 50 ? '교체 필요' : cond < 65 ? '점검 필요' : '정상'; }
@@ -42,7 +43,8 @@
     order.forEach((o) => {
       o.recv = []; o.gave = 0;
       /* 정규 크루가 먼저 많이 달리게: 빈자리가 크면 다시 굴릴 때마다 더 달림 */
-      o.want = Math.min(MAX_H, o.c.stage === 'READY' ? bell(3 + 3 * boost, 6.5 + 2 * boost) : bell(5 + 2.5 * boost, 9.5));
+      /* FINAL DAY: 다 마친 RACER는 더 달리지 않아요 (트랙에 올리지 않음) */
+      o.want = o.c.stage === 'FINAL DAY' ? 0 : Math.min(MAX_H, o.c.stage === 'READY' ? bell(3 + 3 * boost, 6.5 + 2 * boost) : bell(5 + 2.5 * boost, 9.5));
     });
     const newbies = order.filter((o) => o.c.stage === 'NEWBIE');
     /* NEWBIE끼리 시간 주고받기: 할지, 얼마나 줄지도 랜덤 */
@@ -60,8 +62,9 @@
     const out = []; let t = startAt; const end = startAt + 24;
     const push = (o, s, e2, kind, extra) => { if (e2 - s >= 1 / 12) out.push({ entry, car: o.c.car, letter: o.letter, start: s, end: e2, kind, ...extra }); };
     order.forEach((o, i) => {
-      if (i > 0) t += q(R() < 0.35 ? 0 : between(0.05, 0.9)); /* 교대 사이 빈자리 */
+      if (i > 0 && o.c.stage !== 'FINAL DAY') t += q(R() < 0.35 ? 0 : between(0.05, 0.9)); /* 교대 사이 빈자리 */
       const recvH = o.recv.reduce((s, x) => s + x.hours, 0);
+      if (o.c.stage === 'FINAL DAY') { o.ran = 0; o.breaks = 0; return; }
       let own = q(Math.max(0.5, Math.min(o.want, MAX_H - recvH)));
       /* 달리다 쉬는 횟수와 길이도 랜덤 */
       const nBreaks = own < 2 ? 0 : R() < 0.45 ? 0 : R() < 0.75 ? 1 : 2;

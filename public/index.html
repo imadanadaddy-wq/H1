@@ -316,18 +316,11 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-sk3 span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 
 /* SCORE */
-.gd .gd-sc-top { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--cds-gap-md); }
-@media (max-width: 860px) { .gd .gd-sc-top { grid-template-columns: 1fr; } }
 .gd .gd-sc-big { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--cds-gap-md); }
 .gd .gd-sc-big .gd-card span { font-size: var(--cds-font-size-caption); color: var(--v1-muted); letter-spacing: .04em; }
 .gd .gd-sc-big .gd-card b { display: block; font-size: 1.9rem; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .gd .gd-sc-big .gd-card.hero { background: radial-gradient(ellipse at 90% 0%, rgba(138,66,218,.35), transparent 60%), var(--v1-panel); }
 .gd .gd-sc-big .gd-card.hero b { font-size: 2.4rem; color: #fff; text-shadow: 0 0 24px rgba(138,66,218,.45); }
-.gd .gd-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 150px; margin-top: 12px; }
-.gd .gd-week div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; font-size: 11px; color: var(--v1-muted); }
-.gd .gd-week i { display: block; width: 100%; max-width: 34px; border-radius: 6px 6px 3px 3px; background: linear-gradient(180deg, #A974EA, var(--v1-accent)); min-height: 3px; }
-.gd .gd-week div.today i { background: linear-gradient(180deg, #6EE7B7, var(--v1-ok)); box-shadow: 0 0 14px rgba(52,211,153,.35); }
-.gd .gd-week em { font-style: normal; color: var(--v1-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .gd .gd-rank { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; font-weight: 800; font-size: 12.5px; background: var(--v1-panel2); color: var(--v1-muted); }
 .gd .gd-rank.r1 { background: linear-gradient(135deg, #f5d06f, #c99a2e); color: #1a1405; }
 .gd .gd-rank.r2 { background: linear-gradient(135deg, #e3e7ee, #9aa3b2); color: #14171d; }
@@ -335,9 +328,6 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-meter { display: flex; align-items: center; gap: 10px; min-width: 160px; }
 .gd .gd-meter i { display: block; height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--v1-accent), #C39BF2); min-width: 2px; }
 .gd .gd-meter span { font-weight: 700; font-variant-numeric: tabular-nums; }
-.gd .gd-spark { display: inline-flex; align-items: flex-end; gap: 2px; height: 22px; }
-.gd .gd-spark i { display: block; width: 5px; border-radius: 2px; background: #4C5774; min-height: 2px; }
-.gd .gd-spark i:last-child { background: var(--v1-ok); }
 </style>
 <script src="/vendor/d3.min.js"></script>
 <script src="/schedule.js"></script>
@@ -397,7 +387,7 @@ html, body { margin: 0; background: #1A202E; }
       <div class="gd-card"><div class="gd-sum-k">RACER · CAR</div><div class="gd-sum-v" data-draw="sum-cars">—</div><div class="gd-sum-n" data-draw="sum-cars-n">—</div></div>
       <div class="gd-card"><div class="gd-sum-k">COMPONENTS</div><div class="gd-sum-v" data-draw="sum-comps">—</div><div class="gd-sum-n" data-draw="sum-comps-n">—</div></div>
       <div class="gd-card is-link" data-go="live" title="LIVE 탭 열기"><div class="gd-sum-k">지금 러닝</div><div class="gd-sum-v" data-draw="sum-live">—</div><div class="gd-sum-n" data-draw="sum-live-n">—</div></div>
-      <div class="gd-card is-link" data-go="score" title="SCORE 탭 열기"><div class="gd-sum-k">오늘 얻은 점수</div><div class="gd-sum-v" data-draw="sum-score">—</div><div class="gd-sum-n" data-draw="sum-score-n">—</div></div>
+      <div class="gd-card is-link" data-go="score" title="SCORE 탭 열기"><div class="gd-sum-k">점수 합계</div><div class="gd-sum-v" data-draw="sum-score">—</div><div class="gd-sum-n" data-draw="sum-score-n">—</div></div>
     </div>
 
     <div class="gd-card" id="main-progress">
@@ -434,13 +424,10 @@ html, body { margin: 0; background: #1A202E; }
 
   <section id="score" class="gd-page" hidden>
     <div class="gd-head">
-      <div><h2>SCORE</h2><p class="gd-sub">허브가 보낸 점수예요. 오늘은 UTC 0시부터 얻은 점수예요.</p><div class="gd-trait-legend" data-draw="trait-legend"></div></div>
+      <div><h2>SCORE</h2><p class="gd-sub">세 기량에서 마지막으로 본 점수를 그대로 더한 값이에요.</p><div class="gd-trait-legend" data-draw="trait-legend"></div></div>
       <span class="gd-meta" data-draw="sc-updated"></span>
     </div>
-    <div class="gd-sc-top">
-      <div class="gd-sc-big" data-draw="sc-big"></div>
-      <div class="gd-card"><h2>최근 7일 <span class="gd-meta">하루에 얻은 점수</span></h2><div class="gd-week" data-draw="sc-week"></div></div>
-    </div>
+    <div class="gd-sc-big" data-draw="sc-big" style="grid-template-columns: repeat(4, 1fr); margin-bottom: var(--cds-gap-md)"></div>
     <div class="gd-card" style="padding-bottom: 6px">
       <div class="gd-grid-head">
         <div class="gd-subtabs" id="sc-by">
@@ -449,14 +436,15 @@ html, body { margin: 0; background: #1A202E; }
           <button class="gd-subtab" data-by="league" aria-selected="false">LEAGUE</button>
         </div>
         <div class="gd-chips" id="sc-sort">
-          <button class="gd-chip-f" data-sort="today" aria-pressed="true">오늘</button>
-          <button class="gd-chip-f" data-sort="week" aria-pressed="false">7일</button>
-          <button class="gd-chip-f" data-sort="now" aria-pressed="false">지금 점수</button>
+          <button class="gd-chip-f" data-sort="total" aria-pressed="true">합계</button>
+          <button class="gd-chip-f" data-sort="perf" aria-pressed="false">퍼포먼스</button>
+          <button class="gd-chip-f" data-sort="speed" aria-pressed="false">스피드</button>
+          <button class="gd-chip-f" data-sort="safety" aria-pressed="false">안전</button>
         </div>
       </div>
       <div class="gd-tablewrap gd-tall" style="border: 0; margin-top: 10px; background: transparent">
         <table>
-          <thead><tr><th>순위</th><th data-draw="sc-name-h">CAR</th><th>성격</th><th data-draw="sc-main-h">오늘 얻은 점수</th><th class="gd-num">7일</th><th class="gd-num">지금 점수</th><th>7일 흐름</th></tr></thead>
+          <thead><tr><th>순위</th><th data-draw="sc-name-h">CAR</th><th>성격</th><th data-draw="sc-main-h">점수 합계</th><th class="gd-num">퍼포먼스</th><th class="gd-num">스피드</th><th class="gd-num">안전</th></tr></thead>
           <tbody data-draw="sc-rows"></tbody>
         </table>
       </div>
@@ -865,7 +853,7 @@ dash.draw('part-standings', (tb) => {
       cars.filter((c) => c.entry === e.entry).sort((a, b) => (a.code || '').localeCompare(b.code || '')).forEach((c) => st.appendChild(gdChip(c)));
       const mine = cars.filter((c) => c.entry === e.entry); const pts = document.createElement('span');
       const pv = document.createElement('span'); pv.className = 'gd-pts'; pv.textContent = mine.some((c) => c.points != null) ? gdN(mine.reduce((a, c) => a + (c.points || 0), 0)) : '—'; pts.append(pv);
-      const tg = mine.reduce((a, c) => a + (c.today || 0), 0); const g = document.createElement('span'); g.className = 'gd-gain' + (tg ? '' : ' zero'); g.textContent = '+' + gdN(tg) + ' 오늘'; pts.append(g);
+      const tg = (k) => mine.reduce((a, c) => a + ((c.pts || {})[k] || 0), 0); const g = document.createElement('span'); g.className = 'gd-gain zero'; g.textContent = '퍼포먼스 ' + gdN(tg('perf')) + ' · 스피드 ' + gdN(tg('speed')) + ' · 안전 ' + gdN(tg('safety')); pts.append(g);
       return gdTr([gdTd(gdCode(e.code)), gdTd(e.entry, 'gd-muted'), gdTd(st), gdTd(up(e) + ' / 3'), gdTd(pts, 'gd-num')]);
     }));
 });
@@ -935,7 +923,7 @@ function gdNextGoal(c) {
   if (c.speed < 20) return { key: 'speed', text: '스피드 20' };
   if (c.safety < 20) return { key: 'safety', text: '안전 20' };
   if (c.perf < 20) return { key: 'perf', text: '퍼포먼스 20' };
-  return { key: null, text: '임무 ' + Math.max(0, 2 - c.missions_done) + '개 더' };
+  return { key: null, text: '임무 ' + Math.max(0, 6 - c.missions_done) + '개 더' };
 }
 function gdSkill(v, active, max) {
   const wrap = document.createElement('span'); wrap.className = 'gd-skill';
@@ -1296,8 +1284,8 @@ dash.draw('sum-live', (el) => { const d = dash.data('cars'); if (d.status !== 'o
   const s = document.createElement('small'); s.textContent = '/ 스케줄 ' + d.data.filter((c) => c.due).length; el.append(s); });
 dash.draw('sum-live-n', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; const lost = d.data.filter((c) => c.run === 'lost').length;
   el.replaceChildren('대기 · 휴식 ' + d.data.filter((c) => c.run === 'idle').length + ' · '); const b = document.createElement('span'); b.className = lost ? 'bad' : ''; b.textContent = '끊김 ' + lost; el.append(b); });
-dash.draw('sum-score', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; el.textContent = '+' + gdN(d.data.reduce((a, c) => a + (c.today || 0), 0)); });
-dash.draw('sum-score-n', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; el.textContent = '지금 점수 합계 ' + gdN(d.data.reduce((a, c) => a + (c.points || 0), 0)); });
+dash.draw('sum-score', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; el.textContent = gdN(d.data.reduce((a, c) => a + (c.points || 0), 0)); });
+dash.draw('sum-score-n', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; const t = (k) => gdN(d.data.reduce((a, c) => a + ((c.pts || {})[k] || 0), 0)); el.textContent = '퍼포먼스 ' + t('perf') + ' · 스피드 ' + t('speed') + ' · 안전 ' + t('safety'); });
 
 /* ---------- LIVE ---------- */
 window.gd.lvFilter = 'all'; window.gd.lvLeague = '';
@@ -1332,7 +1320,7 @@ function gdLvRow(c, now) {
   const skill = document.createElement('span'); skill.className = 'gd-skillcell'; skill.append(x.level != null ? (GD_SKILL[x.level_to] || '기량') + ' ' + x.level : '—');
   const tr8 = x.level_to ? gdTrait(x.trait || c[x.level_to + '_trait'], x.level_to) : null; if (tr8) skill.append(tr8);
   const pts = document.createElement('span'); const pv = document.createElement('span'); pv.className = 'gd-pts'; pv.textContent = gdN(c.points); pts.append(pv);
-  if (c.points != null || c.today) { const g = document.createElement('span'); g.className = 'gd-gain' + (c.today ? '' : ' zero'); g.textContent = '+' + gdN(c.today) + ' 오늘'; pts.append(g); }
+  if (c.pts) { const g = document.createElement('span'); g.className = 'gd-gain zero'; g.textContent = '퍼포먼스 ' + gdN(c.pts.perf) + ' · 스피드 ' + gdN(c.pts.speed) + ' · 안전 ' + gdN(c.pts.safety); pts.append(g); }
   const ago = document.createElement('span'); ago.className = 'gd-ago'; if (x.at) { ago.dataset.at = x.at; ago.textContent = gdAgo(x.at, now); if (now - new Date(x.at).getTime() > 60000) ago.classList.add('old'); } else ago.textContent = '소식 없음';
   tr.append(gdTd(st), gdTd(gdCodeName(c.code || (c.spare ? 'SPARE' : '—'), c.car)), gdTd(gdPill(c.stage)), gdTd(doing), gdTd(skill),
     gdTd(x.run != null ? x.run + '/3' : '—'), gdTd(c.missions_done, 'gd-num'), gdTd(x.league_no != null ? x.league_no : '—'), gdTd(pts, 'gd-num'), gdTd(ago));
@@ -1408,47 +1396,38 @@ document.querySelectorAll('.gd-sim-free').forEach((b) => b.addEventListener('cli
 }));
 
 /* ---------- SCORE ---------- */
-window.gd.scBy = 'car'; window.gd.scSort = 'today';
+window.gd.scBy = 'car'; window.gd.scSort = 'total';
+const GD_SC = { total: '점수 합계', perf: '퍼포먼스', speed: '스피드', safety: '안전' };
 function gdScModel() {
-  const cd = dash.data('cars'), ed = dash.data('entries'), ld = dash.data('leagues'), sd = dash.data('score');
+  const cd = dash.data('cars'), ed = dash.data('entries'), ld = dash.data('leagues');
   if (cd.status !== 'ok' || ed.status !== 'ok' || ld.status !== 'ok') return null;
-  const sc = (sd.data || [])[0] || { days: [], cars: {} };
-  const days = sc.days && sc.days.length ? sc.days : Array.from({ length: 7 }, (_, i) => new Date(Date.now() - (6 - i) * 86400000).toISOString().slice(0, 10));
-  const zero = () => days.map(() => 0);
-  const carRow = (c) => ({ key: c.car, code: c.code || (c.spare ? 'SPARE' : '—'), name: c.car, now: c.points, today: c.today || 0, week: c.week && c.week.length ? c.week : zero(), car: c, match: gdMatchN(c) });
-  const cars = cd.data.filter((c) => c.points != null || c.today).map(carRow);
-  const sum = (rows, key, label, code) => { const w = zero(); rows.forEach((r) => r.week.forEach((v, i) => { w[i] += v; }));
-    return { key, code, name: label, now: rows.some((r) => r.now != null) ? rows.reduce((a, r) => a + (r.now || 0), 0) : null, today: rows.reduce((a, r) => a + r.today, 0), week: w, match: rows.reduce((a, r) => a + (r.match || 0), 0) }; };
+  const carRow = (c) => ({ key: c.car, code: c.code || (c.spare ? 'SPARE' : '—'), name: c.car, total: c.points || 0, perf: c.pts.perf, speed: c.pts.speed, safety: c.pts.safety, car: c, match: gdMatchN(c) });
+  const cars = cd.data.filter((c) => c.pts).map(carRow);
+  const add = (rows, k) => (rows.some((r) => r[k] != null) ? rows.reduce((a, r) => a + (r[k] || 0), 0) : null);
+  const sum = (rows, key, label, code) => ({ key, code, name: label, total: add(rows, 'total') || 0, perf: add(rows, 'perf'), speed: add(rows, 'speed'), safety: add(rows, 'safety'), n: rows.length, match: rows.reduce((a, r) => a + (r.match || 0), 0) });
   const byCar = new Map(cars.map((r) => [r.key, r]));
-  const entries = ed.data.map((e) => sum(e.cars.map((n) => byCar.get(n)).filter(Boolean), e.entry, e.entry, e.code || '—')).filter((r) => r.now != null || r.today);
-  const leagues = ld.data.map((l) => sum(ed.data.filter((e) => e.league === l.league).flatMap((e) => e.cars.map((n) => byCar.get(n)).filter(Boolean)), l.league, (l.brand || '') , l.no + '번 리그')).filter((r) => r.now != null || r.today);
-  return { days, cars, entries, leagues, total: sum(cars, 'all', '', '') };
+  const entries = ed.data.map((e) => sum(e.cars.map((n) => byCar.get(n)).filter(Boolean), e.entry, e.entry, e.code || '—')).filter((r) => r.n);
+  const leagues = ld.data.map((l) => sum(ed.data.filter((e) => e.league === l.league).flatMap((e) => e.cars.map((n) => byCar.get(n)).filter(Boolean)), l.league, (l.brand || '') , l.no + '번 리그')).filter((r) => r.n);
+  return { cars, entries, leagues, total: sum(cars, 'all', '', '') };
 }
 dash.draw('sc-updated', (el) => { const n = (dash.data('now').data[0] || {}).at; el.textContent = n ? '읽은 시각 ' + new Date(n).toISOString().slice(11, 19) + ' UTC' : ''; });
-dash.draw('sc-big', (el) => { const m = gdScModel(); if (!m) return; const t = m.total; const wk = t.week.reduce((a, v) => a + v, 0);
+dash.draw('sc-big', (el) => { const m = gdScModel(); if (!m) return; const t = m.total;
   const card = (label, value, hero) => { const c = document.createElement('div'); c.className = 'gd-card' + (hero ? ' hero' : ''); c.append(gdEl('span', '', label), gdEl('b', '', value)); return c; };
-  el.replaceChildren(card('오늘 얻은 점수', '+' + gdN(t.today), true), card('지금 점수 합계', gdN(t.now)), card('어제 얻은 점수', '+' + gdN(t.week[5] || 0)), card('7일 동안 얻은 점수', '+' + gdN(wk))); });
-dash.draw('sc-week', (el) => { const m = gdScModel(); if (!m) return; const w = m.total.week; const max = Math.max(1, ...w);
-  el.replaceChildren(...w.map((v, i) => { const d = document.createElement('div'); if (i === w.length - 1) d.className = 'today';
-    const bar = document.createElement('i'); bar.style.height = Math.max(2, (v / max) * 100) + '%'; bar.title = m.days[i] + ' +' + gdN(v);
-    d.append(gdEl('em', '', v ? gdN(v) : '0'), bar, document.createTextNode(i === w.length - 1 ? '오늘' : m.days[i].slice(5).replace('-', '/'))); return d; })); });
+  el.replaceChildren(card('점수 합계', gdN(t.total), true), card('퍼포먼스', gdN(t.perf)), card('스피드', gdN(t.speed)), card('안전', gdN(t.safety))); });
 dash.draw('sc-name-h', (el) => { el.textContent = { car: 'CAR', entry: 'ENTRY', league: 'LEAGUE' }[window.gd.scBy]; });
-dash.draw('sc-main-h', (el) => { el.textContent = { today: '오늘 얻은 점수', week: '7일 동안 얻은 점수', now: '지금 점수' }[window.gd.scSort]; });
+dash.draw('sc-main-h', (el) => { el.textContent = GD_SC[window.gd.scSort]; });
 dash.draw('sc-rows', (tb) => { const m = gdScModel(); if (!m) return tb.replaceChildren();
   const rows = m[{ car: 'cars', entry: 'entries', league: 'leagues' }[window.gd.scBy]];
-  const val = (r) => (window.gd.scSort === 'week' ? r.week.reduce((a, v) => a + v, 0) : window.gd.scSort === 'now' ? r.now || 0 : r.today);
-  if (!rows.length) { const tr = document.createElement('tr'); const td = gdTd('아직 점수가 없어요. 허브가 RACER 소식을 보내기 시작하면 여기에 쌓여요.'); td.colSpan = 7; td.className = 'gd-muted'; tr.append(td); return tb.replaceChildren(tr); }
+  const val = (r) => r[window.gd.scSort] || 0;
+  if (!rows.length) { const tr = document.createElement('tr'); const td = gdTd('아직 점수가 없어요. 허브가 RACER 소식을 보내기 시작하면 여기에 보여요.'); td.colSpan = 7; td.className = 'gd-muted'; tr.append(td); return tb.replaceChildren(tr); }
   const sorted = [...rows].sort((a, b) => val(b) - val(a)); const top = Math.max(1, val(sorted[0]));
   tb.replaceChildren(...sorted.slice(0, 300).map((r, i) => {
     const rk = gdEl('span', 'gd-rank' + (i < 3 ? ' r' + (i + 1) : ''), String(i + 1));
     const meter = document.createElement('span'); meter.className = 'gd-meter'; const bar = document.createElement('i'); bar.style.width = Math.max(2, (val(r) / top) * 120) + 'px';
-    meter.append(bar, gdEl('span', '', (window.gd.scSort === 'now' ? '' : '+') + gdN(val(r))));
-    const sp = document.createElement('span'); sp.className = 'gd-spark'; const mx = Math.max(1, ...r.week);
-    r.week.forEach((v) => { const b = document.createElement('i'); b.style.height = Math.max(2, (v / mx) * 22) + 'px'; sp.append(b); }); sp.title = r.week.map((v, k) => m.days[k].slice(5) + ' +' + gdN(v)).join('\n');
+    meter.append(bar, gdEl('span', '', gdN(val(r))));
     const who = gdCodeName(r.code, r.name);
     const tc = r.car ? gdTraits(r.car) : r.match ? gdEl('span', 'gd-match-n', '💛 찰떡 ' + r.match) : null;
-    return gdTr([gdTd(rk), gdTd(who), gdTd(tc || '—'), gdTd(meter),
-      gdTd('+' + gdN(r.week.reduce((a, v) => a + v, 0)), 'gd-num'), gdTd(gdN(r.now), 'gd-num'), gdTd(sp)]); })); });
+    return gdTr([gdTd(rk), gdTd(who), gdTd(tc || '—'), gdTd(meter), gdTd(gdN(r.perf), 'gd-num'), gdTd(gdN(r.speed), 'gd-num'), gdTd(gdN(r.safety), 'gd-num')]); })); });
 document.querySelectorAll('#sc-by .gd-subtab').forEach((b) => b.addEventListener('click', () => { window.gd.scBy = b.dataset.by;
   document.querySelectorAll('#sc-by .gd-subtab').forEach((x) => x.setAttribute('aria-selected', String(x === b))); ['sc-rows', 'sc-name-h'].forEach((n) => dash.draw(n)); }));
 document.querySelectorAll('#sc-sort .gd-chip-f').forEach((b) => b.addEventListener('click', () => { window.gd.scSort = b.dataset.sort;

@@ -16,7 +16,7 @@
     raw.entries.forEach((e) => { e.cars.forEach((c) => carEntry.set(c, e)); compEntry.set(e.component, e); });
     const codeOf = (e) => (e && e.league && e.slot ? e.league + '-' + e.slot : null);
     const liveBy = new Map((raw.live || []).map((x) => [x.name, x]));
-    const sc = raw.score && raw.score.cars ? raw.score : { days: [], cars: {} };
+    const sc = raw.score && raw.score.cars ? raw.score : { cars: {} };
     /* 지금 스케줄상 달려야 하는 CAR (오늘 UTC 시간으로) */
     const schedule0 = window.V1Schedule.build(raw.cars.filter((c) => !inRepair(c)), raw.entries, now);
     const hNow = (now % 86400000) / 3600000;
@@ -29,7 +29,7 @@
       const code = codeOf(e) ? codeOf(e) + '-' + 'ABC'[e.cars.indexOf(c.name)] : null;
       return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, spare: !!c.spare, repair: inRepair(c), repair_until: c.repair_until || null, stage: c.spare ? 'SPARE' : stageOf(c, now),
         preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, perf_trait: c.perf_trait || null, speed_trait: c.speed_trait || null, safety_trait: c.safety_trait || null, force: c.force || null, free_until: c.free_until || null, missions_done: c.missions_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null,
-        run: runOf(c.name), due: expected.has(c.name), points: (liveBy.get(c.name) || {}).points ?? (sc.cars[c.name] || {}).now ?? null, today: (sc.cars[c.name] || {}).today || 0, week: (sc.cars[c.name] || {}).week || [] };
+        run: runOf(c.name), due: expected.has(c.name), points: sc.cars[c.name] ? sc.cars[c.name].total : null, pts: sc.cars[c.name] || null };   /* points = 세 기량의 마지막 점수 합, pts = 기량별 */
     });
     const carMap = new Map(cars.map((c) => [c.car, c]));
     const entries = raw.entries.map((e) => ({ entry: e.name, code: codeOf(e), slot: e.slot, league: e.league, component: e.component, cars: e.cars }))

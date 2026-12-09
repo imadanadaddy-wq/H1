@@ -22,7 +22,7 @@ V1 리그 운영 대시보드 (MAIN / LIVE / SCORE / PART / PIT / REPAIR / SIMUL
 - SPARE CAR: PIT CAR에서 "SPARE CAR로 등록" 체크 후 붙여 넣기. ENTRY에는 못 들어가고, 트랙 빈자리를 같은 COMPONENTS로 채움 (1대 하루 최대 8.5시간)
 - ENTRY: CAR 3대 + COMPONENTS 1개. 직접 묶기 또는 자동 묶기(남은 CAR 3대씩 + 부품 1개)
 - LEAGUE: 리그 번호 (+ 이름 선택). ENTRY를 리그에 등록
-- 단계는 기량으로 자동 계산: 퍼포먼스 15 미만 NEWBIE → 15 달성 후 72시간 READY → 72시간이 되는 그 순간부터 CHALLENGE WEEK → 세 기량 20 + 임무 2개면 FINAL DAY
+- 단계는 기량으로 자동 계산: 퍼포먼스 15 미만 NEWBIE → 15 달성 후 72시간 READY → 72시간이 되는 그 순간부터 CHALLENGE WEEK → 세 기량 모두 20 + 기량마다 임무 2개(모두 6개)면 FINAL DAY. FINAL DAY가 된 RACER는 스케줄에 더 올리지 않아요
 
 ## 용어
 V1에는 레이싱 용어만 써요 (화면 · 코드 · API · 저장 데이터 모두). 허브 안쪽 용어는 허브(HERV DASH)만 알고, 허브가 V1 용어로 바꿔서 보내요.
@@ -58,7 +58,7 @@ PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 
 ### LIVE · SCORE 탭과 실시간 표시
 - 화면은 1분마다 전체를, 5초마다 `GET /api/now`(RACER 상태 줄 + 점수, gzip)만 새로 읽어요.
 - RACER 상태: 60초 안에 소식이 있으면 러닝 또는 대기 · 휴식, PART 스케줄상 지금 달려야 하는데 60초 넘게 소식이 없으면 끊김, 소식은 있는데 지금 스케줄에 없으면 스케줄 밖이에요.
-- SCORE: 허브가 보낸 점수예요. CAR마다 하루(UTC) 처음 · 마지막 점수를 `score.json`에 14일 남기고, 오늘 · 어제 · 7일 동안 얻은 점수와 CAR · ENTRY · LEAGUE 순위를 보여요.
+- SCORE: CAR마다 세 기량(퍼포먼스 · 스피드 · 안전)에서 마지막으로 본 점수를 `score.json`에 그대로 남기고, 그 합을 CAR 점수로 보여요. 빼거나 나누지 않아요. CAR · ENTRY · LEAGUE 순위와 기량별 점수를 보여요.
 
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`, `repairs.json`, `live.json`, `score.json`으로 저장돼요.
