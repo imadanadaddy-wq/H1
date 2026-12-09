@@ -225,11 +225,12 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-chip[data-v="READY"] { color: var(--v1-warn); border-color: rgba(245,176,65,.45); background: rgba(245,176,65,.1); }
 .gd .gd-chip[data-v="CHALLENGE WEEK"] { color: #fff; border-color: var(--v1-accent); background: var(--v1-accent); }
 .gd .gd-chip[data-v="FINAL DAY"] { color: var(--v1-ok); border-color: rgba(52,211,153,.45); background: rgba(52,211,153,.12); }
-.gd .gd-gate { display: none; min-height: 75vh; place-items: center; }
+/* 접속 화면: 허브(HERV DASH) 접속 화면과 같은 로고 · 크기 · 빛 · 배경 */
+.gd .gd-gate { display: none; position: fixed; inset: 0; z-index: 100; place-items: center; background: radial-gradient(700px 420px at 50% 42%, rgba(138,66,218,.24), transparent 65%), #07080b; }
 .gd.need-gate .gd-gate { display: grid; }
 .gd.need-gate > :not(.gd-gate) { display: none !important; }
 .gd .gd-gate-logo { appearance: none; border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.gd .gd-gate-logo img { width: min(240px, 55vw); height: auto; filter: drop-shadow(0 0 48px rgba(138,66,218,.5)); user-select: none; -webkit-user-drag: none; }
+.gd .gd-gate-logo img { display: block; width: 128px; height: 128px; filter: drop-shadow(0 0 28px rgba(138,66,218,.55)); user-select: none; -webkit-user-drag: none; }
 @media (prefers-reduced-motion: no-preference) { .gd .gd-gate-logo.is-tap img { animation: v1tap .18s ease-out; } }
 @keyframes v1tap { 50% { transform: scale(.94); } }
 @media print { .gd .gd-top { position: static; } }
