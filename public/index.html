@@ -1193,7 +1193,9 @@ dash.draw('entry-rows', (tb) => {
     lsel.append(new Option('리그 없음', ''), ...leagues.map((l) => new Option(l.label, l.league))); lsel.value = e.league || '';
     lsel.addEventListener('change', () => gdRun('entry-bulk-msg', async () => { await A.upsert('entries', [{ ...gdEntryRaw(e.entry), league: lsel.value }]); return e.entry + ' → ' + (lsel.value || '리그 없음'); }));
     const comp = comps.get(e.component);
-    const reg = gdEl('span', e.stuck ? 'bad' : '', e.ready === e.members ? '준비 끝' : e.register ? '준비 중 ' + e.ready + '/' + e.members + (e.fitting ? ' · 부품 교체 ' + e.fitting : '') + (e.stuck ? ' · 안 됨 ' + e.stuck : '') : e.ready ? e.ready + '/' + e.members : '—');
+    /* 출전 등록 여부를 먼저 써요: "준비 끝"만 보고 등록된 줄 알았던 일이 있었어요 (등록 안 한 ENTRY는 SPARE 프로필이 안 생김) */
+    const prog = e.ready === e.members ? '준비 끝' : '준비 중 ' + e.ready + '/' + e.members + (e.fitting ? ' · 부품 교체 ' + e.fitting : '') + (e.stuck ? ' · 안 됨 ' + e.stuck : '');
+    const reg = gdEl('span', e.stuck ? 'bad' : '', e.register ? '출전 · ' + prog : '출전 안 함' + (e.ready ? ' (준비 ' + e.ready + '/' + e.members + ')' : ''));
     const regBtn = gdBtn(e.register ? '멈춤' : '출전', () => gdRun('entry-bulk-msg', async () => { await A.register([e.entry], !e.register); return e.entry + (e.register ? ' 출전 멈춤' : ' 출전 등록'); }));
     const regTd = gdTd(reg); regTd.append(' ', regBtn);
     const tr = gdTr([gdCheckCell(e.entry), gdTd(gdCode(e.code)), gdTd(e.entry), gdTd(lsel), gdTd(e.cars.join(', ') + ' · S: ' + (e.spare || '없음')), gdTd(comp ? gdCompLabel(comp) : e.component), regTd]);
@@ -1518,7 +1520,7 @@ document.querySelectorAll('.gd-sim-go').forEach((b) => b.addEventListener('click
 document.querySelectorAll('.gd-sim-free').forEach((b) => b.addEventListener('click', () => {
   const names = gdChecked('sim-rows'); if (!names.length) return gdMsg('sim-msg', 'CAR를 먼저 체크해 주세요', true);
   const m = +b.dataset.m;
-  gdRun('sim-msg', async () => { const r = await A.free(names, m); return r.cars.length + '대 ' + (m ? '꺼짐 신호 끔 (' + b.textContent + ')' : '꺼짐 신호 다시 켬'); });
+  gdRun('sim-msg', async () => { const r = await A.free(names, m); return r.cars.length + '대 ' + (m ? '꺼짐 신호 끔 (' + b.textContent + ')' : '꺼짐 신호 다시 켬') + (r.refused && r.refused.length ? ' · REPAIR 중 ' + r.refused.length + '대는 안 됨' : ''); });
 }));
 
 /* ---------- SCORE ---------- */

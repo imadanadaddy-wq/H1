@@ -103,7 +103,8 @@
   /* 오늘(UTC) 스케줄 전체: 정규 크루(A·B·C) + 그 ENTRY의 SPARE. PART 운영탭과 같은 결과 */
   function build(rawCars, rawEntries, now) {
     const day = new Date(now).toISOString().slice(0, 10); /* 하루 기준 UTC+0 */
-    const cars = (rawCars || []).map((c) => ({ car: c.name, spare: !!c.spare, stage: c.spare ? 'SPARE' : stageOf(c, now), preferred_start: c.preferred_start }));
+    /* done: 세 기량을 다 마친 CAR (FINAL DAY). SPARE CAR도 FINISH되면 더 달리지 않아요 (형: FINISH되면 정지) */
+    const cars = (rawCars || []).map((c) => { const st = stageOf(c, now); return { car: c.name, spare: !!c.spare, stage: c.spare ? 'SPARE' : st, done: st === 'FINAL DAY', preferred_start: c.preferred_start }; });
     const carMap = new Map(cars.map((c) => [c.car, c]));
     const schedule = [];
     rawEntries = rawEntries || [];
@@ -112,7 +113,7 @@
        SPARE가 없거나 REPAIR 중이면 그 빈자리는 SPARE 부족으로 남아요 */
     rawEntries.forEach((e) => {
       const mine = schedule.filter((s) => s.entry === e.name); if (!mine.length) return;
-      const sp = e.spare ? carMap.get(e.spare) : null;
+      const sp0 = e.spare ? carMap.get(e.spare) : null, sp = sp0 && !sp0.done ? sp0 : null;   /* FINISH된 SPARE = SPARE 없음과 같아요 (SPARE 부족) */
       const cov = [];
       mine.forEach((s) => { const a = ((s.start % 24) + 24) % 24, len = s.end - s.start; if (a + len <= 24) cov.push([a, a + len]); else { cov.push([a, 24]); cov.push([0, a + len - 24]); } });
       cov.sort((x, y) => x[0] - y[0]); let c0 = 0; const gaps = [];
