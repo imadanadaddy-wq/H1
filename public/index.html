@@ -39,6 +39,9 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-tab small { margin-left: 6px; font-size: var(--cds-font-size-caption); opacity: .8; }
 .gd .gd-tab:hover { color: var(--v1-fg); }
 .gd .gd-tab[aria-selected="true"] { color: var(--v1-fg); background: var(--v1-accent-soft); border-color: rgba(138,66,218,.6); }
+.gd .gd-toast { position: fixed; top: 64px; right: 24px; z-index: 50; padding: 8px 14px; border-radius: 10px; background: var(--v1-accent); color: #fff; font-weight: 600; font-size: .9rem; opacity: 0; transform: translateY(-6px); transition: opacity .2s, transform .2s; pointer-events: none; }
+.gd .gd-toast.on { opacity: 1; transform: none; }
+.gd #gd-avatar { cursor: pointer; user-select: none; -webkit-user-select: none; }
 .gd .gd-avatar { width: 38px; height: 38px; border-radius: 50%; display: block; object-fit: cover; -webkit-mask-image: radial-gradient(circle, #000 55%, transparent 71%); mask-image: radial-gradient(circle, #000 55%, transparent 71%); opacity: .92; }
 .gd .gd-hero { position: relative; overflow: hidden; border: 1px solid var(--v1-line); border-radius: 18px; padding: clamp(18px, 3vw, 32px);
   background: radial-gradient(ellipse at 85% 0%, rgba(138,66,218,.35), transparent 55%), radial-gradient(1px 1px at 20% 30%, #fff8, transparent), radial-gradient(1px 1px at 70% 70%, #fff6, transparent), radial-gradient(1px 1px at 45% 15%, #fff5, transparent), radial-gradient(1px 1px at 90% 55%, #fff7, transparent), var(--v1-panel);
@@ -358,7 +361,8 @@ html, body { margin: 0; background: #1A202E; }
     </nav>
     <span class="gd-utc" id="utc-clock" title="리그 기준 시간 UTC+0">UTC --:--</span>
       <button class="gd-btn gd-btn-sm gd-logout" id="logout-btn" type="button">나가기</button>
-    <img class="gd-avatar" src="/img/avatar.png" alt="">
+    <img class="gd-avatar" id="gd-avatar" src="/img/avatar.png" alt="" draggable="false" title="세 번 누르면 V1 토큰 복사">
+    <div class="gd-toast" id="gd-toast" role="status" aria-live="polite"></div>
   </div>
 
   <div class="gd-gate">
@@ -1228,6 +1232,14 @@ document.getElementById('login-form').addEventListener('submit', async (ev) => {
   try { await A.login(t); ev.target.reset(); gdMsg('login-msg', ''); } catch (e) { gdMsg('login-msg', e.message, true); }
 });
 document.getElementById('logout-btn').addEventListener('click', () => A.logout());
+/* 프로필 사진을 세 번 누르면 V1 로그인 토큰 복사 (허브 로고와 같은 방식, 버튼은 따로 없음) */
+function gdToast(t) { const el = document.getElementById('gd-toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._h); el._h = setTimeout(() => el.classList.remove('on'), 1400); }
+document.getElementById('gd-avatar').addEventListener('click', async (ev) => {
+  if (ev.detail !== 3) return;
+  const v = A.token();
+  if (!v) return gdToast('토큰 없음');
+  try { await navigator.clipboard.writeText(v); gdToast('토큰 복사됨'); } catch (e) { gdToast('복사 실패'); }
+});
 
 
 /* MAIN: 한눈에 보기 */
