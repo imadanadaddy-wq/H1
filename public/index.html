@@ -648,9 +648,15 @@ html, body { margin: 0; background: #1A202E; }
         <button class="gd-btn gd-btn-danger" id="entry-delete">풀기(삭제)</button>
         <span class="gd-msg" id="entry-bulk-msg"></span>
       </div>
+      <div class="gd-row">
+        <span class="gd-meta">출전</span>
+        <button class="gd-btn gd-btn-primary" id="entry-reg-on">선택한 ENTRY 출전 등록</button>
+        <button class="gd-btn" id="entry-reg-off">출전 멈춤</button>
+        <span class="gd-meta" data-draw="garage-meta">—</span>
+      </div>
       <div class="gd-tablewrap gd-tall">
         <table>
-          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="entry-rows"></th><th>코드</th><th>ENTRY</th><th>리그</th><th>RACER</th><th>COMPONENTS</th><th></th></tr></thead>
+          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="entry-rows"></th><th>코드</th><th>ENTRY</th><th>리그</th><th>RACER</th><th>COMPONENTS</th><th>출전</th><th></th></tr></thead>
           <tbody data-draw="entry-rows" id="entry-rows"></tbody>
         </table>
       </div>
@@ -1083,12 +1089,15 @@ function gdEntryRaw(name) { return (A.raw().entries || []).find((e) => e.name ==
 dash.draw('entry-rows', (tb) => {
   const comps = new Map((dash.data('components').data || []).map((p) => [p.component, p]));
   const leagues = dash.data('leagues').data || [];
-  gdRows(tb, 'entries', 7, () => gdEntryView().map((e) => {
+  gdRows(tb, 'entries', 8, () => gdEntryView().map((e) => {
     const lsel = gdEl('select', 'dash-select gd-select-sm');
     lsel.append(new Option('리그 없음', ''), ...leagues.map((l) => new Option(l.label, l.league))); lsel.value = e.league || '';
     lsel.addEventListener('change', () => gdRun('entry-bulk-msg', async () => { await A.upsert('entries', [{ ...gdEntryRaw(e.entry), league: lsel.value }]); return e.entry + ' → ' + (lsel.value || '리그 없음'); }));
     const comp = comps.get(e.component);
-    const tr = gdTr([gdCheckCell(e.entry), gdTd(gdCode(e.code)), gdTd(e.entry), gdTd(lsel), gdTd(e.cars.join(', ')), gdTd(comp ? gdCompLabel(comp) : e.component)]);
+    const reg = gdEl('span', e.stuck ? 'bad' : '', e.ready === 3 ? '준비 끝' : e.register ? '준비 중 ' + e.ready + '/3' + (e.stuck ? ' · 안 됨 ' + e.stuck : '') : e.ready ? e.ready + '/3' : '—');
+    const regBtn = gdBtn(e.register ? '멈춤' : '출전', () => gdRun('entry-bulk-msg', async () => { await A.register([e.entry], !e.register); return e.entry + (e.register ? ' 출전 멈춤' : ' 출전 등록'); }));
+    const regTd = gdTd(reg); regTd.append(' ', regBtn);
+    const tr = gdTr([gdCheckCell(e.entry), gdTd(gdCode(e.code)), gdTd(e.entry), gdTd(lsel), gdTd(e.cars.join(', ')), gdTd(comp ? gdCompLabel(comp) : e.component), regTd]);
     const td = document.createElement('td'); td.appendChild(gdBtn('수정', () => {
       const f = document.getElementById('entry-form');
       gdFill(f, { name: e.entry, car1: e.cars[0], car2: e.cars[1], car3: e.cars[2], component: comp ? gdCompLabel(comp) : '', league: e.league || '' });
@@ -1125,6 +1134,14 @@ document.getElementById('entry-bulk-assign').addEventListener('click', () => {
   const lg = document.getElementById('entry-bulk-league').value;
   gdRun('entry-bulk-msg', async () => { await A.upsert('entries', names.map((n) => ({ ...gdEntryRaw(n), league: lg || null }))); return names.length + '개를 ' + (lg || '리그 없음') + '(으)로'; });
 });
+dash.draw('garage-meta', (el) => { const g = (dash.data('garage').data || [])[0], es = dash.data('entries').data || [];
+  const n = es.filter((e) => e.register).length;
+  el.textContent = '출전 등록 ' + n + '개' + (g ? ' · 남은 CAR ' + g.left + '대 · 이번 1시간 ' + g.hour + '/' + g.max + (g.stuck.length ? ' · 안 되는 CAR ' + g.stuck.length + '대' : '') : ' · 허브 소식 기다리는 중'); });
+['entry-reg-on', 'entry-reg-off'].forEach((id) => document.getElementById(id).addEventListener('click', () => {
+  const names = gdChecked('entry-rows'); if (!names.length) return gdMsg('entry-bulk-msg', 'ENTRY를 체크해 주세요', true);
+  const on = id === 'entry-reg-on';
+  gdRun('entry-bulk-msg', async () => { const r = await A.register(names, on); return r.changed + '개 ' + (on ? '출전 등록' : '출전 멈춤'); });
+}));
 document.getElementById('entry-delete').addEventListener('click', () => {
   const names = gdChecked('entry-rows'); if (!names.length) return gdMsg('entry-bulk-msg', '풀 ENTRY를 체크해 주세요', true);
   gdRun('entry-bulk-msg', async () => { const r = await A.remove('entries', names); return r.removed + '개 풀었어요. CAR와 부품은 그대로 남아요'; });
