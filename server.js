@@ -42,6 +42,13 @@ function init() {
     return { name: String(n), no: n, brand: /^\d+$/.test(l.name) ? '' : l.name };
   });
   if (ren.size) db.entries.forEach((e) => { if (ren.has(e.league)) e.league = ren.get(e.league); });
+  // 예전 칸 이름 → 임무 (missions_done)
+  let renamed = false;
+  db.cars.forEach((c) => { if ('quests_done' in c) { if (c.missions_done == null) c.missions_done = c.quests_done; delete c.quests_done; renamed = true; } });   // 한 번만 옮기는 줄
+  // 임무를 기량마다 세기 전에 FINAL DAY였던 CAR(세 기량 20 + 임무 2개)는 그대로 FINAL DAY로 남겨요 (한 번만)
+  db.cars.forEach((c) => { if ('perf_missions' in c) return; const fin = c.perf >= 20 && c.speed >= 20 && c.safety >= 20 && c.missions_done >= 2;
+    Object.assign(c, { perf_missions: fin ? 2 : 0, speed_missions: fin ? 2 : 0, safety_missions: fin ? 2 : 0 }); if (fin) c.missions_done = Math.max(c.missions_done, 6); renamed = true; });
+  if (renamed && !fresh) save('cars');
   assignSlots();
   if (fresh) {
     for (const old of ['schedule.json']) { try { fs.unlinkSync(path.join(DATA_DIR, old)); } catch {} }
@@ -94,7 +101,9 @@ function cleanCar(r, prev) {
     safety: int(get('safety'), 0, 99, 1),
     // RACER 성격: 기량마다 하나 (허브가 그 기량을 키우기 시작할 때 무작위로 붙음). 승부사 · 모험가 · 순항파 · 몽상가
     perf_trait: trait(get('perf_trait')), speed_trait: trait(get('speed_trait')), safety_trait: trait(get('safety_trait')),
-    quests_done: int(get('quests_done'), 0, 99, 0),
+    // 임무: 기량마다 2개씩. missions_done = 세 기량에서 끝낸 임무를 모두 더한 수 (6이면 다 끝남)
+    perf_missions: int(get('perf_missions'), 0, 99, 0), speed_missions: int(get('speed_missions'), 0, 99, 0), safety_missions: int(get('safety_missions'), 0, 99, 0),
+    missions_done: int(get('missions_done'), 0, 99, 0),
     preferred_start: int(get('preferred_start'), 0, 23, 0),
     ready_at: iso(get('ready_at')),
     spare: get('spare') === true || get('spare') === 'true' || get('spare') === 1,
@@ -235,13 +244,25 @@ function remove(col, names) {
 }
 
 /* ---------- feed: HERV DASH가 이미 바꿔서 보낸 줄을 받아 저장만 ---------- */
-// 이름 표(naming.json)와 점수 기준은 HERV DASH가 보관해요. 이름 바꾸기, 레벨 → 기량(level_to), 점수는 HERV DASH에서 끝내고 와요.
-// 여기서는 칸 정리, CAR 기량 · 임무 반영, 프록시(ip:port) → COMPONENTS 이름 찾기만 해요.
+// 이름 표와 점수 기준은 HERV DASH가 보관해요. 이름 바꾸기, 어느 기량인지(level_to), 점수는 HERV DASH에서 끝내고 와요.
+// 여기서는 칸 정리, CAR 기량 · 임무 반영, COMPONENTS 주소(A:B) → COMPONENTS 이름 찾기만 해요.
+// CAR · COMPONENTS · ENTRY는 V1에서만 만들어요. 허브가 보낸 줄로는 새로 생기지 않아요.
 const LIVE_MAX = 5000;
 const SKILLS = new Set(['perf', 'speed', 'safety']);
 let live = {};
 function liveFile() { return path.join(DATA_DIR, 'live.json'); }
-function loadLive() { try { live = JSON.parse(fs.readFileSync(liveFile(), 'utf8')) || {}; } catch { live = {}; } }
+// 저장하는 칸은 이것뿐이에요 (예전에 받은 다른 칸은 읽을 때 버려요)
+const LIVE_KEYS = ['name', 'matched', 'at', 'level', 'level_to', 'trait', 'state', 'state_label', 'activity', 'activity_label', 'stage', 'stage_label',
+  'run', 'run_main', 'runs', 'missions', 'league_no', 'points', 'x', 'component', 'entry'];
+function loadLive() {
+  let got = {};
+  try { got = JSON.parse(fs.readFileSync(liveFile(), 'utf8')) || {}; } catch { got = {}; }
+  live = {};
+  for (const [k, r] of Object.entries(got)) {
+    if (!r || typeof r !== 'object' || r.role === 'tower') continue;
+    live[k] = Object.fromEntries(LIVE_KEYS.filter((f) => r[f] !== undefined).map((f) => [f, r[f]]));
+  }
+}
 function writeJson(f, v) { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(v)); fs.renameSync(tmp, f); }
 // 허브가 1초마다 보내서, 파일은 5초에 한 번만 써요 (메모리는 바로 바뀜)
 let liveDirty = null;
@@ -250,52 +271,32 @@ function saveLive() {
   liveDirty = setTimeout(() => { liveDirty = null; writeJson(liveFile(), live); writeJson(scoreFile(), score); }, 5000);
 }
 
-/* ---------- 점수 기록: 허브가 1만 = 1점으로 바꿔 보낸 점수를 CAR마다 하루(UTC) 시작 · 마지막 값으로 남겨요 ---------- */
-// days: { 'YYYY-MM-DD': { car: [시작 점수, 마지막 점수] } }, 14일만 보관. 오늘 얻은 점수 = 마지막 - 시작
-const SCORE_DAYS = 14;
-let score = { days: {} };
+/* ---------- 점수: CAR마다 세 기량(perf · speed · safety)의 마지막으로 본 점수를 그대로 남겨요 ---------- */
+// cars: { car: { perf, speed, safety } }. 빼거나 나누지 않아요. CAR 점수 = 세 기량의 마지막 점수 합
+let score = { cars: {} };
 function scoreFile() { return path.join(DATA_DIR, 'score.json'); }
-function loadScore() { try { score = JSON.parse(fs.readFileSync(scoreFile(), 'utf8')) || { days: {} }; if (!score.days) score.days = {}; } catch { score = { days: {} }; } }
-function notePoints(car, pts, atMs) {
-  if (pts == null) return;
-  const day = new Date(atMs).toISOString().slice(0, 10);
-  const d = score.days[day] || (score.days[day] = {});
-  if (!d[car]) d[car] = [pts, pts]; else d[car][1] = pts;
-  const keys = Object.keys(score.days).sort();
-  for (const k of keys.slice(0, Math.max(0, keys.length - SCORE_DAYS))) delete score.days[k];
+function loadScore() {
+  let got = null;
+  try { got = JSON.parse(fs.readFileSync(scoreFile(), 'utf8')); } catch { got = null; }
+  score = { cars: got && got.cars && typeof got.cars === 'object' ? got.cars : {} };
+  // 예전 기록(하루 시작 · 마지막 값)은 버리고, 마지막으로 본 RACER 줄의 점수를 그 기량에 한 번 옮겨요
+  for (const r of Object.values(live)) if (r.matched && !(score.cars[r.name] && r.level_to in score.cars[r.name])) notePoints(r.name, r.level_to, r.points);
 }
-// 화면용: CAR마다 지금 점수, 오늘 얻은 점수, 지난 7일 하루씩 얻은 점수 (오늘이 마지막)
-function scoreView(now) {
-  const days = [];
-  for (let i = 6; i >= 0; i--) days.push(new Date(now - i * 86400000).toISOString().slice(0, 10));
+function notePoints(car, skill, pts) {
+  if (pts == null || !SKILLS.has(skill)) return;
+  (score.cars[car] || (score.cars[car] = {}))[skill] = pts;
+}
+// 화면용: CAR마다 기량별 마지막 점수와 그 합
+function scoreView() {
   const cars = {};
-  for (const [name, r] of Object.entries(live)) if (r.role === 'worker' && r.points != null) cars[name] = { now: r.points, today: 0, week: days.map(() => 0) };
-  days.forEach((day, i) => {
-    for (const [car, [a, b]] of Object.entries(score.days[day] || {})) {
-      const c = cars[car] || (cars[car] = { now: null, today: 0, week: days.map(() => 0) });
-      const gain = Math.max(0, b - a); c.week[i] = gain; if (i === 6) c.today = gain;
-    }
-  });
-  return { days, cars };
+  for (const [name, s] of Object.entries(score.cars)) {
+    const one = { perf: num(s.perf), speed: num(s.speed), safety: num(s.safety) };
+    cars[name] = { ...one, total: (one.perf || 0) + (one.speed || 0) + (one.safety || 0) };
+  }
+  return { cars };
 }
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const opt = (v, max) => str(v, max) || null;
-
-// HERV DASH의 프록시 = COMPONENTS (A:B:C:D = ip:port:user:password). ip:port가 같으면 같은 부품: 비밀번호가 바뀌면 이름만 바꿈
-function feedComponents(list) {
-  if (!Array.isArray(list)) return 0;
-  const byAddr = new Map(db.components.map((p) => [p.a + ':' + p.b, p]));
-  const rows = [];
-  for (const x of list.slice(0, 5000)) {
-    const a = str(x && x.a, 200), b = str(x && x.b, 200), c = str(x && x.c, 200), d = str(x && x.d, 200);
-    if (!a || !b || !c || !d) continue;
-    const old = byAddr.get(a + ':' + b);
-    if (old && old.c === c && old.d === d) continue;
-    rows.push(old ? { _from: old.name, a, b, c, d } : { a, b, c, d });
-  }
-  if (rows.length) upsert('components', rows);
-  return rows.length;
-}
 
 // 허브 naming.json의 pass 목록대로 허브가 그대로 넘겨준 칸 (숫자 · 짧은 글 · 참/거짓만)
 function passThrough(x) {
@@ -308,32 +309,30 @@ function passThrough(x) {
   return Object.keys(out).length ? out : null;
 }
 
-function feed(rows, components) {
+function feed(rows) {
   if (!Array.isArray(rows)) throw new Bad('rows는 배열이어야 해요');
-  const compChanged = feedComponents(components);
   const compByAddr = new Map(db.components.map((p) => [p.a + ':' + p.b, p.name]));
   const cars = byName('cars');
   const updates = [];
   let matched = 0;
   for (const r of rows.slice(0, LIVE_MAX)) {
     const name = str(r && r.name, 120); if (!name) continue;
-    const role = r.role === 'tower' ? 'tower' : 'worker';
-    const car = role === 'worker' ? cars.get(name) : null;
-    const proxy = opt(r.proxy, 120);
+    if (r.role === 'tower') continue;                 // TOWER는 허브와 루아 사이에서만 일해요. V1에는 RACER 줄만 남겨요
+    const car = cars.get(name) || null;
+    const addr = opt(r.component, 120);
     const rec = {
-      name, role, role_label: opt(r.role_label, 40) || role, matched: !!car,
+      name, matched: !!car,
       at: new Date(num(r.t) || Date.now()).toISOString(),
       level: num(r.level), level_to: SKILLS.has(r.level_to) ? r.level_to : null, trait: opt(r.trait, 20),
       state: opt(r.state, 20), state_label: opt(r.state_label, 40),
       activity: opt(r.activity, 20), activity_label: opt(r.activity_label, 40),
       stage: opt(r.stage, 20), stage_label: opt(r.stage_label, 40),
-      run: num(r.run), run_main: !!r.run_main, runs: num(r.runs), quests: num(r.quests),
-      ch: num(r.ch), map: num(r.map), map_name: opt(r.map_name, 60), pc: num(r.pc),
-      // 점수: 허브가 메소 + 주문서(시세 메소)를 허브 naming.json의 points 기준으로 바꿔서 보낸 값
-      points: num(r.points), points_meso: num(r.points_meso), points_items: num(r.points_items),
+      run: num(r.run), run_main: !!r.run_main, runs: num(r.runs), missions: num(r.missions),
+      league_no: num(r.league_no),                        // 허브가 본, 이 RACER가 달리는 LEAGUE 번호
+      points: num(r.points),                             // 점수: 허브가 1만 = 1점으로 바꿔 보낸 값 하나만 받아요
       x: passThrough(r.x),
-      proxy, component: proxy ? compByAddr.get(proxy) || null : null,
-      group: opt(r.group, 40), group_cars: Array.isArray(r.group_cars) ? r.group_cars.slice(0, 3).map((x) => str(x, 120)) : null,
+      component: addr ? compByAddr.get(addr) || null : null,
+      entry: opt(r.entry, 40),
     };
     if (car) {
       matched++;
@@ -341,9 +340,14 @@ function feed(rows, components) {
       // 기량은 오르기만 해요 (새 슬롯은 SIMULATION의 NEWBIE가 1로 비움). 휴식 러닝 · 다른 캐릭터의 낮은 레벨로 내려가지 않게
       if (rec.level_to && rec.level != null && rec.level >= 1 && rec.level > (car[rec.level_to] || 0)) up[rec.level_to] = rec.level;
       if (rec.level_to && rec.trait && car[rec.level_to + '_trait'] !== rec.trait) up[rec.level_to + '_trait'] = rec.trait;   // 그 기량의 성격
-      if (rec.quests != null && rec.quests > (car.quests_done || 0)) up.quests_done = rec.quests;
+      // 임무는 그 기량의 것으로 세요 (늘기만 함). missions_done = 세 기량 합
+      if (rec.level_to && rec.missions != null && rec.missions > (car[rec.level_to + '_missions'] || 0)) {
+        up[rec.level_to + '_missions'] = rec.missions;
+        const all = [...SKILLS].reduce((a, k) => a + (k === rec.level_to ? rec.missions : car[k + '_missions'] || 0), 0);
+        if (all > (car.missions_done || 0)) up.missions_done = all;
+      }
       if (Object.keys(up).length > 1) updates.push(up);
-      notePoints(name, rec.points, new Date(rec.at).getTime());
+      notePoints(name, rec.level_to, rec.points);
     }
     delete live[name]; live[name] = rec;
   }
@@ -351,7 +355,7 @@ function feed(rows, components) {
   for (const k of keys.slice(0, Math.max(0, keys.length - LIVE_MAX))) delete live[k];
   if (updates.length) upsert('cars', updates);
   saveLive();
-  return { ok: true, count: rows.length, matched, updated: updates.length, components: compChanged };
+  return { ok: true, count: rows.length, matched, updated: updates.length };
 }
 
 /* ---------- SIMULATION: 운영자가 RACER 단계를 직접 바꾸고, 꺼짐 신호를 잠깐 끄기 ---------- */
@@ -364,14 +368,15 @@ function forceStage(names, to) {
   const now = Date.now(), at = new Date(now).toISOString(), cars = byName('cars'), done = [];
   for (const n of names.slice(0, 500)) {
     const c = cars.get(str(n, 120)); if (!c) continue;
-    if (to === 'NEWBIE') Object.assign(c, { perf: 1, speed: 1, safety: 1, perf_trait: null, speed_trait: null, safety_trait: null, quests_done: 0, ready_at: null });
+    if (to === 'NEWBIE') Object.assign(c, { perf: 1, speed: 1, safety: 1, perf_trait: null, speed_trait: null, safety_trait: null, perf_missions: 0, speed_missions: 0, safety_missions: 0, missions_done: 0, ready_at: null });
     if (to === 'READY') Object.assign(c, { perf: Math.max(c.perf || 1, 15), ready_at: at });
     if (to === 'CHALLENGE WEEK') {
       const back = new Date(now - 72 * 3600 * 1000).toISOString();
       Object.assign(c, { perf: Math.max(c.perf || 1, 15), ready_at: c.ready_at && c.ready_at < back ? c.ready_at : back });
     }
     if (to === 'FINAL DAY') Object.assign(c, { perf: Math.max(c.perf || 1, 20), speed: Math.max(c.speed || 1, 20), safety: Math.max(c.safety || 1, 20),
-      quests_done: Math.max(c.quests_done || 0, 2), ready_at: c.ready_at || new Date(now - 72 * 3600 * 1000).toISOString() });
+      perf_missions: Math.max(c.perf_missions || 0, 2), speed_missions: Math.max(c.speed_missions || 0, 2), safety_missions: Math.max(c.safety_missions || 0, 2),
+      missions_done: Math.max(c.missions_done || 0, 6), ready_at: c.ready_at || new Date(now - 72 * 3600 * 1000).toISOString() });
     c.force = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), to, at };
     done.push(c.name);
   }
@@ -426,8 +431,8 @@ function repairFault(faults) {
   return done;
 }
 
-/* ---------- schedule: 허브가 이 차례대로 게임을 켜고 꺼요 ---------- */
-// 오늘(UTC) 스케줄을 ms 구간으로. PART 화면과 똑같이 모든 ENTRY로 계산해요 (허브는 자기 그룹이 된 ENTRY만 써요)
+/* ---------- schedule: 허브가 이 차례대로 RACER를 트랙에 올리고 내려요 ---------- */
+// 오늘(UTC) 스케줄을 ms 구간으로. PART 화면과 똑같이 모든 ENTRY로 계산해요 (허브는 LEAGUE에 들어간 ENTRY만 써요)
 function scheduleNow() {
   const now = Date.now();
   const blocks = V1Schedule.blocks(V1Schedule.build(db.cars.filter((c) => !inRepair(c, now)), db.entries, now), now);
@@ -500,16 +505,16 @@ async function api(req, res, parts) {
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') {
     const sched = scheduleNow();
-    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(Date.now()), schedule: sched });
+    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched });
     return sendHub(req, res, { ...db, schedule: sched });
   }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
   // 화면이 5초마다 읽는 실시간 현황: RACER 상태 줄과 점수 (gzip)
-  if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView(Date.now()) });
+  if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView() });
   if (col === 'feed' && req.method === 'POST') {
     const body = await readJson(req);
-    const out = feed(body.rows || [], body.components);
+    const out = feed(body.rows || []);
     if (Array.isArray(body.faults) && body.faults.length) out.repairs = repairFault(body.faults);
     return send(res, 200, out);
   }
