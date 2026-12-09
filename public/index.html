@@ -186,12 +186,15 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-part-status > span { border: 1px solid var(--v1-line); border-radius: 999px; padding: 4px 12px; font-size: .9rem; }
 .gd .gd-part-status b { margin-left: 4px; }
 .gd .gd-part-status .bad b { color: var(--v1-bad); }
-.gd .gd-quick { margin-top: 12px; padding: 8px 0; outline: none; }
-.gd .gd-quick-bar { height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--v1-accent), #C39BF2); box-shadow: 0 0 14px rgba(138,66,218,.55); transition: opacity .3s ease, height .3s ease; }
-.gd .gd-quick .gd-actions { margin-top: 0; max-height: 0; opacity: 0; overflow: hidden; transform: translateY(-8px); pointer-events: none; transition: max-height .4s ease, opacity .3s ease, transform .4s ease, margin-top .4s ease; }
-.gd .gd-quick:hover .gd-quick-bar, .gd .gd-quick:focus-within .gd-quick-bar { height: 2px; opacity: .6; }
-.gd .gd-quick:hover .gd-actions, .gd .gd-quick:focus-within .gd-actions { max-height: 240px; opacity: 1; transform: none; margin-top: 10px; pointer-events: auto; }
-@media print { .gd .gd-quick { display: none; } }
+/* V1 LEAGUE 칸 전체를 맨 위 줄 아래 얇은 보라색 바로 접어 둠. 커서를 대면 그 칸이 스르르 내려와요 */
+.gd .gd-dock { flex: 0 0 100%; position: relative; margin: 4px 0 -12px; padding: 4px 0 8px; outline: none; }
+.gd .gd-dock-bar { height: 5px; border-radius: 999px; background: linear-gradient(90deg, var(--v1-accent), #C39BF2); box-shadow: 0 0 14px rgba(138,66,218,.55); cursor: pointer; transition: opacity .3s ease; }
+.gd .gd-dock-panel { position: absolute; left: 0; right: 0; top: 100%; z-index: 6; max-height: 0; opacity: 0; overflow: hidden; transform: translateY(-10px); pointer-events: none;
+  transition: max-height .45s ease, opacity .3s ease, transform .45s ease; box-shadow: 0 18px 40px rgba(0,0,0,.45); border-radius: 18px; }
+.gd .gd-dock:not(.is-shut):hover .gd-dock-panel, .gd .gd-dock:not(.is-shut):focus-within .gd-dock-panel { max-height: 520px; opacity: 1; transform: none; pointer-events: auto; }
+.gd .gd-dock:not(.is-shut):hover .gd-dock-bar, .gd .gd-dock:not(.is-shut):focus-within .gd-dock-bar { opacity: .5; }
+.gd.need-login .gd-dock { display: none; }
+@media print { .gd .gd-dock { display: none; } }
 .gd .gd-btn-lg { padding: 11px 20px; font-size: var(--cds-font-size-body); font-weight: 700; }
 .gd .gd-btn-primary { background: var(--v1-accent); border-color: var(--v1-accent); box-shadow: 0 0 18px rgba(138,66,218,.35); }
 .gd .gd-btn-primary:hover { filter: brightness(1.1); }
@@ -363,6 +366,25 @@ html, body { margin: 0; background: #1A202E; }
       <button class="gd-btn gd-btn-sm gd-logout" id="logout-btn" type="button">나가기</button>
     <img class="gd-avatar" id="gd-avatar" src="/img/avatar.png" alt="" draggable="false" title="세 번 누르면 V1 토큰 복사">
     <div class="gd-toast" id="gd-toast" role="status" aria-live="polite"></div>
+    <div class="gd-dock" id="gd-dock" tabindex="0" aria-label="V1 LEAGUE 요약 · 빠른 추가 (커서를 대면 펼쳐져요)">
+      <div class="gd-dock-bar" title="V1 LEAGUE 요약 · 빠른 추가"></div>
+      <div class="gd-dock-panel">
+      <header id="top" class="gd-hero">
+        <div class="gd-hero-text">
+          <h1>V1 LEAGUE</h1>
+          <p class="gd-lede">리그 <b data-draw="lede-leagues" data-source="leagues" class="dash-skeleton">—</b>개에서 ENTRY <b data-draw="lede-entries" data-source="totals" data-field="entries" data-row="0" class="dash-skeleton">—</b>개, RACER <b data-draw="lede-cars" data-source="totals" data-field="cars" data-row="0" class="dash-skeleton">—</b>명이 달리고 있어요. REPAIR 중인 ENTRY <b data-draw="lede-repairs" class="dash-skeleton">—</b>개, 손봐야 할 부품 <b data-draw="lede-parts" data-source="totals" data-field="bad_parts" data-row="0" class="dash-skeleton">—</b>개가 있어요.</p>
+          <p class="gd-sub" style="margin:0" data-draw="hero-hint">—</p>
+          <div class="gd-actions">
+            <button class="gd-btn gd-btn-primary gd-btn-lg" data-pit="pit-cars" data-focus="car-paste">+ CAR 추가하기</button>
+            <button class="gd-btn gd-btn-primary gd-btn-lg" data-pit="pit-cars" data-focus="car-paste" data-spare="1">+ SPARE CAR 추가하기</button>
+            <button class="gd-btn gd-btn-primary gd-btn-lg" data-pit="pit-components" data-focus="comp-paste">+ COMPONENTS 추가하기</button>
+            <button class="gd-btn gd-btn-primary gd-btn-lg" data-pit="pit-entries" data-focus="auto-form">+ ENTRY 만들기</button>
+            <button class="gd-btn gd-btn-lg" data-pit="pit-leagues" data-focus="league-form">+ 리그 만들기</button>
+          </div>
+        </div>
+      </header>
+      </div>
+    </div>
   </div>
 
   <div class="gd-gate">
@@ -379,23 +401,6 @@ html, body { margin: 0; background: #1A202E; }
     </form>
   </div>
 
-  <header id="top" class="gd-hero">
-    <div class="gd-hero-text">
-      <h1>V1 LEAGUE</h1>
-      <p class="gd-lede">리그 <b data-draw="lede-leagues" data-source="leagues" class="dash-skeleton">—</b>개에서 ENTRY <b data-draw="lede-entries" data-source="totals" data-field="entries" data-row="0" class="dash-skeleton">—</b>개, RACER <b data-draw="lede-cars" data-source="totals" data-field="cars" data-row="0" class="dash-skeleton">—</b>명이 달리고 있어요. REPAIR 중인 ENTRY <b data-draw="lede-repairs" class="dash-skeleton">—</b>개, 손봐야 할 부품 <b data-draw="lede-parts" data-source="totals" data-field="bad_parts" data-row="0" class="dash-skeleton">—</b>개가 있어요.</p>
-      <p class="gd-sub" style="margin:0" data-draw="hero-hint">—</p>
-      <div class="gd-quick" tabindex="0" aria-label="빠른 추가 (커서를 대면 펼쳐져요)">
-        <div class="gd-quick-bar" title="빠른 추가"></div>
-        <div class="gd-actions">
-        <button class="gd-btn gd-btn-primary gd-btn-lg" data-pit="pit-cars" data-focus="car-paste">+ CAR 추가하기</button>
-        <button class="gd-btn gd-btn-primary gd-btn-lg" data-pit="pit-cars" data-focus="car-paste" data-spare="1">+ SPARE CAR 추가하기</button>
-        <button class="gd-btn gd-btn-primary gd-btn-lg" data-pit="pit-components" data-focus="comp-paste">+ COMPONENTS 추가하기</button>
-        <button class="gd-btn gd-btn-primary gd-btn-lg" data-pit="pit-entries" data-focus="auto-form">+ ENTRY 만들기</button>
-        <button class="gd-btn gd-btn-lg" data-pit="pit-leagues" data-focus="league-form">+ 리그 만들기</button>
-      </div>
-      </div>
-    </div>
-  </header>
 
   <section id="main" class="gd-page">
     <div class="gd-sum" id="main-summary">
@@ -1216,7 +1221,7 @@ document.querySelectorAll('.gd-subtab[data-sub]').forEach((b) => b.addEventListe
 }));
 /* 첫 화면 빠른 버튼: PIT의 해당 칸을 열고 입력칸으로 (data-go는 탭 이동 카드 전용) */
 document.querySelectorAll('[data-pit]').forEach((b) => b.addEventListener('click', () => {
-  b.blur(); gdOpen('pit'); document.querySelector('.gd-subtab[data-sub="' + b.dataset.pit + '"]').click();
+  b.blur(); const dk = document.getElementById('gd-dock'); dk.classList.add('is-shut'); dk.addEventListener('mouseleave', () => dk.classList.remove('is-shut'), { once: true }); gdOpen('pit'); document.querySelector('.gd-subtab[data-sub="' + b.dataset.pit + '"]').click();
   if (b.dataset.pit === 'pit-cars') document.getElementById('car-spare').checked = !!b.dataset.spare;
   const f = document.getElementById(b.dataset.focus); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = f.matches('input,textarea') ? f : f.querySelector('input,textarea'); if (i) setTimeout(() => i.focus({ preventScroll: true }), 300); }
 }));
