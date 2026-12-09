@@ -1299,7 +1299,7 @@ document.querySelectorAll('[data-pit]').forEach((b) => b.addEventListener('click
   i.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;width:' + z.toFixed(1) + 'px;height:' + z.toFixed(1) + 'px;animation-duration:' + (14 + Math.random() * 22).toFixed(1) + 's;animation-delay:-' + (Math.random() * 36).toFixed(1) + 's;--dx:' + Math.round(Math.random() * 120 - 60) + 'px;--o:' + (.25 + Math.random() * .55).toFixed(2);
   box.append(i); } })();
 /* 로그인 */
-dash.onData(() => { const root = document.querySelector('.gd'); root.classList.toggle('need-login', A.status() === 'login' || (window.gdWantLogin && !A.token())); root.classList.toggle('need-gate', A.status() === 'gate'); });
+dash.onData(() => { const root = document.querySelector('.gd'); root.classList.toggle('need-login', A.status() === 'login' || !!(window.gdWantLogin && !A.token())); root.classList.toggle('need-gate', A.status() === 'gate'); });
 (() => { let n = 0, t; const logo = document.getElementById('gate-logo');
   logo.addEventListener('click', () => { n++; clearTimeout(t); t = setTimeout(() => { n = 0; }, 2500);
     logo.classList.remove('is-tap'); void logo.offsetWidth; logo.classList.add('is-tap');
