@@ -142,7 +142,9 @@ function cleanEntry(r, prev) {
   if (!league) slot = null;
   if (cars.length !== 3 || new Set(cars).size !== 3) throw new Bad(name + ': CAR는 서로 다른 3대여야 해요');
   if (!component) throw new Bad(name + ': COMPONENTS 1개가 필요해요');
-  return { name, league, cars, component, slot };
+  // 출전 등록: 켜면 허브가 이 ENTRY의 CAR 3대를 출전할 수 있게 준비해요 (1시간에 25대까지). 끄면 멈춰요
+  const register = get('register') === true || get('register') === 'true';
+  return { name, league, cars, component, slot, register };
 }
 const CLEAN = { leagues: cleanLeague, cars: cleanCar, components: cleanComponent, entries: cleanEntry };
 
@@ -250,6 +252,21 @@ function remove(col, names) {
 const LIVE_MAX = 5000;
 const SKILLS = new Set(['perf', 'speed', 'safety']);
 let live = {};
+// 출전 준비 현황: 허브가 보내요 (cars = 준비 끝난 CAR, stuck = 준비 못 하는 CAR, left = 남은 수, hour / max = 이번 1시간 / 한도). 메모리에만 둬요 (허브가 30초마다 다시 보냄)
+let garage = null;
+function noteGarage(g) {
+  if (!g || typeof g !== 'object') return;
+  const names = (v) => (Array.isArray(v) ? v.slice(0, 5000).map((x) => str(x, 120)).filter(Boolean) : []);
+  const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);
+  garage = { at: new Date().toISOString(), cars: names(g.cars), stuck: names(g.stuck), left: n(g.left), hour: n(g.hour), max: n(g.max) };
+}
+function setRegister(names, on) {
+  const want = new Set((Array.isArray(names) ? names : []).map((x) => str(x)));
+  let changed = 0;
+  db.entries.forEach((e) => { if (want.has(e.name) && !!e.register !== !!on) { e.register = !!on; changed++; } });
+  if (changed) save('entries');
+  return { ok: true, changed };
+}
 function liveFile() { return path.join(DATA_DIR, 'live.json'); }
 // 저장하는 칸은 이것뿐이에요 (예전에 받은 다른 칸은 읽을 때 버려요)
 const LIVE_KEYS = ['name', 'matched', 'at', 'level', 'level_to', 'trait', 'state', 'state_label', 'activity', 'activity_label', 'stage', 'stage_label',
@@ -525,16 +542,17 @@ async function api(req, res, parts) {
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') {
     const sched = scheduleNow();
-    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched });
+    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage });
     return sendHub(req, res, { ...db, schedule: sched });
   }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
   // 화면이 5초마다 읽는 실시간 현황: RACER 상태 줄과 점수 (gzip)
-  if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView() });
+  if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView(), garage });
   if (col === 'feed' && req.method === 'POST') {
     const body = await readJson(req);
     const out = feed(body.rows || []);
+    if (body.register) noteGarage(body.register);
     if (Array.isArray(body.faults) && body.faults.length) out.repairs = repairFault(body.faults);
     return send(res, 200, out);
   }
@@ -544,6 +562,7 @@ async function api(req, res, parts) {
   if (req.method === 'POST' && !EDITABLE.includes(col)) return send(res, 405, { error: 'REPAIR는 고장 신호로만 바뀌어요' });
   if (req.method === 'POST' && action === 'upsert') return send(res, 200, upsert(col, body.rows));
   if (col === 'cars' && req.method === 'POST' && action === 'force') return send(res, 200, forceStage(body.names, body.to));
+  if (col === 'entries' && req.method === 'POST' && action === 'register') return send(res, 200, setRegister(body.names, body.on));
   if (col === 'cars' && req.method === 'POST' && action === 'free') return send(res, 200, setFree(body.names, body.minutes));
   if (req.method === 'POST' && action === 'delete') return send(res, 200, remove(col, body.names));
   if (req.method === 'PUT' && !action) {

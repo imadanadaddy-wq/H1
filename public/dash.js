@@ -32,7 +32,9 @@
         run: runOf(c.name), due: expected.has(c.name), points: sc.cars[c.name] ? sc.cars[c.name].total : null, pts: sc.cars[c.name] || null };   /* points = 세 기량의 마지막 점수 합, pts = 기량별 */
     });
     const carMap = new Map(cars.map((c) => [c.car, c]));
-    const entries = raw.entries.map((e) => ({ entry: e.name, code: codeOf(e), slot: e.slot, league: e.league, component: e.component, cars: e.cars }))
+    const ready = new Set((raw.garage && raw.garage.cars) || []), stuck = new Set((raw.garage && raw.garage.stuck) || []);
+    const entries = raw.entries.map((e) => ({ entry: e.name, code: codeOf(e), slot: e.slot, league: e.league, component: e.component, cars: e.cars,
+      register: !!e.register, ready: e.cars.filter((c) => ready.has(c)).length, stuck: e.cars.filter((c) => stuck.has(c)).length }))
       .sort((a, b) => (Number(a.league) || 1e9) - (Number(b.league) || 1e9) || (a.slot || 0) - (b.slot || 0) || a.entry.localeCompare(b.entry));
     const components = raw.components.map((p) => {
       const e = compEntry.get(p.name);
@@ -45,7 +47,7 @@
     const repairs = (raw.repairs || []).map((r) => ({ ...r, code: r.from_league && r.from_slot ? r.from_league + '-' + r.from_slot : null,
       reusable: new Date(r.reuse_at).getTime() <= now })).sort((a, b) => b.at.localeCompare(a.at));
     const unknown = (raw.live || []).filter((x) => !carMap.has(x.name) && liveOn(x));
-    views = { leagues: lv, entries, cars, components, schedule, repairs, score: [sc], unknown, now: [{ at: now }] };
+    views = { leagues: lv, entries, cars, components, schedule, repairs, score: [sc], unknown, now: [{ at: now }], garage: [raw.garage || null] };
   }
 
   let build = null;
@@ -117,6 +119,7 @@
     upsert(col, rows) { return admin.call(col, 'upsert', { rows }); },
     force(names, to) { return admin.call('cars', 'force', { names, to }); },
     free(names, minutes) { return admin.call('cars', 'free', { names, minutes }); },
+    register(names, on) { return admin.call('entries', 'register', { names, on }); },
     remove(col, names) { return admin.call(col, 'delete', { names }); },
     raw() { return raw; },
     status() { return status; },
@@ -143,7 +146,7 @@
     const tok = localStorage.getItem('v1-admin-token') || '';
     fetch('/api/now', { cache: 'no-store', headers: tok ? { Authorization: 'Bearer ' + tok } : {} })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (!d || !raw) return; raw.live = d.live; raw.score = d.score; derive(); schedule(); })
+      .then((d) => { if (!d || !raw) return; raw.live = d.live; raw.score = d.score; raw.garage = d.garage; derive(); schedule(); })
       .catch(() => {});
   }
   setInterval(pollNow, 5000);
