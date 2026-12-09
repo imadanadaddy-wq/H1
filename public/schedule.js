@@ -81,7 +81,7 @@
     return out;
   }
 
-  /* 오늘(UTC) 스케줄 전체: 정규 크루(A·B·C) + SPARE. PART 운영탭과 같은 결과 */
+  /* 오늘(UTC) 스케줄 전체: 정규 크루(A·B·C) + 그 ENTRY의 SPARE. PART 운영탭과 같은 결과 */
   function build(rawCars, rawEntries, now) {
     const day = new Date(now).toISOString().slice(0, 10); /* 하루 기준 UTC+0 */
     const cars = (rawCars || []).map((c) => ({ car: c.name, spare: !!c.spare, stage: c.spare ? 'SPARE' : stageOf(c, now), preferred_start: c.preferred_start }));
@@ -89,27 +89,22 @@
     const schedule = [];
     rawEntries = rawEntries || [];
     rawEntries.forEach((e) => { const cs = (e.cars || []).map((n) => carMap.get(n)).filter(Boolean); if (cs.length === 3) schedule.push(...buildSchedule(e.name, cs, day)); });
-    /* SPARE CAR: ENTRY 트랙의 빈자리를 같은 COMPONENTS로 채움 (SPARE 1대 하루 최대 8시간 30분) */
-    const pool = cars.filter((c) => c.spare).map((c) => ({ car: c.car, left: MAX_H }));
-    if (pool.length) { const rot = seeded('spare|' + day)(); const k = Math.floor(rot * pool.length); pool.push(...pool.splice(0, k)); }
-    let pi = 0;
+    /* SPARE CAR: ENTRY마다 전용 1대 (형, 2026-12-09). 자기 ENTRY 트랙의 빈자리만, 자기 ENTRY의 COMPONENTS로 채워요 (하루 최대 8시간 30분).
+       SPARE가 없거나 REPAIR 중이면 그 빈자리는 SPARE 부족으로 남아요 */
     rawEntries.forEach((e) => {
       const mine = schedule.filter((s) => s.entry === e.name); if (!mine.length) return;
+      const sp = e.spare ? carMap.get(e.spare) : null;
       const cov = [];
       mine.forEach((s) => { const a = ((s.start % 24) + 24) % 24, len = s.end - s.start; if (a + len <= 24) cov.push([a, a + len]); else { cov.push([a, 24]); cov.push([0, a + len - 24]); } });
       cov.sort((x, y) => x[0] - y[0]); let c0 = 0; const gaps = [];
       cov.forEach(([a, b]) => { if (a - c0 >= 1 / 12) gaps.push([c0, a]); c0 = Math.max(c0, b); }); if (24 - c0 >= 1 / 12) gaps.push([c0, 24]);
-      let entryLeft = MAX_H; /* SPARE도 ENTRY당 하루 8시간 30분까지 */
+      let left = MAX_H;
       gaps.forEach(([a, b]) => {
-        let t = a;
-        while (b - t >= 1 / 12) {
-          let tries = 0; while (pool.length && pool[pi % pool.length].left < 1 / 12 && tries < pool.length) { pi++; tries++; }
-          const sp = pool.length ? pool[pi % pool.length] : null;
-          if (entryLeft < 1 / 12) break;
-          if (!sp || sp.left < 1 / 12) { schedule.push({ entry: e.name, car: null, letter: 'S', start: t, end: b, kind: 'SPARE 부족', hours: q(b - t) }); break; }
-          const h = Math.min(b - t, sp.left, entryLeft); sp.left -= h; entryLeft -= h;
-          schedule.push({ entry: e.name, car: sp.car, letter: 'S', start: t, end: t + h, kind: 'SPARE', hours: q(h), why: '같은 COMPONENTS로 출격' }); t += h;
-        }
+        if (b - a < 1 / 12) return;
+        if (!sp) { schedule.push({ entry: e.name, car: null, letter: 'S', start: a, end: b, kind: 'SPARE 부족', hours: q(b - a) }); return; }
+        if (left < 1 / 12) return;
+        const h = Math.min(b - a, left); left -= h;
+        schedule.push({ entry: e.name, car: sp.car, letter: 'S', start: a, end: a + h, kind: 'SPARE', hours: q(h), why: '자기 ENTRY의 COMPONENTS로 출격' });
       });
     });
     return schedule;

@@ -13,7 +13,7 @@
     const inRepair = (c) => (c.repair_until ? new Date(c.repair_until).getTime() > now : !!c.repair);   /* 고장으로 REPAIR 중 */
     const leagues = new Map(raw.leagues.map((l) => [l.name, l]));
     const carEntry = new Map(), compEntry = new Map();
-    raw.entries.forEach((e) => { e.cars.forEach((c) => carEntry.set(c, e)); compEntry.set(e.component, e); });
+    raw.entries.forEach((e) => { e.cars.forEach((c) => carEntry.set(c, e)); if (e.spare) carEntry.set(e.spare, e); compEntry.set(e.component, e); });
     const codeOf = (e) => (e && e.league && e.slot ? e.league + '-' + e.slot : null);
     const liveBy = new Map((raw.live || []).map((x) => [x.name, x]));
     const sc = raw.score && raw.score.cars ? raw.score : { cars: {} };
@@ -26,7 +26,7 @@
       return on ? (x.activity === 'running' ? 'run' : 'idle') : expected.has(name) ? 'lost' : 'off'; };
     const cars = raw.cars.map((c) => {
       const e = carEntry.get(c.name);
-      const code = codeOf(e) ? codeOf(e) + '-' + 'ABC'[e.cars.indexOf(c.name)] : null;
+      const code = codeOf(e) ? codeOf(e) + '-' + (e.spare === c.name ? 'S' : 'ABC'[e.cars.indexOf(c.name)]) : null;   /* SPARE CAR는 1-1-S */
       return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, spare: !!c.spare, repair: inRepair(c), repair_until: c.repair_until || null, stage: c.spare ? 'SPARE' : stageOf(c, now),
         preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, perf_trait: c.perf_trait || null, speed_trait: c.speed_trait || null, safety_trait: c.safety_trait || null, force: c.force || null, free_until: c.free_until || null, missions_done: c.missions_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null,
         run: runOf(c.name), due: expected.has(c.name), points: sc.cars[c.name] ? sc.cars[c.name].total : null, pts: sc.cars[c.name] || null };   /* points = 세 기량의 마지막 점수 합, pts = 기량별 */
@@ -34,8 +34,9 @@
     const carMap = new Map(cars.map((c) => [c.car, c]));
     const fit = new Set((raw.garage && raw.garage.fitting) || []);   /* COMPONENTS를 바꿔 다는 중: 아직 준비 끝 아님 */
     const ready = new Set(((raw.garage && raw.garage.cars) || []).filter((c) => !fit.has(c))), stuck = new Set((raw.garage && raw.garage.stuck) || []);
-    const entries = raw.entries.map((e) => ({ entry: e.name, code: codeOf(e), slot: e.slot, league: e.league, component: e.component, cars: e.cars,
-      register: !!e.register, ready: e.cars.filter((c) => ready.has(c)).length, stuck: e.cars.filter((c) => stuck.has(c)).length, fitting: e.cars.filter((c) => fit.has(c)).length }))
+    const entries = raw.entries.map((e) => { const all = e.spare ? [...e.cars, e.spare] : e.cars;   /* 출전 준비: CAR 3대 + SPARE */
+      return { entry: e.name, code: codeOf(e), slot: e.slot, league: e.league, component: e.component, cars: e.cars, spare: e.spare || null, members: all.length,
+      register: !!e.register, ready: all.filter((c) => ready.has(c)).length, stuck: all.filter((c) => stuck.has(c)).length, fitting: all.filter((c) => fit.has(c)).length }; })
       .sort((a, b) => (Number(a.league) || 1e9) - (Number(b.league) || 1e9) || (a.slot || 0) - (b.slot || 0) || a.entry.localeCompare(b.entry));
     const components = raw.components.map((p) => {
       const e = compEntry.get(p.name);

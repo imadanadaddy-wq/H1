@@ -144,7 +144,10 @@ function cleanEntry(r, prev) {
   if (!component) throw new Bad(name + ': COMPONENTS 1개가 필요해요');
   // 출전 등록: 켜면 허브가 이 ENTRY의 CAR 3대를 출전할 수 있게 준비해요 (1시간에 25대까지). 끄면 멈춰요
   const register = get('register') === true || get('register') === 'true';
-  return { name, league, cars, component, slot, register };
+  // SPARE CAR: ENTRY마다 1대 (형, 2026-12-09). 이 ENTRY의 COMPONENTS로만, 이 ENTRY 트랙의 빈자리만 채워요. 비어 있으면 빈자리는 SPARE 부족
+  const spare = str(get('spare')) || null;
+  if (spare && cars.includes(spare)) throw new Bad(name + ': SPARE CAR는 CAR 3대와 달라야 해요');
+  return { name, league, cars, spare, component, slot, register };
 }
 const CLEAN = { leagues: cleanLeague, cars: cleanCar, components: cleanComponent, entries: cleanEntry };
 
@@ -163,6 +166,14 @@ function checkEntryRefs(entries) {
       if (!cars.has(c)) throw new Bad(e.name + ': 없는 CAR "' + c + '"');
       if (cars.get(c).spare) throw new Bad('SPARE CAR "' + c + '"는 ENTRY에 넣을 수 없어요');
       if (inRepair(cars.get(c))) throw new Bad('CAR "' + c + '"는 REPAIR 중이라 ENTRY에 넣을 수 없어요');
+      if (carOwner.has(c)) throw new Bad('CAR "' + c + '"가 ' + carOwner.get(c) + '와 ' + e.name + '에 동시에 들어갈 수 없어요');
+      carOwner.set(c, e.name);
+    }
+    if (e.spare) {
+      const c = e.spare;
+      if (!cars.has(c)) throw new Bad(e.name + ': 없는 SPARE CAR "' + c + '"');
+      if (!cars.get(c).spare) throw new Bad('CAR "' + c + '"는 SPARE CAR가 아니라 SPARE 칸에 넣을 수 없어요');
+      if (inRepair(cars.get(c))) throw new Bad('CAR "' + c + '"는 REPAIR 중이라 SPARE로 넣을 수 없어요');
       if (carOwner.has(c)) throw new Bad('CAR "' + c + '"가 ' + carOwner.get(c) + '와 ' + e.name + '에 동시에 들어갈 수 없어요');
       carOwner.set(c, e.name);
     }
@@ -215,7 +226,7 @@ function upsert(col, rows) {
     entries = entries.map((e) => {
       const n = { ...e, cars: [...e.cars] };
       for (const [a, b] of renames) {
-        if (col === 'cars') n.cars = n.cars.map((x) => (x === a ? b : x));
+        if (col === 'cars') { n.cars = n.cars.map((x) => (x === a ? b : x)); if (n.spare === a) n.spare = b; }
         if (col === 'components' && n.component === a) n.component = b;
         if (col === 'leagues' && n.league === a) n.league = b;
       }
@@ -224,9 +235,12 @@ function upsert(col, rows) {
   }
   const before = { [col]: db[col], entries: db.entries };
   db[col] = next; if (col !== 'entries') db.entries = entries;
-  try { checkEntryRefs(db.entries); } catch (e) { db[col] = before[col]; db.entries = before.entries; throw e; }
+  // ENTRY의 SPARE 칸에 넣은 CAR는 SPARE CAR가 돼요 (SPARE 표시가 없던 빈 CAR도 넣을 수 있게)
+  const flagged = [];
+  if (col === 'entries') { const cm = byName('cars'); for (const e of db.entries) { const c = e.spare && cm.get(e.spare); if (c && !c.spare && !db.entries.some((x) => x.cars.includes(c.name))) { c.spare = true; flagged.push(c); } } }
+  try { checkEntryRefs(db.entries); } catch (e) { db[col] = before[col]; db.entries = before.entries; flagged.forEach((c) => { c.spare = false; }); throw e; }
   assignSlots();
-  save(col); save('entries');
+  save(col); save('entries'); if (flagged.length) save('cars');
   return { ok: true, count: rows.length, total: db[col].length };
 }
 
@@ -234,7 +248,7 @@ function remove(col, names) {
   if (!Array.isArray(names)) throw new Bad('names는 배열이어야 해요');
   const set = new Set(names.map((n) => str(n)));
   if (col === 'cars' || col === 'components') {
-    const used = db.entries.filter((e) => (col === 'cars' ? e.cars.some((c) => set.has(c)) : set.has(e.component)));
+    const used = db.entries.filter((e) => (col === 'cars' ? e.cars.some((c) => set.has(c)) || set.has(e.spare) : set.has(e.component)));
     if (used.length) throw new Bad('ENTRY에 묶여 있어서 지울 수 없어요: ' + used.slice(0, 5).map((e) => e.name).join(', ') + (used.length > 5 ? ' 외' : '') + '. 먼저 ENTRY를 풀어 주세요', 409);
   }
   const before = db[col].length;
@@ -432,7 +446,8 @@ function setFree(names, minutes) {
 // 허브가 보낸 고장 신호 (faults: [{car, t, why}]). 반려와 중단은 여기서 정해요:
 // 1) 고장 난 CAR의 ENTRY를 리그에서 빼서 REPAIR로 옮김 (어느 리그 몇 번이었는지, 언제 고장 처리됐는지 남김)
 // 2) 그 ENTRY의 CAR 3대는 REPAIR (계속), COMPONENTS는 7일 뒤 다시 쓸 수 있음
-// 3) 그 COMPONENTS를 쓰고 있거나 최근 7일 안에 썼던 SPARE CAR도 7일 동안 멈춤 (spare_used.json 기록)
+// 3) 그 ENTRY의 SPARE CAR도 함께 REPAIR (계속). SPARE는 자기 ENTRY의 COMPONENTS로만 달려서 CAR 3대와 같아요 (형, 2026-12-09)
+// 4) 예전처럼 다른 SPARE CAR가 최근 7일 안에 그 COMPONENTS로 달렸다면 그 CAR도 7일 동안 멈춤 (spare_used.json 기록)
 // 스케줄은 entries로만 만들어서, 빠진 ENTRY와 멈춘 SPARE는 다음 스케줄(허브가 15초마다 읽음)부터 사라져요.
 function repairFault(faults) {
   const now = Date.now(), done = [];
@@ -442,7 +457,7 @@ function repairFault(faults) {
     const car = str(b && b.car, 120); if (!car) continue;
     const at = new Date(num(b.t) || now).toISOString();
     const why = str(b.why, 200) || '고장';
-    let e = db.entries.find((x) => x.cars.includes(car));
+    let e = db.entries.find((x) => x.cars.includes(car) || x.spare === car);
     if (!e && cars.get(car) && cars.get(car).spare) {            // SPARE CAR가 고장: 그때 달리던 ENTRY (같은 COMPONENTS)
       const comp = (live[car] || {}).component;
       e = db.entries.find((x) => x.component === comp) || null;
@@ -454,10 +469,11 @@ function repairFault(faults) {
     for (const [n, r] of Object.entries(live)) if (r.component === e.component && cars.get(n) && cars.get(n).spare) usedBy.add(n);
     // 최근 7일 안에 이 COMPONENTS로 한 번이라도 달린 SPARE CAR 모두 (형, 2026-12-09)
     for (const [n, t] of Object.entries(used[e.component] || {})) if (now - t <= USED_MS && cars.get(n) && cars.get(n).spare) usedBy.add(n);
-    for (const n of e.cars) if (cars.get(n)) cars.get(n).repair = at;
+    if (e.spare) usedBy.delete(e.spare);
+    for (const n of [...e.cars, ...(e.spare ? [e.spare] : [])]) if (cars.get(n)) { cars.get(n).repair = at; cars.get(n).repair_until = null; }
     for (const n of usedBy) { const c = cars.get(n); if (c) { c.repair = at; c.repair_until = until; } }
     if (comp) comp.repair_until = until;
-    const rec = { name: e.name, from_league: e.league || null, from_slot: e.slot || null, cars: e.cars, component: e.component,
+    const rec = { name: e.name, from_league: e.league || null, from_slot: e.slot || null, cars: e.cars, spare: e.spare || null, component: e.component,
       at, car, why, reuse_at: until, spares: [...usedBy] };
     db.repairs = db.repairs.filter((r) => r.name !== e.name).concat(rec);
     db.entries = db.entries.filter((x) => x !== e);
