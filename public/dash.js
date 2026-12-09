@@ -32,9 +32,10 @@
         run: runOf(c.name), due: expected.has(c.name), points: sc.cars[c.name] ? sc.cars[c.name].total : null, pts: sc.cars[c.name] || null };   /* points = 세 기량의 마지막 점수 합, pts = 기량별 */
     });
     const carMap = new Map(cars.map((c) => [c.car, c]));
-    const ready = new Set((raw.garage && raw.garage.cars) || []), stuck = new Set((raw.garage && raw.garage.stuck) || []);
+    const fit = new Set((raw.garage && raw.garage.fitting) || []);   /* COMPONENTS를 바꿔 다는 중: 아직 준비 끝 아님 */
+    const ready = new Set(((raw.garage && raw.garage.cars) || []).filter((c) => !fit.has(c))), stuck = new Set((raw.garage && raw.garage.stuck) || []);
     const entries = raw.entries.map((e) => ({ entry: e.name, code: codeOf(e), slot: e.slot, league: e.league, component: e.component, cars: e.cars,
-      register: !!e.register, ready: e.cars.filter((c) => ready.has(c)).length, stuck: e.cars.filter((c) => stuck.has(c)).length }))
+      register: !!e.register, ready: e.cars.filter((c) => ready.has(c)).length, stuck: e.cars.filter((c) => stuck.has(c)).length, fitting: e.cars.filter((c) => fit.has(c)).length }))
       .sort((a, b) => (Number(a.league) || 1e9) - (Number(b.league) || 1e9) || (a.slot || 0) - (b.slot || 0) || a.entry.localeCompare(b.entry));
     const components = raw.components.map((p) => {
       const e = compEntry.get(p.name);

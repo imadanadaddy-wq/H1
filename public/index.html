@@ -1094,7 +1094,7 @@ dash.draw('entry-rows', (tb) => {
     lsel.append(new Option('리그 없음', ''), ...leagues.map((l) => new Option(l.label, l.league))); lsel.value = e.league || '';
     lsel.addEventListener('change', () => gdRun('entry-bulk-msg', async () => { await A.upsert('entries', [{ ...gdEntryRaw(e.entry), league: lsel.value }]); return e.entry + ' → ' + (lsel.value || '리그 없음'); }));
     const comp = comps.get(e.component);
-    const reg = gdEl('span', e.stuck ? 'bad' : '', e.ready === 3 ? '준비 끝' : e.register ? '준비 중 ' + e.ready + '/3' + (e.stuck ? ' · 안 됨 ' + e.stuck : '') : e.ready ? e.ready + '/3' : '—');
+    const reg = gdEl('span', e.stuck ? 'bad' : '', e.ready === 3 ? '준비 끝' : e.register ? '준비 중 ' + e.ready + '/3' + (e.fitting ? ' · 부품 교체 ' + e.fitting : '') + (e.stuck ? ' · 안 됨 ' + e.stuck : '') : e.ready ? e.ready + '/3' : '—');
     const regBtn = gdBtn(e.register ? '멈춤' : '출전', () => gdRun('entry-bulk-msg', async () => { await A.register([e.entry], !e.register); return e.entry + (e.register ? ' 출전 멈춤' : ' 출전 등록'); }));
     const regTd = gdTd(reg); regTd.append(' ', regBtn);
     const tr = gdTr([gdCheckCell(e.entry), gdTd(gdCode(e.code)), gdTd(e.entry), gdTd(lsel), gdTd(e.cars.join(', ')), gdTd(comp ? gdCompLabel(comp) : e.component), regTd]);
@@ -1136,7 +1136,7 @@ document.getElementById('entry-bulk-assign').addEventListener('click', () => {
 });
 dash.draw('garage-meta', (el) => { const g = (dash.data('garage').data || [])[0], es = dash.data('entries').data || [];
   const n = es.filter((e) => e.register).length;
-  el.textContent = '출전 등록 ' + n + '개' + (g ? ' · 남은 CAR ' + g.left + '대 · 이번 1시간 ' + g.hour + '/' + g.max + (g.stuck.length ? ' · 안 되는 CAR ' + g.stuck.length + '대' : '') : ' · 허브 소식 기다리는 중'); });
+  el.textContent = '출전 등록 ' + n + '개' + (g ? ' · 남은 CAR ' + g.left + '대 · 이번 1시간 ' + g.hour + '/' + g.max + ((g.fitting || []).length ? ' · 부품 교체 중 ' + g.fitting.length + '대' : '') + (g.stuck.length ? ' · 안 되는 CAR ' + g.stuck.length + '대' : '') : ' · 허브 소식 기다리는 중'); });
 ['entry-reg-on', 'entry-reg-off'].forEach((id) => document.getElementById(id).addEventListener('click', () => {
   const names = gdChecked('entry-rows'); if (!names.length) return gdMsg('entry-bulk-msg', 'ENTRY를 체크해 주세요', true);
   const on = id === 'entry-reg-on';
