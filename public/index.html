@@ -32,8 +32,14 @@ html, body { margin: 0; background: #1A202E; }
 @media (max-width: 640px) { .gd .gd-tabs { order: 3; flex-basis: 100%; justify-content: flex-start; } .gd .gd-tab small { display: none; } }
 .gd .gd-sub { color: var(--v1-muted); font-size: var(--cds-font-size-caption); margin: 0 0 var(--cds-gap-md); }
 .gd .gd-top { display: flex; align-items: center; gap: var(--cds-gap-lg); padding: 12px 0; border-bottom: 1px solid var(--v1-line); position: sticky; top: 0; background: rgba(26,32,46,.92); backdrop-filter: blur(8px); z-index: 5; flex-wrap: wrap; }
-.gd .gd-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; letter-spacing: .02em; }
-.gd .gd-brand img { width: 30px; height: 30px; filter: drop-shadow(0 0 10px rgba(138,66,218,.45)); }
+/* 로고 + V1 = 하나의 로고 묶음, 둘레에 은은한 보라 테두리 */
+.gd .gd-brand { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 7px; border-radius: 14px; line-height: 1;
+  border: 1px solid rgba(185,142,245,.32); background: linear-gradient(135deg, rgba(138,66,218,.20), rgba(138,66,218,.04) 60%), rgba(13,15,20,.35);
+  box-shadow: 0 0 0 3px rgba(138,66,218,.06), 0 0 18px rgba(138,66,218,.28), inset 0 0 12px rgba(185,142,245,.10); }
+.gd .gd-brand-t { display: flex; flex-direction: column; gap: 3px; }
+.gd .gd-brand-t b { font-size: 1.25rem; font-weight: 800; letter-spacing: .04em; background: linear-gradient(180deg, #fff, #C9A7F7); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.gd .gd-brand-t small { font-size: .56rem; font-weight: 700; letter-spacing: .32em; color: rgba(201,167,247,.7); }
+.gd .gd-brand img { width: 34px; height: 34px; display: block; filter: drop-shadow(0 0 8px rgba(138,66,218,.55)); }
 .gd .gd-tabs { display: flex; gap: 4px; flex: 1; justify-content: center; flex-wrap: wrap; }
 .gd .gd-tab { appearance: none; background: none; border: 1px solid transparent; border-radius: 10px; padding: 7px 14px; font: inherit; font-size: var(--cds-font-size-body); color: var(--v1-muted); cursor: pointer; }
 .gd .gd-tab small { margin-left: 6px; font-size: var(--cds-font-size-caption); opacity: .8; }
@@ -377,7 +383,7 @@ html, body { margin: 0; background: #1A202E; }
 <body>
 <div class="gd">
   <div class="gd-top">
-    <div class="gd-brand"><img src="/img/logo.png" alt="V1 로고">V1</div>
+    <div class="gd-brand"><img src="/img/logo.png" alt="V1 로고"><span class="gd-brand-t"><b>V1</b><small>LEAGUE</small></span></div>
     <nav class="gd-tabs" role="tablist" aria-label="페이지">
       <button class="gd-tab" role="tab" data-tab="main" aria-selected="true">MAIN<small>총괄</small></button>
       <button class="gd-tab" role="tab" data-tab="live" aria-selected="false">LIVE<small>실시간</small></button>
