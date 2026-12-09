@@ -19,7 +19,7 @@ V1 리그 운영 대시보드 (MAIN / LIVE / SCORE / PART / PIT / REPAIR / SIMUL
 ## 입력 (PIT)
 - CAR: `A:B:C:D:E:F` 줄을 붙여 넣으면 A:B만 저장 (A = 이름, B = 가려서 저장)
 - COMPONENTS: `A:B:C:D` 줄을 붙여 넣으면 네 칸 모두 저장 (화면엔 D를 가림)
-- SPARE CAR: PIT CAR에서 "SPARE CAR로 등록" 체크 후 붙여 넣기. ENTRY에는 못 들어가고, 트랙 빈자리를 같은 COMPONENTS로 채움 (1대 하루 최대 8.5시간)
+- SPARE CAR: ENTRY마다 전용 1대 (CAR 4대 = ENTRY, 형 2026-12-09). ENTRY의 SPARE 칸(`entry.spare`)에 넣고, 그 ENTRY 트랙 빈자리만 그 ENTRY의 COMPONENTS로 채움 (하루 최대 8.5시간). SPARE가 없으면 빈자리는 SPARE 부족. PIT ENTRY 만들기의 "SPARE 없는 ENTRY에 SPARE CAR 붙이기"로 기존 ENTRY에 한 번에 붙임 (SPARE CAR 먼저, 모자라면 ENTRY 없는 CAR)
 - ENTRY: CAR 3대 + COMPONENTS 1개. 직접 묶기 또는 자동 묶기(남은 CAR 3대씩 + 부품 1개)
 - LEAGUE: 리그 번호 (+ 이름 선택). ENTRY를 리그에 등록
 - 단계는 기량으로 자동 계산: 퍼포먼스 15 미만 NEWBIE → 15 달성 후 72시간 READY → 72시간이 되는 그 순간부터 CHALLENGE WEEK → 세 기량 모두 20 + 기량마다 임무 2개(모두 6개)면 FINAL DAY. FINAL DAY가 된 RACER는 스케줄에 더 올리지 않아요
@@ -48,8 +48,8 @@ PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 
 리그에 넣은 ENTRY는 모두 달려요. 빠지는 경우는 고장 하나뿐이에요.
 - 허브가 `POST /api/feed`의 `faults` (`[{car, t, why}]`)로 고장 신호를 보내요.
 - V1은 그 CAR의 ENTRY를 리그에서 빼서 **REPAIR 탭**으로 옮겨요. 어느 LEAGUE 몇 번이었는지, 언제 고장 처리됐는지, 어떤 CAR가 고장인지 남아요.
-- 그 ENTRY의 CAR 3대와, 같은 COMPONENTS로 최근 7일 안에 한 번이라도 달린 SPARE CAR(`spare_used.json`에 기록)와 오늘 그 COMPONENTS로 달릴 차례인 SPARE CAR는 바로 스케줄에서 빠져요. 허브는 답을 받자마자 스케줄을 다시 읽어요.
-- COMPONENTS와 멈춘 SPARE CAR는 보고 7일 뒤 다시 쓸 수 있어요. 고장 난 ENTRY의 CAR 3대는 REPAIR에 남아요.
+- 그 ENTRY의 CAR 3대와 SPARE CAR (함께 REPAIR에 남음), 그리고 예전처럼 같은 COMPONENTS로 최근 7일 안에 한 번이라도 달린 SPARE CAR(`spare_used.json`에 기록)와 오늘 그 COMPONENTS로 달릴 차례인 SPARE CAR는 바로 스케줄에서 빠져요. 허브는 답을 받자마자 스케줄을 다시 읽어요.
+- COMPONENTS와 (다른 ENTRY의) 멈춘 SPARE CAR는 보고 7일 뒤 다시 쓸 수 있어요. 고장 난 ENTRY의 CAR 3대와 SPARE CAR는 REPAIR에 남아요.
 - REPAIR는 화면에서 고칠 수 없고 고장 신호로만 생겨요.
 
 ### SIMULATION
