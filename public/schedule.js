@@ -2,13 +2,28 @@
 // 허브(HERV DASH)는 /api/schedule을 읽어서 그 차례대로 RACER를 트랙에 올리고 내려요. 스케줄 규칙은 여기만 고치면 돼요.
 (function (root) {
   const H = 3600 * 1000;
+  /* 단계 규칙은 여기 한 곳뿐이에요 (형, 2026-12-09). 허브는 이 숫자를 갖지 않고, V1이 CAR마다 보내는 단계와 목표(goalOf)를 그대로 전달만 해요.
+     NEWBIE: 퍼포먼스 first까지 → READY: waitH 시간 → CHALLENGE WEEK: order 순서(기량 2 → 3 → 1)로 기량마다 target + 임무 확인 → FINAL DAY (FINISH: 더 달리지 않음)
+     missionsEach = 기량마다 확인할 임무 수. 허브가 가진 임무 번호의 개수를 허브가 알려 줘요 (번호가 비어 있으면 0 = 레벨만 봄). 허브가 아직 안 알려 줬으면 2 */
+  const TERMS = { first: 15, waitH: 72, target: 22, order: ['speed', 'safety', 'perf'], missionsEach: 2 };
+  function setTerms(t) { const n = t && Number(t.missions_each); if (Number.isInteger(n) && n >= 0 && n <= 9) TERMS.missionsEach = n; }
+  function terms() { return { first: TERMS.first, wait_h: TERMS.waitH, target: TERMS.target, order: TERMS.order.slice(), missions_each: TERMS.missionsEach }; }
+  function skillDone(c, k) { return (c[k] || 0) >= TERMS.target && (c[k + '_missions'] || 0) >= TERMS.missionsEach; }
   function stageOf(c, now) {
-    if (c.perf < 15) return 'NEWBIE';
+    if (c.perf < TERMS.first) return 'NEWBIE';
     const readyAt = c.ready_at ? new Date(c.ready_at).getTime() : now;
-    if (now - readyAt < 72 * H) return 'READY';
-    /* FINAL DAY: 세 기량 모두 20 + 기량마다 임무 2개 (모두 6개). 여기서부터는 더 달리지 않아요 */
-    if (c.speed >= 20 && c.safety >= 20 && c.perf >= 20 && c.missions_done >= 6) return 'FINAL DAY';
+    if (now - readyAt < TERMS.waitH * H) return 'READY';
+    /* FINAL DAY: 세 기량 모두 target + 기량마다 임무 확인. 여기서부터는 더 달리지 않아요 */
+    if (TERMS.order.every((k) => skillDone(c, k))) return 'FINAL DAY';
     return 'CHALLENGE WEEK';
+  }
+  /* 지금 이 CAR가 할 일: { stage, skill: 키울 기량, level: 목표 레벨, missions: 확인할 임무 수 }. READY는 퍼포먼스 기량으로 쉬엄쉬엄, FINAL DAY는 없음 */
+  function goalOf(c, now) {
+    const stage = stageOf(c, now);
+    if (stage === 'NEWBIE') return { stage, skill: 'perf', level: TERMS.first, missions: 0 };
+    if (stage === 'READY') return { stage, skill: 'perf', level: null, missions: 0 };
+    if (stage === 'FINAL DAY') return { stage, skill: null, level: null, missions: 0 };
+    return { stage, skill: TERMS.order.find((k) => !skillDone(c, k)), level: TERMS.target, missions: TERMS.missionsEach };
   }
   function compStatus(cond) { return cond < 50 ? '교체 필요' : cond < 65 ? '점검 필요' : '정상'; }
 
@@ -56,9 +71,13 @@
     });
     /* READY가 남는 시간을 NEWBIE에게 (한도 8시간 30분 안에서) */
     order.filter((o) => o.c.stage === 'READY').forEach((rd) => {
-      let left = Math.max(0, between(1, 4) - 2 * boost);
-      newbies.forEach((nb) => { const room = MAX_H - nb.want - nb.recv.reduce((s, x) => s + x.hours, 0); const x = q(Math.max(0, Math.min(room, left, between(0.2, 2.5)))); if (x > 0) { nb.recv.push({ from: rd, hours: x, why: 'READY가 넘겨줌' }); left -= x; rd.gave += x; } });
+      /* 형 (2026-12-09): 아직 READY에 못 간 RACER가 먼저. READY는 NEWBIE가 하루 한도까지 달리도록 넘겨줘요 */
+      let left = MAX_H;
+      newbies.forEach((nb) => { const room = MAX_H - nb.want - nb.recv.reduce((s, x) => s + x.hours, 0); const x = q(Math.max(0, Math.min(room, left))); if (x > 0) { nb.recv.push({ from: rd, hours: x, why: 'READY가 넘겨줌' }); left -= x; rd.gave += x; } });
     });
+    /* NEWBIE가 하루 안에 다 달릴 수 있게, 넘치면 READY 몫부터 줄여요 (모자란 만큼은 뒤에서 빈 시간으로 다시 채움) */
+    let over = order.reduce((s, o) => s + o.want + o.recv.reduce((x, y) => x + y.hours, 0), 0) - 22.5;
+    if (newbies.length) order.filter((o) => o.c.stage === 'READY').forEach((rd) => { if (over <= 0) return; const cut = Math.min(over, Math.max(0, rd.want - 0.5)); rd.want -= cut; over -= cut; });
     const out = []; let t = startAt; const end = startAt + 24;
     const push = (o, s, e2, kind, extra) => { if (e2 - s >= 1 / 12) out.push({ entry, car: o.c.car, letter: o.letter, start: s, end: e2, kind, ...extra }); };
     order.forEach((o, i) => {
@@ -81,36 +100,43 @@
     return out;
   }
 
-  /* 오늘(UTC) 스케줄 전체: 정규 크루(A·B·C) + SPARE. PART 운영탭과 같은 결과 */
+  /* 오늘(UTC) 스케줄 전체: 정규 크루(A·B·C) + 그 ENTRY의 SPARE. PART 운영탭과 같은 결과 */
   function build(rawCars, rawEntries, now) {
     const day = new Date(now).toISOString().slice(0, 10); /* 하루 기준 UTC+0 */
-    const cars = (rawCars || []).map((c) => ({ car: c.name, spare: !!c.spare, stage: c.spare ? 'SPARE' : stageOf(c, now), preferred_start: c.preferred_start }));
+    /* done: 세 기량을 다 마친 CAR (FINAL DAY). SPARE CAR도 FINISH되면 더 달리지 않아요 (형: FINISH되면 정지) */
+    const cars = (rawCars || []).map((c) => { const st = stageOf(c, now); return { car: c.name, spare: !!c.spare, stage: c.spare ? 'SPARE' : st, done: st === 'FINAL DAY', preferred_start: c.preferred_start }; });
     const carMap = new Map(cars.map((c) => [c.car, c]));
     const schedule = [];
     rawEntries = rawEntries || [];
     rawEntries.forEach((e) => { const cs = (e.cars || []).map((n) => carMap.get(n)).filter(Boolean); if (cs.length === 3) schedule.push(...buildSchedule(e.name, cs, day)); });
-    /* SPARE CAR: ENTRY 트랙의 빈자리를 같은 COMPONENTS로 채움 (SPARE 1대 하루 최대 8시간 30분) */
-    const pool = cars.filter((c) => c.spare).map((c) => ({ car: c.car, left: MAX_H }));
-    if (pool.length) { const rot = seeded('spare|' + day)(); const k = Math.floor(rot * pool.length); pool.push(...pool.splice(0, k)); }
-    let pi = 0;
+    /* SPARE CAR: ENTRY마다 전용 1대 (형, 2026-12-09). 자기 ENTRY 트랙의 빈자리만, 자기 ENTRY의 COMPONENTS로 채워요 (하루 최대 8시간 30분).
+       SPARE가 없거나 REPAIR 중이면 그 빈자리는 SPARE 부족으로 남아요 */
     rawEntries.forEach((e) => {
       const mine = schedule.filter((s) => s.entry === e.name); if (!mine.length) return;
+      const sp0 = e.spare ? carMap.get(e.spare) : null, sp = sp0 && !sp0.done ? sp0 : null;   /* FINISH된 SPARE = SPARE 없음과 같아요 (SPARE 부족) */
       const cov = [];
       mine.forEach((s) => { const a = ((s.start % 24) + 24) % 24, len = s.end - s.start; if (a + len <= 24) cov.push([a, a + len]); else { cov.push([a, 24]); cov.push([0, a + len - 24]); } });
       cov.sort((x, y) => x[0] - y[0]); let c0 = 0; const gaps = [];
       cov.forEach(([a, b]) => { if (a - c0 >= 1 / 12) gaps.push([c0, a]); c0 = Math.max(c0, b); }); if (24 - c0 >= 1 / 12) gaps.push([c0, 24]);
-      let entryLeft = MAX_H; /* SPARE도 ENTRY당 하루 8시간 30분까지 */
+      let left = sp ? MAX_H : 0; const rest = [];
       gaps.forEach(([a, b]) => {
-        let t = a;
-        while (b - t >= 1 / 12) {
-          let tries = 0; while (pool.length && pool[pi % pool.length].left < 1 / 12 && tries < pool.length) { pi++; tries++; }
-          const sp = pool.length ? pool[pi % pool.length] : null;
-          if (entryLeft < 1 / 12) break;
-          if (!sp || sp.left < 1 / 12) { schedule.push({ entry: e.name, car: null, letter: 'S', start: t, end: b, kind: 'SPARE 부족', hours: q(b - t) }); break; }
-          const h = Math.min(b - t, sp.left, entryLeft); sp.left -= h; entryLeft -= h;
-          schedule.push({ entry: e.name, car: sp.car, letter: 'S', start: t, end: t + h, kind: 'SPARE', hours: q(h), why: '같은 COMPONENTS로 출격' }); t += h;
-        }
+        if (b - a < 1 / 12) return;
+        const h = left < 1 / 12 ? 0 : Math.min(b - a, left); left -= h;
+        if (h > 0) schedule.push({ entry: e.name, car: sp.car, letter: 'S', start: a, end: a + h, kind: 'SPARE', hours: q(h), why: '자기 ENTRY의 COMPONENTS로 출격' });
+        if (b - (a + h) >= 1 / 12) rest.push([a + h, b]);
       });
+      /* 형 (2026-12-09): SPARE까지 달리고도 남는 빈 시간은 READY RACER가 채워요 (정해진 시간 없이, 하루 한도 8시간 30분 안에서 덜 달린 RACER부터) */
+      const ready = (e.cars || []).map((n, i) => ({ c: carMap.get(n), letter: 'ABC'[i] })).filter((o) => o.c && o.c.stage === 'READY');
+      ready.forEach((o) => { o.ran = mine.filter((s) => s.car === o.c.car).reduce((x, s) => x + (s.end - s.start), 0); });
+      rest.forEach(([a, b]) => {
+        while (b - a >= 1 / 12) {
+          const o = ready.filter((x) => MAX_H - x.ran >= 1 / 12).sort((x, y) => x.ran - y.ran)[0]; if (!o) break;
+          const h = Math.min(b - a, MAX_H - o.ran); o.ran += h;
+          schedule.push({ entry: e.name, car: o.c.car, letter: o.letter, start: a, end: a + h, kind: '러닝', hours: q(h), why: 'READY가 빈 시간을 채움' }); a += h;
+        }
+        if (!sp && b - a >= 1 / 12) schedule.push({ entry: e.name, car: null, letter: 'S', start: a, end: b, kind: 'SPARE 부족', hours: q(b - a) });
+      });
+      ready.forEach((o) => { schedule.forEach((r) => { if (r.entry === e.name && r.car === o.c.car) r.day_total = q(o.ran); }); });
     });
     return schedule;
   }
@@ -125,6 +151,6 @@
     });
     return out.sort((x, y) => x.start - y.start);
   }
-  const api = { stageOf, compStatus, build, blocks, MAX_H };
+  const api = { stageOf, goalOf, skillDone, setTerms, terms, compStatus, build, blocks, MAX_H };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.V1Schedule = api;
 })(this);
