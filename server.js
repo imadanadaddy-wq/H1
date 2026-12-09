@@ -112,10 +112,14 @@ function cleanCar(r, prev) {
     repair: prev ? prev.repair || null : null,             // 고장 처리된 시각 (ENTRY CAR: 계속, SPARE: repair_until까지)
     repair_until: prev ? prev.repair_until || null : null,
   };
-  // READY 시각: 퍼포먼스 15를 처음 넘긴 순간을 기록하고, 15 아래로 내려가면 지움
-  if (car.perf >= 15 && !car.ready_at) car.ready_at = new Date().toISOString();
-  if (car.perf < 15) car.ready_at = null;
+  stampReady(car);
   return car;
+}
+// READY 시각: 퍼포먼스가 NEWBIE 목표(15)를 처음 넘긴 순간을 기록하고, 그 아래로 내려가면 지움
+function stampReady(car) {
+  const first = V1Schedule.terms().first;
+  if (car.perf >= first && !car.ready_at) car.ready_at = new Date().toISOString();
+  if (car.perf < first) car.ready_at = null;
 }
 function cleanComponent(r, prev) {
   // 붙여넣기 줄 A:B:C:D 네 칸 모두 저장
@@ -158,14 +162,19 @@ function inRepair(x, now = Date.now()) {
   return !!x.repair;
 }
 
-function checkEntryRefs(entries) {
+// before = ENTRY 목록의 바뀌기 전 모습. REPAIR 중인 CAR · COMPONENTS를 새로 넣는 것만 막아요. 이미 그 자리에 있다가 고장 처리로
+// REPAIR가 된 것(다른 ENTRY의 고장 때 같이 멈춘 SPARE CAR 등)은 그대로 둬요. 스케줄은 REPAIR 중인 CAR를 빼고 짜서 달리지 않고,
+// 7일이 지나면 그 자리에서 다시 달려요. 이걸 막으면 고장 한 번 뒤로 V1의 모든 저장(허브가 보내는 레벨 포함)이 7일 동안 실패했어요.
+function checkEntryRefs(entries, before) {
   const cars = byName('cars'), comps = byName('components'), leagues = byName('leagues');
   const carOwner = new Map(), compOwner = new Map();
+  const was = new Map((before || []).map((e) => [e.name, e]));
   for (const e of entries) {
+    const old = was.get(e.name);
     for (const c of e.cars) {
       if (!cars.has(c)) throw new Bad(e.name + ': 없는 CAR "' + c + '"');
       if (cars.get(c).spare) throw new Bad('SPARE CAR "' + c + '"는 ENTRY에 넣을 수 없어요');
-      if (inRepair(cars.get(c))) throw new Bad('CAR "' + c + '"는 REPAIR 중이라 ENTRY에 넣을 수 없어요');
+      if (inRepair(cars.get(c)) && !(old && old.cars.includes(c))) throw new Bad('CAR "' + c + '"는 REPAIR 중이라 ENTRY에 넣을 수 없어요');
       if (carOwner.has(c)) throw new Bad('CAR "' + c + '"가 ' + carOwner.get(c) + '와 ' + e.name + '에 동시에 들어갈 수 없어요');
       carOwner.set(c, e.name);
     }
@@ -173,12 +182,12 @@ function checkEntryRefs(entries) {
       const c = e.spare;
       if (!cars.has(c)) throw new Bad(e.name + ': 없는 SPARE CAR "' + c + '"');
       if (!cars.get(c).spare) throw new Bad('CAR "' + c + '"는 SPARE CAR가 아니라 SPARE 칸에 넣을 수 없어요');
-      if (inRepair(cars.get(c))) throw new Bad('CAR "' + c + '"는 REPAIR 중이라 SPARE로 넣을 수 없어요');
+      if (inRepair(cars.get(c)) && !(old && old.spare === c)) throw new Bad('CAR "' + c + '"는 REPAIR 중이라 SPARE로 넣을 수 없어요');
       if (carOwner.has(c)) throw new Bad('CAR "' + c + '"가 ' + carOwner.get(c) + '와 ' + e.name + '에 동시에 들어갈 수 없어요');
       carOwner.set(c, e.name);
     }
     if (!comps.has(e.component)) throw new Bad(e.name + ': 없는 부품 "' + e.component + '"');
-    if (inRepair(comps.get(e.component))) throw new Bad('부품 "' + e.component + '"는 ' + comps.get(e.component).repair_until.slice(0, 16).replace('T', ' ') + ' (UTC)까지 REPAIR 중이에요');
+    if (inRepair(comps.get(e.component)) && !(old && old.component === e.component)) throw new Bad('부품 "' + e.component + '"는 ' + comps.get(e.component).repair_until.slice(0, 16).replace('T', ' ') + ' (UTC)까지 REPAIR 중이에요');
     if (compOwner.has(e.component)) throw new Bad('부품 "' + e.component + '"가 ' + compOwner.get(e.component) + '와 ' + e.name + '에 동시에 들어갈 수 없어요');
     compOwner.set(e.component, e.name);
     if (e.league && !leagues.has(e.league)) throw new Bad(e.name + ': 없는 리그 "' + e.league + '"');
@@ -238,7 +247,7 @@ function upsert(col, rows) {
   // ENTRY의 SPARE 칸에 넣은 CAR는 SPARE CAR가 돼요 (SPARE 표시가 없던 빈 CAR도 넣을 수 있게)
   const flagged = [];
   if (col === 'entries') { const cm = byName('cars'); for (const e of db.entries) { const c = e.spare && cm.get(e.spare); if (c && !c.spare && !db.entries.some((x) => x.cars.includes(c.name))) { c.spare = true; flagged.push(c); } } }
-  try { checkEntryRefs(db.entries); } catch (e) { db[col] = before[col]; db.entries = before.entries; flagged.forEach((c) => { c.spare = false; }); throw e; }
+  try { checkEntryRefs(db.entries, before.entries); } catch (e) { db[col] = before[col]; db.entries = before.entries; flagged.forEach((c) => { c.spare = false; }); throw e; }
   assignSlots();
   save(col); save('entries'); if (flagged.length) save('cars');
   return { ok: true, count: rows.length, total: db[col].length };
@@ -410,9 +419,24 @@ function feed(rows) {
   }
   const keys = Object.keys(live);
   for (const k of keys.slice(0, Math.max(0, keys.length - LIVE_MAX))) delete live[k];
-  if (updates.length) upsert('cars', updates);
+  if (updates.length) patchCars(updates);
   saveLive();
   return { ok: true, count: rows.length, matched, updated: updates.length };
+}
+// 허브가 보낸 기량 · 성격 · 임무만 그 CAR에 바로 적어요. ENTRY 구성은 안 바뀌니 ENTRY 검사(upsert)를 거치지 않아요:
+// ENTRY 쪽에 무엇이 있어도 레벨은 늘 들어가야 단계(READY · CHALLENGE WEEK · FINAL DAY)가 멈추지 않아요.
+const FEED_INT = new Set(['perf', 'speed', 'safety', 'perf_missions', 'speed_missions', 'safety_missions', 'missions_done']);
+function patchCars(updates) {
+  const cars = byName('cars');
+  for (const up of updates) {
+    const c = cars.get(up.name); if (!c) continue;
+    for (const [k, v] of Object.entries(up)) {
+      if (FEED_INT.has(k)) c[k] = Math.max(0, Math.min(99, Math.round(Number(v)) || 0));
+      else if (k.endsWith('_trait') && SKILLS.has(k.slice(0, -6))) c[k] = trait(v);
+    }
+    stampReady(c);
+  }
+  save('cars');
 }
 
 /* ---------- SIMULATION: 운영자가 RACER 단계를 직접 바꾸고, 꺼짐 신호를 잠깐 끄기 ---------- */
@@ -584,10 +608,15 @@ async function api(req, res, parts) {
   if (col === 'feed' && req.method === 'POST') {
     const body = await readJson(req);
     if (body.missions_each != null) noteTerms(body.missions_each);
-    const out = feed(body.rows || []);
+    // 고장 신호를 먼저, 따로 처리해요: RACER 줄에 문제가 있어도 고장 난 ENTRY는 바로 멈춰야 해요
+    let repairs = null, error = null;
+    if (Array.isArray(body.faults) && body.faults.length) repairs = repairFault(body.faults);
+    let out = { ok: true };
+    try { out = feed(body.rows || []); } catch (e) { error = e instanceof Bad ? e.message : '서버 오류'; console.log('feed rows: ' + (e && e.message)); }
     if (body.register) noteGarage(body.register);
-    if (Array.isArray(body.faults) && body.faults.length) out.repairs = repairFault(body.faults);
-    return send(res, 200, out);
+    if (repairs) out.repairs = repairs;
+    if (error) Object.assign(out, { ok: false, error });   // 허브는 줄을 다시 보내요 (고장 신호는 이미 처리됨: 다시 안 보냄)
+    return send(res, error ? 400 : 200, out);
   }
   if (!COLLECTIONS.includes(col)) return send(res, 404, { error: 'unknown collection' });
   if (req.method === 'GET' && !action) return send(res, 200, db[col]);
