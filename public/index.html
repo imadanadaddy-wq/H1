@@ -364,7 +364,7 @@ html, body { margin: 0; background: #1A202E; }
     </nav>
     <span class="gd-utc" id="utc-clock" title="리그 기준 시간 UTC+0">UTC --:--</span>
       <button class="gd-btn gd-btn-sm gd-logout" id="logout-btn" type="button">나가기</button>
-    <img class="gd-avatar" id="gd-avatar" src="/img/avatar.png" alt="" draggable="false" title="세 번 누르면 V1 토큰 복사">
+    <img class="gd-avatar" id="gd-avatar" src="/img/avatar.png" alt="" draggable="false" title="세 번 누르면 허브 토큰 복사">
     <div class="gd-toast" id="gd-toast" role="status" aria-live="polite"></div>
     <div class="gd-dock" id="gd-dock" tabindex="0" aria-label="V1 LEAGUE 요약 · 빠른 추가 (커서를 대면 펼쳐져요)">
       <div class="gd-dock-bar" title="V1 LEAGUE 요약 · 빠른 추가"></div>
@@ -1237,13 +1237,22 @@ document.getElementById('login-form').addEventListener('submit', async (ev) => {
   try { await A.login(t); ev.target.reset(); gdMsg('login-msg', ''); } catch (e) { gdMsg('login-msg', e.message, true); }
 });
 document.getElementById('logout-btn').addEventListener('click', () => A.logout());
-/* 프로필 사진을 세 번 누르면 V1 로그인 토큰 복사 (허브 로고와 같은 방식, 버튼은 따로 없음) */
+/* 프로필 사진을 세 번 누르면 허브 토큰(워커·타워·에이전트에 넣는 값) 복사. 값은 V1 서버 설정 HUB_LUA_TOKEN, V1 로그인한 사람만 받음 */
 function gdToast(t) { const el = document.getElementById('gd-toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._h); el._h = setTimeout(() => el.classList.remove('on'), 1400); }
+let gdHubTok = null;
+async function gdHubToken() {
+  if (gdHubTok) return gdHubTok;
+  if (!A.token()) throw new Error('V1 로그인 필요');
+  const r = await fetch('/api/hubtoken', { headers: { Authorization: 'Bearer ' + A.token() }, cache: 'no-store' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.token) throw new Error(j.error || '허브 토큰 없음');
+  return (gdHubTok = j.token);
+}
+gdHubToken().catch(() => {});   // 미리 받아 둠: 누르는 순간 바로 복사되게
 document.getElementById('gd-avatar').addEventListener('click', async (ev) => {
   if (ev.detail !== 3) return;
-  const v = A.token();
-  if (!v) return gdToast('토큰 없음');
-  try { await navigator.clipboard.writeText(v); gdToast('토큰 복사됨'); } catch (e) { gdToast('복사 실패'); }
+  let v; try { v = await gdHubToken(); } catch (e) { return gdToast(e.message); }
+  try { await navigator.clipboard.writeText(v); gdToast('허브 토큰 복사됨'); } catch (e) { gdToast('복사 실패'); }
 });
 
 

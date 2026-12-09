@@ -10,6 +10,7 @@ const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const API_TOKEN = process.env.API_TOKEN || '';
 const HUB_TOKEN = process.env.HUB_TOKEN || '';   // 허브(HERV DASH) 전용: /api/all · /api/schedule 읽기와 /api/feed 보내기만
+const HUB_LUA_TOKEN = process.env.HUB_LUA_TOKEN || '';   // 허브의 PROXYCHECK_TOKEN (워커·타워·에이전트가 허브에 넣는 값). 프로필 사진 세 번 → 복사용, V1 로그인 토큰을 가진 사람에게만 줌
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const V1Schedule = require('./public/schedule.js'); // PART 운영탭과 같은 스케줄 계산 (화면과 같은 파일)
 const SCHEMA = '2';
@@ -537,6 +538,13 @@ function readJson(req) {
 
 async function api(req, res, parts) {
   const [col, action] = parts;
+  // 허브 토큰 복사: OPEN_ACCESS와 상관없이 V1 로그인 토큰(API_TOKEN)이 있어야만
+  if (col === 'hubtoken' && req.method === 'GET') {
+    const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!same(got, API_TOKEN)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: 'V1 로그인이 필요해요' }); }
+    if (!HUB_LUA_TOKEN) return send(res, 404, { error: 'V1 설정에 HUB_LUA_TOKEN이 없어요' });
+    return send(res, 200, { token: HUB_LUA_TOKEN });
+  }
   // 모든 데이터(읽기 포함)는 로그인한 사람만
   if (!authorized(req, col)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
