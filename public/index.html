@@ -1251,6 +1251,8 @@ async function gdHubToken() {
 gdHubToken().catch(() => {});   // 미리 받아 둠: 누르는 순간 바로 복사되게
 document.getElementById('gd-avatar').addEventListener('click', async (ev) => {
   if (ev.detail !== 3) return;
+  // 테스트 기간(OPEN_ACCESS)엔 로그인 없이 들어와 있어서 V1 토큰이 없어요: 로그인 칸을 한 번 보여 줌, 로그인 후 다시 세 번 누르면 복사
+  if (!A.token()) { document.querySelector('.gd').classList.add('need-login'); return gdToast('V1 로그인 후 다시 세 번 눌러 주세요'); }
   let v; try { v = await gdHubToken(); } catch (e) { return gdToast(e.message); }
   try { await navigator.clipboard.writeText(v); gdToast('허브 토큰 복사됨'); } catch (e) { gdToast('복사 실패'); }
 });
