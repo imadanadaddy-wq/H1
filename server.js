@@ -268,7 +268,7 @@ function writeJson(f, v) { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.st
 let liveDirty = null;
 function saveLive() {
   if (liveDirty) return;
-  liveDirty = setTimeout(() => { liveDirty = null; writeJson(liveFile(), live); writeJson(scoreFile(), score); }, 5000);
+  liveDirty = setTimeout(() => { liveDirty = null; pruneUsed(Date.now()); writeJson(liveFile(), live); writeJson(scoreFile(), score); writeJson(usedFile(), used); }, 5000);
 }
 
 /* ---------- 점수: CAR마다 세 기량(perf · speed · safety)의 마지막으로 본 점수를 그대로 남겨요 ---------- */
@@ -295,6 +295,23 @@ function scoreView() {
   }
   return { cars };
 }
+/* ---------- SPARE CAR 사용 기록: 어느 SPARE CAR가 어느 COMPONENTS로 달렸는지 7일만 남겨요 (고장 때 함께 멈출 대상) ---------- */
+// used: { COMPONENTS 이름: { SPARE CAR 이름: 마지막으로 그 COMPONENTS로 달린 시각(ms) } }
+const USED_MS = 7 * 24 * 3600 * 1000;
+let used = {};
+function usedFile() { return path.join(DATA_DIR, 'spare_used.json'); }
+function pruneUsed(now) {
+  for (const [comp, m] of Object.entries(used)) {
+    for (const [car, t] of Object.entries(m)) if (!(now - t <= USED_MS)) delete m[car];
+    if (!Object.keys(m).length) delete used[comp];
+  }
+}
+function loadUsed() {
+  try { used = JSON.parse(fs.readFileSync(usedFile(), 'utf8')) || {}; } catch { used = {}; }
+  if (typeof used !== 'object' || Array.isArray(used)) used = {};
+  pruneUsed(Date.now());
+}
+function noteUsed(comp, car, atMs) { (used[comp] || (used[comp] = {}))[car] = atMs; }
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const opt = (v, max) => str(v, max) || null;
 
@@ -348,6 +365,7 @@ function feed(rows) {
       }
       if (Object.keys(up).length > 1) updates.push(up);
       notePoints(name, rec.level_to, rec.points);
+      if (car.spare && rec.component) noteUsed(rec.component, name, new Date(rec.at).getTime());
     }
     delete live[name]; live[name] = rec;
   }
@@ -397,7 +415,7 @@ function setFree(names, minutes) {
 // 허브가 보낸 고장 신호 (faults: [{car, t, why}]). 반려와 중단은 여기서 정해요:
 // 1) 고장 난 CAR의 ENTRY를 리그에서 빼서 REPAIR로 옮김 (어느 리그 몇 번이었는지, 언제 고장 처리됐는지 남김)
 // 2) 그 ENTRY의 CAR 3대는 REPAIR (계속), COMPONENTS는 7일 뒤 다시 쓸 수 있음
-// 3) 그 COMPONENTS를 쓰고 있거나 썼던 SPARE CAR도 7일 동안 멈춤
+// 3) 그 COMPONENTS를 쓰고 있거나 최근 7일 안에 썼던 SPARE CAR도 7일 동안 멈춤 (spare_used.json 기록)
 // 스케줄은 entries로만 만들어서, 빠진 ENTRY와 멈춘 SPARE는 다음 스케줄(허브가 15초마다 읽음)부터 사라져요.
 function repairFault(faults) {
   const now = Date.now(), done = [];
@@ -417,6 +435,8 @@ function repairFault(faults) {
     const comp = comps.get(e.component);
     const usedBy = new Set(todays.filter((s) => s.entry === e.name && s.kind === 'SPARE' && s.car).map((s) => s.car));
     for (const [n, r] of Object.entries(live)) if (r.component === e.component && cars.get(n) && cars.get(n).spare) usedBy.add(n);
+    // 최근 7일 안에 이 COMPONENTS로 한 번이라도 달린 SPARE CAR 모두 (형, 2026-12-09)
+    for (const [n, t] of Object.entries(used[e.component] || {})) if (now - t <= USED_MS && cars.get(n) && cars.get(n).spare) usedBy.add(n);
     for (const n of e.cars) if (cars.get(n)) cars.get(n).repair = at;
     for (const n of usedBy) { const c = cars.get(n); if (c) { c.repair = at; c.repair_until = until; } }
     if (comp) comp.repair_until = until;
@@ -550,6 +570,7 @@ function serveStatic(req, res, urlPath) {
 init();
 loadLive();
 loadScore();
+loadUsed();
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });

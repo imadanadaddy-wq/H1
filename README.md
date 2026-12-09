@@ -48,7 +48,7 @@ PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 
 리그에 넣은 ENTRY는 모두 달려요. 빠지는 경우는 고장 하나뿐이에요.
 - 허브가 `POST /api/feed`의 `faults` (`[{car, t, why}]`)로 고장 신호를 보내요.
 - V1은 그 CAR의 ENTRY를 리그에서 빼서 **REPAIR 탭**으로 옮겨요. 어느 LEAGUE 몇 번이었는지, 언제 고장 처리됐는지, 어떤 CAR가 고장인지 남아요.
-- 그 ENTRY의 CAR 3대와, 같은 COMPONENTS를 오늘 쓰거나 쓰고 있던 SPARE CAR는 바로 스케줄에서 빠져요. 허브는 답을 받자마자 스케줄을 다시 읽어요.
+- 그 ENTRY의 CAR 3대와, 같은 COMPONENTS로 최근 7일 안에 한 번이라도 달린 SPARE CAR(`spare_used.json`에 기록)와 오늘 그 COMPONENTS로 달릴 차례인 SPARE CAR는 바로 스케줄에서 빠져요. 허브는 답을 받자마자 스케줄을 다시 읽어요.
 - COMPONENTS와 멈춘 SPARE CAR는 보고 7일 뒤 다시 쓸 수 있어요. 고장 난 ENTRY의 CAR 3대는 REPAIR에 남아요.
 - REPAIR는 화면에서 고칠 수 없고 고장 신호로만 생겨요.
 
