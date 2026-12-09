@@ -1227,14 +1227,14 @@ document.querySelectorAll('[data-pit]').forEach((b) => b.addEventListener('click
 }));
 
 /* 로그인 */
-dash.onData(() => { const root = document.querySelector('.gd'); root.classList.toggle('need-login', A.status() === 'login'); root.classList.toggle('need-gate', A.status() === 'gate'); });
+dash.onData(() => { const root = document.querySelector('.gd'); root.classList.toggle('need-login', A.status() === 'login' || (window.gdWantLogin && !A.token())); root.classList.toggle('need-gate', A.status() === 'gate'); });
 (() => { let n = 0, t; const logo = document.getElementById('gate-logo');
   logo.addEventListener('click', () => { n++; clearTimeout(t); t = setTimeout(() => { n = 0; }, 2500);
     logo.classList.remove('is-tap'); void logo.offsetWidth; logo.classList.add('is-tap');
     if (n >= 5) { n = 0; A.enter(); } }); })();
 document.getElementById('login-form').addEventListener('submit', async (ev) => {
   ev.preventDefault(); const t = ev.target.elements.token.value.trim();
-  try { await A.login(t); ev.target.reset(); gdMsg('login-msg', ''); } catch (e) { gdMsg('login-msg', e.message, true); }
+  try { await A.login(t); window.gdWantLogin = false; document.querySelector('.gd').classList.toggle('need-login', A.status() === 'login'); gdHubToken().catch(() => {}); ev.target.reset(); gdMsg('login-msg', ''); } catch (e) { gdMsg('login-msg', e.message, true); }
 });
 document.getElementById('logout-btn').addEventListener('click', () => A.logout());
 /* 프로필 사진을 세 번 누르면 허브 토큰(워커·타워·에이전트에 넣는 값) 복사. 값은 V1 서버 설정 HUB_LUA_TOKEN, V1 로그인한 사람만 받음 */
@@ -1252,7 +1252,7 @@ gdHubToken().catch(() => {});   // 미리 받아 둠: 누르는 순간 바로 �
 document.getElementById('gd-avatar').addEventListener('click', async (ev) => {
   if (ev.detail !== 3) return;
   // 테스트 기간(OPEN_ACCESS)엔 로그인 없이 들어와 있어서 V1 토큰이 없어요: 로그인 칸을 한 번 보여 줌, 로그인 후 다시 세 번 누르면 복사
-  if (!A.token()) { document.querySelector('.gd').classList.add('need-login'); return gdToast('V1 로그인 후 다시 세 번 눌러 주세요'); }
+  if (!A.token()) { window.gdWantLogin = true; document.querySelector('.gd').classList.add('need-login'); return gdToast('V1 로그인 후 다시 세 번 눌러 주세요'); }
   let v; try { v = await gdHubToken(); } catch (e) { return gdToast(e.message); }
   try { await navigator.clipboard.writeText(v); gdToast('허브 토큰 복사됨'); } catch (e) { gdToast('복사 실패'); }
 });
