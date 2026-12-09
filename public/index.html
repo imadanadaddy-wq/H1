@@ -1520,7 +1520,7 @@ document.querySelectorAll('.gd-sim-go').forEach((b) => b.addEventListener('click
 document.querySelectorAll('.gd-sim-free').forEach((b) => b.addEventListener('click', () => {
   const names = gdChecked('sim-rows'); if (!names.length) return gdMsg('sim-msg', 'CAR를 먼저 체크해 주세요', true);
   const m = +b.dataset.m;
-  gdRun('sim-msg', async () => { const r = await A.free(names, m); return r.cars.length + '대 ' + (m ? '꺼짐 신호 끔 (' + b.textContent + ')' : '꺼짐 신호 다시 켬'); });
+  gdRun('sim-msg', async () => { const r = await A.free(names, m); return r.cars.length + '대 ' + (m ? '꺼짐 신호 끔 (' + b.textContent + ')' : '꺼짐 신호 다시 켬') + (r.refused && r.refused.length ? ' · REPAIR 중 ' + r.refused.length + '대는 안 됨' : ''); });
 }));
 
 /* ---------- SCORE ---------- */

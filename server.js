@@ -475,10 +475,15 @@ function setFree(names, minutes) {
   const m = int(minutes, 0, FREE_MAX_MIN, null);
   if (m == null) throw new Bad('시간(분)이 필요해요');
   if (!Array.isArray(names) || !names.length) throw new Bad('CAR를 골라 주세요');
-  const cars = byName('cars'), until = m ? new Date(Date.now() + m * 60000).toISOString() : null, done = [];
-  for (const n of names.slice(0, 500)) { const c = cars.get(str(n, 120)); if (c) { c.free_until = until; done.push(c.name); } }
+  const cars = byName('cars'), until = m ? new Date(Date.now() + m * 60000).toISOString() : null, done = [], refused = [];
+  for (const n of names.slice(0, 500)) {
+    const c = cars.get(str(n, 120)); if (!c) continue;
+    // 고장(REPAIR) 난 CAR는 손으로도 켜지 않아요: 같은 COMPONENTS로 또 달리게 돼요. 끄기(0분)는 언제나 돼요
+    if (until && inRepair(c)) { refused.push(c.name); continue; }
+    c.free_until = until; done.push(c.name);
+  }
   save('cars');
-  return { ok: true, cars: done, free_until: until };
+  return { ok: true, cars: done, free_until: until, ...(refused.length ? { refused, why: 'REPAIR 중인 CAR는 꺼짐 신호를 끌 수 없어요' } : {}) };
 }
 
 /* ---------- 고장 → 반려 → REPAIR ---------- */
@@ -501,7 +506,7 @@ function repairFault(faults) {
       const comp = (live[car] || {}).component;
       e = db.entries.find((x) => x.component === comp) || null;
     }
-    if (!e) { if (cars.get(car)) cars.get(car).repair = at; continue; }
+    if (!e) { if (cars.get(car)) Object.assign(cars.get(car), { repair: at, free_until: null }); continue; }
     const until = new Date(new Date(at).getTime() + REUSE_MS).toISOString();
     const comp = comps.get(e.component);
     const usedBy = new Set(todays.filter((s) => s.entry === e.name && s.kind === 'SPARE' && s.car).map((s) => s.car));
@@ -509,8 +514,9 @@ function repairFault(faults) {
     // 최근 7일 안에 이 COMPONENTS로 한 번이라도 달린 SPARE CAR 모두 (형, 2026-12-09)
     for (const [n, t] of Object.entries(used[e.component] || {})) if (now - t <= USED_MS && cars.get(n) && cars.get(n).spare) usedBy.add(n);
     if (e.spare) usedBy.delete(e.spare);
-    for (const n of [...e.cars, ...(e.spare ? [e.spare] : [])]) if (cars.get(n)) { cars.get(n).repair = at; cars.get(n).repair_until = null; }
-    for (const n of usedBy) { const c = cars.get(n); if (c) { c.repair = at; c.repair_until = until; } }
+    // 멈추는 CAR는 SIMULATION으로 꺼 둔 꺼짐 신호(free_until)도 함께 풀어요: 고장은 손으로 켠 RACER도 멈춰요
+    for (const n of [...e.cars, ...(e.spare ? [e.spare] : [])]) if (cars.get(n)) { cars.get(n).repair = at; cars.get(n).repair_until = null; cars.get(n).free_until = null; }
+    for (const n of usedBy) { const c = cars.get(n); if (c) { c.repair = at; c.repair_until = until; c.free_until = null; } }
     if (comp) comp.repair_until = until;
     const rec = { name: e.name, from_league: e.league || null, from_slot: e.slot || null, cars: e.cars, spare: e.spare || null, component: e.component,
       at, car, why, reuse_at: until, spares: [...usedBy] };

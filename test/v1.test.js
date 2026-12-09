@@ -57,6 +57,19 @@ test('고장 신호는 RACER 줄이 잘못돼도 처리돼요', async () => {
   assert.deepStrictEqual(r.j.repairs, ['E4']);
 });
 
+test('고장은 꺼짐 신호를 끈 RACER도 멈춰요, REPAIR 중인 CAR는 다시 못 꺼요', async () => {
+  await call('POST', '/api/cars/upsert', { rows: [{ name: 'f1' }, { name: 'f2' }, { name: 'f3' }, { name: 'fs', spare: true }] });
+  await call('POST', '/api/components/upsert', { rows: [{ line: '10.0.0.5:80:u:p' }] });
+  await call('POST', '/api/entries/upsert', { rows: [{ name: 'E5', league: '1', cars: ['f1', 'f2', 'f3'], spare: 'fs', component: '10.0.0.5:80:u:p' }] });
+  assert.deepStrictEqual((await call('POST', '/api/cars/free', { names: ['fs', 'f1'], minutes: 60 })).j.cars, ['fs', 'f1']);
+  await call('POST', '/api/feed', { rows: [], faults: [{ car: 'f2', t: Date.now() }] });
+  let all = (await call('GET', '/api/all')).j;
+  assert.ok(['f1', 'fs'].every((n) => !all.cars.find((c) => c.name === n).free_until));
+  const again = (await call('POST', '/api/cars/free', { names: ['fs'], minutes: 60 })).j;
+  assert.deepStrictEqual([again.cars, again.refused], [[], ['fs']]);
+  assert.deepStrictEqual((await call('POST', '/api/cars/free', { names: ['fs'], minutes: 0 })).j.cars, ['fs']);   // 끄기는 언제나
+});
+
 test('FINISH된 SPARE CAR는 스케줄에 안 들어가요 (SPARE 부족)', () => {
   const now = Date.UTC(2026, 11, 10, 12);
   const done = { name: 'sp', spare: true, perf: 22, speed: 22, safety: 22, perf_missions: 2, speed_missions: 2, safety_missions: 2, ready_at: '2026-12-01T00:00:00Z' };
