@@ -68,7 +68,7 @@
         if (r.status === 401) { localStorage.removeItem('v1-admin-token'); status = 'login'; raw = null; schedule(); throw new Error('login'); }
         if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
       })
-      .then((d) => { raw = d; derive(); status = 'ok'; schedule(); })
+      .then((d) => { raw = d; if (d && d.terms) window.V1Schedule.setTerms(d.terms); derive(); status = 'ok'; schedule(); })
       .catch((e) => { if (e.message !== 'login') { console.error(e); if (!raw) status = 'error'; } schedule(); });
   }
 

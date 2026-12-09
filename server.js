@@ -281,6 +281,14 @@ function setRegister(names, on) {
   if (changed) save('entries');
   return { ok: true, changed };
 }
+/* 기량마다 확인할 임무 수: 허브가 가진 임무 번호의 개수 (허브가 feed에 missions_each로 알려 줌). 단계 규칙(schedule.js TERMS)에 들어가요 */
+function termsFile() { return path.join(DATA_DIR, 'terms.json'); }
+function loadTerms() { try { V1Schedule.setTerms(JSON.parse(fs.readFileSync(termsFile(), 'utf8'))); } catch { /* 아직 없음: 기본 2 */ } }
+function noteTerms(n) {
+  if (!Number.isInteger(n) || n < 0 || n > 9 || V1Schedule.terms().missions_each === n) return;
+  V1Schedule.setTerms({ missions_each: n });
+  try { writeJson(termsFile(), { missions_each: n }); } catch { /* 다음에 다시 받음 */ }
+}
 function liveFile() { return path.join(DATA_DIR, 'live.json'); }
 // 저장하는 칸은 이것뿐이에요 (예전에 받은 다른 칸은 읽을 때 버려요)
 const LIVE_KEYS = ['name', 'matched', 'at', 'level', 'level_to', 'trait', 'state', 'state_label', 'activity', 'activity_label', 'stage', 'stage_label',
@@ -423,9 +431,16 @@ function forceStage(names, to) {
       const back = new Date(now - 72 * 3600 * 1000).toISOString();
       Object.assign(c, { perf: Math.max(c.perf || 1, 15), ready_at: c.ready_at && c.ready_at < back ? c.ready_at : back });
     }
-    if (to === 'FINAL DAY') Object.assign(c, { perf: Math.max(c.perf || 1, 20), speed: Math.max(c.speed || 1, 20), safety: Math.max(c.safety || 1, 20),
-      perf_missions: Math.max(c.perf_missions || 0, 2), speed_missions: Math.max(c.speed_missions || 0, 2), safety_missions: Math.max(c.safety_missions || 0, 2),
-      missions_done: Math.max(c.missions_done || 0, 6), ready_at: c.ready_at || new Date(now - 72 * 3600 * 1000).toISOString() });
+    const T = V1Schedule.terms(), mis = (k) => Math.max(c[k + '_missions'] || 0, T.missions_each);
+    if (to === 'NEXT') {              // 지금 키우는 기량을 마친 걸로: V1 값이 바뀌고, 허브는 V1이 보내는 다음 목표를 따라가요
+      const g = V1Schedule.goalOf(c, now);
+      if (g.stage === 'NEWBIE') Object.assign(c, { perf: Math.max(c.perf || 1, T.first), ready_at: c.ready_at || at });
+      else if (g.stage === 'CHALLENGE WEEK' && g.skill) Object.assign(c, { [g.skill]: Math.max(c[g.skill] || 1, T.target), [g.skill + '_missions']: mis(g.skill) });
+    }
+    if (to === 'FINAL DAY') Object.assign(c, { perf: Math.max(c.perf || 1, T.target), speed: Math.max(c.speed || 1, T.target), safety: Math.max(c.safety || 1, T.target),
+      perf_missions: mis('perf'), speed_missions: mis('speed'), safety_missions: mis('safety'),
+      ready_at: c.ready_at || new Date(now - T.wait_h * 3600 * 1000).toISOString() });
+    c.missions_done = Math.max(c.missions_done || 0, (c.perf_missions || 0) + (c.speed_missions || 0) + (c.safety_missions || 0));
     c.force = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), to, at };
     done.push(c.name);
   }
@@ -558,8 +573,9 @@ async function api(req, res, parts) {
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') {
     const sched = scheduleNow();
-    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage });
-    return sendHub(req, res, { ...db, schedule: sched });
+    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, terms: V1Schedule.terms() });
+    // 허브에는 CAR마다 단계와 목표를 정해서 보내요. 허브는 단계를 세지 않고 이대로 전달만 해요 (형, 2026-12-09)
+    return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched });
   }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
@@ -567,6 +583,7 @@ async function api(req, res, parts) {
   if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView(), garage });
   if (col === 'feed' && req.method === 'POST') {
     const body = await readJson(req);
+    if (body.missions_each != null) noteTerms(body.missions_each);
     const out = feed(body.rows || []);
     if (body.register) noteGarage(body.register);
     if (Array.isArray(body.faults) && body.faults.length) out.repairs = repairFault(body.faults);
@@ -604,6 +621,7 @@ function serveStatic(req, res, urlPath) {
 
 init();
 loadLive();
+loadTerms();
 loadScore();
 loadUsed();
 http.createServer((req, res) => {
