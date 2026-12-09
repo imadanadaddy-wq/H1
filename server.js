@@ -252,13 +252,13 @@ function remove(col, names) {
 const LIVE_MAX = 5000;
 const SKILLS = new Set(['perf', 'speed', 'safety']);
 let live = {};
-// 출전 준비 현황: 허브가 보내요 (cars = 준비 끝난 CAR, stuck = 준비 못 하는 CAR, left = 남은 수, hour / max = 이번 1시간 / 한도). 메모리에만 둬요 (허브가 30초마다 다시 보냄)
+// 출전 준비 현황: 허브가 보내요 (fitting = V1에서 바꾼 COMPONENTS를 아직 다는 중인 CAR, cars = 준비 끝난 CAR, stuck = 준비 못 하는 CAR, left = 남은 수, hour / max = 이번 1시간 / 한도). 메모리에만 둬요 (허브가 30초마다 다시 보냄)
 let garage = null;
 function noteGarage(g) {
   if (!g || typeof g !== 'object') return;
   const names = (v) => (Array.isArray(v) ? v.slice(0, 5000).map((x) => str(x, 120)).filter(Boolean) : []);
   const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);
-  garage = { at: new Date().toISOString(), cars: names(g.cars), stuck: names(g.stuck), left: n(g.left), hour: n(g.hour), max: n(g.max) };
+  garage = { at: new Date().toISOString(), cars: names(g.cars), stuck: names(g.stuck), fitting: names(g.fitting), left: n(g.left), hour: n(g.hour), max: n(g.max) };
 }
 function setRegister(names, on) {
   const want = new Set((Array.isArray(names) ? names : []).map((x) => str(x)));
