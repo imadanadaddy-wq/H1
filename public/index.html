@@ -226,7 +226,31 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-chip[data-v="CHALLENGE WEEK"] { color: #fff; border-color: var(--v1-accent); background: var(--v1-accent); }
 .gd .gd-chip[data-v="FINAL DAY"] { color: var(--v1-ok); border-color: rgba(52,211,153,.45); background: rgba(52,211,153,.12); }
 /* 접속 화면: 허브(HERV DASH) 접속 화면과 같은 로고 · 크기 · 빛 · 배경 */
-.gd .gd-gate { display: none; position: fixed; inset: 0; z-index: 100; place-items: center; background: radial-gradient(700px 420px at 50% 42%, rgba(138,66,218,.24), transparent 65%), #07080b; }
+.gd .gd-gate { display: none; position: fixed; inset: 0; z-index: 100; place-items: center; overflow: hidden;
+  background: radial-gradient(42vmax 30vmax at 50% 50%, rgba(138,66,218,.24), transparent 70%),
+    radial-gradient(60vmax 42vmax at 0% 0%, rgba(111,66,218,.13), transparent 70%), radial-gradient(60vmax 42vmax at 100% 100%, rgba(185,142,245,.11), transparent 70%),
+    radial-gradient(48vmax 34vmax at 100% 0%, rgba(138,66,218,.07), transparent 70%), radial-gradient(48vmax 34vmax at 0% 100%, rgba(138,66,218,.07), transparent 70%), #07080b; }
+.gd .gd-gate::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(16vmax 16vmax at 50% 50%, rgba(176,118,245,.24), transparent 70%); animation: v1breathe 6s ease-in-out infinite; }
+.gd .gd-gate::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.55) 100%); }
+.gd .gd-gate-logo { position: relative; z-index: 1; }
+/* 접속 화면 꾸밈: 떠다니는 빛 입자, 로고를 도는 얇은 고리, V1 LEAGUE 글자, 빛이 지나가는 선 */
+.gd .gd-gate-core { position: relative; z-index: 1; width: 128px; height: 128px; }
+.gd .gd-gate-ring { position: absolute; left: 50%; top: 50%; width: 230px; height: 230px; margin: -115px 0 0 -115px; border-radius: 50%; pointer-events: none;
+  border: 1px solid rgba(185,142,245,.16); border-top-color: rgba(205,170,255,.55); animation: v1spin 14s linear infinite; }
+.gd .gd-gate-ring.r2 { width: 300px; height: 300px; margin: -150px 0 0 -150px; border-color: rgba(185,142,245,.07); border-bottom-color: rgba(185,142,245,.35); animation-duration: 26s; animation-direction: reverse; }
+.gd .gd-gate-name { position: absolute; left: 50%; top: calc(100% + 108px); transform: translateX(-50%); white-space: nowrap; font-weight: 800; font-size: 13px; letter-spacing: .6em; padding-left: .6em;
+  color: rgba(214,190,255,.75); text-shadow: 0 0 18px rgba(138,66,218,.8); animation: v1fade 2.4s ease-out both; }
+.gd .gd-gate-line { position: absolute; left: 50%; top: calc(100% + 136px); width: 180px; height: 1px; margin-left: -90px; overflow: hidden; background: rgba(185,142,245,.14); }
+.gd .gd-gate-line i { position: absolute; top: 0; left: -40%; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, rgba(214,190,255,.9), transparent); animation: v1sweep 3.2s ease-in-out infinite; }
+.gd .gd-gate-dust { position: absolute; inset: 0; pointer-events: none; }
+.gd .gd-gate-dust i { position: absolute; bottom: -10px; border-radius: 50%; background: rgba(205,170,255,.8); box-shadow: 0 0 6px rgba(185,142,245,.9); opacity: 0; animation: v1rise linear infinite; }
+@keyframes v1spin { to { transform: rotate(360deg); } }
+@keyframes v1sweep { 0% { left: -40%; } 100% { left: 100%; } }
+@keyframes v1fade { from { opacity: 0; letter-spacing: 1.2em; } to { opacity: 1; } }
+@keyframes v1rise { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: var(--o, .5); } 85% { opacity: var(--o, .5); } 100% { transform: translate(var(--dx, 0), -105vh); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gd .gd-gate-ring, .gd .gd-gate-line i, .gd .gd-gate-dust i { animation: none; } }
+@keyframes v1breathe { 0%, 100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .gd .gd-gate::before { animation: none; } .gd .gd-gate-dust { display: none; } }
 .gd.need-gate .gd-gate { display: grid; }
 .gd.need-gate > :not(.gd-gate) { display: none !important; }
 .gd .gd-gate-logo { appearance: none; border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -389,7 +413,13 @@ html, body { margin: 0; background: #1A202E; }
   </div>
 
   <div class="gd-gate">
-    <button type="button" class="gd-gate-logo" id="gate-logo" aria-label="V1"><img src="/img/logo.png" alt="V1"></button>
+    <div class="gd-gate-dust" id="gate-dust" aria-hidden="true"></div>
+    <div class="gd-gate-core">
+      <i class="gd-gate-ring" aria-hidden="true"></i><i class="gd-gate-ring r2" aria-hidden="true"></i>
+      <button type="button" class="gd-gate-logo" id="gate-logo" aria-label="V1"><img src="/img/logo-gate.png" alt="V1" draggable="false"></button>
+      <div class="gd-gate-name" aria-hidden="true">V1 LEAGUE</div>
+      <div class="gd-gate-line" aria-hidden="true"><i></i></div>
+    </div>
   </div>
 
   <div class="gd-login">
@@ -1255,6 +1285,10 @@ document.querySelectorAll('[data-pit]').forEach((b) => b.addEventListener('click
   const f = document.getElementById(b.dataset.focus); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = f.matches('input,textarea') ? f : f.querySelector('input,textarea'); if (i) setTimeout(() => i.focus({ preventScroll: true }), 300); }
 }));
 
+/* 접속 화면 빛 입자 */
+(() => { const box = document.getElementById('gate-dust'); for (let k = 0; k < 42; k++) { const i = document.createElement('i'); const z = 1 + Math.random() * 2.2;
+  i.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;width:' + z.toFixed(1) + 'px;height:' + z.toFixed(1) + 'px;animation-duration:' + (14 + Math.random() * 22).toFixed(1) + 's;animation-delay:-' + (Math.random() * 36).toFixed(1) + 's;--dx:' + Math.round(Math.random() * 120 - 60) + 'px;--o:' + (.25 + Math.random() * .55).toFixed(2);
+  box.append(i); } })();
 /* 로그인 */
 dash.onData(() => { const root = document.querySelector('.gd'); root.classList.toggle('need-login', A.status() === 'login'); root.classList.toggle('need-gate', A.status() === 'gate'); });
 (() => { let n = 0, t; const logo = document.getElementById('gate-logo');
