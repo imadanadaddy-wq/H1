@@ -1287,7 +1287,8 @@ dash.draw('league-rows', (tb) => {
     const cnt = gdTd(es.length, 'gd-num'); if (es.length < 10 || es.length > 15) cnt.classList.add('gd-warn');
     const tr = gdTr([gdTd(gdLeagueTag(l)), cnt, gdTd(cars.filter((c) => c.league === l.league).length, 'gd-num')]);
     const td = document.createElement('td');
-    td.append(gdBtn('수정', () => { const f = document.getElementById('league-form'); gdFill(f, { no: l.no, brand: l.brand }); f.dataset.from = l.league; }),
+    td.append(gdBtn('다 켜기', () => gdRun('league-form-msg', async () => { const r = await A.launchLeague(l.no); return 'LEAGUE ' + r.league + ': 지금 차례인데 안 켜진 RACER를 허브가 바로 다 켜요 (스케줄은 그대로)'; })),
+      gdBtn('수정', () => { const f = document.getElementById('league-form'); gdFill(f, { no: l.no, brand: l.brand }); f.dataset.from = l.league; }),
       gdBtn('삭제', () => gdRun('league-form-msg', async () => { await A.remove('leagues', [l.league]); return l.label + ' 삭제. 소속 ENTRY는 리그 없음으로'; }), 'gd-btn-danger'));
     tr.appendChild(td); return tr;
   }));

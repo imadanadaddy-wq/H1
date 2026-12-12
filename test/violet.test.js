@@ -63,3 +63,11 @@ test('COMPONENTS 검사: V1이 요청을 남기면 허브가 checkReq로 읽고 
   assert.strictEqual((await call('GET', '/api/all?hub=1')).j.checkReq.length, 0);
   assert.strictEqual((await call('POST', '/api/components/check', { names: [] })).j.asked, comps.length);
 });
+
+test('LEAGUE 다 켜기: 허브가 /api/all?hub=1 launchReq로 받아요', async () => {
+  assert.strictEqual((await call('POST', '/api/leagues/launch', { league: '99' })).status, 400, '없는 리그');
+  const r = (await call('POST', '/api/leagues/launch', { league: '1' })).j;
+  assert.strictEqual(r.league, '1');
+  const all = (await call('GET', '/api/all?hub=1')).j;
+  assert.ok(all.launchReq.some((x) => x.league === '1' && x.t > 0));
+});
