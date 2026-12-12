@@ -4,6 +4,9 @@
 // 레벨링 모델 (형, 2026-12-12): 경주 구조(단계 · 목표 레벨 · 임무)는 끝. CAR마다 기량 하나를 계속 키우기만 해요.
 // ENTRY의 CAR 3대(3계정)가 하루 24시간을 3교대로 나눠 달려요. 8시간이 기준이지만 날마다 7~9시간 안에서 자유롭게 나누고,
 // 셋의 합은 늘 24시간이에요 (트랙이 비지 않아요). 예전 경주 모델은 archive/race-model/ 에 그대로 보관돼 있어요.
+// 3그룹 (형, 2026-12-12): CAR 600대 · COMPONENTS 200개 = ENTRY 200개. ENTRY의 A 자리 200대가 그룹 A, B가 그룹 B, C가 그룹 C.
+// 그룹 A가 TERMS.start(UTC 시)쯤 시작하고, 그다음 B, C 순서로 이어 달려요. ENTRY마다 교대 길이는 날마다 7~9시간에서 달라서,
+// 교대가 바뀌는 시각이 ENTRY마다 조금씩 흩어져요 (200대가 같은 순간에 한꺼번에 바뀌지 않게).
 (function (root) {
   const H = 3600 * 1000;
   const SKILLS = ['perf', 'speed', 'safety'];
@@ -11,13 +14,15 @@
   const SHIFT = { base: 8, min: 7, max: 9 };
   /* skill = 계속 키우는 기량 하나 (PART에서 바꿀 수 있어요, terms.json에 저장).
      missionsEach는 허브가 알려 주는 값이라 받아만 둬요 (레벨링 모델에서는 쓰지 않음) */
-  const TERMS = { skill: 'perf', missionsEach: 2 };
+  const TERMS = { skill: 'perf', start: 0, missionsEach: 2 };
+  const GROUPS = ['A', 'B', 'C'];
   function setTerms(t) {
     if (!t) return;
     const n = Number(t.missions_each); if (Number.isInteger(n) && n >= 0 && n <= 9) TERMS.missionsEach = n;
     if (SKILLS.includes(t.skill)) TERMS.skill = t.skill;
+    const st = Number(t.start); if (t.start != null && t.start !== '' && Number.isInteger(st) && st >= 0 && st <= 23) TERMS.start = st;
   }
-  function terms() { return { mode: 'leveling', skill: TERMS.skill, shift: { ...SHIFT }, missions_each: TERMS.missionsEach }; }
+  function terms() { return { mode: 'leveling', skill: TERMS.skill, start: TERMS.start, groups: GROUPS.slice(), shift: { ...SHIFT }, missions_each: TERMS.missionsEach }; }
   /* 단계는 없어요: ENTRY의 CAR는 모두 LEVELING, SPARE CAR는 SPARE */
   function stageOf(c) { return c && c.spare ? 'SPARE' : 'LEVELING'; }
   /* 허브에 보내는 할 일: 정해진 기량 하나를 목표 레벨 없이 계속 키워요 */
@@ -31,7 +36,6 @@
     return function () { h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
   }
   const q = (h) => Math.round(h * 12) / 12; /* 5분 단위 */
-  const dist = (a, b) => { const d = Math.abs(a - b) % 24; return Math.min(d, 24 - d); };
 
   /* 세 교대 길이: 하나하나 SHIFT.min~max, 합 24. 가운데(8시간)가 많이 나오는 랜덤 */
   function lengths(R) {
@@ -46,22 +50,13 @@
   /* 한 ENTRY의 하루: crew = [{c, letter}] 3자리 (c가 없으면 그 자리는 비어 있음 → SPARE 또는 SPARE 부족) */
   function buildEntry(entry, crew, spare, day) {
     const R = seeded(entry + '|' + day);
-    /* 선호 시작 시각(UTC)에 가장 가깝게 교대 순서를 정해요 */
-    const perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
     const len = lengths(R);
-    let best = perms[0], bestCost = Infinity;
-    for (const p of perms) {
-      /* 첫 교대는 첫 RACER의 선호 시각에 시작해요. 나머지 RACER가 자기 선호 시각에서 얼마나 먼지 더해서 비교 */
-      const first = crew[p[0]].c;
-      let t = first ? first.preferred_start || 0 : 0, cost = 0;
-      p.forEach((i) => { const o = crew[i]; if (o.c) cost += dist(t, o.c.preferred_start || 0); t += len[i]; });
-      if (cost < bestCost) { bestCost = cost; best = p; }
-    }
-    const lead = crew[best[0]].c;
-    let t = q((((lead ? lead.preferred_start || 0 : 0) + (R() - 0.5)) % 24 + 24) % 24);
+    /* 순서는 늘 그룹 A → B → C. 그룹 A는 TERMS.start쯤 (ENTRY마다 ±30분) 시작 */
+    const best = [0, 1, 2];
+    let t = q(((TERMS.start + (R() - 0.5)) % 24 + 24) % 24);
     const out = []; let spareUsed = false;
     best.forEach((i, k) => {
-      const o = crew[i], h = len[i], s0 = q(((t % 24) + 24) % 24) % 24, row = { entry, start: s0, end: s0 + h, hours: h, shift: k + 1, slot: o.letter };
+      const o = crew[i], h = len[i], s0 = q(((t % 24) + 24) % 24) % 24, row = { entry, start: s0, end: q(s0 + h), hours: h, shift: k + 1, slot: o.letter };
       if (o.c) out.push({ ...row, car: o.c.car, letter: o.letter, kind: '러닝', why: '교대 ' + (k + 1) });
       else if (spare && !spareUsed) { spareUsed = true; out.push({ ...row, car: spare.car, letter: 'S', kind: 'SPARE', why: o.letter + ' 자리를 자기 ENTRY의 COMPONENTS로 대신' }); }
       else out.push({ ...row, car: null, letter: 'S', kind: 'SPARE 부족', why: o.letter + ' 자리가 비어 있어요' });
@@ -96,6 +91,6 @@
     });
     return out.sort((x, y) => x.start - y.start);
   }
-  const api = { stageOf, goalOf, setTerms, terms, compStatus, build, blocks, SHIFT, SKILLS };
+  const api = { stageOf, goalOf, setTerms, terms, compStatus, build, blocks, SHIFT, SKILLS, GROUPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.V1Schedule = api;
 })(this);

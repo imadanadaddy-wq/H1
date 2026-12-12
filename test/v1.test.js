@@ -98,8 +98,8 @@ const H = 3600e3, DAY = Date.UTC(2026, 11, 10, 1);
 const racer = (name, extra) => Object.assign({ name, perf: 1, speed: 1, safety: 1, preferred_start: 0 }, extra);
 const crewOf = (prefs) => prefs.map((p, i) => racer('r' + i, { preferred_start: p }));
 const cover = (rows) => {   /* 하루(0~24시)를 몇 시간 덮는지, 겹침 없이 */
-  const segs = []; rows.forEach((r) => { const a = ((r.start % 24) + 24) % 24, len = r.end - r.start; if (a + len <= 24) segs.push([a, a + len]); else { segs.push([a, 24]); segs.push([0, a + len - 24]); } });
-  segs.sort((x, y) => x[0] - y[0]); let t = 0, end = 0; segs.forEach(([a, b]) => { assert.ok(a >= end - 1e-6, '교대가 겹치면 안 돼요'); t += b - a; end = b; }); return t;
+  const segs = []; rows.forEach((r) => { const a = ((r.start % 24) + 24) % 24, len = r.end - r.start; if (a + len <= 24 + 1e-9) segs.push([a, a + len]); else { segs.push([a, 24]); segs.push([0, a + len - 24]); } });
+  segs.sort((x, y) => x[0] - y[0]); let t = 0, end = 0; segs.forEach(([a, b]) => { assert.ok(a >= end - 1e-6, '교대가 겹치면 안 돼요 ' + JSON.stringify(segs)); t += b - a; end = b; }); return t;
 };
 test('CAR 3대가 24시간을 3교대로 빈틈없이 나눠요 (한 교대 7~9시간, 날마다 달라짐)', () => {
   const seen = new Set();
@@ -114,11 +114,28 @@ test('CAR 3대가 24시간을 3교대로 빈틈없이 나눠요 (한 교대 7~9�
   }
   assert.ok(seen.size > 10, '교대 길이가 날마다 바뀌어요');
 });
-test('교대 순서는 선호 시작 시각을 따라가요', () => {
-  const s = V1Schedule.build(crewOf([16, 0, 8]), [{ name: 'E', cars: ['r0', 'r1', 'r2'] }], DAY);
-  const start = (l) => s.find((r) => r.letter === l).start;
+test('3그룹: 그룹 A가 정한 시각쯤 시작하고 B, C가 이어 달려요 (ENTRY마다 조금씩 흩어짐)', () => {
   const near = (a, b) => { const d = Math.abs(a - b) % 24; return Math.min(d, 24 - d); };
-  assert.ok(near(start('B'), 0) <= 1.5 && near(start('C'), 8) <= 3 && near(start('A'), 16) <= 4.5, JSON.stringify(s.map((r) => [r.letter, r.start])));
+  for (const st of [0, 13]) {
+    V1Schedule.setTerms({ start: st });
+    const starts = new Set();
+    for (let i = 0; i < 50; i++) {
+      const s = V1Schedule.build(crewOf([5, 5, 5]), [{ name: 'E' + i, cars: ['r0', 'r1', 'r2'] }], DAY);
+      const r = (l) => s.find((x) => x.letter === l);
+      assert.ok(near(r('A').start, st) <= 0.5 + 1e-9, 'A ' + r('A').start);
+      assert.ok(near(r('B').start, (r('A').start + r('A').hours) % 24) < 1e-6 && near(r('C').start, (r('B').start + r('B').hours) % 24) < 1e-6);
+      starts.add(r('B').start.toFixed(2));
+    }
+    assert.ok(starts.size > 10, '교대 바뀌는 시각이 ENTRY마다 흩어져요');
+  }
+  V1Schedule.setTerms({ start: 0 });
+});
+test('600대 · 200개를 넣으면 ENTRY 200개 스케줄이 나와요 (그룹마다 200대)', () => {
+  const cars = Array.from({ length: 600 }, (_, i) => racer('c' + i));
+  const ents = Array.from({ length: 200 }, (_, i) => ({ name: 'E' + i, cars: ['c' + 3 * i, 'c' + (3 * i + 1), 'c' + (3 * i + 2)] }));
+  const s = V1Schedule.build(cars, ents, DAY);
+  assert.strictEqual(s.length, 600);
+  ['A', 'B', 'C'].forEach((L) => assert.strictEqual(s.filter((r) => r.letter === L).length, 200));
 });
 test('CAR가 빠지면 SPARE CAR가 그 교대를 대신, SPARE도 없으면 SPARE 부족', () => {
   const cars = crewOf([0, 8, 16]).concat([racer('sp', { spare: true })]);
@@ -141,15 +158,16 @@ test('예전 경주 단계 값이 남아 있어도 모두 레벨링이에요 (FI
 });
 test('키우는 기량은 PART에서 바꾸고, 허브 goal에 그대로 가요. 예전 데이터 칸은 지우지 않아요', async () => {
   await call('POST', '/api/cars/upsert', { rows: [{ name: 'k1', perf: 22, perf_missions: 2, ready_at: '2026-11-01T00:00:00Z' }] });
-  assert.strictEqual((await call('POST', '/api/terms/skill', { skill: 'nope' })).status, 400);
-  assert.strictEqual((await call('POST', '/api/terms/skill', { skill: 'speed' })).status, 200);
+  assert.strictEqual((await call('POST', '/api/terms/set', { skill: 'nope' })).status, 400);
+  assert.strictEqual((await call('POST', '/api/terms/set', { start: 24 })).status, 400);
+  assert.strictEqual((await call('POST', '/api/terms/set', { skill: 'speed', start: 6 })).status, 200);
   const hub = await (await fetch(base + '/api/all?hub=1')).json();
   const k1 = hub.cars.find((c) => c.name === 'k1');
   assert.deepStrictEqual(k1.goal, { stage: 'LEVELING', skill: 'speed', level: null, missions: 0 });
-  assert.strictEqual(hub.terms.skill, 'speed');
+  assert.strictEqual(hub.terms.skill, 'speed'); assert.strictEqual(hub.terms.start, 6);
   assert.strictEqual(k1.perf_missions, 2); assert.strictEqual(k1.ready_at, '2026-11-01T00:00:00.000Z');
   const f = await call('POST', '/api/cars/force', { names: ['k1'], to: 'NEWBIE' });
   assert.strictEqual(f.status, 200);
   assert.strictEqual((await call('POST', '/api/cars/force', { names: ['k1'], to: 'READY' })).status, 400);
-  await call('POST', '/api/terms/skill', { skill: 'perf' });
+  await call('POST', '/api/terms/set', { skill: 'perf', start: 0 });
 });

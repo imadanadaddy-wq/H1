@@ -233,6 +233,15 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-chip[data-ph="next"] { color: var(--v1-warn); border-color: rgba(245,176,65,.45); background: rgba(245,176,65,.1); }
 .gd .gd-shift { font-variant-numeric: tabular-nums; color: var(--v1-muted); font-size: 12.5px; }
 .gd .gd-shift b { color: var(--v1-fg); font-weight: 600; margin-right: 6px; }
+.gd #main-groups { margin-bottom: var(--cds-gap-lg); }
+.gd .gd-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.gd .gd-grp { border: 1px solid var(--v1-line); border-radius: 12px; padding: 12px 14px; background: var(--v1-bg); }
+.gd .gd-grp.is-on { border-color: var(--v1-accent); box-shadow: 0 0 0 1px var(--v1-accent) inset; }
+.gd .gd-grp h3 { margin: 0 0 6px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.gd .gd-grp h3 i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.gd .gd-grp h3 em { font-style: normal; font-size: 11px; color: #fff; background: var(--v1-accent); border-radius: 99px; padding: 1px 8px; }
+.gd .gd-grp b { font-size: 1.5rem; font-weight: 800; }
+.gd .gd-grp div { color: var(--v1-muted); font-size: 12.5px; margin-top: 4px; }
 .gd .gd-skillsel { display: inline-flex; align-items: center; gap: 8px; color: var(--v1-muted); font-size: var(--cds-font-size-caption); }
 /* 접속 화면: 허브(HERV DASH) 접속 화면과 같은 로고 · 크기 · 빛 · 배경 */
 .gd .gd-gate { display: none; position: fixed; inset: 0; z-index: 100; place-items: center; overflow: hidden;
@@ -451,6 +460,11 @@ html, body { margin: 0; background: #1A202E; }
       <div class="gd-card is-link" data-go="score" title="SCORE 탭 열기"><div class="gd-sum-k">점수 합계</div><div class="gd-sum-v" data-draw="sum-score">—</div><div class="gd-sum-n" data-draw="sum-score-n">—</div></div>
     </div>
 
+    <div class="gd-card" id="main-groups">
+      <div class="gd-prog-head"><h2>3그룹</h2><span class="gd-meta" data-draw="groups-meta">—</span></div>
+      <div class="gd-groups" data-draw="groups"></div>
+    </div>
+
     <div class="gd-card" id="main-progress">
       <div class="gd-prog-head"><h2 data-draw="prog-title">레벨</h2><span class="gd-meta" data-draw="prog-meta">—</span></div>
       <div class="gd-prog-bar" data-draw="prog-bar"></div>
@@ -524,16 +538,19 @@ html, body { margin: 0; background: #1A202E; }
           <select class="dash-select" id="skill-select" data-draw="skill-select" aria-label="키우는 기량">
             <option value="perf">퍼포먼스</option><option value="speed">스피드</option><option value="safety">안전</option>
           </select>
+        </label>
+        <label class="gd-skillsel">그룹 A 시작 (UTC)
+          <select class="dash-select" id="start-select" data-draw="start-select" aria-label="그룹 A 시작 시각"></select>
           <span class="gd-msg" id="skill-msg"></span>
         </label>
       </div>
-      <p class="gd-sub">단계도 목표 레벨도 없이, 모든 RACER가 기량 하나를 계속 키워요. ENTRY마다 트랙이 하나라 CAR 3대(A·B·C)가 24시간을 3교대로 나눠 달려요. 8시간이 기준이고, 날마다 한 교대가 7~9시간 사이에서 자유롭게 정해져요. 셋을 더하면 늘 24시간이라 트랙이 비지 않아요. 교대 순서는 RACER마다 정한 선호 시작 시각(UTC)에 가깝게 맞춰요. CAR가 REPAIR 등으로 빠지면 그 교대는 그 ENTRY 전용 SPARE CAR가 같은 COMPONENTS로 대신 달리고, SPARE도 없으면 SPARE 부족으로 보여요.</p>
+      <p class="gd-sub">단계도 목표 레벨도 없이, 모든 RACER가 기량 하나를 계속 키워요. ENTRY마다 트랙이 하나라 CAR 3대가 24시간을 3교대로 나눠 달려요. ENTRY의 A 자리 CAR가 모두 그룹 A, B는 그룹 B, C는 그룹 C예요 (CAR 600대 · COMPONENTS 200개면 그룹마다 200대). 그룹 A가 정한 시각쯤 시작하고 B, C가 이어 달려요. 8시간이 기준이고, 날마다 ENTRY마다 한 교대가 7~9시간 사이에서 자유롭게 정해져서 교대 바뀌는 시각이 조금씩 흩어져요. 셋을 더하면 늘 24시간이라 트랙이 비지 않아요. CAR가 REPAIR 등으로 빠지면 그 교대는 그 ENTRY 전용 SPARE CAR가 같은 COMPONENTS로 대신 달리고, SPARE도 없으면 SPARE 부족으로 보여요.</p>
       <div class="gd-part-status" data-draw="part-status"></div>
       <p class="gd-meta" data-draw="track-sum"></p>
       <div class="gd-card gd-trk-card">
         <div class="gd-trk" data-draw="track"></div>
         <div class="gd-trk-legend">
-          <span style="--c: var(--trk-a)">A</span><span style="--c: var(--trk-b)">B</span><span style="--c: var(--trk-c)">C</span><span style="--c: var(--trk-s)">SPARE가 대신</span>
+          <span style="--c: var(--trk-a)">그룹 A</span><span style="--c: var(--trk-b)">그룹 B</span><span style="--c: var(--trk-c)">그룹 C</span><span style="--c: var(--trk-s)">SPARE가 대신</span>
           <span class="lg-gap">SPARE 부족</span><span class="lg-now">지금</span>
         </div>
       </div>
@@ -610,7 +627,7 @@ html, body { margin: 0; background: #1A202E; }
       <div class="gd-row gd-mt">
         <input class="gd-input gd-search" id="car-search" placeholder="이름 · 서버 · ENTRY 검색">
         <select class="dash-select" id="car-filter" aria-label="묶음 상태">
-          <option value="">전체</option><option value="free">ENTRY 없음</option><option value="used">ENTRY 있음</option><option value="spare">SPARE</option>
+          <option value="">전체</option><option value="free">ENTRY 없음</option><option value="used">ENTRY 있음</option><option value="spare">SPARE</option><option value="gA">그룹 A</option><option value="gB">그룹 B</option><option value="gC">그룹 C</option>
         </select>
         <span class="gd-meta" data-draw="car-count">—</span>
         <span class="gd-meta" data-draw="car-feed">—</span>
@@ -680,12 +697,13 @@ html, body { margin: 0; background: #1A202E; }
         </div>
         <div class="gd-card">
           <h2>ENTRY 자동으로 만들기</h2>
-          <p class="gd-sub">ENTRY가 없는 CAR를 넣은 순서대로 3대씩, 남은 COMPONENTS를 1개씩, SPARE CAR를 1대씩 붙여서 한 번에 만들어요 (CAR 4대 = ENTRY 1개). SPARE CAR가 모자라면 남은 CAR가 SPARE가 돼요.</p>
+          <p class="gd-sub">ENTRY가 없는 CAR를 넣은 순서대로 3대씩 (A · B · C = 그룹 A · B · C), 남은 COMPONENTS를 1개씩 붙여서 한 번에 만들어요. CAR 600대 + COMPONENTS 200개면 ENTRY 200개예요. SPARE CAR로 등록해 둔 CAR가 있으면 1대씩 붙고, 아래를 켜면 SPARE가 모자랄 때 남은 CAR도 SPARE로 붙여요 (그러면 CAR 4대 = ENTRY 1개).</p>
           <form id="auto-form" class="gd-form">
             <label>이름 앞부분<input class="gd-input" name="prefix" value="ENTRY-"></label>
             <label>시작 번호<input class="gd-input" name="start" type="number" min="1" value="1"></label>
             <label>최대 개수<input class="gd-input" name="max" type="number" min="1" placeholder="가능한 만큼"></label>
             <label>리그<select class="dash-select gd-league-select" name="league" data-draw="league-opts-b"></select></label>
+            <label class="gd-check gd-span"><input type="checkbox" name="usecars" data-draw="auto-usecars"> SPARE가 모자라면 남은 CAR를 SPARE로 붙이기</label>
             <p class="gd-meta gd-span" data-draw="auto-possible">—</p>
             <div class="gd-row gd-span"><button class="gd-btn gd-btn-primary" type="submit">+ ENTRY 자동으로 만들기</button><button class="gd-btn" type="button" id="auto-spare">SPARE 없는 ENTRY에 SPARE CAR 붙이기</button><span class="gd-msg" id="auto-msg"></span></div>
             <p class="gd-meta gd-span" data-draw="auto-spare-possible">—</p>
@@ -861,6 +879,29 @@ document.getElementById('skill-select').addEventListener('change', (ev) => {
   if (!window.confirm('모든 RACER가 키우는 기량을 ' + GD_SKILL_NAME[v] + '(으)로 바꿀까요? 허브가 곧 따라가요.')) { ev.target.value = gdSkillKey(); return; }
   gdRun('skill-msg', async () => { await A.setSkill(v); return GD_SKILL_NAME[v] + '(으)로 바꿨어요'; });
 });
+dash.draw('start-select', (sel) => {
+  if (!sel.options.length) for (let h = 0; h < 24; h++) sel.append(new Option(String(h).padStart(2, '0') + ':00', String(h)));
+  if (document.activeElement !== sel) sel.value = String(((dash.data('terms').data || [])[0] || {}).start || 0);
+});
+document.getElementById('start-select').addEventListener('change', (ev) => {
+  const v = Number(ev.target.value);
+  if (!window.confirm('그룹 A가 ' + String(v).padStart(2, '0') + ':00 UTC쯤 시작하게 바꿀까요? 오늘 교대 시각이 모두 바뀌어요.')) { dash.draw('start-select'); return; }
+  gdRun('skill-msg', async () => { await A.setStart(v); return '그룹 A ' + String(v).padStart(2, '0') + ':00 UTC로 바꿨어요'; });
+});
+/* MAIN 3그룹: ENTRY의 A · B · C 자리 = 그룹 A · B · C */
+dash.draw('groups-meta', (el) => { const t = (dash.data('terms').data || [])[0] || {}; const st = t.start || 0;
+  el.textContent = '그룹 A ' + gdHM(st) + '쯤 → B ' + gdHM(st + 8) + '쯤 → C ' + gdHM(st + 16) + '쯤 (UTC, 한 교대 7~9시간) · 키우는 기량 ' + GD_SKILL_NAME[gdSkillKey()]; });
+dash.draw('groups', (el) => { const cd = dash.data('cars'), sd = dash.data('schedule'); if (cd.status !== 'ok' || sd.status !== 'ok') return el.replaceChildren();
+  const h = gdNowH();
+  el.replaceChildren(...['A', 'B', 'C'].map((L) => {
+    const cs = cd.data.filter((c) => c.group === L);
+    const shiftOn = sd.data.filter((r) => r.slot === L && r.car && gdOn(r, h)).length;
+    const lv = cs.map(gdLv); const avg = lv.length ? Math.round((lv.reduce((a, v) => a + v, 0) / lv.length) * 10) / 10 : '—';
+    const box = gdEl('div', 'gd-grp' + (shiftOn && shiftOn * 2 >= cs.length ? ' is-on' : ''));
+    const hd = gdEl('h3'); const i = gdEl('i'); i.style.setProperty('--c', GD_LETTER_C[L]); hd.append(i, '그룹 ' + L); if (shiftOn && shiftOn * 2 >= cs.length) hd.append(gdEl('em', '', '지금 교대'));
+    const big = gdEl('b', '', String(cs.length)); big.append(gdEl('small', '', ' 대'));
+    box.append(hd, big, gdEl('div', '', '지금 교대 ' + shiftOn + ' · 러닝 ' + cs.filter((c) => c.run === 'run').length + ' · 끊김 ' + cs.filter((c) => c.run === 'lost').length), gdEl('div', '', '평균 레벨 ' + avg));
+    return box; })); });
 dash.draw('part-level-h', (el) => { el.textContent = '레벨 A · B · C (' + GD_SKILL_NAME[gdSkillKey()] + ')'; });
 dash.draw('part-standings', (tb) => {
   const cd = dash.data('cars'); const cars = cd.status === 'ok' ? cd.data : []; const carMap = new Map(cars.map((c) => [c.car, c]));
@@ -934,7 +975,7 @@ dash.draw('track', (el) => {
   });
   el.replaceChildren(...kids);
 });
-setInterval(() => { if (!document.hidden) ['track', 'part-standings', 'entry-grid'].forEach((n) => dash.draw(n)); }, 60000);
+setInterval(() => { if (!document.hidden) ['track', 'part-standings', 'entry-grid', 'groups'].forEach((n) => dash.draw(n)); }, 60000);
 
 function gdSkill(v, active, max) {
   const wrap = document.createElement('span'); wrap.className = 'gd-skill';
@@ -978,7 +1019,7 @@ const gdCarView = () => {
   const d = dash.data('cars'); if (d.status !== 'ok') return [];
   const q = (document.getElementById('car-search').value || '').toLowerCase(); const f = document.getElementById('car-filter').value;
   return d.data.filter((c) => (!q || [c.car, c.server, c.entry].some((v) => v && String(v).toLowerCase().includes(q)))
-    && (!f || (f === 'free' ? !c.entry && !c.spare : f === 'spare' ? c.spare : !!c.entry)));
+    && (!f || (f === 'free' ? !c.entry && !c.spare : f === 'spare' ? c.spare : f[0] === 'g' ? c.group === f[1] : !!c.entry)));
 };
 dash.draw('car-count', (el) => { const d = dash.data('cars'); el.textContent = d.status === 'ok' ? gdCarView().length + ' / ' + d.data.length + '대' : '—'; });
 /* LIVE: HERV DASH가 받은 hello / report (이름은 HERV DASH가 바꿔서 보냄) */
@@ -1087,18 +1128,21 @@ const gdEntryView = () => {
 };
 dash.draw('entry-count', (el) => { const d = dash.data('entries'); el.textContent = d.status === 'ok' ? gdEntryView().length + ' / ' + d.data.length + '개' : '—'; });
 /* 자동 묶기: CAR 3대 (SPARE 아님) + COMPONENTS 1개 + SPARE CAR 1대 (SPARE가 모자라면 남은 CAR) */
+/* 기본: CAR 3대 + COMPONENTS 1개 (SPARE CAR로 등록한 CAR가 있으면 1대씩). useCars를 켜면 SPARE가 모자랄 때 남은 CAR도 SPARE로 (CAR 4대 = ENTRY) */
+const gdUseCars = () => { const b = document.querySelector('#auto-form [name="usecars"]'); return !!(b && b.checked); };
 function gdAutoPlan(maxN) {
-  const cars = (dash.data('cars').data || []).filter((c) => !c.entry && !c.repair);
+  const cars = (dash.data('cars').data || []).filter((c) => !c.entry && !c.repair), useCars = gdUseCars();
   const plain = cars.filter((c) => !c.spare).map((c) => c.car), spares = cars.filter((c) => c.spare).map((c) => c.car);
   const comps = (dash.data('components').data || []).filter((p) => !p.entry && !p.repair).map((p) => p.component);
-  let n = 0; while (n < comps.length && (n + 1) * 3 + Math.max(0, n + 1 - spares.length) <= plain.length && (maxN == null || n < maxN)) n++;
-  const crew = plain.slice(0, n * 3), extra = plain.slice(n * 3);
+  let n = 0; while (n < comps.length && (n + 1) * 3 + (useCars ? Math.max(0, n + 1 - spares.length) : 0) <= plain.length && (maxN == null || n < maxN)) n++;
+  const crew = plain.slice(0, n * 3), extra = useCars ? plain.slice(n * 3) : [];
   return { n, plain: plain.length, spares: spares.length, comps: comps.length,
-    rows: Array.from({ length: n }, (_, i) => ({ cars: crew.slice(i * 3, i * 3 + 3), component: comps[i], spare: i < spares.length ? spares[i] : extra[i - spares.length] })) };
+    rows: Array.from({ length: n }, (_, i) => ({ cars: crew.slice(i * 3, i * 3 + 3), component: comps[i], spare: (i < spares.length ? spares[i] : extra[i - spares.length]) || null })) };
 }
+document.querySelector('#auto-form [name="usecars"]').addEventListener('change', () => dash.draw('auto-possible'));
 dash.draw('auto-possible', (el) => {
   const p = gdAutoPlan();
-  el.textContent = 'ENTRY 없는 CAR ' + p.plain + '대, SPARE CAR ' + p.spares + '대, COMPONENTS ' + p.comps + '개 → 지금 ' + p.n + '개 만들 수 있어요';
+  el.textContent = 'ENTRY 없는 CAR ' + p.plain + '대, SPARE CAR ' + p.spares + '대, COMPONENTS ' + p.comps + '개 → 지금 ENTRY ' + p.n + '개 (그룹마다 ' + p.n + '대) 만들 수 있어요';
 });
 function gdSparePlan() {
   const cars = (dash.data('cars').data || []).filter((c) => !c.entry && !c.repair);
@@ -1150,7 +1194,7 @@ document.getElementById('auto-form').addEventListener('submit', (ev) => {
   gdRun('auto-msg', async () => {
     const plan = gdAutoPlan(f.elements.max.value ? Number(f.elements.max.value) : null);
     const existing = new Set((dash.data('entries').data || []).map((e) => e.entry));
-    if (plan.n < 1) throw new Error('묶을 CAR 4대 (3대 + SPARE 1대)와 COMPONENTS 1개가 부족해요');
+    if (plan.n < 1) throw new Error('묶을 CAR 3대' + (gdUseCars() ? ' (+ SPARE 1대)' : '') + '와 COMPONENTS 1개가 부족해요');
     const rows = []; let num = Number(f.elements.start.value) || 1;
     for (const r of plan.rows) {
       let name; do { name = f.elements.prefix.value + String(num++).padStart(3, '0'); } while (existing.has(name));

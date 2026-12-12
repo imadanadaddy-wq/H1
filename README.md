@@ -6,6 +6,8 @@ V1 리그 운영 대시보드 (MAIN / LIVE / SCORE / PART / PIT / REPAIR / SIMUL
 - 경주 구조(NEWBIE → READY → CHALLENGE WEEK → FINAL DAY, 목표 레벨 22, 임무)는 끝났어요. 단계도 목표 레벨도 시험도 없이, 모든 RACER가 **기량 하나를 계속** 키워요. 어느 기량인지는 PART 트랙 위 "키우는 기량"에서 정해요 (기본 퍼포먼스, `terms.json`에 저장).
 - ENTRY의 CAR 3대(3계정)가 하루 24시간(UTC)을 **3교대**로 나눠 달려요. 8시간이 기준이고, 날마다 한 교대가 7~9시간 사이에서 정해져요. 셋의 합은 늘 24시간이라 트랙이 비지 않아요. 교대 순서는 CAR마다 정한 선호 시작 시각(UTC)에 가깝게.
 - SPARE CAR: ENTRY의 CAR가 REPAIR 등으로 빠지면 그 교대를 같은 COMPONENTS로 대신 달려요. SPARE도 없으면 SPARE 부족.
+- 3그룹 (형, 2026-12-12): CAR 600대 + COMPONENTS 200개 → ENTRY 200개 (PIT ENTRY 자동으로 만들기, 기본은 CAR 3대 + COMPONENTS 1개). ENTRY의 A 자리 200대 = 그룹 A, B = 그룹 B, C = 그룹 C. 그룹 A가 PART의 "그룹 A 시작 (UTC)"쯤(ENTRY마다 ±30분) 시작하고 B, C가 이어 달려요. MAIN의 3그룹 카드에서 그룹마다 지금 교대 · 러닝 · 끊김 · 평균 레벨을 봐요.
+- 설정 API: `POST /api/terms/set` `{ "skill"?: "perf" | "speed" | "safety", "start"?: 0~23 }`
 - 예전 경주 모델은 `archive/race-model/`에 그대로 보관돼 있어요 (쓰이지 않음, 되돌리는 법은 그 폴더 README). 저장 데이터 모양은 같아서, CAR의 임무 · ready_at 같은 경주 칸도 지우지 않고 그대로 둬요.
 
 ## 구조
@@ -74,7 +76,7 @@ RACER를 새 슬롯에서 처음부터 키우게 하고(기량 · 성격을 1로
 - `GET /api/all` : 전체 (+ `live`, `schedule`)
 - `POST /api/feed` `{ "rows": [...], "faults": [...] }` : 허브가 보내는 RACER 줄과 고장 신호 · `GET /api/live` · `GET /api/now` · `GET /api/schedule`
 - `POST /api/cars/force` `{ "names", "to": "NEWBIE" }` (새 슬롯) · `POST /api/cars/free` `{ "names", "minutes" }` : SIMULATION
-- `GET /api/terms` · `POST /api/terms/skill` `{ "skill": "perf" | "speed" | "safety" }` : 키우는 기량
+- `GET /api/terms` · `POST /api/terms/set` `{ "skill", "start" }` : 키우는 기량 · 그룹 A 시작 시각
 - `GET /api/<컬렉션>` : leagues, cars, components, entries
 - `POST /api/<컬렉션>/upsert` `{ "rows": [...] }` : 이름 기준으로 추가/수정. CAR·COMPONENTS는 `{ "line": "A:B:..." }` 도 가능. 이름 바꾸기는 `"_from": "옛이름"`
 - `POST /api/<컬렉션>/delete` `{ "names": [...] }`

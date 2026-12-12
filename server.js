@@ -287,15 +287,19 @@ function setRegister(names, on) {
 /* 레벨링 설정 (terms.json): skill = 계속 키우는 기량 하나 (PART에서 바꿈). missions_each = 허브가 알려 주는 임무 수 (받아만 둠) */
 function termsFile() { return path.join(DATA_DIR, 'terms.json'); }
 function loadTerms() { try { V1Schedule.setTerms(JSON.parse(fs.readFileSync(termsFile(), 'utf8'))); } catch { /* 아직 없음: 기본값 */ } }
-function saveTerms() { const t = V1Schedule.terms(); writeJson(termsFile(), { skill: t.skill, missions_each: t.missions_each }); }
+function saveTerms() { const t = V1Schedule.terms(); writeJson(termsFile(), { skill: t.skill, start: t.start, missions_each: t.missions_each }); }
 function noteTerms(n) {
   if (!Number.isInteger(n) || n < 0 || n > 9 || V1Schedule.terms().missions_each === n) return;
   V1Schedule.setTerms({ missions_each: n });
   try { saveTerms(); } catch { /* 다음에 다시 받음 */ }
 }
-function setSkill(skill) {
-  if (!SKILLS.has(skill)) throw new Bad('기량은 perf · speed · safety 중 하나예요');
-  V1Schedule.setTerms({ skill });
+// PART에서 바꾸는 레벨링 설정: skill = 키우는 기량, start = 그룹 A가 시작하는 시각 (UTC 시, 0~23)
+function changeTerms(body) {
+  const next = {};
+  if (body.skill != null) { const k = str(body.skill, 10); if (!SKILLS.has(k)) throw new Bad('기량은 perf · speed · safety 중 하나예요'); next.skill = k; }
+  if (body.start != null) { const h = Number(body.start); if (!Number.isInteger(h) || h < 0 || h > 23) throw new Bad('그룹 A 시작 시각은 0~23 (UTC 시)이에요'); next.start = h; }
+  if (!Object.keys(next).length) throw new Bad('바꿀 값이 없어요');
+  V1Schedule.setTerms(next);
   saveTerms();
   return { ok: true, terms: V1Schedule.terms() };
 }
@@ -623,7 +627,7 @@ async function api(req, res, parts) {
     return send(res, error ? 400 : 200, out);
   }
   if (col === 'terms' && req.method === 'GET') return send(res, 200, V1Schedule.terms());
-  if (col === 'terms' && req.method === 'POST') return send(res, 200, setSkill(str((await readJson(req)).skill, 10)));
+  if (col === 'terms' && req.method === 'POST') return send(res, 200, changeTerms(await readJson(req)));
   if (!COLLECTIONS.includes(col)) return send(res, 404, { error: 'unknown collection' });
   if (req.method === 'GET' && !action) return send(res, 200, db[col]);
   const body = await readJson(req);
