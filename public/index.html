@@ -645,6 +645,12 @@ html, body { margin: 0; background: #1A202E; }
           </form>
         </div>
       </div>
+      <div class="gd-card gd-mt">
+        <h2>COMPONENTS 주소 바꾸기 (ENTRY 묶음은 그대로)</h2>
+        <p class="gd-sub">RACER에는 Violet Proxies에 있는 주소만 붙일 수 있어요. 바꿀 <code>A:B:C:D</code> 줄을 붙여 넣고 누르면, V1에서 그 목록에 없는 주소를 목록에만 있는 주소로 차례대로 바꿔요 (ENTRY에 묶인 것부터). 비워 두고 누르면 허브가 알려 준 Violet 목록으로 바꾸고, 아이디 · 비번(C · D)은 Violet이 갖고 있어서 비워 둬요.</p>
+        <textarea class="gd-input gd-paste" id="comp-violet-paste" rows="5" placeholder="a:b:c:d (비우면 Violet 목록)"></textarea>
+        <div class="gd-row"><span class="gd-meta" data-draw="violet-meta">—</span><button class="gd-btn gd-btn-primary" id="comp-violet">Violet 주소로 바꾸기</button><span class="gd-msg" id="comp-violet-msg"></span></div>
+      </div>
       <div class="gd-row gd-mt">
         <input class="gd-input gd-search" id="comp-search" placeholder="검색">
         <select class="dash-select" id="comp-filter" aria-label="묶음 상태">
@@ -1082,6 +1088,17 @@ document.getElementById('comp-import').addEventListener('click', () => gdRun('co
   document.getElementById('comp-paste').value = '';
   return lines.length + '줄 저장 (전체 ' + r.total + '개)';
 }));
+function gdVioletCount() { const v = (dash.data('violet').data || [])[0], cd = dash.data('components').data || [];
+  if (!v || !v.list) return null; const vs = new Set(v.list), have = new Set(cd.map((p) => p.a + ':' + p.b));
+  return { violet: v.list.length, same: cd.filter((p) => vs.has(p.a + ':' + p.b)).length, miss: cd.filter((p) => !vs.has(p.a + ':' + p.b)).length, free: v.list.filter((x) => !have.has(x)).length, at: v.at }; }
+dash.draw('violet-meta', (el) => { const c = gdVioletCount();
+  el.textContent = c ? 'Violet ' + c.violet + '개 · V1과 같은 주소 ' + c.same + '개 · V1에만 있는 것 ' + c.miss + '개 · Violet에만 있는 것 ' + c.free + '개' : '허브가 아직 Violet 목록을 안 보냈어요 (TOWER가 켜져 있어야 해요)'; });
+document.getElementById('comp-violet').addEventListener('click', () => gdRun('comp-violet-msg', async () => {
+  const lines = gdLines(document.getElementById('comp-violet-paste').value);
+  const r = await A.toViolet(lines);
+  document.getElementById('comp-violet-paste').value = '';
+  return r.changed + '개 바꿈' + (r.left ? ' · Violet에 없는 V1 주소 ' + r.left + '개 남음' : '') + (r.spare ? ' · Violet에 남는 주소 ' + r.spare + '개' : '');
+}));
 document.getElementById('comp-form').addEventListener('submit', (ev) => {
   ev.preventDefault(); const f = ev.target;
   if (!f.dataset.name) return gdMsg('comp-form-msg', '표에서 수정을 먼저 눌러 주세요', true);
@@ -1094,7 +1111,7 @@ document.getElementById('comp-delete').addEventListener('click', () => {
 });
 
 /* ENTRY */
-const gdCompLabel = (p) => p.a + ':' + p.b + ':' + p.c;
+const gdCompLabel = (p) => p.a + ':' + p.b + (p.c ? ':' + p.c : '');
 dash.draw('dl-free-cars', (dl) => { const d = dash.data('cars'); dl.replaceChildren(...(d.status === 'ok' ? d.data.filter((c) => !c.entry && !c.spare && !c.repair) : []).map((c) => new Option(c.car))); });
 dash.draw('dl-free-spares', (dl) => { const d = dash.data('cars'); const fr = d.status === 'ok' ? d.data.filter((c) => !c.entry && !c.repair) : [];
   dl.replaceChildren(...[...fr.filter((c) => c.spare), ...fr.filter((c) => !c.spare)].map((c) => new Option(c.car, c.car + (c.spare ? ' (SPARE)' : '')))); });

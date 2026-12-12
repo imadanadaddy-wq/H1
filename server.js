@@ -124,8 +124,9 @@ function cleanComponent(r, prev) {
   }
   const get = (k) => (r[k] !== undefined ? r[k] : prev ? prev[k] : undefined);
   const a = str(get('a'), 200), b = str(get('b'), 200), c = str(get('c'), 200), d = str(get('d'), 200);
-  if (!a || !b || !c || !d) throw new Bad('COMPONENTS는 A:B:C:D 네 칸이 모두 필요해요');
-  const name = [a, b, c, d].join(':');
+  // C:D가 둘 다 비면 Violet Proxies에서 가져온 주소예요 (아이디 · 비번은 Violet이 갖고 있어요)
+  if (!a || !b || (!c && d) || (c && !d)) throw new Bad('COMPONENTS는 A:B:C:D 네 칸이 모두 필요해요');
+  const name = c ? [a, b, c, d].join(':') : [a, b].join(':');
   return { name, a, b, c, d, grade: str(get('grade'), 10).toUpperCase(), condition: int(get('condition'), 0, 100, 100),
     repair_until: prev ? prev.repair_until || null : null };   // 고장 처리 뒤 다시 쓸 수 있는 시각 (보고 + 7일)
 }
@@ -271,6 +272,42 @@ const SKILLS = new Set(['perf', 'speed', 'safety']);
 let live = {};
 // 출전 준비 현황: 허브가 보내요 (fitting = V1에서 바꾼 COMPONENTS를 아직 다는 중인 CAR, cars = 준비 끝난 CAR, stuck = 준비 못 하는 CAR, left = 남은 수, hour / max = 이번 1시간 / 한도). 메모리에만 둬요 (허브가 30초마다 다시 보냄)
 let garage = null;
+/* Violet Proxies 목록 (허브가 feed로 알려 줘요, "IP:포트"만): PIT COMPONENTS에서 V1 주소를 이 목록으로 바꿀 때 써요 */
+function violetFile() { return path.join(DATA_DIR, 'violet.json'); }
+let violet = null;
+function loadViolet() { try { const v = JSON.parse(fs.readFileSync(violetFile(), 'utf8')); if (v && Array.isArray(v.list)) violet = v; } catch { /* 아직 없음 */ } }
+function noteViolet(list) {
+  if (!Array.isArray(list)) return;
+  const clean = [...new Set(list.slice(0, 2000).map((x) => str(x, 120)).filter((x) => /^[^:\s]+:\d{1,5}$/.test(x)))];
+  if (violet && JSON.stringify(violet.list) === JSON.stringify(clean)) { violet.at = new Date().toISOString(); return; }
+  violet = { at: new Date().toISOString(), list: clean };
+  writeJson(violetFile(), violet);
+}
+/* V1 COMPONENTS 중 Violet에 없는 주소를 Violet에만 있는 주소로 차례대로 바꿔요. ENTRY 묶음은 이름 바꾸기로 그대로 따라가요.
+   ENTRY에 묶인 COMPONENTS(ENTRY 순서)부터, Violet 목록은 오래된 것부터. */
+function swapToViolet(lines) {
+  // lines: 형이 붙여 넣은 A:B:C:D 줄 (아이디 · 비번까지). 없으면 허브가 알려 준 Violet 목록 (C · D 빈칸)
+  let target;
+  if (Array.isArray(lines) && lines.length) {
+    target = lines.slice(0, 2000).map((l) => String(l).trim()).filter(Boolean).map((l) => { const p = l.split(':');
+      if (p.length < 4) throw new Bad('A:B:C:D 형식이 아닌 줄: ' + l.split(':')[0].slice(0, 30));
+      return { key: p[0] + ':' + p[1], a: p[0], b: p[1], c: p[2], d: p.slice(3).join(':') }; });
+  } else {
+    if (!violet || !violet.list.length) throw new Bad('허브가 아직 Violet COMPONENTS 목록을 안 보냈어요 (TOWER가 켜져 있어야 해요). 아니면 바꿀 줄을 붙여 넣어 주세요');
+    target = violet.list.map((x) => { const i = x.lastIndexOf(':'); return { key: x, a: x.slice(0, i), b: x.slice(i + 1), c: '', d: '' }; });
+  }
+  const seen = new Set(); target = target.filter((t) => !seen.has(t.key) && seen.add(t.key));
+  const vset = new Set(target.map((t) => t.key)), have = new Set(db.components.map((p) => p.a + ':' + p.b));
+  const order = new Map(); db.entries.forEach((e, i) => { if (e.component && !order.has(e.component)) order.set(e.component, i); });
+  const miss = db.components.filter((p) => !vset.has(p.a + ':' + p.b))
+    .map((p, i) => ({ p, k: order.has(p.name) ? order.get(p.name) : 1e9 + i })).sort((x, y) => x.k - y.k).map((x) => x.p);
+  const free = target.filter((t) => !have.has(t.key));
+  const n = Math.min(miss.length, free.length);
+  if (!n) return { ok: true, changed: 0, left: miss.length, spare: free.length };
+  const rows = miss.slice(0, n).map((p, i) => ({ _from: p.name, a: free[i].a, b: free[i].b, c: free[i].c, d: free[i].d }));
+  upsert('components', rows);
+  return { ok: true, changed: n, left: miss.length - n, spare: free.length - n };
+}
 function noteGarage(g) {
   if (!g || typeof g !== 'object') return;
   const names = (v) => (Array.isArray(v) ? v.slice(0, 5000).map((x) => str(x, 120)).filter(Boolean) : []);
@@ -604,7 +641,7 @@ async function api(req, res, parts) {
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') {
     const sched = scheduleNow();
-    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, terms: V1Schedule.terms() });
+    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, violet, terms: V1Schedule.terms() });
     // 허브에는 CAR마다 할 일(goal)을 정해서 보내요. 레벨링 모델: { stage: 'LEVELING', skill: 키우는 기량, level: null } (목표 레벨 없음)
     return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched, terms: V1Schedule.terms() });
   }
@@ -621,6 +658,7 @@ async function api(req, res, parts) {
     let out = { ok: true };
     try { out = feed(body.rows || []); } catch (e) { error = e instanceof Bad ? e.message : '서버 오류'; console.log('feed rows: ' + (e && e.message)); }
     if (body.register) noteGarage(body.register);
+    if (Array.isArray(body.violet)) noteViolet(body.violet);
     if (repairs) out.repairs = repairs;
     if (error) Object.assign(out, { ok: false, error });   // 허브는 줄을 다시 보내요 (고장 신호는 이미 처리됨: 다시 안 보냄)
     return send(res, error ? 400 : 200, out);
@@ -632,6 +670,7 @@ async function api(req, res, parts) {
   const body = await readJson(req);
   if (req.method === 'POST' && !EDITABLE.includes(col)) return send(res, 405, { error: 'REPAIR는 고장 신호로만 바뀌어요' });
   if (req.method === 'POST' && action === 'upsert') return send(res, 200, upsert(col, body.rows));
+  if (col === 'components' && req.method === 'POST' && action === 'violet') return send(res, 200, swapToViolet(body.lines));
   if (col === 'cars' && req.method === 'POST' && action === 'force') return send(res, 200, forceStage(body.names, body.to));
   if (col === 'entries' && req.method === 'POST' && action === 'register') return send(res, 200, setRegister(body.names, body.on));
   if (col === 'cars' && req.method === 'POST' && action === 'free') return send(res, 200, setFree(body.names, body.minutes));
@@ -660,7 +699,7 @@ function serveStatic(req, res, urlPath) {
 
 init();
 loadLive();
-loadTerms();
+loadTerms(); loadViolet();
 loadScore();
 loadUsed();
 // 이상한 주소나 요청 하나로 서버 전체가 꺼지지 않게: 오류는 그 요청에만 답하고 끝내요
