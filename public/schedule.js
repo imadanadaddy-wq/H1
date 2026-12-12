@@ -12,22 +12,20 @@
   const SKILLS = ['perf', 'speed', 'safety'];
   /* SHIFT: 한 교대의 기준 · 최소 · 최대 (시간). 셋의 합은 24시간 */
   const SHIFT = { base: 8, min: 7, max: 9 };
-  /* skill = 계속 키우는 기량 하나 (PART에서 바꿀 수 있어요, terms.json에 저장).
-     missionsEach는 허브가 알려 주는 값이라 받아만 둬요 (레벨링 모델에서는 쓰지 않음) */
-  const TERMS = { skill: 'perf', start: 0, missionsEach: 2 };
+  /* CAR마다 첫 번째 캐릭터 하나만 키워요 (형 2026-12-13): skill은 늘 perf 칸, 바꾸지 않아요. RUN · 임무 · 여러 기량 없음.
+     start = 그룹 A가 시작하는 시각 (UTC 시, terms.json에 저장) */
+  const TERMS = { skill: 'perf', start: 0 };
   const GROUPS = ['A', 'B', 'C'];
   /* LEAGUE(PC)마다 동시에 켤 수 있는 RACER는 15개 (형, 2026-12-12; 5개에서 올림): 한 LEAGUE의 교대 시작이 같은 5분 칸에 15개 넘게 몰리지 않게 ENTRY 시작을 5분씩 밀어요 */
   const STARTS = { max: 15, slotMin: 5 };
   function setTerms(t) {
     if (!t) return;
-    const n = Number(t.missions_each); if (Number.isInteger(n) && n >= 0 && n <= 9) TERMS.missionsEach = n;
-    if (SKILLS.includes(t.skill)) TERMS.skill = t.skill;
     const st = Number(t.start); if (t.start != null && t.start !== '' && Number.isInteger(st) && st >= 0 && st <= 23) TERMS.start = st;
   }
-  function terms() { return { mode: 'leveling', skill: TERMS.skill, start: TERMS.start, groups: GROUPS.slice(), shift: { ...SHIFT }, missions_each: TERMS.missionsEach }; }
+  function terms() { return { mode: 'leveling', skill: TERMS.skill, start: TERMS.start, groups: GROUPS.slice(), shift: { ...SHIFT } }; }
   /* 단계는 없어요: ENTRY의 CAR는 모두 LEVELING (SPARE는 없앰, 형 2026-12-13. 예전 규칙은 archive/spare/schedule.js) */
   function stageOf(c) { return 'LEVELING'; }
-  /* 허브에 보내는 할 일: 정해진 기량 하나를 목표 레벨 없이 계속 키워요 */
+  /* 허브에 보내는 할 일: 첫 번째 캐릭터 하나를 목표 레벨 없이 계속 키워요 */
   function goalOf(c) { return { stage: 'LEVELING', skill: TERMS.skill, level: null, missions: 0 }; }
   function compStatus(cond) { return cond < 50 ? '교체 필요' : cond < 65 ? '점검 필요' : '정상'; }
 

@@ -162,18 +162,25 @@ test('예전 경주 단계 값이 남아 있어도 모두 레벨링이에요 (FI
   const s = V1Schedule.build([old, racer('y'), racer('z')], [{ name: 'E', cars: ['x', 'y', 'z'] }], DAY);
   assert.ok(s.some((r) => r.car === 'x'));
 });
-test('키우는 기량은 PART에서 바꾸고, 허브 goal에 그대로 가요. 예전 데이터 칸은 지우지 않아요', async () => {
+test('첫 번째 캐릭터(perf 칸) 하나만 키워요: 기량 바꾸기 없음, RUN · 임무 칸 안 받음. 예전 데이터 칸은 지우지 않아요', async () => {
   await call('POST', '/api/cars/upsert', { rows: [{ name: 'k1', perf: 22, perf_missions: 2, ready_at: '2026-11-01T00:00:00Z' }] });
-  assert.strictEqual((await call('POST', '/api/terms/set', { skill: 'nope' })).status, 400);
+  assert.strictEqual((await call('POST', '/api/terms/set', { skill: 'speed' })).status, 400);   // 바꿀 값 없음
   assert.strictEqual((await call('POST', '/api/terms/set', { start: 24 })).status, 400);
-  assert.strictEqual((await call('POST', '/api/terms/set', { skill: 'speed', start: 6 })).status, 200);
+  assert.strictEqual((await call('POST', '/api/terms/set', { start: 6 })).status, 200);
   const hub = await (await fetch(base + '/api/all?hub=1')).json();
   const k1 = hub.cars.find((c) => c.name === 'k1');
-  assert.deepStrictEqual(k1.goal, { stage: 'LEVELING', skill: 'speed', level: null, missions: 0 });
-  assert.strictEqual(hub.terms.skill, 'speed'); assert.strictEqual(hub.terms.start, 6);
+  assert.deepStrictEqual(k1.goal, { stage: 'LEVELING', skill: 'perf', level: null, missions: 0 });
+  assert.strictEqual(hub.terms.skill, 'perf'); assert.strictEqual(hub.terms.start, 6); assert.ok(!('missions_each' in hub.terms));
   assert.strictEqual(k1.perf_missions, 2); assert.strictEqual(k1.ready_at, '2026-11-01T00:00:00.000Z');
+  // 허브가 다른 기량 이름을 보내도 레벨은 그 캐릭터 칸(perf)으로, RUN · 임무 칸은 버려요
+  await call('POST', '/api/feed', { rows: [{ name: 'k1', level: 30, level_to: 'speed', run: 2, run_main: true, runs: 1, missions: 2, points: 7 }] });
+  const all = (await call('GET', '/api/all')).j;
+  const c = all.cars.find((x) => x.name === 'k1'), lv = all.live.find((x) => x.name === 'k1');
+  assert.deepStrictEqual([c.perf, c.speed, lv.level_to], [30, 1, 'perf']);
+  assert.ok(!['run', 'run_main', 'runs', 'missions'].some((k) => k in lv));
+  assert.deepStrictEqual(all.score.cars.k1, { perf: 7, total: 7 });
   // SIMULATION "새 슬롯"(force)은 지웠어요 (형 2026-12-13): 길도 없고, CAR에 force 칸도 없어요
   assert.strictEqual((await call('POST', '/api/cars/force', { names: ['k1'], to: 'NEWBIE' })).status, 405);
   assert.ok(!('force' in (await (await fetch(base + '/api/all?hub=1')).json()).cars.find((c) => c.name === 'k1')));
-  await call('POST', '/api/terms/set', { skill: 'perf', start: 0 });
+  await call('POST', '/api/terms/set', { start: 0 });
 });

@@ -30,7 +30,7 @@
       const code = codeOf(e) ? codeOf(e) + '-' + 'ABC'[e.cars.indexOf(c.name)] : null;
       return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, repair: inRepair(c), repair_until: c.repair_until || null, group: e && e.cars.includes(c.name) ? 'ABC'[e.cars.indexOf(c.name)] : null, stage: stageOf(c), shift: shiftOf.get(c.name) || null,
         preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, perf_trait: c.perf_trait || null, speed_trait: c.speed_trait || null, safety_trait: c.safety_trait || null, free_until: c.free_until || null, missions_done: c.missions_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null,
-        run: runOf(c.name), due: expected.has(c.name), points: sc.cars[c.name] ? sc.cars[c.name].total : null, pts: sc.cars[c.name] || null };   /* points = 세 기량의 마지막 점수 합, pts = 기량별 */
+        run: runOf(c.name), due: expected.has(c.name), points: sc.cars[c.name] ? sc.cars[c.name].total : null, pts: sc.cars[c.name] || null };   /* points = 키우는 캐릭터 하나의 마지막 점수 */
     });
     const carMap = new Map(cars.map((c) => [c.car, c]));
     const fit = new Set((raw.garage && raw.garage.fitting) || []);   /* COMPONENTS를 바꿔 다는 중: 아직 준비 끝 아님 */
@@ -121,7 +121,6 @@
     },
     upsert(col, rows) { return admin.call(col, 'upsert', { rows }); },
     free(names, minutes) { return admin.call('cars', 'free', { names, minutes }); },
-    setSkill(skill) { return admin.call('terms', 'set', { skill }); },
     setStart(start) { return admin.call('terms', 'set', { start }); },
     check(names) { return admin.call('components', 'check', { names }); },
     launchLeague(league) { return admin.call('leagues', 'launch', { league }); },

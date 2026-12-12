@@ -3,11 +3,11 @@
 V1 리그 운영 대시보드 (MAIN / LIVE / SCORE / PART / PIT / REPAIR / SIMULATION). RACER들이 달리는 현황을 보여 주고, CAR · COMPONENTS · ENTRY · LEAGUE · 스케줄을 정하는 기준이에요.
 
 ## 지금 모델: 3교대 레벨링 (형, 2026-12-12)
-- 경주 구조(NEWBIE → READY → CHALLENGE WEEK → FINAL DAY, 목표 레벨 22, 임무)는 끝났어요. 단계도 목표 레벨도 시험도 없이, 모든 RACER가 **기량 하나를 계속** 키워요. 어느 기량인지는 PART 트랙 위 "키우는 기량"에서 정해요 (기본 퍼포먼스, `terms.json`에 저장).
+- 경주 구조(NEWBIE → READY → CHALLENGE WEEK → FINAL DAY, 목표 레벨 22, 임무)는 끝났어요. 단계도 목표 레벨도 시험도 RUN도 없이, CAR마다 **첫 번째 캐릭터 하나만** 계속 키워요 (형, 2026-12-13). 레벨 = CAR의 `perf` 칸 (칸 이름은 레거시). 2·3번 캐릭터, 기량 고르기는 없어요.
 - ENTRY의 CAR 3대(3계정)가 하루 24시간(UTC)을 **3교대**로 나눠 달려요. 8시간이 기준이고, 날마다 한 교대가 7~9시간 사이에서 정해져요. 셋의 합은 늘 24시간이라 트랙이 비지 않아요. 교대 순서는 CAR마다 정한 선호 시작 시각(UTC)에 가깝게.
 - SPARE는 없어요 (형, 2026-12-13). ENTRY = 같은 COMPONENTS를 쓰는 CAR 3대뿐. CAR가 REPAIR 등으로 빠지면 그 교대는 빈자리로 남아요 (대신 달리는 CAR 없음). 예전 SPARE 코드는 `archive/spare/`.
 - 3그룹 (형, 2026-12-12): CAR 600대 + COMPONENTS 200개 → ENTRY 200개 (PIT ENTRY 자동으로 만들기, 기본은 CAR 3대 + COMPONENTS 1개). ENTRY의 A 자리 200대 = 그룹 A, B = 그룹 B, C = 그룹 C. 그룹 A가 PART의 "그룹 A 시작 (UTC)"쯤(ENTRY마다 ±30분) 시작하고 B, C가 이어 달려요. MAIN의 3그룹 카드에서 그룹마다 지금 교대 · 러닝 · 끊김 · 평균 레벨을 봐요.
-- 설정 API: `POST /api/terms/set` `{ "skill"?: "perf" | "speed" | "safety", "start"?: 0~23 }`
+- 설정 API: `POST /api/terms/set` `{ "start": 0~23 }` (그룹 A 시작 시각만)
 - 예전 경주 모델은 `archive/race-model/`에 그대로 보관돼 있어요 (쓰이지 않음, 되돌리는 법은 그 폴더 README). 저장 데이터 모양은 같아서, CAR의 임무 · ready_at 같은 경주 칸도 지우지 않고 그대로 둬요.
 
 ## 구조
@@ -43,9 +43,9 @@ V1은 보내지 않아요. 허브가 읽어 가고, 허브가 보내와요.
 - 허브는 1초마다 `GET /api/all?hub=1`을 읽어요. live 줄을 빼고 gzip으로 보내고, 내용이 그대로면(ETag) 빈 304만 보내요.
 - 허브는 1초마다 바뀐 RACER 줄만 `POST /api/feed`로 보내요 (gzip). `HUB_TOKEN`은 허브 전용이라 `/api/all` · `/api/schedule` 읽기와 `/api/feed` 보내기만 돼요.
 - RACER 줄의 이름 = CAR 이름(A). PIT에 등록된 CAR만 기량이 바뀌고, 없는 이름은 LIVE 아래 "CAR에 없는 이름"으로만 보여요.
-- 줄에 들어오는 칸: `level` + `level_to`(perf · speed · safety 중 어느 기량인지), `trait`(그 기량의 성격), `state_label`(허브 상태), `activity`(running · idle · resting), `stage_label`, `run`, `missions`(받아만 둠), `league_no`, `entry`, `component`(A:B), `points`(점수).
-- 허브가 읽는 `/api/all?hub=1`의 CAR마다 `goal = { stage: 'LEVELING', skill: 키우는 기량, level: null, missions: 0 }` (목표 레벨 없음), 그리고 `terms = { mode: 'leveling', skill, shift }`.
-- 기량은 오르기만 해요. (SIMULATION "새 슬롯에서 처음부터"는 2026-12-13에 지웠어요: 루아가 캐릭터를 새로 만들지 않아서 눌러도 레벨이 원래대로 돌아왔어요.)
+- 줄에 들어오는 칸: `level`(그 CAR의 캐릭터 레벨, 늘 `perf` 칸에 들어감), `state_label`(허브 상태), `activity`(running · idle · resting), `stage_label`, `league_no`, `entry`, `component`(A:B), `points`(점수). RUN · 임무 · 성격 칸은 받지 않아요 (2026-12-13).
+- 허브가 읽는 `/api/all?hub=1`의 CAR마다 `goal = { stage: 'LEVELING', skill: 'perf', level: null, missions: 0 }` (목표 레벨 없음), 그리고 `terms = { mode: 'leveling', skill: 'perf', start, shift }`.
+- 레벨은 오르기만 해요. (SIMULATION "새 슬롯에서 처음부터"는 2026-12-13에 지웠어요: 루아가 캐릭터를 새로 만들지 않아서 눌러도 레벨이 원래대로 돌아왔어요.)
 - CAR · COMPONENTS · ENTRY는 V1에서만 만들어요. 허브가 보낸 줄로는 새로 생기지 않아요.
 - 이름 표와 점수 기준(1만 = 1점)은 허브가 보관해요. V1은 점수 숫자만 받아요.
 
@@ -66,7 +66,7 @@ PART 트랙의 스케줄 계산(3교대)은 `public/schedule.js` 한 파일이�
 ### LIVE · SCORE 탭과 실시간 표시
 - 화면은 1분마다 전체를, 5초마다 `GET /api/now`(RACER 상태 줄 + 점수, gzip)만 새로 읽어요.
 - RACER 상태: 60초 안에 소식이 있으면 러닝 또는 대기 · 휴식, PART 스케줄상 지금 달려야 하는데 60초 넘게 소식이 없으면 끊김, 소식은 있는데 지금 스케줄에 없으면 스케줄 밖이에요.
-- SCORE: CAR마다 세 기량(퍼포먼스 · 스피드 · 안전)에서 마지막으로 본 점수를 `score.json`에 그대로 남기고, 그 합을 CAR 점수로 보여요. 빼거나 나누지 않아요. CAR · ENTRY · LEAGUE 순위와 기량별 점수를 보여요.
+- SCORE: CAR마다 그 캐릭터의 마지막으로 본 점수를 `score.json`에 그대로 남기고 CAR 점수로 보여요 (2026-12-13부터 캐릭터 하나, 예전 speed · safety 점수는 합에 안 넣음). 빼거나 나누지 않아요. CAR · ENTRY · LEAGUE 순위를 보여요.
 
 ## 데이터 저장
 `DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`, `repairs.json`, `live.json`, `score.json`으로 저장돼요.
@@ -75,7 +75,7 @@ PART 트랙의 스케줄 계산(3교대)은 `public/schedule.js` 한 파일이�
 - `GET /api/all` : 전체 (+ `live`, `schedule`)
 - `POST /api/feed` `{ "rows": [...], "faults": [...] }` : 허브가 보내는 RACER 줄과 고장 신호 · `GET /api/live` · `GET /api/now` · `GET /api/schedule`
 - `POST /api/cars/free` `{ "names", "minutes" }` : SIMULATION (꺼짐 신호 끄기)
-- `GET /api/terms` · `POST /api/terms/set` `{ "skill", "start" }` : 키우는 기량 · 그룹 A 시작 시각
+- `GET /api/terms` · `POST /api/terms/set` `{ "start" }` : 그룹 A 시작 시각
 - `GET /api/<컬렉션>` : leagues, cars, components, entries
 - `POST /api/<컬렉션>/upsert` `{ "rows": [...] }` : 이름 기준으로 추가/수정. CAR·COMPONENTS는 `{ "line": "A:B:..." }` 도 가능. 이름 바꾸기는 `"_from": "옛이름"`
 - `POST /api/<컬렉션>/delete` `{ "names": [...] }`

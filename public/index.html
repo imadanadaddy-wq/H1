@@ -889,7 +889,7 @@ function gdTr(cells, key) { const tr = document.createElement('tr'); if (key) tr
 /* ---------- 레벨링 공용: 레벨 · 오늘 교대 ---------- */
 /* CAR마다 RACER 하나만 키워요. 레벨 = terms.skill 칸(데이터 칸 이름은 레거시, 화면에는 안 보여요) */
 const GD_H = 3600 * 1000;
-const gdSkillKey = () => ((dash.data('terms').data || [])[0] || {}).skill || 'perf';
+const gdSkillKey = () => 'perf';   /* 첫 번째 캐릭터 하나만 (형 2026-12-13) */
 const gdLv = (c) => (c ? c[gdSkillKey()] || 0 : 0);
 const gdNowH = () => { const n = new Date(); return n.getUTCHours() + n.getUTCMinutes() / 60 + n.getUTCSeconds() / 3600; };
 const gdHM = (h) => { const x = ((h % 24) + 24) % 24; let hh = Math.floor(x), mm = Math.round((x - hh) * 60); if (mm === 60) { hh = (hh + 1) % 24; mm = 0; } return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
