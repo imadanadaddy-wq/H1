@@ -39,7 +39,7 @@ test('고장 뒤에도 허브가 보낸 레벨과 V1 수정이 들어가요 (다
   const all = (await call('GET', '/api/all')).j;
   const car = (n) => all.cars.find((c) => c.name === n);
   assert.strictEqual(car('b1').perf, 9);
-  assert.strictEqual(car('b1').perf_trait, '승부사');
+  assert.strictEqual(car('b1').perf_trait, null);   // 성격은 2026-12-12부터 안 씀 (레거시 칸만 남음)
   assert.ok(car('s2').repair_until, 's2는 7일 REPAIR');
   assert.strictEqual(all.entries.find((e) => e.name === 'E2').spare, 's2', 'E2 자리는 그대로');
   // REPAIR 중인 s2는 E2 빈자리를 달리지 않아요 (SPARE 부족)
