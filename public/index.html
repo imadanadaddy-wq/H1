@@ -12,18 +12,18 @@
   --cds-font-size-caption: 12.5px; --cds-font-size-body: 14px; --cds-font-size-heading: 18px; --cds-font-size-title: 28px;
   --cds-font-weight-medium: 600;
   --font-anthropic-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
-html, body { margin: 0; background: #1A202E; }
+html, body { margin: 0; background: #0F1318; }
 .dash-select { appearance: none; font: inherit; font-size: 14px; padding: 7px 34px 7px 12px; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%239CA5BB' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238B95A5' stroke-width='1.5'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 12px center; }
-.dash-skeleton { color: transparent !important; background: linear-gradient(90deg, #263045, #313B54, #263045); background-size: 200% 100%; border-radius: 6px; animation: v1sk 1.2s infinite; }
+.dash-skeleton { color: transparent !important; background: linear-gradient(90deg, #1D242E, #2A323E, #1D242E); background-size: 200% 100%; border-radius: 6px; animation: v1sk 1.2s infinite; }
 @keyframes v1sk { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .dash-skeleton { animation: none; } }
 </style>
 <style>
-.gd { --v1-bg: #1A202E; --v1-panel: #20283A; --v1-panel2: #263045; --v1-line: #313B54; --v1-fg: #FFFFFF; --v1-muted: #9CA5BB;
-  --v1-accent: #8A42DA; --v1-accent-soft: rgba(138,66,218,.2); --v1-ok: #34d399; --v1-warn: #f5b041; --v1-bad: #f2557a;
-  --v1-grid: #313B54; --v1-rest: #4C5774;
+.gd { --v1-bg: #0F1318; --v1-panel: #161B23; --v1-panel2: #1D242E; --v1-line: #2A323E; --v1-fg: #E9EDF2; --v1-muted: #8B95A5;
+  --v1-accent: #4C8DFF; --v1-accent-soft: rgba(76,141,255,.16); --v1-ok: #3FB950; --v1-warn: #E3A33B; --v1-bad: #F05252;
+  --v1-grid: #2A323E; --v1-rest: #3A4351; --v1-next: #34588F;
   display: flex; flex-direction: column; gap: var(--cds-gap-xl); font-family: var(--font-anthropic-sans); color: var(--v1-fg);
   background: var(--v1-bg); padding: 0 clamp(14px, 3vw, 40px) 40px; min-height: 100vh; }
 .gd h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); color: var(--v1-fg); }
@@ -31,31 +31,31 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-page[hidden] { display: none; }
 @media (max-width: 640px) { .gd .gd-tabs { order: 3; flex-basis: 100%; justify-content: flex-start; } .gd .gd-tab small { display: none; } }
 .gd .gd-sub { color: var(--v1-muted); font-size: var(--cds-font-size-caption); margin: 0 0 var(--cds-gap-md); }
-.gd .gd-top { display: flex; align-items: center; gap: var(--cds-gap-lg); padding: 12px 0; border-bottom: 1px solid var(--v1-line); position: sticky; top: 0; background: rgba(26,32,46,.92); backdrop-filter: blur(8px); z-index: 5; flex-wrap: wrap; }
-/* 로고 + V1 = 하나의 로고 묶음, 둘레에 은은한 보라 테두리 */
+.gd .gd-top { display: flex; align-items: center; gap: var(--cds-gap-lg); padding: 12px 0; border-bottom: 1px solid var(--v1-line); position: sticky; top: 0; background: rgba(15,19,24,.92); backdrop-filter: blur(8px); z-index: 5; flex-wrap: wrap; }
+/* 로고 + V1 = 하나의 로고 묶음, 둘레에 은은한 파랑 테두리 */
 .gd .gd-brand { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 7px; border-radius: 14px; line-height: 1;
-  border: 1px solid rgba(185,142,245,.32); background: linear-gradient(135deg, rgba(138,66,218,.20), rgba(138,66,218,.04) 60%), rgba(13,15,20,.35);
-  box-shadow: 0 0 0 3px rgba(138,66,218,.06), 0 0 18px rgba(138,66,218,.28), inset 0 0 12px rgba(185,142,245,.10); }
+  border: 1px solid rgba(150,186,255,.32); background: linear-gradient(135deg, rgba(76,141,255,.20), rgba(76,141,255,.04) 60%), rgba(13,15,20,.35);
+  box-shadow: 0 0 0 3px rgba(76,141,255,.06), 0 0 18px rgba(76,141,255,.28), inset 0 0 12px rgba(150,186,255,.10); }
 .gd .gd-brand-t { display: flex; flex-direction: column; gap: 3px; }
-.gd .gd-brand-t b { font-size: 1.25rem; font-weight: 800; letter-spacing: .04em; background: linear-gradient(180deg, #fff, #C9A7F7); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.gd .gd-brand-t small { font-size: .56rem; font-weight: 700; letter-spacing: .32em; color: rgba(201,167,247,.7); }
-.gd .gd-brand img { width: 34px; height: 34px; display: block; filter: drop-shadow(0 0 8px rgba(138,66,218,.55)); }
+.gd .gd-brand-t b { font-size: 1.25rem; font-weight: 800; letter-spacing: .04em; background: linear-gradient(180deg, #fff, #A9C6FF); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.gd .gd-brand-t small { font-size: .56rem; font-weight: 700; letter-spacing: .32em; color: rgba(150,186,255,.7); }
+.gd .gd-brand img { width: 34px; height: 34px; display: block; filter: drop-shadow(0 0 8px rgba(76,141,255,.55)); }
 .gd .gd-tabs { display: flex; gap: 4px; flex: 1; justify-content: center; flex-wrap: wrap; }
 .gd .gd-tab { appearance: none; background: none; border: 1px solid transparent; border-radius: 10px; padding: 7px 14px; font: inherit; font-size: var(--cds-font-size-body); color: var(--v1-muted); cursor: pointer; }
 .gd .gd-tab small { margin-left: 6px; font-size: var(--cds-font-size-caption); opacity: .8; }
 .gd .gd-tab:hover { color: var(--v1-fg); }
-.gd .gd-tab[aria-selected="true"] { color: var(--v1-fg); background: var(--v1-accent-soft); border-color: rgba(138,66,218,.6); }
+.gd .gd-tab[aria-selected="true"] { color: var(--v1-fg); background: var(--v1-accent-soft); border-color: rgba(76,141,255,.6); }
 .gd .gd-toast { position: fixed; top: 64px; right: 24px; z-index: 50; padding: 8px 14px; border-radius: 10px; background: var(--v1-accent); color: #fff; font-weight: 600; font-size: .9rem; opacity: 0; transform: translateY(-6px); transition: opacity .2s, transform .2s; pointer-events: none; }
 .gd .gd-toast.on { opacity: 1; transform: none; }
 .gd #gd-avatar { cursor: pointer; user-select: none; -webkit-user-select: none; }
 .gd .gd-avatar { width: 38px; height: 38px; border-radius: 50%; display: block; object-fit: cover; -webkit-mask-image: radial-gradient(circle, #000 55%, transparent 71%); mask-image: radial-gradient(circle, #000 55%, transparent 71%); opacity: .92; }
 .gd .gd-hero { position: relative; overflow: hidden; border: 1px solid var(--v1-line); border-radius: 18px; padding: clamp(18px, 3vw, 32px);
-  background: radial-gradient(ellipse at 85% 0%, rgba(138,66,218,.35), transparent 55%), radial-gradient(1px 1px at 20% 30%, #fff8, transparent), radial-gradient(1px 1px at 70% 70%, #fff6, transparent), radial-gradient(1px 1px at 45% 15%, #fff5, transparent), radial-gradient(1px 1px at 90% 55%, #fff7, transparent), var(--v1-panel);
+  background: radial-gradient(ellipse at 85% 0%, rgba(76,141,255,.35), transparent 55%), radial-gradient(1px 1px at 20% 30%, #fff8, transparent), radial-gradient(1px 1px at 70% 70%, #fff6, transparent), radial-gradient(1px 1px at 45% 15%, #fff5, transparent), radial-gradient(1px 1px at 90% 55%, #fff7, transparent), var(--v1-panel);
   display: flex; gap: clamp(14px, 3vw, 28px); align-items: center; flex-wrap: wrap; }
-.gd .gd-hero img { width: clamp(88px, 14vw, 140px); height: auto; filter: drop-shadow(0 0 1px rgba(255,255,255,.7)) drop-shadow(0 0 24px rgba(138,66,218,.55)); }
+.gd .gd-hero img { width: clamp(88px, 14vw, 140px); height: auto; filter: drop-shadow(0 0 1px rgba(255,255,255,.7)) drop-shadow(0 0 24px rgba(76,141,255,.55)); }
 .gd .gd-hero-text { flex: 1; min-width: 220px; }
-.gd .gd-hero h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.05; font-weight: 800; color: var(--v1-accent); letter-spacing: -.01em; text-shadow: 0 0 30px rgba(138,66,218,.35); }
-.gd .gd-lede { margin: 10px 0 4px; color: #DDE1EA; }
+.gd .gd-hero h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.05; font-weight: 800; color: var(--v1-accent); letter-spacing: -.01em; text-shadow: 0 0 30px rgba(76,141,255,.35); }
+.gd .gd-lede { margin: 10px 0 4px; color: #C9D0DA; }
 .gd .gd-lede b { color: var(--v1-fg); }
 .gd .gd-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--cds-gap-md); }
 .gd .gd-sum-k { font-size: var(--cds-font-size-caption); color: var(--v1-muted); letter-spacing: .04em; }
@@ -86,7 +86,7 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-egrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
 .gd .gd-et { appearance: none; font: inherit; text-align: left; background: var(--v1-bg); border: 1px solid var(--v1-line); border-radius: 8px; padding: 5px 6px 6px; cursor: pointer; color: var(--v1-fg); min-width: 0; }
 .gd .gd-et:hover { border-color: var(--v1-accent); }
-.gd .gd-et.is-bad { border-color: var(--v1-bad); background: rgba(242,85,122,.08); }
+.gd .gd-et.is-bad { border-color: var(--v1-bad); background: rgba(240,82,82,.08); }
 .gd .gd-et.is-free { border-style: dashed; }
 .gd .gd-et b { display: block; font-size: 11px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--v1-muted); }
 .gd .gd-et .sq { display: flex; gap: 3px; margin-top: 4px; }
@@ -120,11 +120,11 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-num { text-align: right; }
 .gd .gd-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: var(--cds-font-size-caption); border: 1px solid var(--v1-line); background: var(--v1-panel2); color: var(--v1-muted); margin-right: 3px; }
 .gd .gd-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.gd .gd-pill[data-v="검토 중"], .gd .gd-pill[data-v="점검 필요"] { color: var(--v1-warn); border-color: rgba(245,176,65,.35); background: rgba(245,176,65,.08); }
-.gd .gd-pill[data-v="정상"] { color: var(--v1-ok); border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.08); }
-.gd .gd-pill[data-v="LEVELING"] { color: #C39BF2; border-color: rgba(138,66,218,.6); background: var(--v1-accent-soft); }
+.gd .gd-pill[data-v="검토 중"], .gd .gd-pill[data-v="점검 필요"] { color: var(--v1-warn); border-color: rgba(227,163,59,.35); background: rgba(227,163,59,.08); }
+.gd .gd-pill[data-v="정상"] { color: var(--v1-ok); border-color: rgba(63,185,80,.35); background: rgba(63,185,80,.08); }
+.gd .gd-pill[data-v="LEVELING"] { color: #8DB6FF; border-color: rgba(76,141,255,.6); background: var(--v1-accent-soft); }
 .gd .gd-pill[data-v="SPARE"] { color: #5cc8ff; border-color: rgba(92,200,255,.4); background: rgba(92,200,255,.08); }
-.gd .gd-pill[data-v="교체 필요"] { color: var(--v1-bad); border-color: rgba(242,85,122,.35); background: rgba(242,85,122,.08); }
+.gd .gd-pill[data-v="교체 필요"] { color: var(--v1-bad); border-color: rgba(240,82,82,.35); background: rgba(240,82,82,.08); }
 .gd .gd-skill { display: inline-flex; align-items: center; gap: 6px; }
 .gd .gd-bar { position: relative; width: 64px; height: 6px; border-radius: 3px; background: var(--v1-grid); overflow: hidden; }
 .gd .gd-bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
@@ -134,7 +134,7 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-meta { font-size: var(--cds-font-size-caption); color: var(--v1-muted); }
 .gd .gd-cd-track { height: 6px; border-radius: 3px; background: var(--v1-grid); overflow: hidden; margin-top: var(--cds-gap-sm); }
 .gd .gd-cd-track > i { display: block; height: 100%; background: var(--v1-accent); }
-.gd { --trk-a: #8A42DA; --trk-b: #2dd4bf; --trk-c: #f5b041; --trk-s: #f472b6; }
+.gd { --trk-a: #6EA0FF; --trk-b: #46BFAE; --trk-c: #C9A36B; --trk-s: #D98BB5; }
 .gd .gd-trk-card { padding: 14px 16px; }
 .gd .gd-trk { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px 10px; align-items: center; }
 .gd .gd-trk-axis { position: relative; height: 16px; font-size: 11px; color: var(--v1-muted); }
@@ -147,7 +147,7 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-trk-seg.recv { background: repeating-linear-gradient(135deg, var(--c) 0 6px, color-mix(in srgb, var(--c) 60%, #11151f) 6px 12px); }
 .gd .gd-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--cds-font-size-caption); color: var(--v1-muted); cursor: pointer; }
 .gd .gd-trk-seg.spare { color: #11151f; }
-.gd .gd-trk-seg.short { background: repeating-linear-gradient(135deg, rgba(242,85,122,.35) 0 5px, transparent 5px 10px); color: var(--v1-bad); border: 1px dashed var(--v1-bad); }
+.gd .gd-trk-seg.short { background: repeating-linear-gradient(135deg, rgba(240,82,82,.35) 0 5px, transparent 5px 10px); color: var(--v1-bad); border: 1px dashed var(--v1-bad); }
 .gd .gd-utc { font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; color: var(--v1-muted); letter-spacing: .04em; white-space: nowrap; }
 .gd .gd-trk-gap { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 6px 0 10px; font-size: 11px; color: var(--v1-muted); white-space: nowrap; overflow: hidden; }
 .gd .gd-trk-now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.6); z-index: 2; }
@@ -162,7 +162,7 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-tl { position: relative; min-height: 150px; }
 .gd .gd-tl svg text { font-size: var(--cds-font-size-caption); fill: var(--v1-muted); font-family: var(--font-anthropic-sans); }
 .gd .gd-tl .gd-carlabel { fill: var(--v1-fg); }
-.gd .gd-tip { position: absolute; pointer-events: none; background: #222A3D; color: var(--v1-fg); border: 1px solid var(--v1-line); box-shadow: 0 8px 24px rgba(0,0,0,.5); border-radius: 10px; padding: 6px 10px; font-size: var(--cds-font-size-caption); white-space: nowrap; z-index: 2; }
+.gd .gd-tip { position: absolute; pointer-events: none; background: #1A2029; color: var(--v1-fg); border: 1px solid var(--v1-line); box-shadow: 0 8px 24px rgba(0,0,0,.5); border-radius: 10px; padding: 6px 10px; font-size: var(--cds-font-size-caption); white-space: nowrap; z-index: 2; }
 .gd .gd-legend { display: flex; gap: var(--cds-gap-md); flex-wrap: wrap; font-size: var(--cds-font-size-caption); color: var(--v1-muted); margin-top: var(--cds-gap-sm); }
 .gd .gd-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; background: var(--sw); }
 .gd .gd-legend .gd-lg-pref::before { width: 2px; height: 12px; border-radius: 0; }
@@ -194,9 +194,9 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-part-status > span { border: 1px solid var(--v1-line); border-radius: 999px; padding: 4px 12px; font-size: .9rem; }
 .gd .gd-part-status b { margin-left: 4px; }
 .gd .gd-part-status .bad b { color: var(--v1-bad); }
-/* V1 LEAGUE 칸 전체를 맨 위 줄 아래 얇은 보라색 바로 접어 둠. 커서를 대면 그 칸이 스르르 내려와요 */
+/* V1 LEAGUE 칸 전체를 맨 위 줄 아래 얇은 파랑 바로 접어 둠. 커서를 대면 그 칸이 스르르 내려와요 */
 .gd .gd-dock { flex: 0 0 100%; position: relative; margin: 4px 0 -12px; padding: 4px 0 8px; outline: none; }
-.gd .gd-dock-bar { height: 5px; border-radius: 999px; background: linear-gradient(90deg, var(--v1-accent), #C39BF2); box-shadow: 0 0 14px rgba(138,66,218,.55); cursor: pointer; transition: opacity .3s ease; }
+.gd .gd-dock-bar { height: 5px; border-radius: 999px; background: linear-gradient(90deg, var(--v1-accent), #8DB6FF); box-shadow: 0 0 14px rgba(76,141,255,.55); cursor: pointer; transition: opacity .3s ease; }
 .gd .gd-dock-panel { position: absolute; left: 0; right: 0; top: 100%; z-index: 6; max-height: 0; opacity: 0; overflow: hidden; transform: translateY(-10px); pointer-events: none;
   transition: max-height .45s ease, opacity .3s ease, transform .45s ease; box-shadow: 0 18px 40px rgba(0,0,0,.45); border-radius: 18px; }
 .gd .gd-dock:not(.is-shut):hover .gd-dock-panel, .gd .gd-dock:not(.is-shut):focus-within .gd-dock-panel { max-height: 520px; opacity: 1; transform: none; pointer-events: auto; }
@@ -204,7 +204,7 @@ html, body { margin: 0; background: #1A202E; }
 .gd.need-login .gd-dock { display: none; }
 @media print { .gd .gd-dock { display: none; } }
 .gd .gd-btn-lg { padding: 11px 20px; font-size: var(--cds-font-size-body); font-weight: 700; }
-.gd .gd-btn-primary { background: var(--v1-accent); border-color: var(--v1-accent); box-shadow: 0 0 18px rgba(138,66,218,.35); }
+.gd .gd-btn-primary { background: var(--v1-accent); border-color: var(--v1-accent); box-shadow: 0 0 18px rgba(76,141,255,.35); }
 .gd .gd-btn-primary:hover { filter: brightness(1.1); }
 .gd .gd-btn-danger { color: var(--v1-bad); }
 .gd .gd-btn-sm { padding: 4px 10px; font-size: 12px; margin-right: 4px; }
@@ -231,7 +231,7 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-chips { display: inline-flex; gap: 5px; }
 .gd .gd-chip { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; font-size: 12px; font-weight: 700; border: 1px solid var(--v1-line); background: var(--v1-panel2); color: var(--v1-muted); cursor: default; }
 .gd .gd-chip[data-ph="on"] { color: #fff; border-color: var(--v1-accent); background: var(--v1-accent); }
-.gd .gd-chip[data-ph="next"] { color: var(--v1-warn); border-color: rgba(245,176,65,.45); background: rgba(245,176,65,.1); }
+.gd .gd-chip[data-ph="next"] { color: #A9C6FF; border-color: var(--v1-next); background: rgba(52,88,143,.35); }
 .gd .gd-shift { font-variant-numeric: tabular-nums; color: var(--v1-muted); font-size: 12.5px; }
 .gd .gd-shift b { color: var(--v1-fg); font-weight: 600; margin-right: 6px; }
 .gd #main-groups { margin-bottom: var(--cds-gap-lg); }
@@ -246,23 +246,23 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-skillsel { display: inline-flex; align-items: center; gap: 8px; color: var(--v1-muted); font-size: var(--cds-font-size-caption); }
 /* 접속 화면: 허브(HERV DASH) 접속 화면과 같은 로고 · 크기 · 빛 · 배경 */
 .gd .gd-gate { display: none; position: fixed; inset: 0; z-index: 100; place-items: center; overflow: hidden;
-  background: radial-gradient(42vmax 30vmax at 50% 50%, rgba(138,66,218,.24), transparent 70%),
-    radial-gradient(60vmax 42vmax at 0% 0%, rgba(111,66,218,.13), transparent 70%), radial-gradient(60vmax 42vmax at 100% 100%, rgba(185,142,245,.11), transparent 70%),
-    radial-gradient(48vmax 34vmax at 100% 0%, rgba(138,66,218,.07), transparent 70%), radial-gradient(48vmax 34vmax at 0% 100%, rgba(138,66,218,.07), transparent 70%), #07080b; }
-.gd .gd-gate::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(16vmax 16vmax at 50% 50%, rgba(176,118,245,.24), transparent 70%); animation: v1breathe 6s ease-in-out infinite; }
+  background: radial-gradient(42vmax 30vmax at 50% 50%, rgba(76,141,255,.24), transparent 70%),
+    radial-gradient(60vmax 42vmax at 0% 0%, rgba(76,141,255,.13), transparent 70%), radial-gradient(60vmax 42vmax at 100% 100%, rgba(150,186,255,.11), transparent 70%),
+    radial-gradient(48vmax 34vmax at 100% 0%, rgba(76,141,255,.07), transparent 70%), radial-gradient(48vmax 34vmax at 0% 100%, rgba(76,141,255,.07), transparent 70%), #07080b; }
+.gd .gd-gate::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(16vmax 16vmax at 50% 50%, rgba(150,186,255,.24), transparent 70%); animation: v1breathe 6s ease-in-out infinite; }
 .gd .gd-gate::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.55) 100%); }
 .gd .gd-gate-logo { position: relative; z-index: 1; }
 /* 접속 화면 꾸밈: 떠다니는 빛 입자, 로고를 도는 얇은 고리, V1 LEAGUE 글자, 빛이 지나가는 선 */
 .gd .gd-gate-core { position: relative; z-index: 1; width: 128px; height: 128px; }
 .gd .gd-gate-ring { position: absolute; left: 50%; top: 50%; width: 230px; height: 230px; margin: -115px 0 0 -115px; border-radius: 50%; pointer-events: none;
-  border: 1px solid rgba(185,142,245,.16); border-top-color: rgba(205,170,255,.55); animation: v1spin 14s linear infinite; }
-.gd .gd-gate-ring.r2 { width: 300px; height: 300px; margin: -150px 0 0 -150px; border-color: rgba(185,142,245,.07); border-bottom-color: rgba(185,142,245,.35); animation-duration: 26s; animation-direction: reverse; }
+  border: 1px solid rgba(150,186,255,.16); border-top-color: rgba(150,186,255,.55); animation: v1spin 14s linear infinite; }
+.gd .gd-gate-ring.r2 { width: 300px; height: 300px; margin: -150px 0 0 -150px; border-color: rgba(150,186,255,.07); border-bottom-color: rgba(150,186,255,.35); animation-duration: 26s; animation-direction: reverse; }
 .gd .gd-gate-name { position: absolute; left: 50%; top: calc(100% + 108px); transform: translateX(-50%); white-space: nowrap; font-weight: 800; font-size: 13px; letter-spacing: .6em; padding-left: .6em;
-  color: rgba(214,190,255,.75); text-shadow: 0 0 18px rgba(138,66,218,.8); animation: v1fade 2.4s ease-out both; }
-.gd .gd-gate-line { position: absolute; left: 50%; top: calc(100% + 136px); width: 180px; height: 1px; margin-left: -90px; overflow: hidden; background: rgba(185,142,245,.14); }
-.gd .gd-gate-line i { position: absolute; top: 0; left: -40%; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, rgba(214,190,255,.9), transparent); animation: v1sweep 3.2s ease-in-out infinite; }
+  color: rgba(150,186,255,.75); text-shadow: 0 0 18px rgba(76,141,255,.8); animation: v1fade 2.4s ease-out both; }
+.gd .gd-gate-line { position: absolute; left: 50%; top: calc(100% + 136px); width: 180px; height: 1px; margin-left: -90px; overflow: hidden; background: rgba(150,186,255,.14); }
+.gd .gd-gate-line i { position: absolute; top: 0; left: -40%; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, rgba(150,186,255,.9), transparent); animation: v1sweep 3.2s ease-in-out infinite; }
 .gd .gd-gate-dust { position: absolute; inset: 0; pointer-events: none; }
-.gd .gd-gate-dust i { position: absolute; bottom: -10px; border-radius: 50%; background: rgba(205,170,255,.8); box-shadow: 0 0 6px rgba(185,142,245,.9); opacity: 0; animation: v1rise linear infinite; }
+.gd .gd-gate-dust i { position: absolute; bottom: -10px; border-radius: 50%; background: rgba(150,186,255,.8); box-shadow: 0 0 6px rgba(150,186,255,.9); opacity: 0; animation: v1rise linear infinite; }
 @keyframes v1spin { to { transform: rotate(360deg); } }
 @keyframes v1sweep { 0% { left: -40%; } 100% { left: 100%; } }
 @keyframes v1fade { from { opacity: 0; letter-spacing: 1.2em; } to { opacity: 1; } }
@@ -273,18 +273,18 @@ html, body { margin: 0; background: #1A202E; }
 .gd.need-gate .gd-gate { display: grid; }
 .gd.need-gate > :not(.gd-gate) { display: none !important; }
 .gd .gd-gate-logo { appearance: none; border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.gd .gd-gate-logo img { display: block; width: 128px; height: 128px; filter: drop-shadow(0 0 28px rgba(138,66,218,.55)); user-select: none; -webkit-user-drag: none; }
+.gd .gd-gate-logo img { display: block; width: 128px; height: 128px; filter: drop-shadow(0 0 28px rgba(76,141,255,.55)); user-select: none; -webkit-user-drag: none; }
 @media (prefers-reduced-motion: no-preference) { .gd .gd-gate-logo.is-tap img { animation: v1tap .18s ease-out; } }
 @keyframes v1tap { 50% { transform: scale(.94); } }
 @media print { .gd .gd-top { position: static; } }
 
 /* 실시간 표시: 단계 색은 그대로, 위에 러닝 · 대기 · 끊김 테두리만 겹쳐요 */
-.gd .r-run { box-shadow: 0 0 0 1.5px #fff, 0 0 9px rgba(255,255,255,.55); }
+.gd .r-run { box-shadow: 0 0 0 1.5px var(--v1-ok), 0 0 9px rgba(63,185,80,.55); }
 .gd .r-idle { box-shadow: 0 0 0 1.5px rgba(255,255,255,.38); }
-.gd .r-lost { box-shadow: 0 0 0 1.5px var(--v1-bad), 0 0 9px rgba(242,85,122,.65); }
+.gd .r-lost { box-shadow: 0 0 0 1.5px var(--v1-bad), 0 0 9px rgba(240,82,82,.65); }
 @media (prefers-reduced-motion: no-preference) { .gd .r-run { animation: v1run 1.8s ease-in-out infinite; } }
-@keyframes v1run { 50% { box-shadow: 0 0 0 1.5px #fff, 0 0 2px rgba(255,255,255,.15); } }
-.gd .gd-mlegend .lg-run::before { background: transparent; box-shadow: 0 0 0 1.5px #fff, 0 0 6px rgba(255,255,255,.6); }
+@keyframes v1run { 50% { box-shadow: 0 0 0 1.5px var(--v1-ok), 0 0 2px rgba(63,185,80,.15); } }
+.gd .gd-mlegend .lg-run::before { background: transparent; box-shadow: 0 0 0 1.5px var(--v1-ok), 0 0 6px rgba(63,185,80,.6); }
 .gd .gd-mlegend .lg-idle::before { background: transparent; box-shadow: 0 0 0 1.5px rgba(255,255,255,.38); }
 .gd .gd-mlegend .lg-lost::before { background: transparent; box-shadow: 0 0 0 1.5px var(--v1-bad); }
 .gd .gd-mlegend .lg-sep { width: 1px; height: 12px; background: var(--v1-line); }
@@ -297,11 +297,11 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-sum .gd-card.is-link { cursor: pointer; }
 .gd .gd-sum .gd-card.is-link:hover { border-color: var(--v1-accent); }
 .gd .gd-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--v1-rest); flex: none; }
-.gd .gd-dot.run { background: var(--v1-ok); box-shadow: 0 0 0 3px rgba(52,211,153,.18); }
-.gd .gd-dot.idle { background: #C9CFDC; }
-.gd .gd-dot.lost { background: var(--v1-bad); box-shadow: 0 0 0 3px rgba(242,85,122,.18); }
+.gd .gd-dot.run { background: var(--v1-ok); box-shadow: 0 0 0 3px rgba(63,185,80,.18); }
+.gd .gd-dot.idle { background: #B4BCC8; }
+.gd .gd-dot.lost { background: var(--v1-bad); box-shadow: 0 0 0 3px rgba(240,82,82,.18); }
 @media (prefers-reduced-motion: no-preference) { .gd .gd-dot.run { animation: v1dot 1.8s ease-in-out infinite; } }
-@keyframes v1dot { 50% { box-shadow: 0 0 0 6px rgba(52,211,153,0); } }
+@keyframes v1dot { 50% { box-shadow: 0 0 0 6px rgba(63,185,80,0); } }
 .gd .gd-pts { font-weight: 700; font-variant-numeric: tabular-nums; }
 .gd .gd-gain { display: block; font-size: 11.5px; color: var(--v1-ok); font-weight: 600; }
 .gd .gd-gain.zero { color: var(--v1-muted); font-weight: 500; }
@@ -325,13 +325,13 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-lv-lhead .gd-meta .bad { color: var(--v1-bad); }
 .gd .gd-lv { table-layout: fixed; min-width: 1100px; }
 .gd .gd-lv td { padding-top: 8px; padding-bottom: 8px; overflow: hidden; text-overflow: ellipsis; }
-.gd .gd-lv tr.is-lost td { background: rgba(242,85,122,.06); }
+.gd .gd-lv tr.is-lost td { background: rgba(240,82,82,.06); }
 .gd .gd-lv tr.is-lost td:first-child { box-shadow: inset 3px 0 0 var(--v1-bad); }
 .gd .gd-lv tr.is-run td:first-child { box-shadow: inset 3px 0 0 var(--v1-ok); }
 .gd .gd-st { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .gd .gd-st.lost { color: var(--v1-bad); }
-.gd .gd-st.idle { color: #C9CFDC; }
-.gd .gd-flag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--v1-warn); border: 1px solid rgba(245,176,65,.4); background: rgba(245,176,65,.08); }
+.gd .gd-st.idle { color: #B4BCC8; }
+.gd .gd-flag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--v1-warn); border: 1px solid rgba(227,163,59,.4); background: rgba(227,163,59,.08); }
 .gd .gd-ago { font-variant-numeric: tabular-nums; color: var(--v1-muted); }
 .gd .gd-ago.old { color: var(--v1-bad); font-weight: 600; }
 .gd .gd-doing { display: flex; flex-direction: column; line-height: 1.25; }
@@ -346,7 +346,7 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-sim { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: var(--cds-gap-md); align-items: start; }
 @media (max-width: 900px) { .gd .gd-sim { grid-template-columns: 1fr; } }
 .gd .gd-sim-act { position: sticky; top: 76px; }
-.gd .gd-sim-act h2 b { color: #C39BF2; }
+.gd .gd-sim-act h2 b { color: #8DB6FF; }
 .gd .gd-sim-act h3 { font-size: 13px; color: var(--v1-muted); font-weight: 600; margin: 16px 0 8px; }
 .gd .gd-sim-btns { display: flex; flex-direction: column; gap: 8px; }
 .gd .gd-sim-go { appearance: none; font: inherit; text-align: left; color: var(--v1-fg); background: var(--v1-panel2); border: 1px solid var(--v1-line); border-left: 4px solid var(--s, var(--v1-line)); border-radius: 10px; padding: 9px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
@@ -363,14 +363,14 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-sc-big { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--cds-gap-md); }
 .gd .gd-sc-big .gd-card span { font-size: var(--cds-font-size-caption); color: var(--v1-muted); letter-spacing: .04em; }
 .gd .gd-sc-big .gd-card b { display: block; font-size: 1.9rem; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
-.gd .gd-sc-big .gd-card.hero { background: radial-gradient(ellipse at 90% 0%, rgba(138,66,218,.35), transparent 60%), var(--v1-panel); }
-.gd .gd-sc-big .gd-card.hero b { font-size: 2.4rem; color: #fff; text-shadow: 0 0 24px rgba(138,66,218,.45); }
+.gd .gd-sc-big .gd-card.hero { background: radial-gradient(ellipse at 90% 0%, rgba(76,141,255,.35), transparent 60%), var(--v1-panel); }
+.gd .gd-sc-big .gd-card.hero b { font-size: 2.4rem; color: #fff; text-shadow: 0 0 24px rgba(76,141,255,.45); }
 .gd .gd-rank { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; font-weight: 800; font-size: 12.5px; background: var(--v1-panel2); color: var(--v1-muted); }
 .gd .gd-rank.r1 { background: linear-gradient(135deg, #f5d06f, #c99a2e); color: #1a1405; }
 .gd .gd-rank.r2 { background: linear-gradient(135deg, #e3e7ee, #9aa3b2); color: #14171d; }
 .gd .gd-rank.r3 { background: linear-gradient(135deg, #e0a37a, #a5643b); color: #1b0f07; }
 .gd .gd-meter { display: flex; align-items: center; gap: 10px; min-width: 160px; }
-.gd .gd-meter i { display: block; height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--v1-accent), #C39BF2); min-width: 2px; }
+.gd .gd-meter i { display: block; height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--v1-accent), #8DB6FF); min-width: 2px; }
 .gd .gd-meter span { font-weight: 700; font-variant-numeric: tabular-nums; }
 </style>
 <script src="/vendor/d3.min.js"></script>
@@ -463,7 +463,7 @@ html, body { margin: 0; background: #1A202E; }
         <div class="gd-chips" data-draw="grid-chips"></div>
       </div>
       <div class="gd-mlegend">
-        <span style="--c: var(--v1-accent)">지금 교대</span><span style="--c: var(--v1-warn)">다음 교대</span><span style="--c: var(--v1-rest)">쉬는 차례</span><span style="--c: var(--trk-s)">SPARE가 대신</span><span class="gd-legend-bad">문제 (부품)</span>
+        <span style="--c: var(--v1-accent)">지금 교대</span><span style="--c: var(--v1-next)">다음 교대</span><span style="--c: var(--v1-rest)">쉬는 차례</span><span style="--c: var(--trk-s)">SPARE가 대신</span><span class="gd-legend-bad">문제 (부품)</span>
         <span class="lg-sep"></span><span class="lg-run">러닝</span><span class="lg-idle">대기 · 휴식</span><span class="lg-lost">끊김 (스케줄인데 소식 없음)</span>
       </div>
       <div class="gd-egrid" data-draw="entry-grid"></div>
@@ -485,10 +485,10 @@ html, body { margin: 0; background: #1A202E; }
 
   <section id="score" class="gd-page" hidden>
     <div class="gd-head">
-      <div><h2>SCORE</h2><p class="gd-sub">세 기량에서 마지막으로 본 점수를 그대로 더한 값이에요.</p></div>
+      <div><h2>SCORE</h2><p class="gd-sub">RACER마다 마지막으로 본 점수예요. ENTRY · LEAGUE는 그 합이에요.</p></div>
       <span class="gd-meta" data-draw="sc-updated"></span>
     </div>
-    <div class="gd-sc-big" data-draw="sc-big" style="grid-template-columns: repeat(4, 1fr); margin-bottom: var(--cds-gap-md)"></div>
+    <div class="gd-sc-big" data-draw="sc-big" style="grid-template-columns: repeat(3, 1fr); margin-bottom: var(--cds-gap-md)"></div>
     <div class="gd-card" style="padding-bottom: 6px">
       <div class="gd-grid-head">
         <div class="gd-subtabs" id="sc-by">
@@ -496,16 +496,10 @@ html, body { margin: 0; background: #1A202E; }
           <button class="gd-subtab" data-by="entry" aria-selected="false">ENTRY</button>
           <button class="gd-subtab" data-by="league" aria-selected="false">LEAGUE</button>
         </div>
-        <div class="gd-chips" id="sc-sort">
-          <button class="gd-chip-f" data-sort="total" aria-pressed="true">합계</button>
-          <button class="gd-chip-f" data-sort="perf" aria-pressed="false">퍼포먼스</button>
-          <button class="gd-chip-f" data-sort="speed" aria-pressed="false">스피드</button>
-          <button class="gd-chip-f" data-sort="safety" aria-pressed="false">안전</button>
-        </div>
       </div>
       <div class="gd-tablewrap gd-tall" style="border: 0; margin-top: 10px; background: transparent">
         <table>
-          <thead><tr><th>순위</th><th data-draw="sc-name-h">CAR</th><th data-draw="sc-main-h">점수 합계</th><th class="gd-num">퍼포먼스</th><th class="gd-num">스피드</th><th class="gd-num">안전</th></tr></thead>
+          <thead><tr><th>순위</th><th data-draw="sc-name-h">CAR</th><th data-draw="sc-main-h">점수</th><th class="gd-num">레벨</th></tr></thead>
           <tbody data-draw="sc-rows"></tbody>
         </table>
       </div>
@@ -520,17 +514,12 @@ html, body { margin: 0; background: #1A202E; }
     <div id="part-schedule">
       <div class="gd-grid-head">
         <h2>트랙 (오늘 24시간 · UTC+0)</h2>
-        <label class="gd-skillsel">키우는 기량
-          <select class="dash-select" id="skill-select" data-draw="skill-select" aria-label="키우는 기량">
-            <option value="perf">퍼포먼스</option><option value="speed">스피드</option><option value="safety">안전</option>
-          </select>
-        </label>
         <label class="gd-skillsel">그룹 A 시작 (UTC)
           <select class="dash-select" id="start-select" data-draw="start-select" aria-label="그룹 A 시작 시각"></select>
           <span class="gd-msg" id="skill-msg"></span>
         </label>
       </div>
-      <p class="gd-sub">단계도 목표 레벨도 없이, 모든 RACER가 기량 하나를 계속 키워요. ENTRY마다 트랙이 하나라 CAR 3대가 24시간을 3교대로 나눠 달려요. ENTRY의 A 자리 CAR가 모두 그룹 A, B는 그룹 B, C는 그룹 C예요 (CAR 600대 · COMPONENTS 200개면 그룹마다 200대). 그룹 A가 정한 시각쯤 시작하고 B, C가 이어 달려요. 8시간이 기준이고, 날마다 ENTRY마다 한 교대가 7~9시간 사이에서 자유롭게 정해져서 교대 바뀌는 시각이 조금씩 흩어져요. 셋을 더하면 늘 24시간이라 트랙이 비지 않아요. CAR가 REPAIR 등으로 빠지면 그 교대는 그 ENTRY 전용 SPARE CAR가 같은 COMPONENTS로 대신 달리고, SPARE도 없으면 SPARE 부족으로 보여요.</p>
+      <p class="gd-sub">단계도 목표 레벨도 없이, 모든 RACER가 레벨을 계속 올려요. ENTRY마다 트랙이 하나라 CAR 3대가 24시간을 3교대로 나눠 달려요. ENTRY의 A 자리 CAR가 모두 그룹 A, B는 그룹 B, C는 그룹 C예요 (CAR 600대 · COMPONENTS 200개면 그룹마다 200대). 그룹 A가 정한 시각쯤 시작하고 B, C가 이어 달려요. 8시간이 기준이고, 날마다 ENTRY마다 한 교대가 7~9시간 사이에서 자유롭게 정해져서 교대 바뀌는 시각이 조금씩 흩어져요. 셋을 더하면 늘 24시간이라 트랙이 비지 않아요. CAR가 REPAIR 등으로 빠지면 그 교대는 그 ENTRY 전용 SPARE CAR가 같은 COMPONENTS로 대신 달리고, SPARE도 없으면 SPARE 부족으로 보여요.</p>
       <div class="gd-part-status" data-draw="part-status"></div>
       <p class="gd-meta" data-draw="track-sum"></p>
       <div class="gd-card gd-trk-card">
@@ -544,7 +533,7 @@ html, body { margin: 0; background: #1A202E; }
 
     <div id="part-standings">
       <h2>ENTRY 현황</h2>
-      <p class="gd-sub">코드는 리그-ENTRY 순서예요 (1-3 = 1번 리그 3번째 ENTRY). A·B·C 칸 색: 보라 지금 교대, 노랑 다음 교대, 회색 쉬는 차례. 흰 테두리는 지금 러닝, 빨간 테두리는 끊김이에요. 레벨은 지금 키우는 기량이에요. 점수는 A·B·C 합계예요.</p>
+      <p class="gd-sub">코드는 리그-ENTRY 순서예요 (1-3 = 1번 리그 3번째 ENTRY). A·B·C 칸 색: 파랑 지금 교대, 어두운 파랑 다음 교대, 회색 쉬는 차례. 초록 테두리는 지금 러닝, 빨간 테두리는 끊김이에요. 레벨은 A·B·C RACER의 레벨이에요. 점수는 A·B·C 합계예요.</p>
       <div class="gd-tablewrap">
         <table data-source="entries" data-row-key="entry">
           <thead><tr>
@@ -561,15 +550,13 @@ html, body { margin: 0; background: #1A202E; }
     </div>
 
     <div id="part-skills">
-      <h2>RACER 기량 (퍼포먼스 · 스피드 · 안전)</h2>
-      <p class="gd-sub">슬롯은 RACER마다 3개로 고정. 테두리가 있는 막대가 지금 키우는 기량이에요. 오늘 교대는 UTC 시각이에요.</p>
+      <h2>RACER 레벨</h2>
+      <p class="gd-sub">CAR마다 RACER 하나의 레벨이에요. 오늘 교대는 UTC 시각이에요.</p>
       <div class="gd-tablewrap gd-tall">
         <table data-source="cars" data-row-key="car">
           <thead><tr>
             <th data-field="car">RACER</th>
-            <th data-field="perf">퍼포먼스</th>
-            <th data-field="speed">스피드</th>
-            <th data-field="safety">안전</th>
+            <th data-field="level">레벨</th>
             <th>오늘 교대</th>
           </tr></thead>
           <tbody data-draw="part-skills"></tbody>
@@ -603,9 +590,7 @@ html, body { margin: 0; background: #1A202E; }
             <label>B<input class="gd-input" name="secret" type="password" autocomplete="off" placeholder="비워 두면 그대로"></label>
             <label>서버<input class="gd-input" name="server"></label>
             <label>선호 시작(UTC 시)<input class="gd-input" name="preferred_start" type="number" min="0" max="23"></label>
-            <label>퍼포먼스<input class="gd-input" name="perf" type="number" min="0" max="99"></label>
-            <label>스피드<input class="gd-input" name="speed" type="number" min="0" max="99"></label>
-            <label>안전<input class="gd-input" name="safety" type="number" min="0" max="99"></label>
+            <label>레벨<input class="gd-input" name="level" type="number" min="0" max="99"></label>
             <div class="gd-row gd-span"><button class="gd-btn gd-btn-primary" type="submit">저장</button><button class="gd-btn" type="reset">비우기</button><span class="gd-msg" id="car-form-msg"></span></div>
           </form>
         </div>
@@ -621,7 +606,7 @@ html, body { margin: 0; background: #1A202E; }
       </div>
       <div class="gd-tablewrap gd-tall">
         <table>
-          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="car-rows"></th><th>코드</th><th>CAR(A)</th><th>B</th><th>서버</th><th>ENTRY</th><th class="gd-num">퍼포</th><th class="gd-num">스피드</th><th class="gd-num">안전</th><th class="gd-num">선호</th><th>오늘 교대</th><th>LIVE</th><th></th></tr></thead>
+          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="car-rows"></th><th>코드</th><th>CAR(A)</th><th>B</th><th>서버</th><th>ENTRY</th><th class="gd-num">레벨</th><th class="gd-num">선호</th><th>오늘 교대</th><th>LIVE</th><th></th></tr></thead>
           <tbody data-draw="car-rows" id="car-rows"></tbody>
         </table>
       </div>
@@ -769,7 +754,7 @@ html, body { margin: 0; background: #1A202E; }
         <h2>체크한 CAR <b data-draw="sim-picked">0대</b></h2>
         <h3>새 슬롯</h3>
         <div class="gd-sim-btns">
-          <button type="button" class="gd-sim-go" data-to="NEWBIE"><b>새 슬롯에서 처음부터</b><small>기량을 1로 비우고 허브가 새 슬롯에서 다시 키워요</small></button>
+          <button type="button" class="gd-sim-go" data-to="NEWBIE"><b>새 슬롯에서 처음부터</b><small>레벨을 1로 비우고 허브가 새 슬롯에서 다시 키워요</small></button>
         </div>
         <h3>꺼짐 신호 끄기</h3>
         <p class="gd-sub" style="margin:0 0 8px">교대 차례가 아닐 때 허브가 보내는 꺼짐 신호를 이 CAR에만 안 보내요. 손으로 켜면 그대로 달려요. 시간이 지나면 저절로 돌아와요.</p>
@@ -785,7 +770,7 @@ html, body { margin: 0; background: #1A202E; }
         <div class="gd-grid-head"><input class="gd-input" id="sim-search" placeholder="CAR · ENTRY 찾기" style="max-width:240px"><span class="gd-meta">허브 상태는 허브가 보낸 그대로예요</span></div>
         <div class="gd-tablewrap gd-tall" style="border:0;background:transparent;margin-top:8px">
           <table>
-            <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="sim-rows"></th><th>RACER</th><th>오늘 교대</th><th>허브 상태</th><th>기량</th><th>지금</th><th>꺼짐 신호</th><th>마지막 바꾸기</th></tr></thead>
+            <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="sim-rows"></th><th>RACER</th><th>오늘 교대</th><th>허브 상태</th><th>레벨</th><th>지금</th><th>꺼짐 신호</th><th>마지막 바꾸기</th></tr></thead>
             <tbody id="sim-rows" data-draw="sim-rows"></tbody>
           </table>
         </div>
@@ -844,9 +829,9 @@ function gdRows(tb, src, cols, build) {
 }
 function gdTr(cells, key) { const tr = document.createElement('tr'); if (key) tr.dataset.key = key; tr.append(...cells); return tr; }
 
-/* ---------- 레벨링 공용: 키우는 기량 · 오늘 교대 ---------- */
+/* ---------- 레벨링 공용: 레벨 · 오늘 교대 ---------- */
+/* CAR마다 RACER 하나만 키워요. 레벨 = terms.skill 칸(데이터 칸 이름은 레거시, 화면에는 안 보여요) */
 const GD_H = 3600 * 1000;
-const GD_SKILL_NAME = { perf: '퍼포먼스', speed: '스피드', safety: '안전' };
 const gdSkillKey = () => ((dash.data('terms').data || [])[0] || {}).skill || 'perf';
 const gdLv = (c) => (c ? c[gdSkillKey()] || 0 : 0);
 const gdNowH = () => { const n = new Date(); return n.getUTCHours() + n.getUTCMinutes() / 60 + n.getUTCSeconds() / 3600; };
@@ -866,12 +851,6 @@ const gdShiftText = (r) => (r ? (r.kind === 'SPARE' ? 'S(' + r.slot + ' 대신) 
 function gdShiftCell(r) { if (!r) return gdEl('span', 'gd-muted', '—'); const w = gdEl('span', 'gd-shift'); w.append(gdEl('b', '', gdHM(r.start) + '–' + gdHM(r.end)), gdDur(r.hours)); w.title = gdShiftText(r) + ' (UTC)'; return w; }
 
 /* PART */
-dash.draw('skill-select', (sel) => { if (document.activeElement !== sel) sel.value = gdSkillKey(); });
-document.getElementById('skill-select').addEventListener('change', (ev) => {
-  const v = ev.target.value; if (v === gdSkillKey()) return;
-  if (!window.confirm('모든 RACER가 키우는 기량을 ' + GD_SKILL_NAME[v] + '(으)로 바꿀까요? 허브가 곧 따라가요.')) { ev.target.value = gdSkillKey(); return; }
-  gdRun('skill-msg', async () => { await A.setSkill(v); return GD_SKILL_NAME[v] + '(으)로 바꿨어요'; });
-});
 dash.draw('start-select', (sel) => {
   if (!sel.options.length) for (let h = 0; h < 24; h++) sel.append(new Option(String(h).padStart(2, '0') + ':00', String(h)));
   if (document.activeElement !== sel) sel.value = String(((dash.data('terms').data || [])[0] || {}).start || 0);
@@ -883,7 +862,7 @@ document.getElementById('start-select').addEventListener('change', (ev) => {
 });
 /* MAIN 3그룹: ENTRY의 A · B · C 자리 = 그룹 A · B · C */
 dash.draw('groups-meta', (el) => { const t = (dash.data('terms').data || [])[0] || {}; const st = t.start || 0;
-  el.textContent = '그룹 A ' + gdHM(st) + '쯤 → B ' + gdHM(st + 8) + '쯤 → C ' + gdHM(st + 16) + '쯤 (UTC, 한 교대 7~9시간) · 키우는 기량 ' + GD_SKILL_NAME[gdSkillKey()]; });
+  el.textContent = '그룹 A ' + gdHM(st) + '쯤 → B ' + gdHM(st + 8) + '쯤 → C ' + gdHM(st + 16) + '쯤 (UTC, 한 교대 7~9시간)'; });
 dash.draw('groups', (el) => { const cd = dash.data('cars'), sd = dash.data('schedule'); if (cd.status !== 'ok' || sd.status !== 'ok') return el.replaceChildren();
   const h = gdNowH();
   el.replaceChildren(...['A', 'B', 'C'].map((L) => {
@@ -895,7 +874,7 @@ dash.draw('groups', (el) => { const cd = dash.data('cars'), sd = dash.data('sche
     const big = gdEl('b', '', String(cs.length)); big.append(gdEl('small', '', ' 대'));
     box.append(hd, big, gdEl('div', '', '지금 교대 ' + shiftOn + ' · 러닝 ' + cs.filter((c) => c.run === 'run').length + ' · 끊김 ' + cs.filter((c) => c.run === 'lost').length), gdEl('div', '', '평균 레벨 ' + avg));
     return box; })); });
-dash.draw('part-level-h', (el) => { el.textContent = '레벨 A · B · C (' + GD_SKILL_NAME[gdSkillKey()] + ')'; });
+dash.draw('part-level-h', (el) => { el.textContent = '레벨 A · B · C'; });
 dash.draw('part-standings', (tb) => {
   const cd = dash.data('cars'); const cars = cd.status === 'ok' ? cd.data : []; const carMap = new Map(cars.map((c) => [c.car, c]));
   gdRows(tb, 'entries', 6, (rows) => rows.filter((e) => e.league === window.gd.league)
@@ -907,7 +886,6 @@ dash.draw('part-standings', (tb) => {
       const lv = gdEl('span', 'gd-shift', e.cars.map((n) => gdLv(carMap.get(n))).join(' · '));
       const mine = e.cars.map((n) => carMap.get(n)).filter(Boolean); const pts = document.createElement('span');
       const pv = document.createElement('span'); pv.className = 'gd-pts'; pv.textContent = mine.some((c) => c.points != null) ? gdN(mine.reduce((a, c) => a + (c.points || 0), 0)) : '—'; pts.append(pv);
-      const tg = (k) => mine.reduce((a, c) => a + ((c.pts || {})[k] || 0), 0); const g = document.createElement('span'); g.className = 'gd-gain zero'; g.textContent = '퍼포먼스 ' + gdN(tg('perf')) + ' · 스피드 ' + gdN(tg('speed')) + ' · 안전 ' + gdN(tg('safety')); pts.append(g);
       const onTxt = on ? gdEl('span', on.row.kind === 'SPARE 부족' ? 'bad' : '', gdShiftText(on.row)) : gdEl('span', 'gd-muted', '—');
       return gdTr([gdTd(gdCode(e.code)), gdTd(e.entry, 'gd-muted'), gdTd(st), gdTd(onTxt), gdTd(lv), gdTd(pts, 'gd-num')]);
     }));
@@ -958,7 +936,7 @@ dash.draw('track', (el) => {
       d.textContent = txt ? (cont === '←' && w >= 1 ? '← ' : '') + txt + (cont === '→' && w >= 1 ? ' →' : '') : '';
       const car = cars['ABC'.indexOf(r.slot)];
       d.title = r.kind === 'SPARE' ? 'SPARE ' + r.car + ' · ' + r.slot + ' 자리를 같은 COMPONENTS로 대신\n' + gdHM(r.start) + '–' + gdHM(r.end) + ' (' + gdDur(r.hours) + ')'
-        : (e.code ? e.code + '-' : '') + r.letter + ' ' + (car ? car.car + ' · ' + GD_SKILL_NAME[gdSkillKey()] + ' ' + gdLv(car) : '') + '\n교대 ' + r.shift + ' · ' + gdHM(r.start) + '–' + gdHM(r.end) + ' (' + gdDur(r.hours) + ')';
+        : (e.code ? e.code + '-' : '') + r.letter + ' ' + (car ? car.car + ' · 레벨 ' + gdLv(car) : '') + '\n교대 ' + r.shift + ' · ' + gdHM(r.start) + '–' + gdHM(r.end) + ' (' + gdDur(r.hours) + ')';
       bar.append(d);
     });
     const nl = document.createElement('i'); nl.className = 'gd-trk-now'; nl.style.left = pct(nowH); nl.title = '지금 ' + gdHM(nowH) + ' UTC'; bar.append(nl);
@@ -977,10 +955,10 @@ function gdSkill(v, active, max) {
   fill.style.background = active ? 'var(--v1-accent)' : 'var(--v1-rest)'; bar.appendChild(fill);
   const n = document.createElement('span'); n.textContent = v == null ? '—' : String(v); wrap.append(bar, n); return wrap;
 }
-dash.draw('part-skills', (tb) => gdRows(tb, 'cars', 5, (rows) => { const k = gdSkillKey(); const mine = rows.filter((c) => c.league === window.gd.league);
-  const max = Math.max(20, ...mine.flatMap((c) => [c.perf || 0, c.speed || 0, c.safety || 0]));
+dash.draw('part-skills', (tb) => gdRows(tb, 'cars', 3, (rows) => { const mine = rows.filter((c) => c.league === window.gd.league);
+  const max = Math.max(20, ...mine.map(gdLv));
   return mine.sort((a, b) => (a.code || '').localeCompare(b.code || '', undefined, { numeric: true }))
-    .map((c) => gdTr([gdTd(gdCodeName(c.code, c.car)), ...['perf', 'speed', 'safety'].map((s) => gdTd(gdSkill(c[s], s === k, max))), gdTd(gdShiftCell(c.shift))])); }));
+    .map((c) => gdTr([gdTd(gdCodeName(c.code, c.car)), gdTd(gdSkill(gdLv(c), true, max)), gdTd(gdShiftCell(c.shift))])); }));
 
 /* PIT: 입력 · 관리 */
 const A = window.v1.admin;
@@ -1024,7 +1002,7 @@ function gdLive(x) {
   const on = ago <= gdLiveMin();
   const parts = [(on ? '● ' : '○ ') + 'RACER'];
   if (x.activity_label) parts.push(x.activity_label);
-  if (x.level != null) parts.push(gdLab('level', '기량') + ' ' + x.level);
+  if (x.level != null) parts.push(gdLab('level', '레벨') + ' ' + x.level);
   const s = gdEl('span', on ? '' : 'gd-muted', parts.join(' · ') + ' · ' + (ago < 1 ? '방금' : ago + '분 전'));
   s.title = [x.state_label && '허브 상태 ' + x.state_label, x.stage_label, x.points != null && gdLab('points', '점수') + ' ' + x.points.toLocaleString(), x.league_no && gdLab('league_no', 'LEAGUE') + ' ' + x.league_no, x.entry && gdLab('entry', 'ENTRY') + ' ' + x.entry, x.component && gdLab('component', 'COMPONENTS') + ' ' + x.component.split(':').slice(0, 2).join(':')].filter(Boolean).join(' · ');
   return s;
@@ -1035,11 +1013,11 @@ dash.draw('car-feed', (el) => {
   const miss = lv.filter((x) => !x.matched).length;
   el.textContent = 'LIVE RACER ' + on.length + (miss ? ' · CAR에 없는 이름 ' + miss + '개' : '');
 });
-dash.draw('car-rows', (tb) => gdRows(tb, 'cars', 13, () => gdCarView().map((c) => {
+dash.draw('car-rows', (tb) => gdRows(tb, 'cars', 11, () => gdCarView().map((c) => {
   const tr = gdTr([gdCheckCell(c.car), gdTd(gdCode(c.code)), gdTd(c.car), gdTd(gdMask(c.secret), 'gd-masked'), gdTd(c.server || '—'), gdTd(c.spare ? (() => { const sp = gdEl('span'); sp.append(gdPill('SPARE'), ' ' + (c.entry || '대기')); return sp; })() : c.entry || '—'),
-    gdTd(c.perf, 'gd-num'), gdTd(c.speed, 'gd-num'), gdTd(c.safety, 'gd-num'), gdTd(c.preferred_start + '시', 'gd-num'), gdTd(gdShiftCell(c.shift)), gdTd(gdLive(c.live))]);
+    gdTd(gdLv(c), 'gd-num'), gdTd(c.preferred_start + '시', 'gd-num'), gdTd(gdShiftCell(c.shift)), gdTd(gdLive(c.live))]);
   const td = document.createElement('td'); td.appendChild(gdBtn('수정', () => {
-    const f = document.getElementById('car-form'); gdFill(f, { ...c, name: c.car, secret: '' }); f.dataset.from = c.car; f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const f = document.getElementById('car-form'); gdFill(f, { ...c, name: c.car, secret: '', level: gdLv(c) }); f.dataset.from = c.car; f.scrollIntoView({ behavior: 'smooth', block: 'center' });
   })); tr.appendChild(td); return tr;
 })));
 document.getElementById('car-import').addEventListener('click', () => gdRun('car-import-msg', async () => {
@@ -1055,7 +1033,8 @@ document.getElementById('car-import').addEventListener('click', () => gdRun('car
 document.getElementById('car-form').addEventListener('submit', (ev) => {
   ev.preventDefault(); const f = ev.target; const v = Object.fromEntries(new FormData(f));
   if (!v.secret) delete v.secret;
-  ['perf', 'speed', 'safety', 'preferred_start'].forEach((k) => { if (v[k] === '') delete v[k]; });
+  ['level', 'preferred_start'].forEach((k) => { if (v[k] === '') delete v[k]; });
+  if ('level' in v) v[gdSkillKey()] = v.level; delete v.level;   /* 레벨 = 키우는 칸 하나 */
   if (f.dataset.from && f.dataset.from !== v.name) v._from = f.dataset.from;
   gdRun('car-form-msg', async () => { await A.upsert('cars', [v]); f.dataset.from = v.name; return v.name + ' 저장했어요'; });
 });
@@ -1326,12 +1305,12 @@ document.getElementById('gd-avatar').addEventListener('click', async (ev) => {
 
 /* MAIN: 한눈에 보기 */
 /* 교대 색: 지금 교대 · 다음 교대 · 쉬는 차례 · SPARE가 대신 */
-const GD_PH = { on: 'var(--v1-accent)', next: 'var(--v1-warn)', rest: 'var(--v1-rest)', spare: 'var(--trk-s)' };
+const GD_PH = { on: 'var(--v1-accent)', next: 'var(--v1-next)', rest: 'var(--v1-rest)', spare: 'var(--trk-s)' };
 const GD_PH_NAME = { on: '지금 교대', next: '다음 교대', rest: '쉬는 차례', spare: 'SPARE가 대신' };
-/* 레벨 구간: 키우는 기량의 레벨을 10단위로 묶어요. 높을수록 밝은 보라 */
-const GD_BAND_C = ['#4C5774', '#5b3a8f', '#7a3fc4', '#8A42DA', '#a463ec', '#C39BF2', '#e0ccfa'];
+/* 레벨 구간: RACER 레벨을 10단위로 묶어요. 높을수록 밝은 파랑 */
+const GD_BAND_C = ['#3A4351', '#2C4A78', '#335F9E', '#3D76C6', '#4C8DFF', '#7FAEFF', '#B7D2FF'];
 function gdBands(cars) {
-  const k = gdSkillKey(); const lv = cars.map((c) => c[k] || 0); const top = Math.max(0, ...lv);
+  const lv = cars.map(gdLv); const top = Math.max(0, ...lv);
   const n = Math.max(1, Math.floor(top / 10) + 1); const out = [];
   for (let i = 0; i < n; i++) out.push({ label: i === 0 ? '1–9' : i * 10 + '–' + (i * 10 + 9), color: GD_BAND_C[Math.min(GD_BAND_C.length - 1, i)], count: lv.filter((v) => Math.min(n - 1, Math.floor(v / 10)) === i).length });
   return out;
@@ -1369,9 +1348,9 @@ dash.draw('sum-cars-n', (el) => { const m = gdMainModel(); if (!m) return; const
 dash.draw('sum-comps', (el) => { const m = gdMainModel(); if (!m) return; el.innerHTML = ''; el.append(String(m.comps.length)); const s = document.createElement('small'); s.textContent = '/ 사용 중 ' + m.comps.filter((p) => p.entry).length; el.append(s); });
 dash.draw('sum-comps-n', (el) => { const m = gdMainModel(); if (!m) return; el.replaceChildren('남은 부품 ' + m.comps.filter((p) => !p.entry).length + ' · ');
   const b = document.createElement('span'); b.className = 'bad'; b.textContent = '손봐야 할 부품 ' + m.comps.filter((p) => p.status !== '정상').length; el.append(b); });
-/* 레벨 카드: ENTRY에 든 RACER(A·B·C)의 키우는 기량 레벨 */
+/* 레벨 카드: ENTRY에 든 RACER(A·B·C)의 레벨 */
 const gdCrew = (m) => m.cars.filter((c) => c.entry && !c.spare);
-dash.draw('prog-title', (el) => { el.textContent = '레벨 · ' + GD_SKILL_NAME[gdSkillKey()]; });
+dash.draw('prog-title', (el) => { el.textContent = '레벨'; });
 dash.draw('prog-meta', (el) => { const m = gdMainModel(); if (!m) return; const crew = gdCrew(m); const lv = crew.map(gdLv);
   el.textContent = crew.length ? 'RACER ' + crew.length + '명 · 평균 ' + Math.round((lv.reduce((a, v) => a + v, 0) / lv.length) * 10) / 10 + ' · 최고 ' + Math.max(...lv) + ' · 최저 ' + Math.min(...lv) : 'ENTRY에 든 RACER가 없어요'; });
 dash.draw('prog-bar', (el) => { const m = gdMainModel(); if (!m) return;
@@ -1412,7 +1391,6 @@ dash.draw('league-cards', (el) => { const m = gdMainModel(); if (!m) return;
 /* ---------- 실시간 · 점수 공용 ---------- */
 const gdN = (v) => (v == null ? '—' : Math.round(v).toLocaleString('ko-KR'));
 const GD_RUN = { run: '러닝', idle: '대기', lost: '끊김', off: '쉬는 중' };
-const GD_SKILL = { perf: '퍼포먼스', speed: '스피드', safety: '안전' };
 const gdRunOf = (rs) => (rs.includes('lost') ? 'lost' : rs.includes('run') ? 'run' : rs.includes('idle') ? 'idle' : '');
 const gdAgo = (at, now) => { const s = Math.max(0, Math.round((now - new Date(at).getTime()) / 1000)); return s < 60 ? s + '초 전' : s < 3600 ? Math.floor(s / 60) + '분 전' : Math.floor(s / 3600) + '시간 전'; };
 document.querySelectorAll('[data-go]').forEach((c) => c.addEventListener('click', () => gdOpen(c.dataset.go)));
@@ -1423,7 +1401,7 @@ dash.draw('sum-live', (el) => { const d = dash.data('cars'); if (d.status !== 'o
 dash.draw('sum-live-n', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; const lost = d.data.filter((c) => c.run === 'lost').length;
   el.replaceChildren('대기 · 휴식 ' + d.data.filter((c) => c.run === 'idle').length + ' · '); const b = document.createElement('span'); b.className = lost ? 'bad' : ''; b.textContent = '끊김 ' + lost; el.append(b); });
 dash.draw('sum-score', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; el.textContent = gdN(d.data.reduce((a, c) => a + (c.points || 0), 0)); });
-dash.draw('sum-score-n', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; const t = (k) => gdN(d.data.reduce((a, c) => a + ((c.pts || {})[k] || 0), 0)); el.textContent = '퍼포먼스 ' + t('perf') + ' · 스피드 ' + t('speed') + ' · 안전 ' + t('safety'); });
+dash.draw('sum-score-n', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; const n = d.data.filter((c) => c.points != null).length; el.textContent = '점수 있는 RACER ' + n + '명'; });
 
 /* ---------- LIVE ---------- */
 window.gd.lvFilter = 'all'; window.gd.lvLeague = '';
@@ -1434,7 +1412,7 @@ function gdLvModel() {
   const cars = cd.data.filter((c) => c.run !== 'off');
   return { now, cars, leagues: ld.data, all: cd.data };
 }
-const GD_LV_F = [['all', '지금 보이는 RACER', null, () => true], ['run', '러닝', 'var(--v1-ok)', (c) => c.run === 'run'], ['idle', '대기 · 휴식', '#C9CFDC', (c) => c.run === 'idle'],
+const GD_LV_F = [['all', '지금 보이는 RACER', null, () => true], ['run', '러닝', 'var(--v1-ok)', (c) => c.run === 'run'], ['idle', '대기 · 휴식', '#B4BCC8', (c) => c.run === 'idle'],
   ['lost', '끊김', 'var(--v1-bad)', (c) => c.run === 'lost'], ['extra', '스케줄 밖', 'var(--v1-warn)', (c) => c.run !== 'lost' && !c.due]];
 (() => { const sel = document.getElementById('lv-league');
   dash.onData(() => { const ls = dash.data('leagues').data || []; const keep = window.gd.lvLeague;
@@ -1455,9 +1433,8 @@ function gdLvRow(c, now) {
   if (c.run !== 'lost' && !c.due) { const f = document.createElement('span'); f.className = 'gd-flag'; f.textContent = '스케줄 밖'; f.title = '지금 이 시각 PART 스케줄에는 없는 CAR예요'; st.append(f); }
   const doing = document.createElement('span'); doing.className = 'gd-doing';
   doing.append(x.stage_label || (c.run === 'lost' ? '소식 없음' : '—'));
-  const skill = document.createElement('span'); skill.className = 'gd-skillcell'; skill.append(x.level != null ? (GD_SKILL[x.level_to] || '기량') + ' ' + x.level : '—');
+  const skill = document.createElement('span'); skill.className = 'gd-skillcell'; skill.append(x.level != null ? '레벨 ' + x.level : gdLv(c) ? '레벨 ' + gdLv(c) : '—');
   const pts = document.createElement('span'); const pv = document.createElement('span'); pv.className = 'gd-pts'; pv.textContent = gdN(c.points); pts.append(pv);
-  if (c.pts) { const g = document.createElement('span'); g.className = 'gd-gain zero'; g.textContent = '퍼포먼스 ' + gdN(c.pts.perf) + ' · 스피드 ' + gdN(c.pts.speed) + ' · 안전 ' + gdN(c.pts.safety); pts.append(g); }
   const ago = document.createElement('span'); ago.className = 'gd-ago'; if (x.at) { ago.dataset.at = x.at; ago.textContent = gdAgo(x.at, now); if (now - new Date(x.at).getTime() > 60000) ago.classList.add('old'); } else ago.textContent = '소식 없음';
   tr.append(gdTd(st), gdTd(gdCodeName(c.code || (c.spare ? 'SPARE' : '—'), c.car)), gdTd(gdShiftCell(c.shift)), gdTd(doing), gdTd(skill),
     gdTd(x.run != null ? x.run + '/3' : '—'), gdTd(x.league_no != null ? x.league_no : '—'), gdTd(pts, 'gd-num'), gdTd(ago));
@@ -1484,7 +1461,7 @@ dash.draw('lv-board', {
       if (n('lost')) { meta.append(' · '); meta.append(gdEl('span', 'bad', '끊김 ' + n('lost'))); } head.append(meta);
       const tw = document.createElement('div'); tw.className = 'gd-tablewrap';
       const tb = document.createElement('table'); tb.className = 'gd-lv';
-      tb.innerHTML = '<colgroup><col style="width:11%"><col style="width:19%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:6%"><col style="width:6%"><col style="width:9%"><col style="width:8%"></colgroup><thead><tr><th>상태</th><th>RACER</th><th>오늘 교대</th><th>하는 일</th><th>기량</th><th>run</th><th>LEAGUE</th><th class="gd-num">점수</th><th>마지막 소식</th></tr></thead>';
+      tb.innerHTML = '<colgroup><col style="width:11%"><col style="width:19%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:6%"><col style="width:6%"><col style="width:9%"><col style="width:8%"></colgroup><thead><tr><th>상태</th><th>RACER</th><th>오늘 교대</th><th>하는 일</th><th>레벨</th><th>run</th><th>LEAGUE</th><th class="gd-num">점수</th><th>마지막 소식</th></tr></thead>';
       const body = document.createElement('tbody');
       body.append(...cars.sort((a, b) => rank[a.run] - rank[b.run] || (a.code || '~').localeCompare(b.code || '~', undefined, { numeric: true })).map((c) => gdLvRow(c, m.now)));
       tb.append(body); tw.append(tb); wrap.append(head, tw); return wrap; }));
@@ -1505,7 +1482,7 @@ const gdSimLeft = (iso, now) => { const ms = new Date(iso).getTime() - now; if (
 dash.draw('sim-count', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; const now = Date.now(); el.textContent = '꺼짐 신호 끈 CAR ' + d.data.filter((c) => c.free_until && gdSimLeft(c.free_until, now)).length + '대'; });
 dash.draw('sim-rows', (tb) => gdRows(tb, 'cars', 8, () => { const now = Date.now(); const keep = new Set(gdChecked('sim-rows')); return gdSimView().map((c) => {
   const x = c.live || {}; const hub = x.state_label || null;
-  const sk = gdEl('span', 'gd-sk3'); [['perf', '퍼포'], ['speed', '스피드'], ['safety', '안전']].forEach(([k, lab]) => { const r = gdEl('span'); r.append(lab + ' ' + (c[k] ?? '—')); sk.append(r); });
+  const sk = gdEl('span', '', String(gdLv(c) || '—'));
   const left = c.free_until ? gdSimLeft(c.free_until, now) : null;
   const f = c.force; const fx = f ? gdEl('span', 'gd-muted', (GD_FORCE[f.to] || f.to) + ' · ' + gdAgo(f.at, now)) : '—';
   const cb = gdCheckCell(c.car); if (keep.has(c.car)) cb.firstChild.checked = true;
@@ -1518,7 +1495,7 @@ dash.draw('sim-picked', (el) => { el.textContent = gdChecked('sim-rows').length 
 document.querySelectorAll('.gd-sim-go').forEach((b) => b.addEventListener('click', () => {
   const names = gdChecked('sim-rows'); if (!names.length) return gdMsg('sim-msg', 'CAR를 먼저 체크해 주세요', true);
   const label = GD_FORCE[b.dataset.to];
-  if (!window.confirm(names.length + '대를 새 슬롯에서 처음부터 키울까요?\n기량이 모두 1로 비워져요.')) return;
+  if (!window.confirm(names.length + '대를 새 슬롯에서 처음부터 키울까요?\n레벨이 1로 비워져요.')) return;
   gdRun('sim-msg', async () => { const r = await A.force(names, b.dataset.to); return r.cars.length + '대를 ' + label + '으로 돌렸어요. 허브가 곧 따라가요.'; });
 }));
 document.querySelectorAll('.gd-sim-free').forEach((b) => b.addEventListener('click', () => {
@@ -1529,14 +1506,14 @@ document.querySelectorAll('.gd-sim-free').forEach((b) => b.addEventListener('cli
 
 /* ---------- SCORE ---------- */
 window.gd.scBy = 'car'; window.gd.scSort = 'total';
-const GD_SC = { total: '점수 합계', perf: '퍼포먼스', speed: '스피드', safety: '안전' };
+const GD_SC = { total: '점수' };
 function gdScModel() {
   const cd = dash.data('cars'), ed = dash.data('entries'), ld = dash.data('leagues');
   if (cd.status !== 'ok' || ed.status !== 'ok' || ld.status !== 'ok') return null;
-  const carRow = (c) => ({ key: c.car, code: c.code || (c.spare ? 'SPARE' : '—'), name: c.car, total: c.points || 0, perf: c.pts.perf, speed: c.pts.speed, safety: c.pts.safety, car: c });
+  const carRow = (c) => ({ key: c.car, code: c.code || (c.spare ? 'SPARE' : '—'), name: c.car, total: c.points || 0, level: gdLv(c), car: c });
   const cars = cd.data.filter((c) => c.pts).map(carRow);
   const add = (rows, k) => (rows.some((r) => r[k] != null) ? rows.reduce((a, r) => a + (r[k] || 0), 0) : null);
-  const sum = (rows, key, label, code) => ({ key, code, name: label, total: add(rows, 'total') || 0, perf: add(rows, 'perf'), speed: add(rows, 'speed'), safety: add(rows, 'safety'), n: rows.length });
+  const sum = (rows, key, label, code) => ({ key, code, name: label, total: add(rows, 'total') || 0, level: rows.length ? Math.round((rows.reduce((a, r) => a + (r.level || 0), 0) / rows.length) * 10) / 10 : null, n: rows.length });   /* ENTRY · LEAGUE 레벨 = 평균 */
   const byCar = new Map(cars.map((r) => [r.key, r]));
   const entries = ed.data.map((e) => sum(e.cars.map((n) => byCar.get(n)).filter(Boolean), e.entry, e.entry, e.code || '—')).filter((r) => r.n);
   const leagues = ld.data.map((l) => sum(ed.data.filter((e) => e.league === l.league).flatMap((e) => e.cars.map((n) => byCar.get(n)).filter(Boolean)), l.league, (l.brand || '') , l.no + '번 리그')).filter((r) => r.n);
@@ -1545,24 +1522,22 @@ function gdScModel() {
 dash.draw('sc-updated', (el) => { const n = (dash.data('now').data[0] || {}).at; el.textContent = n ? '읽은 시각 ' + new Date(n).toISOString().slice(11, 19) + ' UTC' : ''; });
 dash.draw('sc-big', (el) => { const m = gdScModel(); if (!m) return; const t = m.total;
   const card = (label, value, hero) => { const c = document.createElement('div'); c.className = 'gd-card' + (hero ? ' hero' : ''); c.append(gdEl('span', '', label), gdEl('b', '', value)); return c; };
-  el.replaceChildren(card('점수 합계', gdN(t.total), true), card('퍼포먼스', gdN(t.perf)), card('스피드', gdN(t.speed)), card('안전', gdN(t.safety))); });
+  el.replaceChildren(card('점수 합계', gdN(t.total), true), card('RACER', gdN(m.cars.length)), card('평균 레벨', t.level == null ? '—' : String(t.level))); });
 dash.draw('sc-name-h', (el) => { el.textContent = { car: 'CAR', entry: 'ENTRY', league: 'LEAGUE' }[window.gd.scBy]; });
 dash.draw('sc-main-h', (el) => { el.textContent = GD_SC[window.gd.scSort]; });
 dash.draw('sc-rows', (tb) => { const m = gdScModel(); if (!m) return tb.replaceChildren();
   const rows = m[{ car: 'cars', entry: 'entries', league: 'leagues' }[window.gd.scBy]];
   const val = (r) => r[window.gd.scSort] || 0;
-  if (!rows.length) { const tr = document.createElement('tr'); const td = gdTd('아직 점수가 없어요. 허브가 RACER 소식을 보내기 시작하면 여기에 보여요.'); td.colSpan = 6; td.className = 'gd-muted'; tr.append(td); return tb.replaceChildren(tr); }
+  if (!rows.length) { const tr = document.createElement('tr'); const td = gdTd('아직 점수가 없어요. 허브가 RACER 소식을 보내기 시작하면 여기에 보여요.'); td.colSpan = 4; td.className = 'gd-muted'; tr.append(td); return tb.replaceChildren(tr); }
   const sorted = [...rows].sort((a, b) => val(b) - val(a)); const top = Math.max(1, val(sorted[0]));
   tb.replaceChildren(...sorted.slice(0, 300).map((r, i) => {
     const rk = gdEl('span', 'gd-rank' + (i < 3 ? ' r' + (i + 1) : ''), String(i + 1));
     const meter = document.createElement('span'); meter.className = 'gd-meter'; const bar = document.createElement('i'); bar.style.width = Math.max(2, (val(r) / top) * 120) + 'px';
     meter.append(bar, gdEl('span', '', gdN(val(r))));
     const who = gdCodeName(r.code, r.name);
-    return gdTr([gdTd(rk), gdTd(who), gdTd(meter), gdTd(gdN(r.perf), 'gd-num'), gdTd(gdN(r.speed), 'gd-num'), gdTd(gdN(r.safety), 'gd-num')]); })); });
+    return gdTr([gdTd(rk), gdTd(who), gdTd(meter), gdTd(r.level == null ? '—' : String(r.level), 'gd-num')]); })); });
 document.querySelectorAll('#sc-by .gd-subtab').forEach((b) => b.addEventListener('click', () => { window.gd.scBy = b.dataset.by;
   document.querySelectorAll('#sc-by .gd-subtab').forEach((x) => x.setAttribute('aria-selected', String(x === b))); ['sc-rows', 'sc-name-h'].forEach((n) => dash.draw(n)); }));
-document.querySelectorAll('#sc-sort .gd-chip-f').forEach((b) => b.addEventListener('click', () => { window.gd.scSort = b.dataset.sort;
-  document.querySelectorAll('#sc-sort .gd-chip-f').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); ['sc-rows', 'sc-main-h'].forEach((n) => dash.draw(n)); }));
 
 (() => { const el = document.getElementById('utc-clock'); const tick = () => { el.textContent = 'UTC ' + new Date().toISOString().slice(11, 19); }; tick(); setInterval(tick, 1000); })();
 /* controls and tabs */
