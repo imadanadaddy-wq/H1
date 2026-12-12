@@ -318,6 +318,15 @@ function noteAgents(list) {
     pressed: t(a.pressed) || 0, missed: t(a.missed) || 0, log: (Array.isArray(a.log) ? a.log : []).slice(-120).map((x) => str(x, 300)) })) };
 }
 
+/* 끊김 원인 (형, 2026-12-13): 허브가 스케줄상 차례인데 보고가 없는 RACER마다 자기가 아는 사실을 feed waits로 보내요.
+   [{car, kind, why}] kind = shift(교대 출발 중) | agent | login | launch | silent | halt | no_v1. 메모리에만 둬요 */
+const WAIT_KINDS = new Set(['shift', 'agent', 'login', 'launch', 'silent', 'halt', 'no_v1']);
+let waits = { at: 0, list: [] };
+function noteWaits(list) {
+  waits = { at: Date.now(), list: list.slice(0, 2000).filter((w) => w && typeof w === 'object' && str(w.car, 120)).map((w) => ({
+    car: str(w.car, 120), kind: WAIT_KINDS.has(w.kind) ? w.kind : 'launch', why: str(w.why, 80) })) };
+}
+
 /* LEAGUE 다 켜기 (PIT LEAGUE 버튼, 형 2026-12-12): 그 LEAGUE에서 지금 스케줄상 차례인데 안 켜진 RACER를 허브가 기다림 없이 바로 넘겨요.
    스케줄은 그대로. 요청은 10분 동안 /api/all?hub=1 의 launchReq [{league, t}]로 보여요 */
 function launchFile() { return path.join(DATA_DIR, 'launch.json'); }
@@ -386,7 +395,7 @@ function changeTerms(body) {
 function liveFile() { return path.join(DATA_DIR, 'live.json'); }
 // 저장하는 칸은 이것뿐이에요 (예전에 받은 다른 칸은 읽을 때 버려요)
 const LIVE_KEYS = ['name', 'matched', 'at', 'level', 'level_to', 'trait', 'state', 'state_label', 'activity', 'activity_label', 'stage', 'stage_label',
-  'league_no', 'points', 'x', 'component', 'entry'];   // RUN · 임무 칸은 없앰 (형 2026-12-13)
+  'league_no', 'points', 'x', 'component', 'entry', 'since'];   // RUN · 임무 칸은 없앰 (형 2026-12-13)
 function loadLive() {
   let got = {};
   try { got = JSON.parse(fs.readFileSync(liveFile(), 'utf8')) || {}; } catch { got = {}; }
@@ -443,6 +452,7 @@ function passThrough(x) {
   return Object.keys(out).length ? out : null;
 }
 
+const SINCE_GAP_MS = 2 * 60 * 1000;
 function feed(rows) {
   if (!Array.isArray(rows)) throw new Bad('rows는 배열이어야 해요');
   const compByAddr = new Map(db.components.map((p) => [p.a + ':' + p.b, p.name]));
@@ -475,6 +485,9 @@ function feed(rows) {
       if (Object.keys(up).length > 1) updates.push(up);
       notePoints(name, rec.level_to, rec.points);
     }
+    // since = 이번에 켜진 뒤 첫 소식 시각 (형, 2026-12-13: 얼마나 달리다 끊겼는지). 소식이 2분 넘게 끊겼다 다시 오면 새로 셈
+    const prev = live[name], tNew = Date.parse(rec.at), tOld = prev ? Date.parse(prev.at) : NaN;
+    rec.since = prev && prev.since && tNew >= tOld && tNew - tOld <= SINCE_GAP_MS ? prev.since : rec.at;
     delete live[name]; live[name] = rec;
   }
   const keys = Object.keys(live);
@@ -629,14 +642,14 @@ async function api(req, res, parts) {
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') {
     const sched = scheduleNow();
-    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, violet, checks, agents, terms: V1Schedule.terms() });
+    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, violet, checks, agents, waits, terms: V1Schedule.terms() });
     // 허브에는 CAR마다 할 일(goal)을 정해서 보내요. 레벨링 모델: { stage: 'LEVELING', skill: 'perf', level: null } (목표 레벨 없음)
     return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched, checkReq: checkReq(), launchReq: launchReq(), terms: V1Schedule.terms() });
   }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
   // 화면이 5초마다 읽는 실시간 현황: RACER 상태 줄과 점수 (gzip)
-  if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView(), garage, checks, agents });
+  if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView(), garage, checks, agents, waits });
   if (col === 'feed' && req.method === 'POST') {
     const body = await readJson(req);
     // 고장 신호를 먼저, 따로 처리해요: RACER 줄에 문제가 있어도 고장 난 ENTRY는 바로 멈춰야 해요
@@ -648,6 +661,7 @@ async function api(req, res, parts) {
     if (Array.isArray(body.violet)) noteViolet(body.violet);
     if (Array.isArray(body.checks)) noteChecks(body.checks);
     if (Array.isArray(body.agents)) noteAgents(body.agents);
+    if (Array.isArray(body.waits)) noteWaits(body.waits);
     if (repairs) out.repairs = repairs;
     if (error) Object.assign(out, { ok: false, error });   // 허브는 줄을 다시 보내요 (고장 신호는 이미 처리됨: 다시 안 보냄)
     return send(res, error ? 400 : 200, out);

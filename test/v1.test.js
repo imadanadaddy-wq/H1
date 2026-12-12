@@ -184,3 +184,16 @@ test('첫 번째 캐릭터(perf 칸) 하나만 키워요: 기량 바꾸기 없�
   assert.ok(!('force' in (await (await fetch(base + '/api/all?hub=1')).json()).cars.find((c) => c.name === 'k1')));
   await call('POST', '/api/terms/set', { start: 0 });
 });
+
+test('끊김 원인: 허브 waits를 그대로 보여 주고, 켜진 뒤 첫 소식(since)은 소식이 이어지는 동안 그대로예요', async () => {
+  const t0 = Date.now() - 10 * 60 * 1000;
+  await call('POST', '/api/feed', { rows: [{ name: 'w1', level: 5, t: t0 }], waits: [{ car: 'w2', kind: 'login', why: 'Violet 로그인 풀림' }, { car: 'w3', kind: '이상한값', why: 'x' }, { kind: 'shift' }] });
+  await call('POST', '/api/feed', { rows: [{ name: 'w1', level: 6, t: t0 + 60 * 1000 }] });
+  let now = (await call('GET', '/api/now')).j;
+  const w1 = now.live.find((x) => x.name === 'w1');
+  assert.strictEqual(w1.since, new Date(t0).toISOString());                    // 1분 뒤 소식: 같은 켜짐
+  assert.deepStrictEqual(now.waits.list, [{ car: 'w2', kind: 'login', why: 'Violet 로그인 풀림' }, { car: 'w3', kind: 'launch', why: 'x' }]);
+  await call('POST', '/api/feed', { rows: [{ name: 'w1', level: 6, t: t0 + 5 * 60 * 1000 }] });   // 4분 끊겼다 다시: 새로 셈
+  now = (await call('GET', '/api/now')).j;
+  assert.strictEqual(now.live.find((x) => x.name === 'w1').since, new Date(t0 + 5 * 60 * 1000).toISOString());
+});
