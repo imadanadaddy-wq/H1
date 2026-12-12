@@ -2,6 +2,12 @@
 
 V1 리그 운영 대시보드 (MAIN / LIVE / SCORE / PART / PIT / REPAIR / SIMULATION). RACER들이 달리는 현황을 보여 주고, CAR · COMPONENTS · ENTRY · LEAGUE · 스케줄을 정하는 기준이에요.
 
+## 지금 모델: 3교대 레벨링 (형, 2026-12-12)
+- 경주 구조(NEWBIE → READY → CHALLENGE WEEK → FINAL DAY, 목표 레벨 22, 임무)는 끝났어요. 단계도 목표 레벨도 시험도 없이, 모든 RACER가 **기량 하나를 계속** 키워요. 어느 기량인지는 PART 트랙 위 "키우는 기량"에서 정해요 (기본 퍼포먼스, `terms.json`에 저장).
+- ENTRY의 CAR 3대(3계정)가 하루 24시간(UTC)을 **3교대**로 나눠 달려요. 8시간이 기준이고, 날마다 한 교대가 7~9시간 사이에서 정해져요. 셋의 합은 늘 24시간이라 트랙이 비지 않아요. 교대 순서는 CAR마다 정한 선호 시작 시각(UTC)에 가깝게.
+- SPARE CAR: ENTRY의 CAR가 REPAIR 등으로 빠지면 그 교대를 같은 COMPONENTS로 대신 달려요. SPARE도 없으면 SPARE 부족.
+- 예전 경주 모델은 `archive/race-model/`에 그대로 보관돼 있어요 (쓰이지 않음, 되돌리는 법은 그 폴더 README). 저장 데이터 모양은 같아서, CAR의 임무 · ready_at 같은 경주 칸도 지우지 않고 그대로 둬요.
+
 ## 구조
 - `server.js` : 의존성 없는 Node 서버. 정적 페이지(`public/`)와 데이터 API(`/api/*`)를 제공
 - `public/` : 대시보드 화면 (`index.html`, `dash.js`, d3)
@@ -19,10 +25,10 @@ V1 리그 운영 대시보드 (MAIN / LIVE / SCORE / PART / PIT / REPAIR / SIMUL
 ## 입력 (PIT)
 - CAR: `A:B:C:D:E:F` 줄을 붙여 넣으면 A:B만 저장 (A = 이름, B = 가려서 저장)
 - COMPONENTS: `A:B:C:D` 줄을 붙여 넣으면 네 칸 모두 저장 (화면엔 D를 가림)
-- SPARE CAR: ENTRY마다 전용 1대 (CAR 4대 = ENTRY, 형 2026-12-09). ENTRY의 SPARE 칸(`entry.spare`)에 넣고, 그 ENTRY 트랙 빈자리만 그 ENTRY의 COMPONENTS로 채움 (하루 최대 8.5시간). SPARE가 없으면 빈자리는 SPARE 부족. PIT ENTRY 만들기의 "SPARE 없는 ENTRY에 SPARE CAR 붙이기"로 기존 ENTRY에 한 번에 붙임 (SPARE CAR 먼저, 모자라면 ENTRY 없는 CAR)
+- SPARE CAR: ENTRY마다 전용 1대 (CAR 4대 = ENTRY, 형 2026-12-09). ENTRY의 SPARE 칸(`entry.spare`)에 넣고, 그 ENTRY의 CAR가 빠졌을 때 그 교대를 그 ENTRY의 COMPONENTS로 대신 달림. SPARE가 없으면 그 교대는 SPARE 부족. PIT ENTRY 만들기의 "SPARE 없는 ENTRY에 SPARE CAR 붙이기"로 기존 ENTRY에 한 번에 붙임 (SPARE CAR 먼저, 모자라면 ENTRY 없는 CAR)
 - ENTRY: CAR 3대 + COMPONENTS 1개. 직접 묶기 또는 자동 묶기(남은 CAR 3대씩 + 부품 1개)
 - LEAGUE: 리그 번호 (+ 이름 선택). ENTRY를 리그에 등록
-- 단계는 기량으로 자동 계산: 퍼포먼스 15 미만 NEWBIE → 15 달성 후 72시간 READY → 72시간이 되는 그 순간부터 CHALLENGE WEEK → 세 기량 모두 20 + 기량마다 임무 2개(모두 6개)면 FINAL DAY. FINAL DAY가 된 RACER는 스케줄에 더 올리지 않아요
+- 선호 시작(UTC 시): 이 RACER가 교대를 시작하고 싶은 시각. 교대 순서를 정할 때 써요
 
 ## 용어
 V1에는 레이싱 용어만 써요 (화면 · 코드 · API · 저장 데이터 모두). 허브 안쪽 용어는 허브(HERV DASH)만 알고, 허브가 V1 용어로 바꿔서 보내요.
@@ -36,13 +42,14 @@ V1은 보내지 않아요. 허브가 읽어 가고, 허브가 보내와요.
 - 허브는 1초마다 `GET /api/all?hub=1`을 읽어요. live 줄을 빼고 gzip으로 보내고, 내용이 그대로면(ETag) 빈 304만 보내요.
 - 허브는 1초마다 바뀐 RACER 줄만 `POST /api/feed`로 보내요 (gzip). `HUB_TOKEN`은 허브 전용이라 `/api/all` · `/api/schedule` 읽기와 `/api/feed` 보내기만 돼요.
 - RACER 줄의 이름 = CAR 이름(A). PIT에 등록된 CAR만 기량이 바뀌고, 없는 이름은 LIVE 아래 "CAR에 없는 이름"으로만 보여요.
-- 줄에 들어오는 칸: `level` + `level_to`(perf · speed · safety 중 어느 기량인지), `trait`(그 기량의 성격), `state_label`(단계), `activity`(running · idle · resting), `stage_label`, `run`, `missions`(마친 임무 수), `league_no`, `entry`, `component`(A:B), `points`(점수).
-- 기량은 오르기만 해요. 새 슬롯으로 처음부터 달릴 때는 SIMULATION의 NEWBIE가 1로 비워요.
+- 줄에 들어오는 칸: `level` + `level_to`(perf · speed · safety 중 어느 기량인지), `trait`(그 기량의 성격), `state_label`(허브 상태), `activity`(running · idle · resting), `stage_label`, `run`, `missions`(받아만 둠), `league_no`, `entry`, `component`(A:B), `points`(점수).
+- 허브가 읽는 `/api/all?hub=1`의 CAR마다 `goal = { stage: 'LEVELING', skill: 키우는 기량, level: null, missions: 0 }` (목표 레벨 없음), 그리고 `terms = { mode: 'leveling', skill, shift }`.
+- 기량은 오르기만 해요. 새 슬롯으로 처음부터 달릴 때는 SIMULATION의 "새 슬롯에서 처음부터"가 1로 비워요 (허브에 가는 force.to는 예전과 같은 `NEWBIE`).
 - CAR · COMPONENTS · ENTRY는 V1에서만 만들어요. 허브가 보낸 줄로는 새로 생기지 않아요.
 - 이름 표와 점수 기준(1만 = 1점)은 허브가 보관해요. V1은 점수 숫자만 받아요.
 
 ### 스케줄: 여기가 기준, 허브는 그대로 실행
-PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 화면과 서버가 같은 파일을 써요. 서버는 오늘(UTC) 스케줄을 시각(ms) 구간으로 `GET /api/schedule`과 `/api/all`의 `schedule`로 내보내고, 허브는 그 차례대로 RACER를 트랙에 올리고 내려요. 스케줄 규칙을 바꿀 때는 `schedule.js`만 고치면 돼요.
+PART 트랙의 스케줄 계산(3교대)은 `public/schedule.js` 한 파일이에요. 화면과 서버가 같은 파일을 써요. 서버는 오늘(UTC) 스케줄을 시각(ms) 구간으로 `GET /api/schedule`과 `/api/all`의 `schedule`로 내보내고, 허브는 그 차례대로 RACER를 트랙에 올리고 내려요. 스케줄 규칙을 바꿀 때는 `schedule.js`만 고치면 돼요.
 
 ### 고장 → REPAIR (승인 단계는 없음)
 리그에 넣은 ENTRY는 모두 달려요. 빠지는 경우는 고장 하나뿐이에요.
@@ -53,7 +60,7 @@ PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 
 - REPAIR는 화면에서 고칠 수 없고 고장 신호로만 생겨요.
 
 ### SIMULATION
-달리는 RACER의 단계를 직접 바꾸고(NEWBIE 새 슬롯 · READY · CHALLENGE WEEK · 다음 기량 · FINAL DAY), 그 RACER에 한해 꺼짐 신호를 잠깐 꺼요. V1 값을 먼저 바꾸고 허브가 한 번 실행해요.
+RACER를 새 슬롯에서 처음부터 키우게 하고(기량 · 성격을 1로), 그 RACER에 한해 꺼짐 신호를 잠깐 꺼요. V1 값을 먼저 바꾸고 허브가 한 번 실행해요.
 
 ### LIVE · SCORE 탭과 실시간 표시
 - 화면은 1분마다 전체를, 5초마다 `GET /api/now`(RACER 상태 줄 + 점수, gzip)만 새로 읽어요.
@@ -66,7 +73,8 @@ PART 운영탭의 스케줄 계산은 `public/schedule.js` 한 파일이에요. 
 ## API (`OPEN_ACCESS`가 꺼져 있으면 `Authorization: Bearer <API_TOKEN>` 필요)
 - `GET /api/all` : 전체 (+ `live`, `schedule`)
 - `POST /api/feed` `{ "rows": [...], "faults": [...] }` : 허브가 보내는 RACER 줄과 고장 신호 · `GET /api/live` · `GET /api/now` · `GET /api/schedule`
-- `POST /api/cars/force` `{ "names", "to" }` · `POST /api/cars/free` `{ "names", "minutes" }` : SIMULATION
+- `POST /api/cars/force` `{ "names", "to": "NEWBIE" }` (새 슬롯) · `POST /api/cars/free` `{ "names", "minutes" }` : SIMULATION
+- `GET /api/terms` · `POST /api/terms/skill` `{ "skill": "perf" | "speed" | "safety" }` : 키우는 기량
 - `GET /api/<컬렉션>` : leagues, cars, components, entries
 - `POST /api/<컬렉션>/upsert` `{ "rows": [...] }` : 이름 기준으로 추가/수정. CAR·COMPONENTS는 `{ "line": "A:B:..." }` 도 가능. 이름 바꾸기는 `"_from": "옛이름"`
 - `POST /api/<컬렉션>/delete` `{ "names": [...] }`

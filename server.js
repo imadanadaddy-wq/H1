@@ -106,21 +106,14 @@ function cleanCar(r, prev) {
     perf_missions: int(get('perf_missions'), 0, 99, 0), speed_missions: int(get('speed_missions'), 0, 99, 0), safety_missions: int(get('safety_missions'), 0, 99, 0),
     missions_done: int(get('missions_done'), 0, 99, 0),
     preferred_start: int(get('preferred_start'), 0, 23, 0),
-    ready_at: iso(get('ready_at')),
+    ready_at: iso(get('ready_at')),                         // 경주 모델(보관) 때 쓰던 칸: 레벨링 모델에서는 쓰지 않지만 지우지 않고 그대로 둬요
     spare: get('spare') === true || get('spare') === 'true' || get('spare') === 1,
     force: prev ? prev.force || null : null,               // SIMULATION 단계 바꾸기 (허브가 한 번 실행): { id, to, at }
     free_until: prev ? prev.free_until || null : null,     // SIMULATION 꺼짐 신호 끄기: 이 시각까지 트랙 차례가 아니어도 안 끔
     repair: prev ? prev.repair || null : null,             // 고장 처리된 시각 (ENTRY CAR: 계속, SPARE: repair_until까지)
     repair_until: prev ? prev.repair_until || null : null,
   };
-  stampReady(car);
   return car;
-}
-// READY 시각: 퍼포먼스가 NEWBIE 목표(15)를 처음 넘긴 순간을 기록하고, 그 아래로 내려가면 지움
-function stampReady(car) {
-  const first = V1Schedule.terms().first;
-  if (car.perf >= first && !car.ready_at) car.ready_at = new Date().toISOString();
-  if (car.perf < first) car.ready_at = null;
 }
 function cleanComponent(r, prev) {
   // 붙여넣기 줄 A:B:C:D 네 칸 모두 저장
@@ -291,13 +284,20 @@ function setRegister(names, on) {
   if (changed) save('entries');
   return { ok: true, changed };
 }
-/* 기량마다 확인할 임무 수: 허브가 가진 임무 번호의 개수 (허브가 feed에 missions_each로 알려 줌). 단계 규칙(schedule.js TERMS)에 들어가요 */
+/* 레벨링 설정 (terms.json): skill = 계속 키우는 기량 하나 (PART에서 바꿈). missions_each = 허브가 알려 주는 임무 수 (받아만 둠) */
 function termsFile() { return path.join(DATA_DIR, 'terms.json'); }
-function loadTerms() { try { V1Schedule.setTerms(JSON.parse(fs.readFileSync(termsFile(), 'utf8'))); } catch { /* 아직 없음: 기본 2 */ } }
+function loadTerms() { try { V1Schedule.setTerms(JSON.parse(fs.readFileSync(termsFile(), 'utf8'))); } catch { /* 아직 없음: 기본값 */ } }
+function saveTerms() { const t = V1Schedule.terms(); writeJson(termsFile(), { skill: t.skill, missions_each: t.missions_each }); }
 function noteTerms(n) {
   if (!Number.isInteger(n) || n < 0 || n > 9 || V1Schedule.terms().missions_each === n) return;
   V1Schedule.setTerms({ missions_each: n });
-  try { writeJson(termsFile(), { missions_each: n }); } catch { /* 다음에 다시 받음 */ }
+  try { saveTerms(); } catch { /* 다음에 다시 받음 */ }
+}
+function setSkill(skill) {
+  if (!SKILLS.has(skill)) throw new Bad('기량은 perf · speed · safety 중 하나예요');
+  V1Schedule.setTerms({ skill });
+  saveTerms();
+  return { ok: true, terms: V1Schedule.terms() };
 }
 function liveFile() { return path.join(DATA_DIR, 'live.json'); }
 // 저장하는 칸은 이것뿐이에요 (예전에 받은 다른 칸은 읽을 때 버려요)
@@ -429,7 +429,7 @@ function feed(rows) {
   return { ok: true, count: rows.length, matched, updated: updates.length };
 }
 // 허브가 보낸 기량 · 성격 · 임무만 그 CAR에 바로 적어요. ENTRY 구성은 안 바뀌니 ENTRY 검사(upsert)를 거치지 않아요:
-// ENTRY 쪽에 무엇이 있어도 레벨은 늘 들어가야 단계(READY · CHALLENGE WEEK · FINAL DAY)가 멈추지 않아요.
+// ENTRY 쪽에 무엇이 있어도 레벨은 늘 들어가야 해요.
 const FEED_INT = new Set(['perf', 'speed', 'safety', 'perf_missions', 'speed_missions', 'safety_missions', 'missions_done']);
 function patchCars(updates) {
   const cars = byName('cars');
@@ -439,37 +439,23 @@ function patchCars(updates) {
       if (FEED_INT.has(k)) c[k] = Math.max(0, Math.min(99, Math.round(Number(v)) || 0));
       else if (k.endsWith('_trait') && SKILLS.has(k.slice(0, -6))) c[k] = trait(v);
     }
-    stampReady(c);
   }
   save('cars');
 }
 
-/* ---------- SIMULATION: 운영자가 RACER 단계를 직접 바꾸고, 꺼짐 신호를 잠깐 끄기 ---------- */
-// V1 값을 먼저 바꾸고 (그래서 V1 단계가 바로 바뀜), 허브는 /api/all에서 force를 읽어 한 번만 실행해요.
-const FORCE_TO = ['NEWBIE', 'READY', 'CHALLENGE WEEK', 'NEXT', 'FINAL DAY'];
+/* ---------- SIMULATION: 새 슬롯으로 처음부터, 꺼짐 신호를 잠깐 끄기 ---------- */
+// 레벨링 모델에는 단계가 없어요. 남은 건 "새 슬롯" 하나: 기량 · 성격을 1로 비우고 허브가 새 슬롯에서 처음부터 키워요.
+// V1 값을 먼저 바꾸고, 허브는 /api/all에서 force를 읽어 한 번만 실행해요 (허브에 가는 값은 예전과 같은 to: 'NEWBIE').
+// 경주 모델의 단계 바꾸기(READY · CHALLENGE WEEK · 다음 기량 · FINAL DAY)는 archive/race-model/server.js에 있어요.
+const FORCE_TO = ['NEWBIE'];
 const FREE_MAX_MIN = 12 * 60;
 function forceStage(names, to) {
-  if (!FORCE_TO.includes(to)) throw new Bad('바꿀 단계가 아니에요: ' + to);
+  if (!FORCE_TO.includes(to)) throw new Bad('레벨링 모델에서는 새 슬롯(NEWBIE)만 돼요: ' + to);
   if (!Array.isArray(names) || !names.length) throw new Bad('CAR를 골라 주세요');
   const now = Date.now(), at = new Date(now).toISOString(), cars = byName('cars'), done = [];
   for (const n of names.slice(0, 500)) {
     const c = cars.get(str(n, 120)); if (!c) continue;
-    if (to === 'NEWBIE') Object.assign(c, { perf: 1, speed: 1, safety: 1, perf_trait: null, speed_trait: null, safety_trait: null, perf_missions: 0, speed_missions: 0, safety_missions: 0, missions_done: 0, ready_at: null });
-    if (to === 'READY') Object.assign(c, { perf: Math.max(c.perf || 1, 15), ready_at: at });
-    if (to === 'CHALLENGE WEEK') {
-      const back = new Date(now - 72 * 3600 * 1000).toISOString();
-      Object.assign(c, { perf: Math.max(c.perf || 1, 15), ready_at: c.ready_at && c.ready_at < back ? c.ready_at : back });
-    }
-    const T = V1Schedule.terms(), mis = (k) => Math.max(c[k + '_missions'] || 0, T.missions_each);
-    if (to === 'NEXT') {              // 지금 키우는 기량을 마친 걸로: V1 값이 바뀌고, 허브는 V1이 보내는 다음 목표를 따라가요
-      const g = V1Schedule.goalOf(c, now);
-      if (g.stage === 'NEWBIE') Object.assign(c, { perf: Math.max(c.perf || 1, T.first), ready_at: c.ready_at || at });
-      else if (g.stage === 'CHALLENGE WEEK' && g.skill) Object.assign(c, { [g.skill]: Math.max(c[g.skill] || 1, T.target), [g.skill + '_missions']: mis(g.skill) });
-    }
-    if (to === 'FINAL DAY') Object.assign(c, { perf: Math.max(c.perf || 1, T.target), speed: Math.max(c.speed || 1, T.target), safety: Math.max(c.safety || 1, T.target),
-      perf_missions: mis('perf'), speed_missions: mis('speed'), safety_missions: mis('safety'),
-      ready_at: c.ready_at || new Date(now - T.wait_h * 3600 * 1000).toISOString() });
-    c.missions_done = Math.max(c.missions_done || 0, (c.perf_missions || 0) + (c.speed_missions || 0) + (c.safety_missions || 0));
+    Object.assign(c, { perf: 1, speed: 1, safety: 1, perf_trait: null, speed_trait: null, safety_trait: null });
     c.force = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), to, at };
     done.push(c.name);
   }
@@ -616,8 +602,8 @@ async function api(req, res, parts) {
   if (col === 'all' && req.method === 'GET') {
     const sched = scheduleNow();
     if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, terms: V1Schedule.terms() });
-    // 허브에는 CAR마다 단계와 목표를 정해서 보내요. 허브는 단계를 세지 않고 이대로 전달만 해요 (형, 2026-12-09)
-    return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched });
+    // 허브에는 CAR마다 할 일(goal)을 정해서 보내요. 레벨링 모델: { stage: 'LEVELING', skill: 키우는 기량, level: null } (목표 레벨 없음)
+    return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched, terms: V1Schedule.terms() });
   }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
@@ -636,6 +622,8 @@ async function api(req, res, parts) {
     if (error) Object.assign(out, { ok: false, error });   // 허브는 줄을 다시 보내요 (고장 신호는 이미 처리됨: 다시 안 보냄)
     return send(res, error ? 400 : 200, out);
   }
+  if (col === 'terms' && req.method === 'GET') return send(res, 200, V1Schedule.terms());
+  if (col === 'terms' && req.method === 'POST') return send(res, 200, setSkill(str((await readJson(req)).skill, 10)));
   if (!COLLECTIONS.includes(col)) return send(res, 404, { error: 'unknown collection' });
   if (req.method === 'GET' && !action) return send(res, 200, db[col]);
   const body = await readJson(req);
