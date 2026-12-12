@@ -82,6 +82,11 @@ RACER를 새 슬롯에서 처음부터 키우게 하고(기량 · 성격을 1로
 - `POST /api/<컬렉션>/delete` `{ "names": [...] }`
 - `PUT /api/<컬렉션>` : 통째로 교체
 
+## Violet 루아: 프로필 ↔ 프록시 배정 (`lua/v1_assign.lua`)
+- V1 `GET /api/pairs` (HUB_TOKEN 또는 API_TOKEN, 글자 목록): 한 줄에 `CAR 이름 \t 프록시 IP \t 포트 \t 그룹(A·B·C·S) \t ENTRY`. 프록시 아이디 · 비밀번호는 보내지 않아요.
+- 루아가 Violet 계정에 이미 있는 게임 프로필(이름 = CAR 이름)과 프록시(IP · 포트가 같은 것)를 찾아 `core.game_profiles.update`로 1.2초에 하나씩 붙여요. 새로 만들지 않아서 시간당 30개 제한(create)과 상관없어요.
+- Violet 계정 하나에 프로필 500개까지라, 600개면 계정 2개에서 각각 돌려요. 처음엔 `DRY_RUN = true`로 숫자만 확인.
+
 ## 환경 변수
 - `PORT` : Railway가 자동으로 넣어줌
 - `DATA_DIR` : 데이터 폴더 (`/data`)

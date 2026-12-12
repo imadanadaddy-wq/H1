@@ -532,6 +532,19 @@ function scheduleNow() {
   return { now, day: new Date(now).toISOString().slice(0, 10), blocks };
 }
 
+/* ---------- 프로필 ↔ 프록시 짝 (Violet 루아 v1_assign.lua가 읽어요) ---------- */
+// JSON 없이 한 줄에 하나: CAR 이름 \t 프록시 IP \t 포트 \t 그룹(A·B·C · S) \t ENTRY. 루아에 JSON 모듈이 없어서 탭 글자로 나눠요
+function pairsText() {
+  const comps = byName('components'), lines = ['# V1 pairs ' + new Date().toISOString()];
+  for (const e of db.entries) {
+    const p = comps.get(e.component); if (!p) continue;
+    const row = (car, g) => lines.push([car, p.a, p.b, g, e.name].map((v) => String(v).replace(/[\t\r\n]/g, ' ')).join('\t'));
+    e.cars.forEach((c, i) => row(c, 'ABC'[i]));
+    if (e.spare) row(e.spare, 'S');
+  }
+  return lines.join('\n') + '\n';
+}
+
 /* ---------- 허브용 읽기: live 없이, 압축, 안 바뀌면 304 ---------- */
 // 허브는 1초마다 읽어요. 같은 내용이면 ETag로 빈 304만 가고, 바뀌면 gzip으로 보내요 (schedule.now는 비교에서 빼요)
 function sendHub(req, res, body) {
@@ -572,7 +585,7 @@ function authorized(req, col) {
   if (OPEN_ACCESS) return true;
   const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (same(got, API_TOKEN)) return true;
-  const hubPath = (col === 'feed' && req.method === 'POST') || ((col === 'all' || col === 'schedule') && req.method === 'GET');
+  const hubPath = (col === 'feed' && req.method === 'POST') || ((col === 'all' || col === 'schedule' || col === 'pairs') && req.method === 'GET');
   return hubPath && same(got, HUB_TOKEN);
 }
 function readJson(req) {
@@ -610,6 +623,7 @@ async function api(req, res, parts) {
     return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched, terms: V1Schedule.terms() });
   }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
+  if (col === 'pairs' && req.method === 'GET') return send(res, 200, pairsText(), 'text/plain; charset=utf-8');
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
   // 화면이 5초마다 읽는 실시간 현황: RACER 상태 줄과 점수 (gzip)
   if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView(), garage });
