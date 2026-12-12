@@ -47,3 +47,19 @@ test('V1에만 있는 COMPONENTS를 Violet 주소로 바꾸고 ENTRY 묶음은 �
   assert.strictEqual(all2.entries.find((x) => x.name === 'E1').component, '70.0.0.1:8000:WU:WP');
   assert.strictEqual((await call('POST', '/api/components/violet', { lines: ['bad'] })).status, 400);
 });
+
+test('COMPONENTS 검사: V1이 요청을 남기면 허브가 checkReq로 읽고 feed checks로 결과를 돌려줘요', async () => {
+  const comps = (await call('GET', '/api/all')).j.components;
+  const name = comps[0].name;
+  assert.strictEqual((await call('POST', '/api/components/check', { names: [name] })).j.asked, 1);
+  const hub = (await call('GET', '/api/all?hub=1')).j;
+  assert.deepStrictEqual(hub.checkReq.map((r) => [r.name, r.a]), [[name, comps[0].a]]);
+  const t = hub.checkReq[0].t;
+  await call('POST', '/api/feed', { rows: [], checks: [{ name, t, at: t + 5, passed: false, score: 88, country: 'US', isp: 'X' }, { name: 'nope', passed: true }] });
+  const all = (await call('GET', '/api/all')).j;
+  assert.strictEqual(all.checks.res[name].score, 88);
+  assert.ok(!all.checks.req[name], '요청은 끝남');
+  assert.ok(!all.checks.res.nope);
+  assert.strictEqual((await call('GET', '/api/all?hub=1')).j.checkReq.length, 0);
+  assert.strictEqual((await call('POST', '/api/components/check', { names: [] })).j.asked, comps.length);
+});

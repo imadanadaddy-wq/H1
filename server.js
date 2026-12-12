@@ -283,6 +283,35 @@ function noteViolet(list) {
   violet = { at: new Date().toISOString(), list: clean };
   writeJson(violetFile(), violet);
 }
+/* COMPONENTS 검사 (PIT 검사 버튼): 요청은 V1에 남기고, 허브가 /api/all?hub=1 의 checkReq를 보고 주소(A)를 검사해 feed checks로 돌려줘요 */
+function checkFile() { return path.join(DATA_DIR, 'check.json'); }
+let checks = { req: {}, res: {} };
+function loadChecks() { try { const c = JSON.parse(fs.readFileSync(checkFile(), 'utf8')); if (c && c.req && c.res) checks = c; } catch { /* 아직 없음 */ } }
+function askCheck(names) {
+  const want = Array.isArray(names) && names.length ? new Set(names.map((x) => str(x))) : null;
+  const now = Date.now(); let n = 0;
+  for (const p of db.components) if (!want || want.has(p.name)) { checks.req[p.name] = now; n++; }
+  if (!n) throw new Bad('검사할 COMPONENTS가 없어요');
+  writeJson(checkFile(), checks);
+  return { ok: true, asked: n };
+}
+function noteChecks(list) {
+  if (!Array.isArray(list)) return;
+  const known = new Set(db.components.map((p) => p.name)); let changed = false;
+  for (const r of list.slice(0, 2000)) {
+    if (!r || typeof r !== 'object' || !known.has(str(r.name))) continue;
+    const name = str(r.name), b = (v) => (v === true ? true : v === false ? false : null), num = (v) => (Number.isFinite(Number(v)) && v !== null ? Number(v) : null);
+    checks.res[name] = { at: num(r.at) || Date.now(), passed: b(r.passed), country: str(r.country, 4), isp: str(r.isp, 60), proxy: b(r.proxy), hosting: b(r.hosting),
+      score: num(r.score), risk: str(r.risk, 20), error: str(r.error, 160) };
+    if (checks.req[name] && (!r.t || Number(r.t) >= checks.req[name])) delete checks.req[name];
+    changed = true;
+  }
+  for (const k of Object.keys(checks.res)) if (!known.has(k)) { delete checks.res[k]; changed = true; }
+  for (const k of Object.keys(checks.req)) if (!known.has(k)) { delete checks.req[k]; changed = true; }
+  if (changed) writeJson(checkFile(), checks);
+}
+function checkReq() { const m = new Map(db.components.map((p) => [p.name, p])); return Object.entries(checks.req).filter(([n]) => m.has(n)).slice(0, 500).map(([n, t]) => ({ name: n, a: m.get(n).a, t })); }
+
 /* V1 COMPONENTS 중 Violet에 없는 주소를 Violet에만 있는 주소로 차례대로 바꿔요. ENTRY 묶음은 이름 바꾸기로 그대로 따라가요.
    ENTRY에 묶인 COMPONENTS(ENTRY 순서)부터, Violet 목록은 오래된 것부터. */
 function swapToViolet(lines) {
@@ -641,14 +670,14 @@ async function api(req, res, parts) {
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') {
     const sched = scheduleNow();
-    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, violet, terms: V1Schedule.terms() });
+    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, violet, checks, terms: V1Schedule.terms() });
     // 허브에는 CAR마다 할 일(goal)을 정해서 보내요. 레벨링 모델: { stage: 'LEVELING', skill: 키우는 기량, level: null } (목표 레벨 없음)
-    return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched, terms: V1Schedule.terms() });
+    return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched, checkReq: checkReq(), terms: V1Schedule.terms() });
   }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
   // 화면이 5초마다 읽는 실시간 현황: RACER 상태 줄과 점수 (gzip)
-  if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView(), garage });
+  if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView(), garage, checks });
   if (col === 'feed' && req.method === 'POST') {
     const body = await readJson(req);
     if (body.missions_each != null) noteTerms(body.missions_each);
@@ -659,6 +688,7 @@ async function api(req, res, parts) {
     try { out = feed(body.rows || []); } catch (e) { error = e instanceof Bad ? e.message : '서버 오류'; console.log('feed rows: ' + (e && e.message)); }
     if (body.register) noteGarage(body.register);
     if (Array.isArray(body.violet)) noteViolet(body.violet);
+    if (Array.isArray(body.checks)) noteChecks(body.checks);
     if (repairs) out.repairs = repairs;
     if (error) Object.assign(out, { ok: false, error });   // 허브는 줄을 다시 보내요 (고장 신호는 이미 처리됨: 다시 안 보냄)
     return send(res, error ? 400 : 200, out);
@@ -670,6 +700,7 @@ async function api(req, res, parts) {
   const body = await readJson(req);
   if (req.method === 'POST' && !EDITABLE.includes(col)) return send(res, 405, { error: 'REPAIR는 고장 신호로만 바뀌어요' });
   if (req.method === 'POST' && action === 'upsert') return send(res, 200, upsert(col, body.rows));
+  if (col === 'components' && req.method === 'POST' && action === 'check') return send(res, 200, askCheck(body.names));
   if (col === 'components' && req.method === 'POST' && action === 'violet') return send(res, 200, swapToViolet(body.lines));
   if (col === 'cars' && req.method === 'POST' && action === 'force') return send(res, 200, forceStage(body.names, body.to));
   if (col === 'entries' && req.method === 'POST' && action === 'register') return send(res, 200, setRegister(body.names, body.on));
@@ -699,7 +730,7 @@ function serveStatic(req, res, urlPath) {
 
 init();
 loadLive();
-loadTerms(); loadViolet();
+loadTerms(); loadViolet(); loadChecks();
 loadScore();
 loadUsed();
 // 이상한 주소나 요청 하나로 서버 전체가 꺼지지 않게: 오류는 그 요청에만 답하고 끝내요

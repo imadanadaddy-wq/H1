@@ -63,6 +63,7 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-sum-v small { font-size: .85rem; font-weight: 500; color: var(--v1-muted); margin-left: 4px; }
 .gd .gd-sum-n { font-size: var(--cds-font-size-caption); color: var(--v1-muted); margin-top: 6px; }
 .gd .gd-sum-n .bad { color: var(--v1-bad); }
+.gd .gd-chk-ok { color: var(--v1-good, #3ddc97); font-weight: 600; } .gd .gd-chk-bad { color: var(--v1-bad); font-weight: 600; }
 .gd .gd-prog-head { display: flex; align-items: baseline; gap: 12px; }
 .gd .gd-prog-head h2 { margin: 0; }
 .gd .gd-prog-bar { display: flex; gap: 3px; height: 10px; margin: 16px 0 14px; border-radius: 99px; overflow: hidden; background: var(--v1-panel2); }
@@ -649,7 +650,7 @@ html, body { margin: 0; background: #1A202E; }
         <h2>COMPONENTS 주소 바꾸기 (ENTRY 묶음은 그대로)</h2>
         <p class="gd-sub">RACER에는 Violet Proxies에 있는 주소만 붙일 수 있어요. 바꿀 <code>A:B:C:D</code> 줄을 붙여 넣고 누르면, V1에서 그 목록에 없는 주소를 목록에만 있는 주소로 차례대로 바꿔요 (ENTRY에 묶인 것부터). 비워 두고 누르면 허브가 알려 준 Violet 목록으로 바꾸고, 아이디 · 비번(C · D)은 Violet이 갖고 있어서 비워 둬요.</p>
         <textarea class="gd-input gd-paste" id="comp-violet-paste" rows="5" placeholder="a:b:c:d (비우면 Violet 목록)"></textarea>
-        <div class="gd-row"><span class="gd-meta" data-draw="violet-meta">—</span><button class="gd-btn gd-btn-primary" id="comp-violet">Violet 주소로 바꾸기</button><span class="gd-msg" id="comp-violet-msg"></span></div>
+        <div class="gd-row"><span class="gd-meta" data-draw="violet-meta">—</span><button class="gd-btn gd-btn-primary" id="comp-violet">주소 바꾸기</button><span class="gd-msg" id="comp-violet-msg"></span></div>
       </div>
       <div class="gd-row gd-mt">
         <input class="gd-input gd-search" id="comp-search" placeholder="검색">
@@ -657,11 +658,12 @@ html, body { margin: 0; background: #1A202E; }
           <option value="">전체</option><option value="free">ENTRY 없음</option><option value="used">ENTRY 있음</option>
         </select>
         <span class="gd-meta" data-draw="comp-count">—</span>
+        <button class="gd-btn" id="comp-check">선택 검사</button><button class="gd-btn" id="comp-check-all">전체 검사</button><span class="gd-msg" id="comp-check-msg"></span>
         <button class="gd-btn gd-btn-danger" id="comp-delete">선택 삭제</button><span class="gd-msg" id="comp-del-msg"></span>
       </div>
       <div class="gd-tablewrap gd-tall">
         <table>
-          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="comp-rows"></th><th>A</th><th>B</th><th>C</th><th>D</th><th>ENTRY</th><th>등급</th><th>상태 %</th><th>판정</th><th></th></tr></thead>
+          <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="comp-rows"></th><th>A</th><th>B</th><th>C</th><th>D</th><th>ENTRY</th><th>등급</th><th>상태 %</th><th>판정</th><th>검사</th><th></th></tr></thead>
           <tbody data-draw="comp-rows" id="comp-rows"></tbody>
         </table>
       </div>
@@ -1073,12 +1075,26 @@ const gdCompView = () => {
 dash.draw('comp-count', (el) => { const d = dash.data('components'); el.textContent = d.status === 'ok' ? gdCompView().length + ' / ' + d.data.length + '개' : '—'; });
 dash.draw('comp-rows', (tb) => gdRows(tb, 'components', 10, () => gdCompView().map((p) => {
   const tr = gdTr([gdCheckCell(p.component), gdTd(p.a), gdTd(p.b), gdTd(p.c), gdTd(gdMask(p.d), 'gd-masked'), gdTd(p.entry_code || p.entry || '—'), gdTd(p.grade || '—'),
-    gdTd(gdSkill(p.condition, false, 100)), gdTd(gdPill(p.status))]);
+    gdTd(gdSkill(p.condition, false, 100)), gdTd(gdPill(p.status)), gdTd(gdCheckView(p.component))]);
   const td = document.createElement('td'); td.appendChild(gdBtn('수정', () => {
     const f = document.getElementById('comp-form'); gdFill(f, { label: p.a + ':' + p.b + ':' + p.c, grade: p.grade, condition: p.condition });
     f.dataset.name = p.component; f.scrollIntoView({ behavior: 'smooth', block: 'center' });
   })); tr.appendChild(td); return tr;
 })));
+/* COMPONENTS 검사: 허브가 주소(A)를 ip-api · Scamalytics로 검사해 돌려줘요 */
+function gdCheckView(name) { const c = (dash.data('checks').data || [])[0] || { req: {}, res: {} }; const r = c.res[name], q = c.req[name];
+  if (q && (!r || r.at < q)) return gdEl('span', 'gd-muted', '검사 중…');
+  if (!r) return gdEl('span', 'gd-muted', '—');
+  const t = r.passed === true ? '통과' : r.passed === false ? '불합격' : '확인 못 함';
+  const el = gdEl('span', r.passed === true ? 'gd-chk-ok' : r.passed === false ? 'gd-chk-bad' : 'gd-muted', t + (r.score != null ? ' · ' + r.score : '') + (r.country ? ' · ' + r.country : ''));
+  el.title = [r.isp, r.proxy === true ? '프록시로 보임' : r.proxy === false ? '프록시 아님' : '', r.hosting ? '호스팅' : '', r.score != null ? '위험 점수 ' + r.score + (r.risk ? ' (' + r.risk + ')' : '') : '', r.error || '',
+    '검사 ' + new Date(r.at).toLocaleString()].filter(Boolean).join('\n');
+  return el; }
+document.getElementById('comp-check').addEventListener('click', () => gdRun('comp-check-msg', async () => {
+  const names = gdChecked('comp-rows'); if (!names.length) throw new Error('표에서 고른 COMPONENTS가 없어요');
+  const r = await A.check(names); return r.asked + '개 검사 요청 (허브가 하나씩 검사해요)'; }));
+document.getElementById('comp-check-all').addEventListener('click', () => gdRun('comp-check-msg', async () => {
+  const r = await A.check([]); return r.asked + '개 검사 요청 (허브가 하나씩 검사해요)'; }));
 document.getElementById('comp-import').addEventListener('click', () => gdRun('comp-import-msg', async () => {
   const lines = gdLines(document.getElementById('comp-paste').value);
   if (!lines.length) throw new Error('붙여 넣은 줄이 없어요');
