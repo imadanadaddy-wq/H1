@@ -17,7 +17,8 @@ const SCHEMA = '2';
 const MAX_BODY = 10 * 1024 * 1024;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml' };
+  '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml',
+  '.zip': 'application/zip', '.exe': 'application/vnd.microsoft.portable-executable' };
 
 /* ---------- storage ---------- */
 const COLLECTIONS = ['leagues', 'cars', 'components', 'entries', 'repairs'];
@@ -723,7 +724,10 @@ function serveStatic(req, res, urlPath) {
   if (!f.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'forbidden', 'text/plain');
   fs.readFile(f, (err, buf) => {
     if (err) return send(res, 404, 'not found', 'text/plain');
-    res.writeHead(200, { ...SECURITY, 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': path.extname(f) === '.html' ? 'no-store' : 'no-cache' });
+    const head = { ...SECURITY, 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': path.extname(f) === '.html' ? 'no-store' : 'no-cache' };
+    // public/dl/ = PC에 받을 파일 (예: /dl/MapleTile.zip 창 자동 배치). 열지 않고 바로 저장되게
+    if (f.startsWith(path.join(PUBLIC_DIR, 'dl') + path.sep)) head['Content-Disposition'] = 'attachment; filename="' + path.basename(f).replace(/[^\w.-]/g, '_') + '"';
+    res.writeHead(200, head);
     res.end(buf);
   });
 }
