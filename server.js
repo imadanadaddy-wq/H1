@@ -314,6 +314,29 @@ function noteChecks(list) {
 }
 function checkReq() { const m = new Map(db.components.map((p) => [p.name, p])); return Object.entries(checks.req).filter(([n]) => m.has(n)).slice(0, 500).map(([n, t]) => ({ name: n, a: m.get(n).a, t })); }
 
+/* AGENT 탭 (형, 2026-12-12: LEAGUE마다 에이전트 하나, 모든 로그를 한곳에서): 허브가 feed agents로 5초마다 보내요. 메모리에만 둬요 */
+let agents = { at: 0, list: [] };
+function noteAgents(list) {
+  const t = (v) => (Number.isFinite(Number(v)) && v !== null ? Number(v) : null);
+  agents = { at: Date.now(), list: list.slice(0, 200).filter((a) => a && typeof a === 'object').map((a) => ({
+    league: t(a.league) || 0, on: a.on === true, t: t(a.t), full: t(a.full), ver: str(a.ver, 20), note: str(a.note, 20), noteMsg: str(a.noteMsg, 120),
+    pressed: t(a.pressed) || 0, missed: t(a.missed) || 0, log: (Array.isArray(a.log) ? a.log : []).slice(-120).map((x) => str(x, 300)) })) };
+}
+
+/* LEAGUE 다 켜기 (PIT LEAGUE 버튼, 형 2026-12-12): 그 LEAGUE에서 지금 스케줄상 차례인데 안 켜진 RACER를 허브가 기다림 없이 바로 넘겨요.
+   스케줄은 그대로. 요청은 10분 동안 /api/all?hub=1 의 launchReq [{league, t}]로 보여요 */
+function launchFile() { return path.join(DATA_DIR, 'launch.json'); }
+let launchAsk = {};
+function loadLaunch() { try { const c = JSON.parse(fs.readFileSync(launchFile(), 'utf8')); if (c && typeof c === 'object') launchAsk = c; } catch { /* 아직 없음 */ } }
+function askLaunch(league) {
+  const l = db.leagues.find((x) => String(x.name) === str(league) || String(x.no) === str(league));
+  if (!l) throw new Bad('그 리그가 없어요');
+  const no = String(l.no == null ? l.name : l.no);
+  launchAsk[no] = Date.now(); writeJson(launchFile(), launchAsk);
+  return { ok: true, league: no };
+}
+function launchReq() { const now = Date.now(); return Object.entries(launchAsk).filter(([, t]) => now - t < 10 * 60 * 1000).map(([league, t]) => ({ league, t })); }
+
 /* V1 COMPONENTS 중 Violet에 없는 주소를 Violet에만 있는 주소로 차례대로 바꿔요. ENTRY 묶음은 이름 바꾸기로 그대로 따라가요.
    ENTRY에 묶인 COMPONENTS(ENTRY 순서)부터, Violet 목록은 오래된 것부터. */
 function swapToViolet(lines) {
@@ -672,14 +695,14 @@ async function api(req, res, parts) {
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') {
     const sched = scheduleNow();
-    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, violet, checks, terms: V1Schedule.terms() });
+    if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, violet, checks, agents, terms: V1Schedule.terms() });
     // 허브에는 CAR마다 할 일(goal)을 정해서 보내요. 레벨링 모델: { stage: 'LEVELING', skill: 키우는 기량, level: null } (목표 레벨 없음)
-    return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched, checkReq: checkReq(), terms: V1Schedule.terms() });
+    return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched, checkReq: checkReq(), launchReq: launchReq(), terms: V1Schedule.terms() });
   }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
   // 화면이 5초마다 읽는 실시간 현황: RACER 상태 줄과 점수 (gzip)
-  if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView(), garage, checks });
+  if (col === 'now' && req.method === 'GET') return sendGz(req, res, { at: Date.now(), live: Object.values(live), score: scoreView(), garage, checks, agents });
   if (col === 'feed' && req.method === 'POST') {
     const body = await readJson(req);
     if (body.missions_each != null) noteTerms(body.missions_each);
@@ -691,6 +714,7 @@ async function api(req, res, parts) {
     if (body.register) noteGarage(body.register);
     if (Array.isArray(body.violet)) noteViolet(body.violet);
     if (Array.isArray(body.checks)) noteChecks(body.checks);
+    if (Array.isArray(body.agents)) noteAgents(body.agents);
     if (repairs) out.repairs = repairs;
     if (error) Object.assign(out, { ok: false, error });   // 허브는 줄을 다시 보내요 (고장 신호는 이미 처리됨: 다시 안 보냄)
     return send(res, error ? 400 : 200, out);
@@ -702,6 +726,7 @@ async function api(req, res, parts) {
   const body = await readJson(req);
   if (req.method === 'POST' && !EDITABLE.includes(col)) return send(res, 405, { error: 'REPAIR는 고장 신호로만 바뀌어요' });
   if (req.method === 'POST' && action === 'upsert') return send(res, 200, upsert(col, body.rows));
+  if (col === 'leagues' && req.method === 'POST' && action === 'launch') return send(res, 200, askLaunch(body.league));
   if (col === 'components' && req.method === 'POST' && action === 'check') return send(res, 200, askCheck(body.names));
   if (col === 'components' && req.method === 'POST' && action === 'violet') return send(res, 200, swapToViolet(body.lines));
   if (col === 'cars' && req.method === 'POST' && action === 'force') return send(res, 200, forceStage(body.names, body.to));
@@ -758,7 +783,7 @@ function serveStatic(req, res, urlPath) {
 
 init();
 loadLive();
-loadTerms(); loadViolet(); loadChecks();
+loadTerms(); loadViolet(); loadChecks(); loadLaunch();
 loadScore();
 loadUsed();
 // 이상한 주소나 요청 하나로 서버 전체가 꺼지지 않게: 오류는 그 요청에만 답하고 끝내요

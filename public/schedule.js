@@ -16,8 +16,8 @@
      missionsEach는 허브가 알려 주는 값이라 받아만 둬요 (레벨링 모델에서는 쓰지 않음) */
   const TERMS = { skill: 'perf', start: 0, missionsEach: 2 };
   const GROUPS = ['A', 'B', 'C'];
-  /* LEAGUE(PC)마다 동시에 켤 수 있는 RACER는 5개 (형, 2026-12-12): 한 LEAGUE의 교대 시작이 같은 5분 칸에 5개 넘게 몰리지 않게 ENTRY 시작을 5분씩 밀어요 */
-  const STARTS = { max: 5, slotMin: 5 };
+  /* LEAGUE(PC)마다 동시에 켤 수 있는 RACER는 15개 (형, 2026-12-12; 5개에서 올림): 한 LEAGUE의 교대 시작이 같은 5분 칸에 15개 넘게 몰리지 않게 ENTRY 시작을 5분씩 밀어요 */
+  const STARTS = { max: 15, slotMin: 5 };
   function setTerms(t) {
     if (!t) return;
     const n = Number(t.missions_each); if (Number.isInteger(n) && n >= 0 && n <= 9) TERMS.missionsEach = n;
@@ -56,7 +56,7 @@
     /* 순서는 늘 그룹 A → B → C. 그룹 A는 TERMS.start쯤 (ENTRY마다 ±30분) 시작 */
     const best = [0, 1, 2];
     let t = q(((TERMS.start + (R() - 0.5)) % 24 + 24) % 24);
-    if (used) {   /* 이 ENTRY의 교대 시작(달릴 CAR가 있는 자리만)이 들어갈 5분 칸에 이미 5개면, 빈 칸이 나올 때까지 5분씩 앞뒤로 밀어요 */
+    if (used) {   /* 이 ENTRY의 교대 시작(달릴 CAR가 있는 자리만)이 들어갈 5분 칸에 이미 15개면, 빈 칸이 나올 때까지 5분씩 앞뒤로 밀어요 */
       const per = 60 / STARTS.slotMin, slots = 24 * per;
       let spareLeft = !!spare; const runs = crew.map((o) => (o.c ? true : spareLeft ? !(spareLeft = false) : false));
       const startsAt = (t0) => { const out = []; let x = t0; best.forEach((i) => { if (runs[i]) out.push(((Math.round(x * per) % slots) + slots) % slots); x += len[i]; }); return out; };
