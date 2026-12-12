@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const AdmZip = require('adm-zip');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
@@ -740,6 +741,29 @@ async function api(req, res, parts) {
   return send(res, 405, { error: 'method not allowed' });
 }
 
+// 에이전트 받기: 토큰이 든 파일이라 공개 저장소에 올리지 않아요.
+// 저장소엔 토큰 자리를 __HUB_LUA_TOKEN__ 로 비워 둔 기본본(agent-dist/agent.base.zip)만 두고,
+// 받을 때 서버가 HUB_LUA_TOKEN(허브 토큰)을 끼워 넣어 보내요. V1 로그인한 사람만 받을 수 있어요.
+const AGENT_BASE = path.join(__dirname, 'agent-dist', 'agent.base.zip');
+function serveAgent(req, res) {
+  const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  // OPEN_ACCESS(토큰 없이 열람 허용) 상태여도 토큰이 든 파일은 꼭 로그인(API_TOKEN) 확인
+  if (!same(got, API_TOKEN)) return send(res, 401, { error: 'V1 로그인 필요' });
+  const tok = process.env.HUB_LUA_TOKEN || '';
+  if (!tok) return send(res, 503, { error: '서버에 허브 토큰(HUB_LUA_TOKEN)이 없어요' });
+  let buf;
+  try {
+    const zip = new AdmZip(AGENT_BASE);
+    const entry = zip.getEntry('agent/dash_agent.pyw');
+    if (!entry) return send(res, 500, { error: '에이전트 기본본이 없어요' });
+    const txt = zip.readAsText(entry).split('__HUB_LUA_TOKEN__').join(tok);
+    zip.updateFile(entry, Buffer.from(txt, 'utf8'));
+    buf = zip.toBuffer();
+  } catch (e) { return fail(res, e); }
+  res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="agent.zip"', 'Cache-Control': 'no-store' });
+  res.end(buf);
+}
+
 const BUILD = process.env.RAILWAY_DEPLOYMENT_ID || process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now());
 function serveStatic(req, res, urlPath) {
   let rel;
@@ -775,6 +799,10 @@ http.createServer((req, res) => {
     let url;
     try { url = new URL(req.url, 'http://localhost'); } catch { return send(res, 400, 'bad request', 'text/plain'); }
     if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });
+    if (url.pathname === '/api/agent') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
+      return serveAgent(req, res);
+    }
     const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+))?$/);
     if (m) return api(req, res, [m[1], m[2]]).catch((e) => fail(res, e));
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
