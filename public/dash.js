@@ -125,6 +125,7 @@
     setSkill(skill) { return admin.call('terms', 'set', { skill }); },
     setStart(start) { return admin.call('terms', 'set', { start }); },
     check(names) { return admin.call('components', 'check', { names }); },
+    launchLeague(league) { return admin.call('leagues', 'launch', { league }); },
     toViolet(lines) { return admin.call('components', 'violet', { lines }); },
     register(names, on) { return admin.call('entries', 'register', { names, on }); },
     remove(col, names) { return admin.call(col, 'delete', { names }); },
