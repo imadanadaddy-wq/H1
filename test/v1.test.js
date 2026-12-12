@@ -171,3 +171,14 @@ test('키우는 기량은 PART에서 바꾸고, 허브 goal에 그대로 가요.
   assert.strictEqual((await call('POST', '/api/cars/force', { names: ['k1'], to: 'READY' })).status, 400);
   await call('POST', '/api/terms/set', { skill: 'perf', start: 0 });
 });
+
+test('루아용 짝 목록: CAR 이름 · 프록시 IP · 포트 · 그룹 · ENTRY (탭으로 나눔)', async () => {
+  await call('POST', '/api/cars/upsert', { rows: [{ name: 'p1' }, { name: 'p2' }, { name: 'p3' }] });
+  await call('POST', '/api/components/upsert', { rows: [{ line: '10.9.9.9:8080:u:p' }] });
+  await call('POST', '/api/entries/upsert', { rows: [{ name: 'EP', cars: ['p1', 'p2', 'p3'], component: '10.9.9.9:8080:u:p' }] });
+  const r = await fetch(base + '/api/pairs'); const t = await r.text();
+  assert.strictEqual(r.status, 200);
+  const lines = t.trim().split('\n').filter((l) => l.endsWith('\tEP'));
+  assert.deepStrictEqual(lines, ['p1\t10.9.9.9\t8080\tA\tEP', 'p2\t10.9.9.9\t8080\tB\tEP', 'p3\t10.9.9.9\t8080\tC\tEP']);
+  assert.ok(!t.includes('\tu\t') && !t.includes(':p'), '프록시 아이디 · 비밀번호는 안 보내요');
+});
