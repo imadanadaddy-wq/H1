@@ -16,6 +16,8 @@
      missionsEach는 허브가 알려 주는 값이라 받아만 둬요 (레벨링 모델에서는 쓰지 않음) */
   const TERMS = { skill: 'perf', start: 0, missionsEach: 2 };
   const GROUPS = ['A', 'B', 'C'];
+  /* LEAGUE(PC)마다 동시에 켤 수 있는 RACER는 5개 (형, 2026-12-12): 한 LEAGUE의 교대 시작이 같은 5분 칸에 5개 넘게 몰리지 않게 ENTRY 시작을 5분씩 밀어요 */
+  const STARTS = { max: 5, slotMin: 5 };
   function setTerms(t) {
     if (!t) return;
     const n = Number(t.missions_each); if (Number.isInteger(n) && n >= 0 && n <= 9) TERMS.missionsEach = n;
@@ -48,12 +50,22 @@
   }
 
   /* 한 ENTRY의 하루: crew = [{c, letter}] 3자리 (c가 없으면 그 자리는 비어 있음 → SPARE 또는 SPARE 부족) */
-  function buildEntry(entry, crew, spare, day) {
+  function buildEntry(entry, crew, spare, day, used) {
     const R = seeded(entry + '|' + day);
     const len = lengths(R);
     /* 순서는 늘 그룹 A → B → C. 그룹 A는 TERMS.start쯤 (ENTRY마다 ±30분) 시작 */
     const best = [0, 1, 2];
     let t = q(((TERMS.start + (R() - 0.5)) % 24 + 24) % 24);
+    if (used) {   /* 이 ENTRY의 교대 시작(달릴 CAR가 있는 자리만)이 들어갈 5분 칸에 이미 5개면, 빈 칸이 나올 때까지 5분씩 앞뒤로 밀어요 */
+      const per = 60 / STARTS.slotMin, slots = 24 * per;
+      let spareLeft = !!spare; const runs = crew.map((o) => (o.c ? true : spareLeft ? !(spareLeft = false) : false));
+      const startsAt = (t0) => { const out = []; let x = t0; best.forEach((i) => { if (runs[i]) out.push(((Math.round(x * per) % slots) + slots) % slots); x += len[i]; }); return out; };
+      for (let k = 0; k <= slots; k++) {
+        const d = (k % 2 ? 1 : -1) * Math.ceil(k / 2) / per, at = startsAt(t + d);
+        const fits = at.every((a, j) => (used.get(a) || 0) + at.filter((b, m) => m < j && b === a).length < STARTS.max);
+        if (fits || k === slots) { t = q((((t + d) % 24) + 24) % 24); at.forEach((a) => used.set(a, (used.get(a) || 0) + 1)); break; }
+      }
+    }
     const out = []; let spareUsed = false;
     best.forEach((i, k) => {
       const o = crew[i], h = len[i], s0 = q(((t % 24) + 24) % 24) % 24, row = { entry, start: s0, end: q(s0 + h), hours: h, shift: k + 1, slot: o.letter };
@@ -70,13 +82,14 @@
   function build(rawCars, rawEntries, now) {
     const day = new Date(now).toISOString().slice(0, 10); /* 하루 기준 UTC+0 */
     const carMap = new Map((rawCars || []).map((c) => [c.name, { car: c.name, spare: !!c.spare, preferred_start: c.preferred_start }]));
-    const schedule = [];
+    const schedule = [], used = new Map();   /* LEAGUE마다 5분 칸별 교대 시작 수 */
     (rawEntries || []).forEach((e) => {
       const crew = (e.cars || []).slice(0, 3).map((n, i) => ({ c: carMap.get(n) || null, letter: 'ABC'[i] }));
       while (crew.length < 3) crew.push({ c: null, letter: 'ABC'[crew.length] });
       const sp = e.spare ? carMap.get(e.spare) || null : null;
       if (!crew.some((o) => o.c) && !sp) return;   /* 달릴 RACER가 하나도 없는 ENTRY: 비워 둠 */
-      schedule.push(...buildEntry(e.name, crew, sp, day));
+      const lg = String(e.league == null ? '' : e.league); if (!used.has(lg)) used.set(lg, new Map());
+      schedule.push(...buildEntry(e.name, crew, sp, day, used.get(lg)));
     });
     return schedule;
   }
@@ -91,6 +104,6 @@
     });
     return out.sort((x, y) => x.start - y.start);
   }
-  const api = { stageOf, goalOf, setTerms, terms, compStatus, build, blocks, SHIFT, SKILLS, GROUPS };
+  const api = { stageOf, goalOf, setTerms, terms, compStatus, build, blocks, SHIFT, SKILLS, GROUPS, STARTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.V1Schedule = api;
 })(this);
