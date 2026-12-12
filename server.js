@@ -260,8 +260,8 @@ function remove(col, names) {
 }
 
 /* ---------- feed: HERV DASH가 이미 바꿔서 보낸 줄을 받아 저장만 ---------- */
-// 이름 표와 점수 기준은 HERV DASH가 보관해요. 이름 바꾸기, 어느 기량인지(level_to), 점수는 HERV DASH에서 끝내고 와요.
-// 여기서는 칸 정리, CAR 기량 · 임무 반영, COMPONENTS 주소(A:B) → COMPONENTS 이름 찾기만 해요.
+// 이름 표와 점수 기준은 HERV DASH가 보관해요. 이름 바꾸기, 점수는 HERV DASH에서 끝내고 와요.
+// 여기서는 칸 정리, CAR 레벨 반영, COMPONENTS 주소(A:B) → COMPONENTS 이름 찾기만 해요.
 // CAR · COMPONENTS · ENTRY는 V1에서만 만들어요. 허브가 보낸 줄로는 새로 생기지 않아요.
 const LIVE_MAX = 5000;
 const SKILLS = new Set(['perf', 'speed', 'safety']);   // 데이터 칸 이름 (레거시). 레벨은 LEVEL_KEY 하나만 써요
@@ -416,7 +416,7 @@ function loadScore() {
   let got = null;
   try { got = JSON.parse(fs.readFileSync(scoreFile(), 'utf8')); } catch { got = null; }
   score = { cars: got && got.cars && typeof got.cars === 'object' ? got.cars : {} };
-  // 예전 기록(하루 시작 · 마지막 값)은 버리고, 마지막으로 본 RACER 줄의 점수를 그 기량에 한 번 옮겨요
+  // 예전 기록(하루 시작 · 마지막 값)은 버리고, 마지막으로 본 RACER 줄의 점수를 한 번 옮겨요
   for (const r of Object.values(live)) if (r.matched && !(score.cars[r.name] && r.level_to in score.cars[r.name])) notePoints(r.name, r.level_to, r.points);
 }
 function notePoints(car, skill, pts) {
@@ -483,7 +483,7 @@ function feed(rows) {
   saveLive();
   return { ok: true, count: rows.length, matched, updated: updates.length };
 }
-// 허브가 보낸 기량 · 성격 · 임무만 그 CAR에 바로 적어요. ENTRY 구성은 안 바뀌니 ENTRY 검사(upsert)를 거치지 않아요:
+// 허브가 보낸 레벨만 그 CAR에 바로 적어요. ENTRY 구성은 안 바뀌니 ENTRY 검사(upsert)를 거치지 않아요:
 // ENTRY 쪽에 무엇이 있어도 레벨은 늘 들어가야 해요.
 const FEED_INT = new Set(['perf', 'speed', 'safety', 'perf_missions', 'speed_missions', 'safety_missions', 'missions_done']);
 function patchCars(updates) {
@@ -630,7 +630,7 @@ async function api(req, res, parts) {
   if (col === 'all' && req.method === 'GET') {
     const sched = scheduleNow();
     if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, violet, checks, agents, terms: V1Schedule.terms() });
-    // 허브에는 CAR마다 할 일(goal)을 정해서 보내요. 레벨링 모델: { stage: 'LEVELING', skill: 키우는 기량, level: null } (목표 레벨 없음)
+    // 허브에는 CAR마다 할 일(goal)을 정해서 보내요. 레벨링 모델: { stage: 'LEVELING', skill: 'perf', level: null } (목표 레벨 없음)
     return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched, checkReq: checkReq(), launchReq: launchReq(), terms: V1Schedule.terms() });
   }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
