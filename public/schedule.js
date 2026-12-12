@@ -50,10 +50,12 @@
   }
 
   /* 한 ENTRY의 하루: crew = [{c, letter}] 3자리 (c가 없으면 그 자리는 비어 있음 → SPARE 또는 SPARE 부족) */
-  function buildEntry(entry, crew, spare, day, used) {
-    const R = seeded(entry + '|' + day);
+  /* 형 (2026-12-12): 한 LEAGUE의 ENTRY들은 같은 시각에 함께 교대해요 (LEAGUE + 날짜로 정한 랜덤 하나를 같이 써요).
+     한 5분 칸에 15개가 차면 나머지 ENTRY만 5분씩 밀려요 */
+  function buildEntry(entry, crew, spare, day, used, together) {
+    const R = seeded((together || entry) + '|' + day);
     const len = lengths(R);
-    /* 순서는 늘 그룹 A → B → C. 그룹 A는 TERMS.start쯤 (ENTRY마다 ±30분) 시작 */
+    /* 순서는 늘 그룹 A → B → C. 그룹 A는 TERMS.start쯤 (LEAGUE마다 ±30분) 시작 */
     const best = [0, 1, 2];
     let t = q(((TERMS.start + (R() - 0.5)) % 24 + 24) % 24);
     if (used) {   /* 이 ENTRY의 교대 시작(달릴 CAR가 있는 자리만)이 들어갈 5분 칸에 이미 15개면, 빈 칸이 나올 때까지 5분씩 앞뒤로 밀어요 */
@@ -89,7 +91,7 @@
       const sp = e.spare ? carMap.get(e.spare) || null : null;
       if (!crew.some((o) => o.c) && !sp) return;   /* 달릴 RACER가 하나도 없는 ENTRY: 비워 둠 */
       const lg = String(e.league == null ? '' : e.league); if (!used.has(lg)) used.set(lg, new Map());
-      schedule.push(...buildEntry(e.name, crew, sp, day, used.get(lg)));
+      schedule.push(...buildEntry(e.name, crew, sp, day, used.get(lg), lg ? 'LEAGUE ' + lg : ''));
     });
     return schedule;
   }

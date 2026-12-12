@@ -14,3 +14,13 @@ test('한 LEAGUE에 ENTRY 30개가 같은 시각을 원해도 5분 칸마다 교
     ents.forEach((e) => { const rows = s.filter((r) => r.entry === e.name); assert.ok(Math.abs(rows.reduce((a, r) => a + r.hours, 0) - 24) < 1e-6); });
   }
 });
+
+test('한 LEAGUE의 ENTRY 10개는 세 교대 모두 같은 시각에 함께 시작해요 (형, 2026-12-12)', () => {
+  const cars = [], ents = [];
+  for (let e = 0; e < 20; e++) { const cs = ['a', 'b', 'c'].map((l) => 'd' + e + l); cs.forEach((n) => cars.push({ name: n })); ents.push({ name: 'F' + e, league: e < 10 ? '1' : '2', cars: cs }); }
+  const s = S.build(cars, ents, Date.UTC(2026, 11, 13, 10));
+  ['1', '2'].forEach((lg) => {
+    const mine = s.filter((r) => ents.find((e) => e.name === r.entry).league === lg);
+    [1, 2, 3].forEach((k) => assert.strictEqual(new Set(mine.filter((r) => r.shift === k).map((r) => r.start)).size, 1, 'LEAGUE ' + lg + ' 교대 ' + k));
+  });
+});
