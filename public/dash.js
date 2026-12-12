@@ -6,7 +6,7 @@
   let raw = null, status = 'loading', views = {}, scheduled = false;
   const calcs = {}, draws = [], listeners = [];
 
-  const { stageOf, compStatus, MAX_H } = window.V1Schedule; /* 스케줄 규칙은 schedule.js (서버와 같은 파일) */
+  const { stageOf, compStatus } = window.V1Schedule; /* 스케줄 규칙은 schedule.js (서버와 같은 파일) */
 
   function derive() {
     const now = Date.now();
@@ -21,13 +21,14 @@
     const schedule0 = window.V1Schedule.build(raw.cars.filter((c) => !inRepair(c)), raw.entries, now);
     const hNow = (now % 86400000) / 3600000;
     const expected = new Set(schedule0.filter((s) => s.car && s.kind !== 'SPARE 부족' && [hNow, hNow + 24, hNow - 24].some((h) => s.start <= h && h < s.end)).map((s) => s.car));
+    const shiftOf = new Map(); schedule0.forEach((s) => { if (s.car) shiftOf.set(s.car, s); });   /* 오늘 그 CAR의 교대 (레벨링: 하루 한 번) */
     const liveOn = (x) => !!x && now - new Date(x.at).getTime() <= LIVE_OK_MS;
     const runOf = (name) => { const x = liveBy.get(name); const on = liveOn(x);
       return on ? (x.activity === 'running' ? 'run' : 'idle') : expected.has(name) ? 'lost' : 'off'; };
     const cars = raw.cars.map((c) => {
       const e = carEntry.get(c.name);
       const code = codeOf(e) ? codeOf(e) + '-' + (e.spare === c.name ? 'S' : 'ABC'[e.cars.indexOf(c.name)]) : null;   /* SPARE CAR는 1-1-S */
-      return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, spare: !!c.spare, repair: inRepair(c), repair_until: c.repair_until || null, stage: c.spare ? 'SPARE' : stageOf(c, now),
+      return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, spare: !!c.spare, repair: inRepair(c), repair_until: c.repair_until || null, group: e && e.spare !== c.name && e.cars.includes(c.name) ? 'ABC'[e.cars.indexOf(c.name)] : null, stage: stageOf(c), shift: shiftOf.get(c.name) || null,
         preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, perf_trait: c.perf_trait || null, speed_trait: c.speed_trait || null, safety_trait: c.safety_trait || null, force: c.force || null, free_until: c.free_until || null, missions_done: c.missions_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null,
         run: runOf(c.name), due: expected.has(c.name), points: sc.cars[c.name] ? sc.cars[c.name].total : null, pts: sc.cars[c.name] || null };   /* points = 세 기량의 마지막 점수 합, pts = 기량별 */
     });
@@ -49,7 +50,7 @@
     const repairs = (raw.repairs || []).map((r) => ({ ...r, code: r.from_league && r.from_slot ? r.from_league + '-' + r.from_slot : null,
       reusable: new Date(r.reuse_at).getTime() <= now })).sort((a, b) => b.at.localeCompare(a.at));
     const unknown = (raw.live || []).filter((x) => !carMap.has(x.name) && liveOn(x));
-    views = { leagues: lv, entries, cars, components, schedule, repairs, score: [sc], unknown, now: [{ at: now }], garage: [raw.garage || null] };
+    views = { leagues: lv, entries, cars, components, schedule, repairs, score: [sc], unknown, now: [{ at: now }], garage: [raw.garage || null], terms: [window.V1Schedule.terms()] };
   }
 
   let build = null;
@@ -121,6 +122,8 @@
     upsert(col, rows) { return admin.call(col, 'upsert', { rows }); },
     force(names, to) { return admin.call('cars', 'force', { names, to }); },
     free(names, minutes) { return admin.call('cars', 'free', { names, minutes }); },
+    setSkill(skill) { return admin.call('terms', 'set', { skill }); },
+    setStart(start) { return admin.call('terms', 'set', { start }); },
     register(names, on) { return admin.call('entries', 'register', { names, on }); },
     remove(col, names) { return admin.call(col, 'delete', { names }); },
     raw() { return raw; },
