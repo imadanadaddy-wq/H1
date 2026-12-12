@@ -846,8 +846,8 @@ html, body { margin: 0; background: #0F1318; }
         <div class="gd-dl-act"><a class="gd-btn gd-btn-sm gd-dl-host" href="/dl/battlement.zip" download>받기</a></div>
       </div>
       <div class="gd-card gd-dl-row">
-        <div class="gd-dl-info"><b>에이전트</b><small>HERV DASH · 로그인한 사람만 · 받을 때 허브 토큰이 들어가요</small></div>
-        <div class="gd-dl-act"><button type="button" class="gd-btn gd-btn-sm" id="dl-agent">받기</button></div>
+        <div class="gd-dl-info"><b>에이전트</b><small>HERV DASH · 직접 받기 · 받을 때 허브 토큰이 들어가요</small></div>
+        <div class="gd-dl-act"><a class="gd-btn gd-btn-sm gd-dl-host" href="/api/agent" download>받기</a></div>
       </div>
     </div>
     <p class="gd-sub" style="margin-top:12px">Nexon 런처와 FixPing은 공식 받기 주소가 확실하지 않아 아직 비워 뒀어요. 주소를 알려주거나 파일을 주시면 바로 넣을게요.</p>
@@ -1664,22 +1664,6 @@ if (['main', 'live', 'score', 'part', 'pit', 'repair', 'sim', 'dl'].includes(gdH
       const l = document.createElement('a'); l.href = a.getAttribute('href'); l.setAttribute('download', ''); document.body.appendChild(l); l.click(); l.remove();
     }, i * 500));
     if (window.gdToast) gdToast('받기 시작했어요');
-  });
-})();
-/* 에이전트: 토큰이 들어가는 파일이라 공개 받기가 아니라 로그인(V1 토큰) 확인 후 서버가 만들어 줘요. */
-(() => { const b = document.getElementById('dl-agent'); if (!b) return;
-  b.addEventListener('click', async () => {
-    if (!A.token()) { window.gdWantLogin = true; document.querySelector('.gd').classList.add('need-login'); return (window.gdToast && gdToast('V1 로그인 후 다시 받기')); }
-    b.disabled = true; const old = b.textContent; b.textContent = '받는 중…';
-    try {
-      const r = await fetch('/api/agent', { headers: { Authorization: 'Bearer ' + A.token() }, cache: 'no-store' });
-      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || ('받기 실패 (' + r.status + ')')); }
-      const blob = await r.blob(); const u = URL.createObjectURL(blob);
-      const l = document.createElement('a'); l.href = u; l.download = 'agent.zip'; document.body.appendChild(l); l.click(); l.remove();
-      setTimeout(() => URL.revokeObjectURL(u), 4000);
-      if (window.gdToast) gdToast('에이전트 받기 시작');
-    } catch (e) { if (window.gdToast) gdToast(e.message); }
-    finally { b.disabled = false; b.textContent = old; }
   });
 })();
 window.addEventListener('beforeprint', () => document.querySelectorAll('.gd-page').forEach((p) => { p.hidden = false; }));

@@ -741,14 +741,11 @@ async function api(req, res, parts) {
   return send(res, 405, { error: 'method not allowed' });
 }
 
-// 에이전트 받기: 토큰이 든 파일이라 공개 저장소에 올리지 않아요.
-// 저장소엔 토큰 자리를 __HUB_LUA_TOKEN__ 로 비워 둔 기본본(agent-dist/agent.base.zip)만 두고,
-// 받을 때 서버가 HUB_LUA_TOKEN(허브 토큰)을 끼워 넣어 보내요. V1 로그인한 사람만 받을 수 있어요.
+// 에이전트 받기: 형 결정(2026-12-12) — 로그인 없이 누구나 받게, 토큰 노출은 형이 책임.
+// 토큰은 그래도 공개 저장소엔 커밋하지 않아요(이득 없이 비용 0): 저장소엔 토큰 자리를
+// __HUB_LUA_TOKEN__ 로 비운 기본본(agent-dist/agent.base.zip)만 두고, 받을 때 서버가 HUB_LUA_TOKEN을 끼워 넣어 보내요.
 const AGENT_BASE = path.join(__dirname, 'agent-dist', 'agent.base.zip');
 function serveAgent(req, res) {
-  const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  // OPEN_ACCESS(토큰 없이 열람 허용) 상태여도 토큰이 든 파일은 꼭 로그인(API_TOKEN) 확인
-  if (!same(got, API_TOKEN)) return send(res, 401, { error: 'V1 로그인 필요' });
   const tok = process.env.HUB_LUA_TOKEN || '';
   if (!tok) return send(res, 503, { error: '서버에 허브 토큰(HUB_LUA_TOKEN)이 없어요' });
   let buf;
