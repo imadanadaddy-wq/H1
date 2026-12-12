@@ -31,7 +31,7 @@ test('V1에만 있는 COMPONENTS를 Violet 주소로 바꾸고 ENTRY 묶음은 �
     { name: 'E2', league: '1', cars: ['d', 'e', 'f'], component: '9.9.9.9:80:u:p' }] });
   await call('POST', '/api/feed', { rows: [], violet: ['9.9.9.9:80', '64.0.0.1:8000', 'bad', '64.0.0.2:8000', '64.0.0.3:8000'] });
   const r = (await call('POST', '/api/components/violet', {})).j;
-  assert.deepStrictEqual([r.changed, r.left, r.spare], [2, 0, 1]);
+  assert.deepStrictEqual([r.changed, r.left, r.rest], [2, 0, 1]);
   const all = (await call('GET', '/api/all')).j;
   assert.deepStrictEqual(all.violet.list, ['9.9.9.9:80', '64.0.0.1:8000', '64.0.0.2:8000', '64.0.0.3:8000']);
   const e = (n) => all.entries.find((x) => x.name === n).component;

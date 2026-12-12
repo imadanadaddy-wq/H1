@@ -5,7 +5,7 @@ V1 리그 운영 대시보드 (MAIN / LIVE / SCORE / PART / PIT / REPAIR / SIMUL
 ## 지금 모델: 3교대 레벨링 (형, 2026-12-12)
 - 경주 구조(NEWBIE → READY → CHALLENGE WEEK → FINAL DAY, 목표 레벨 22, 임무)는 끝났어요. 단계도 목표 레벨도 시험도 없이, 모든 RACER가 **기량 하나를 계속** 키워요. 어느 기량인지는 PART 트랙 위 "키우는 기량"에서 정해요 (기본 퍼포먼스, `terms.json`에 저장).
 - ENTRY의 CAR 3대(3계정)가 하루 24시간(UTC)을 **3교대**로 나눠 달려요. 8시간이 기준이고, 날마다 한 교대가 7~9시간 사이에서 정해져요. 셋의 합은 늘 24시간이라 트랙이 비지 않아요. 교대 순서는 CAR마다 정한 선호 시작 시각(UTC)에 가깝게.
-- SPARE CAR: ENTRY의 CAR가 REPAIR 등으로 빠지면 그 교대를 같은 COMPONENTS로 대신 달려요. SPARE도 없으면 SPARE 부족.
+- SPARE는 없어요 (형, 2026-12-13). ENTRY = 같은 COMPONENTS를 쓰는 CAR 3대뿐. CAR가 REPAIR 등으로 빠지면 그 교대는 빈자리로 남아요 (대신 달리는 CAR 없음). 예전 SPARE 코드는 `archive/spare/`.
 - 3그룹 (형, 2026-12-12): CAR 600대 + COMPONENTS 200개 → ENTRY 200개 (PIT ENTRY 자동으로 만들기, 기본은 CAR 3대 + COMPONENTS 1개). ENTRY의 A 자리 200대 = 그룹 A, B = 그룹 B, C = 그룹 C. 그룹 A가 PART의 "그룹 A 시작 (UTC)"쯤(ENTRY마다 ±30분) 시작하고 B, C가 이어 달려요. MAIN의 3그룹 카드에서 그룹마다 지금 교대 · 러닝 · 끊김 · 평균 레벨을 봐요.
 - 설정 API: `POST /api/terms/set` `{ "skill"?: "perf" | "speed" | "safety", "start"?: 0~23 }`
 - 예전 경주 모델은 `archive/race-model/`에 그대로 보관돼 있어요 (쓰이지 않음, 되돌리는 법은 그 폴더 README). 저장 데이터 모양은 같아서, CAR의 임무 · ready_at 같은 경주 칸도 지우지 않고 그대로 둬요.
@@ -27,7 +27,6 @@ V1 리그 운영 대시보드 (MAIN / LIVE / SCORE / PART / PIT / REPAIR / SIMUL
 ## 입력 (PIT)
 - CAR: `A:B:C:D:E:F` 줄을 붙여 넣으면 A:B만 저장 (A = 이름, B = 가려서 저장)
 - COMPONENTS: `A:B:C:D` 줄을 붙여 넣으면 네 칸 모두 저장 (화면엔 D를 가림)
-- SPARE CAR: ENTRY마다 전용 1대 (CAR 4대 = ENTRY, 형 2026-12-09). ENTRY의 SPARE 칸(`entry.spare`)에 넣고, 그 ENTRY의 CAR가 빠졌을 때 그 교대를 그 ENTRY의 COMPONENTS로 대신 달림. SPARE가 없으면 그 교대는 SPARE 부족. PIT ENTRY 만들기의 "SPARE 없는 ENTRY에 SPARE CAR 붙이기"로 기존 ENTRY에 한 번에 붙임 (SPARE CAR 먼저, 모자라면 ENTRY 없는 CAR)
 - ENTRY: CAR 3대 + COMPONENTS 1개. 직접 묶기 또는 자동 묶기(남은 CAR 3대씩 + 부품 1개)
 - LEAGUE: 리그 번호 (+ 이름 선택). ENTRY를 리그에 등록
 - 선호 시작(UTC 시): 이 RACER가 교대를 시작하고 싶은 시각. 교대 순서를 정할 때 써요
@@ -57,8 +56,8 @@ PART 트랙의 스케줄 계산(3교대)은 `public/schedule.js` 한 파일이�
 리그에 넣은 ENTRY는 모두 달려요. 빠지는 경우는 고장 하나뿐이에요.
 - 허브가 `POST /api/feed`의 `faults` (`[{car, t, why}]`)로 고장 신호를 보내요.
 - V1은 그 CAR의 ENTRY를 리그에서 빼서 **REPAIR 탭**으로 옮겨요. 어느 LEAGUE 몇 번이었는지, 언제 고장 처리됐는지, 어떤 CAR가 고장인지 남아요.
-- 그 ENTRY의 CAR 3대와 SPARE CAR (함께 REPAIR에 남음), 그리고 예전처럼 같은 COMPONENTS로 최근 7일 안에 한 번이라도 달린 SPARE CAR(`spare_used.json`에 기록)와 오늘 그 COMPONENTS로 달릴 차례인 SPARE CAR는 바로 스케줄에서 빠져요. 허브는 답을 받자마자 스케줄을 다시 읽어요.
-- COMPONENTS와 (다른 ENTRY의) 멈춘 SPARE CAR는 보고 7일 뒤 다시 쓸 수 있어요. 고장 난 ENTRY의 CAR 3대와 SPARE CAR는 REPAIR에 남아요.
+- 그 ENTRY의 CAR 3대는 함께 REPAIR에 남고 바로 스케줄에서 빠져요. 허브는 답을 받자마자 스케줄을 다시 읽어요.
+- COMPONENTS는 보고 7일 뒤 다시 쓸 수 있어요. 고장 난 ENTRY의 CAR 3대는 REPAIR에 남아요.
 - REPAIR는 화면에서 고칠 수 없고 고장 신호로만 생겨요.
 
 ### SIMULATION
