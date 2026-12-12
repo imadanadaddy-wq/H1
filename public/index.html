@@ -223,6 +223,15 @@ html, body { margin: 0; background: #0F1318; }
 
 .gd .gd-code { font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: .02em; color: var(--v1-fg); }
 .gd .gd-muted { color: var(--v1-muted); }
+.gd .gd-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; margin-top: 10px; }
+.gd .gd-agent { font-size: 13px; border: 1px solid var(--v1-line, #333); border-radius: 10px; padding: 10px 12px; background: var(--v1-surface, rgba(255,255,255,0.03)); }
+.gd .gd-agent h3 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+.gd .gd-agent .gd-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--v1-bad, #e5484d); display: inline-block; }
+.gd .gd-agent .gd-dot.is-on { background: var(--v1-good, #3ddc97); }
+.gd .gd-agentlog { font: 11px/1.45 Consolas, ui-monospace, monospace; max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 6px 0 0;
+  padding: 6px 8px; border-radius: 6px; background: rgba(0,0,0,0.25); }
+.gd .gd-agentlog-all { max-height: 420px; }
+
 .gd .gd-codename { display: inline-flex; align-items: baseline; gap: 8px; }
 .gd .gd-codename small { color: var(--v1-muted); font-size: 11.5px; }
 .gd .gd-league { display: inline-flex; align-items: baseline; gap: 8px; }
@@ -572,6 +581,7 @@ html, body { margin: 0; background: #0F1318; }
       <button class="gd-subtab" data-sub="pit-components" aria-selected="false">COMPONENTS</button>
       <button class="gd-subtab" data-sub="pit-entries" aria-selected="false">ENTRY 만들기</button>
       <button class="gd-subtab" data-sub="pit-leagues" aria-selected="false">LEAGUE</button>
+      <button class="gd-subtab" data-sub="pit-agents" aria-selected="false">AGENT</button>
     </nav>
 
     <div id="pit-cars" class="gd-sub-page">
@@ -731,6 +741,14 @@ html, body { margin: 0; background: #0F1318; }
           <tbody data-draw="league-rows"></tbody>
         </table>
       </div>
+    </div>
+
+    <div id="pit-agents" class="gd-sub-page" hidden>
+      <p class="gd-sub">LEAGUE마다 에이전트 하나. 에이전트 설정의 "리그"에 LEAGUE 번호를 넣으면 그 LEAGUE만 켜요 (비우면 전체 = 0). 허브가 5초마다 보내요.</p>
+      <div class="gd-row"><span class="gd-msg" data-draw="agent-meta"></span></div>
+      <div class="gd-agents" data-draw="agent-cards"></div>
+      <h2 class="gd-mt">모든 로그</h2>
+      <pre class="gd-agentlog gd-agentlog-all" data-draw="agent-all"></pre>
     </div>
   </section>
 
@@ -1280,6 +1298,34 @@ dash.draw('repair-rows', (tb) => gdRows(tb, 'repairs', 8, (rows) => rows.map((r)
 })));
 
 /* LEAGUE */
+/* AGENT 탭: LEAGUE마다 에이전트 하나 (형, 2026-12-12). 허브가 보낸 상태와 마지막 로그 */
+const gdAgentList = () => { const a = (dash.data('agents').data || [])[0]; return (a && a.list) || []; };
+const gdAgentAgo = (t) => { if (!t) return '—'; const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 90 ? s + '초 전' : s < 5400 ? Math.round(s / 60) + '분 전' : Math.round(s / 3600) + '시간 전'; };
+const gdAgentName = (a) => (a.league ? 'LEAGUE ' + a.league : '전체 (리그 없음)');
+const gdNoteText = { login: 'Violet 로그인 풀림', read_fail: '화면 못 읽음' };
+dash.draw('agent-meta', (el) => { const a = (dash.data('agents').data || [])[0], ls = gdAgentList();
+  el.textContent = !a || !a.at ? '허브에서 아직 안 왔어요' : '켜짐 ' + ls.filter((x) => x.on).length + ' / ' + ls.length + ' · 허브에서 ' + gdAgentAgo(a.at); });
+dash.draw('agent-cards', (box) => {
+  const leagues = (dash.data('leagues').data || []).map((l) => l.no), ls = gdAgentList(), have = new Set(ls.map((a) => a.league));
+  const all = ls.concat(leagues.filter((n) => !have.has(n)).map((n) => ({ league: n, missing: true })));
+  all.sort((x, y) => x.league - y.league);
+  box.replaceChildren(...all.map((a) => {
+    const card = gdEl('div', 'gd-agent'), h = gdEl('h3'), dot = gdEl('span', 'gd-dot' + (a.on ? ' is-on' : ''));
+    h.append(dot, gdEl('span', '', gdAgentName(a)));
+    card.appendChild(h);
+    if (a.missing) { card.appendChild(gdEl('div', 'gd-muted', '에이전트 없음 (이 LEAGUE 번호로 켜진 에이전트가 없어요)')); return card; }
+    card.appendChild(gdEl('div', 'gd-muted', (a.on ? '켜짐' : '꺼짐') + ' · 마지막 연락 ' + gdAgentAgo(a.t) + ' · 화면 읽기 ' + gdAgentAgo(a.full) + (a.ver ? ' · ' + a.ver : '')));
+    card.appendChild(gdEl('div', '', '출발 눌렀음 ' + a.pressed + ' · 못 누름 ' + a.missed + (a.note ? ' · ⚠ ' + (gdNoteText[a.note] || a.note) + (a.noteMsg ? ': ' + a.noteMsg : '') : '')));
+    const pre = gdEl('pre', 'gd-agentlog', (a.log || []).join('\n') || '로그 없음');
+    card.appendChild(pre); requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });
+    return card;
+  }));
+});
+dash.draw('agent-all', (pre) => {
+  const lines = []; gdAgentList().forEach((a) => (a.log || []).forEach((l, i) => lines.push({ k: l.slice(0, 8), i, s: '[' + (a.league ? 'L' + a.league : '전체') + '] ' + l })));
+  lines.sort((x, y) => (x.k < y.k ? -1 : x.k > y.k ? 1 : x.i - y.i));
+  pre.textContent = lines.slice(-300).map((x) => x.s).join('\n') || '로그 없음'; requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });
+});
 dash.draw('league-rows', (tb) => {
   const entries = dash.data('entries').data || [], cars = dash.data('cars').data || [];
   gdRows(tb, 'leagues', 4, (rows) => rows.map((l) => {
