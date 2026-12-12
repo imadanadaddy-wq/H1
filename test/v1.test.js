@@ -166,8 +166,8 @@ test('키우는 기량은 PART에서 바꾸고, 허브 goal에 그대로 가요.
   assert.deepStrictEqual(k1.goal, { stage: 'LEVELING', skill: 'speed', level: null, missions: 0 });
   assert.strictEqual(hub.terms.skill, 'speed'); assert.strictEqual(hub.terms.start, 6);
   assert.strictEqual(k1.perf_missions, 2); assert.strictEqual(k1.ready_at, '2026-11-01T00:00:00.000Z');
-  const f = await call('POST', '/api/cars/force', { names: ['k1'], to: 'NEWBIE' });
-  assert.strictEqual(f.status, 200);
-  assert.strictEqual((await call('POST', '/api/cars/force', { names: ['k1'], to: 'READY' })).status, 400);
+  // SIMULATION "새 슬롯"(force)은 지웠어요 (형 2026-12-13): 길도 없고, CAR에 force 칸도 없어요
+  assert.strictEqual((await call('POST', '/api/cars/force', { names: ['k1'], to: 'NEWBIE' })).status, 405);
+  assert.ok(!('force' in (await (await fetch(base + '/api/all?hub=1')).json()).cars.find((c) => c.name === 'k1')));
   await call('POST', '/api/terms/set', { skill: 'perf', start: 0 });
 });

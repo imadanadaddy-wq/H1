@@ -29,7 +29,7 @@
       const e = carEntry.get(c.name);
       const code = codeOf(e) ? codeOf(e) + '-' + (e.spare === c.name ? 'S' : 'ABC'[e.cars.indexOf(c.name)]) : null;   /* SPARE CAR는 1-1-S */
       return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, spare: !!c.spare, repair: inRepair(c), repair_until: c.repair_until || null, group: e && e.spare !== c.name && e.cars.includes(c.name) ? 'ABC'[e.cars.indexOf(c.name)] : null, stage: stageOf(c), shift: shiftOf.get(c.name) || null,
-        preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, perf_trait: c.perf_trait || null, speed_trait: c.speed_trait || null, safety_trait: c.safety_trait || null, force: c.force || null, free_until: c.free_until || null, missions_done: c.missions_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null,
+        preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, perf_trait: c.perf_trait || null, speed_trait: c.speed_trait || null, safety_trait: c.safety_trait || null, free_until: c.free_until || null, missions_done: c.missions_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null,
         run: runOf(c.name), due: expected.has(c.name), points: sc.cars[c.name] ? sc.cars[c.name].total : null, pts: sc.cars[c.name] || null };   /* points = 세 기량의 마지막 점수 합, pts = 기량별 */
     });
     const carMap = new Map(cars.map((c) => [c.car, c]));
@@ -120,7 +120,6 @@
       return j;
     },
     upsert(col, rows) { return admin.call(col, 'upsert', { rows }); },
-    force(names, to) { return admin.call('cars', 'force', { names, to }); },
     free(names, minutes) { return admin.call('cars', 'free', { names, minutes }); },
     setSkill(skill) { return admin.call('terms', 'set', { skill }); },
     setStart(start) { return admin.call('terms', 'set', { start }); },
