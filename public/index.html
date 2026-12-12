@@ -389,6 +389,7 @@ html, body { margin: 0; background: #0F1318; }
       <button class="gd-tab" role="tab" data-tab="pit" aria-selected="false">PIT<small>CAR · COMPONENTS · ENTRY</small></button>
       <button class="gd-tab" role="tab" data-tab="repair" aria-selected="false">REPAIR<small>고장 처리</small></button>
       <button class="gd-tab" role="tab" data-tab="sim" aria-selected="false">SIMULATION<small>시험</small></button>
+      <button class="gd-tab" role="tab" data-tab="dl" aria-selected="false">DOWNLOAD<small>받기</small></button>
     </nav>
     <span class="gd-utc" id="utc-clock" title="리그 기준 시간 UTC+0">UTC --:--</span>
       <button class="gd-btn gd-btn-sm gd-logout" id="logout-btn" type="button">나가기</button>
@@ -776,6 +777,54 @@ html, body { margin: 0; background: #0F1318; }
         </div>
       </div>
     </div>
+  </section>
+
+  <section id="dl" class="gd-page" hidden>
+    <style>
+      #dl .gd-dl-list { display: flex; flex-direction: column; gap: 8px; }
+      #dl .gd-dl-row { display: flex; align-items: center; gap: 14px; padding: 13px 16px; }
+      #dl .gd-dl-info { flex: 1; min-width: 0; }
+      #dl .gd-dl-info b { display: block; font-size: var(--cds-font-size-body); }
+      #dl .gd-dl-info small { color: var(--v1-muted); font-size: var(--cds-font-size-caption); }
+      #dl .gd-dl-act { flex-shrink: 0; white-space: nowrap; }
+      #dl a.gd-btn { text-decoration: none; display: inline-block; }
+      #dl .gd-dl-wait { color: var(--v1-muted); font-size: var(--cds-font-size-caption); }
+    </style>
+    <div class="gd-head">
+      <div><h2>DOWNLOAD</h2><p class="gd-sub">LEAGUE PC에 깔 프로그램을 여기서 받아요. 버튼을 누르면 파일이 열리지 않고 바로 저장돼요. 설치·실행은 직접 하세요. 공식 사이트 항목은 그 사이트가 새 창으로 열려요. 「전체 받기」는 직접 받기 항목만 한 번에 내려받아요.</p></div>
+      <button type="button" class="gd-btn" id="dl-all">전체 받기</button>
+    </div>
+    <div class="gd-dl-list">
+      <div class="gd-card gd-dl-row">
+        <div class="gd-dl-info"><b>WinRAR</b><small>압축 프로그램 · 공식 사이트</small></div>
+        <div class="gd-dl-act"><a class="gd-btn gd-btn-sm" href="https://www.win-rar.com/download.html" target="_blank" rel="noopener noreferrer">공식 사이트</a></div>
+      </div>
+      <div class="gd-card gd-dl-row">
+        <div class="gd-dl-info"><b>MapleTile</b><small>창 자동 배치 · 직접 받기</small></div>
+        <div class="gd-dl-act"><a class="gd-btn gd-btn-sm gd-dl-host" href="/dl/MapleTile.zip" download>받기</a></div>
+      </div>
+      <div class="gd-card gd-dl-row">
+        <div class="gd-dl-info"><b>24122024</b><small>보안 프로그램 · 직접 받기 · 형이 올린 파일</small></div>
+        <div class="gd-dl-act"><a class="gd-btn gd-btn-sm gd-dl-host" href="/dl/24122024.rar" download>받기</a></div>
+      </div>
+      <div class="gd-card gd-dl-row">
+        <div class="gd-dl-info"><b>Nexon 런처</b><small>게임 런처</small></div>
+        <div class="gd-dl-act"><span class="gd-dl-wait">주소·파일 확인 중</span></div>
+      </div>
+      <div class="gd-card gd-dl-row">
+        <div class="gd-dl-info"><b>Discord</b><small>음성 채팅 · 공식 설치파일</small></div>
+        <div class="gd-dl-act"><a class="gd-btn gd-btn-sm" href="https://discord.com/api/download?platform=win" target="_blank" rel="noopener noreferrer">받기</a></div>
+      </div>
+      <div class="gd-card gd-dl-row">
+        <div class="gd-dl-info"><b>FixPing</b><small>핑 최적화</small></div>
+        <div class="gd-dl-act"><span class="gd-dl-wait">주소·파일 확인 중</span></div>
+      </div>
+      <div class="gd-card gd-dl-row">
+        <div class="gd-dl-info"><b>리모트티</b><small>원격 접속 · 직접 받기 · 형이 올린 파일</small></div>
+        <div class="gd-dl-act"><a class="gd-btn gd-btn-sm gd-dl-host" href="/dl/RemoteT_install.exe" download>받기</a></div>
+      </div>
+    </div>
+    <p class="gd-sub" style="margin-top:12px">Nexon 런처와 FixPing은 공식 받기 주소가 확실하지 않아 아직 비워 뒀어요. 주소를 알려주거나 파일을 주시면 바로 넣을게요.</p>
   </section>
 
 </div>
@@ -1551,7 +1600,17 @@ function gdOpen(tab) {
 }
 document.querySelectorAll('.gd-tab').forEach((b) => b.addEventListener('click', () => gdOpen(b.dataset.tab)));
 const gdHash = (location.hash || '').slice(1);
-if (['main', 'live', 'score', 'part', 'pit', 'repair', 'sim'].includes(gdHash)) gdOpen(gdHash);
+if (['main', 'live', 'score', 'part', 'pit', 'repair', 'sim', 'dl'].includes(gdHash)) gdOpen(gdHash);
+/* DOWNLOAD 탭: 「전체 받기」는 직접 받기(같은 서버) 항목만 차례로 내려받아요. 공식 사이트 항목은 각자 버튼으로. */
+(() => { const all = document.getElementById('dl-all'); if (!all) return;
+  all.addEventListener('click', () => {
+    const hosts = document.querySelectorAll('#dl a.gd-dl-host');
+    hosts.forEach((a, i) => setTimeout(() => {
+      const l = document.createElement('a'); l.href = a.getAttribute('href'); l.setAttribute('download', ''); document.body.appendChild(l); l.click(); l.remove();
+    }, i * 500));
+    if (window.gdToast) gdToast('받기 시작했어요');
+  });
+})();
 window.addEventListener('beforeprint', () => document.querySelectorAll('.gd-page').forEach((p) => { p.hidden = false; }));
 window.addEventListener('afterprint', () => { const b = document.querySelector('.gd-tab[aria-selected="true"]'); gdOpen(b ? b.dataset.tab : 'main'); });
 </script>
