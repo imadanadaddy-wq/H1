@@ -25,3 +25,7 @@ cp archive/race-model/test/v1.test.js test/
 또는 git으로: `git checkout 82ee57e -- server.js public/schedule.js public/index.html public/dash.js test/v1.test.js`
 
 허브(HERV DASH)도 경주 단계(goal.stage = NEWBIE · READY · CHALLENGE WEEK · FINAL DAY)를 다시 받게 돼요.
+
+## RACER 성격 (2026-12-12 정리)
+형: "지금 기조에 맞지 않는 것은 다 없애도 돼." 모든 RACER는 씨프 하나라 성격(승부사 · 모험가 · 순항파 · 몽상가 · 찰떡)을 화면과 허브 수신에서 뺐어요.
+성격이 있던 화면은 이 폴더의 `public/index.html`(경주 모델) 그대로예요. 저장 칸(`perf_trait` 등)은 데이터 보존을 위해 스키마에 남아 있고 새로 쓰이지 않아요.

@@ -100,7 +100,7 @@ function cleanCar(r, prev) {
     perf: int(get('perf'), 0, 99, 1),
     speed: int(get('speed'), 0, 99, 1),
     safety: int(get('safety'), 0, 99, 1),
-    // RACER 성격: 기량마다 하나 (허브가 그 기량을 키우기 시작할 때 무작위로 붙음). 승부사 · 모험가 · 순항파 · 몽상가
+    // 레거시 (2026-12-12 형: 성격 없앰): 예전 RACER 성격 칸. 저장된 값만 남기고 새로 쓰지 않아요
     perf_trait: trait(get('perf_trait')), speed_trait: trait(get('speed_trait')), safety_trait: trait(get('safety_trait')),
     // 임무: 기량마다 2개씩. missions_done = 세 기량에서 끝낸 임무를 모두 더한 수 (6이면 다 끝남)
     perf_missions: int(get('perf_missions'), 0, 99, 0), speed_missions: int(get('speed_missions'), 0, 99, 0), safety_missions: int(get('safety_missions'), 0, 99, 0),
@@ -413,7 +413,6 @@ function feed(rows) {
       const up = { name };
       // 기량은 오르기만 해요 (새 슬롯은 SIMULATION의 NEWBIE가 1로 비움). 휴식 러닝 · 다른 캐릭터의 낮은 레벨로 내려가지 않게
       if (rec.level_to && rec.level != null && rec.level >= 1 && rec.level > (car[rec.level_to] || 0)) up[rec.level_to] = rec.level;
-      if (rec.level_to && rec.trait && car[rec.level_to + '_trait'] !== rec.trait) up[rec.level_to + '_trait'] = rec.trait;   // 그 기량의 성격
       // 임무는 그 기량의 것으로 세요 (늘기만 함). missions_done = 세 기량 합
       if (rec.level_to && rec.missions != null && rec.missions > (car[rec.level_to + '_missions'] || 0)) {
         up[rec.level_to + '_missions'] = rec.missions;

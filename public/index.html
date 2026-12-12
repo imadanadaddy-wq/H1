@@ -337,24 +337,9 @@ html, body { margin: 0; background: #1A202E; }
 .gd .gd-doing small { color: var(--v1-muted); font-size: 11.5px; }
 .gd .gd-empty { padding: 28px; text-align: center; color: var(--v1-muted); border: 1px dashed var(--v1-line); border-radius: 14px; }
 
-/* RACER 성격 · 찰떡 */
-.gd .gd-trait { --t: #9CA5BB; display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 18px;
   color: var(--t); background: color-mix(in srgb, var(--t) 14%, transparent); border: 1px solid color-mix(in srgb, var(--t) 45%, transparent); white-space: nowrap; vertical-align: middle; }
-.gd .gd-trait i { font-style: normal; font-size: 11px; }
-.gd .gd-trait[data-t="승부사"] { --t: #ff7a59; }
-.gd .gd-trait[data-t="모험가"] { --t: #5cc8ff; }
-.gd .gd-trait[data-t="순항파"] { --t: #6ee7b7; }
-.gd .gd-trait[data-t="몽상가"] { --t: #c39bf2; background: linear-gradient(90deg, rgba(195,155,242,.18), rgba(92,200,255,.14), rgba(255,122,89,.14)); }
-.gd .gd-trait.is-match { color: #1a1405; background: linear-gradient(135deg, #ffe08a, #f5b041 55%, #ffd36e); border-color: #ffe9a8; box-shadow: 0 0 12px rgba(245,176,65,.45); position: relative; overflow: hidden; }
-.gd .gd-trait.is-match::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.75) 50%, transparent 70%); transform: translateX(-120%); }
-@media (prefers-reduced-motion: no-preference) { .gd .gd-trait.is-match::after { animation: v1shine 2.6s ease-in-out infinite; } }
 @keyframes v1shine { 60%, 100% { transform: translateX(120%); } }
 .gd .gd-skillcell { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
-.gd .gd-traits { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-.gd .gd-traits .gd-trait { padding: 0 6px 0 5px; font-size: 11px; line-height: 16px; }
-.gd .gd-traits .gd-trait b { font-weight: 600; opacity: .75; margin-right: 1px; }
-.gd .gd-match-n { color: #f5b041; font-weight: 700; font-size: 12px; white-space: nowrap; }
-.gd .gd-trait-legend { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; font-size: var(--cds-font-size-caption); color: var(--v1-muted); margin-top: 8px; }
 
 /* SIMULATION */
 .gd .gd-sim { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: var(--cds-gap-md); align-items: start; }
@@ -489,7 +474,7 @@ html, body { margin: 0; background: #1A202E; }
 
   <section id="live" class="gd-page" hidden>
     <div class="gd-head">
-      <div><h2>LIVE</h2><p class="gd-sub">RACER마다 지금 어떤지예요. 허브가 1초마다 보내고, 화면은 5초마다 새로 읽어요. 스케줄상 달려야 하는데 60초 넘게 소식이 없으면 끊김이에요.</p><div class="gd-trait-legend" data-draw="trait-legend-lv"></div></div>
+      <div><h2>LIVE</h2><p class="gd-sub">RACER마다 지금 어떤지예요. 허브가 1초마다 보내고, 화면은 5초마다 새로 읽어요. 스케줄상 달려야 하는데 60초 넘게 소식이 없으면 끊김이에요.</p></div>
       <div class="gd-row" style="margin:0"><select class="dash-select" id="lv-league" aria-label="리그 선택"></select><span class="gd-meta" data-draw="lv-updated"></span></div>
     </div>
     <div class="gd-kpis" data-draw="lv-kpis"></div>
@@ -499,7 +484,7 @@ html, body { margin: 0; background: #1A202E; }
 
   <section id="score" class="gd-page" hidden>
     <div class="gd-head">
-      <div><h2>SCORE</h2><p class="gd-sub">세 기량에서 마지막으로 본 점수를 그대로 더한 값이에요.</p><div class="gd-trait-legend" data-draw="trait-legend"></div></div>
+      <div><h2>SCORE</h2><p class="gd-sub">세 기량에서 마지막으로 본 점수를 그대로 더한 값이에요.</p></div>
       <span class="gd-meta" data-draw="sc-updated"></span>
     </div>
     <div class="gd-sc-big" data-draw="sc-big" style="grid-template-columns: repeat(4, 1fr); margin-bottom: var(--cds-gap-md)"></div>
@@ -519,7 +504,7 @@ html, body { margin: 0; background: #1A202E; }
       </div>
       <div class="gd-tablewrap gd-tall" style="border: 0; margin-top: 10px; background: transparent">
         <table>
-          <thead><tr><th>순위</th><th data-draw="sc-name-h">CAR</th><th>성격</th><th data-draw="sc-main-h">점수 합계</th><th class="gd-num">퍼포먼스</th><th class="gd-num">스피드</th><th class="gd-num">안전</th></tr></thead>
+          <thead><tr><th>순위</th><th data-draw="sc-name-h">CAR</th><th data-draw="sc-main-h">점수 합계</th><th class="gd-num">퍼포먼스</th><th class="gd-num">스피드</th><th class="gd-num">안전</th></tr></thead>
           <tbody data-draw="sc-rows"></tbody>
         </table>
       </div>
@@ -776,7 +761,7 @@ html, body { margin: 0; background: #1A202E; }
         <h2>체크한 CAR <b data-draw="sim-picked">0대</b></h2>
         <h3>새 슬롯</h3>
         <div class="gd-sim-btns">
-          <button type="button" class="gd-sim-go" data-to="NEWBIE"><b>새 슬롯에서 처음부터</b><small>기량 · 성격을 1로 비우고 허브가 새 슬롯에서 다시 키워요</small></button>
+          <button type="button" class="gd-sim-go" data-to="NEWBIE"><b>새 슬롯에서 처음부터</b><small>기량을 1로 비우고 허브가 새 슬롯에서 다시 키워요</small></button>
         </div>
         <h3>꺼짐 신호 끄기</h3>
         <p class="gd-sub" style="margin:0 0 8px">교대 차례가 아닐 때 허브가 보내는 꺼짐 신호를 이 CAR에만 안 보내요. 손으로 켜면 그대로 달려요. 시간이 지나면 저절로 돌아와요.</p>
@@ -792,7 +777,7 @@ html, body { margin: 0; background: #1A202E; }
         <div class="gd-grid-head"><input class="gd-input" id="sim-search" placeholder="CAR · ENTRY 찾기" style="max-width:240px"><span class="gd-meta">허브 상태는 허브가 보낸 그대로예요</span></div>
         <div class="gd-tablewrap gd-tall" style="border:0;background:transparent;margin-top:8px">
           <table>
-            <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="sim-rows"></th><th>RACER</th><th>오늘 교대</th><th>허브 상태</th><th>기량 · 성격</th><th>지금</th><th>꺼짐 신호</th><th>마지막 바꾸기</th></tr></thead>
+            <thead><tr><th><input type="checkbox" class="gd-checkall" data-for="sim-rows"></th><th>RACER</th><th>오늘 교대</th><th>허브 상태</th><th>기량</th><th>지금</th><th>꺼짐 신호</th><th>마지막 바꾸기</th></tr></thead>
             <tbody id="sim-rows" data-draw="sim-rows"></tbody>
           </table>
         </div>
@@ -1395,20 +1380,6 @@ dash.draw('league-cards', (el) => { const m = gdMainModel(); if (!m) return;
 const gdN = (v) => (v == null ? '—' : Math.round(v).toLocaleString('ko-KR'));
 const GD_RUN = { run: '러닝', idle: '대기', lost: '끊김', off: '쉬는 중' };
 const GD_SKILL = { perf: '퍼포먼스', speed: '스피드', safety: '안전' };
-/* RACER 성격: 기량을 키우기 시작할 때 무작위로 붙어요. 짝이 맞으면 찰떡 (몽상가는 와일드카드: 어느 기량에나 어울리지만 찰떡은 아님) */
-const GD_TRAIT = { 승부사: { skill: 'speed', icon: '🔥' }, 모험가: { skill: 'perf', icon: '🧭' }, 순항파: { skill: 'safety', icon: '🛡' }, 몽상가: { skill: null, icon: '✨' } };
-const gdMatch = (skill, t) => !!t && !!GD_TRAIT[t] && GD_TRAIT[t].skill === skill;
-function gdTrait(t, skill, short) {
-  if (!t) return null; const m = gdMatch(skill, t); const s = document.createElement('span'); s.className = 'gd-trait' + (m ? ' is-match' : ''); s.dataset.t = t;
-  const i = document.createElement('i'); i.textContent = m ? '💛' : (GD_TRAIT[t] || {}).icon || '•'; s.append(i);
-  if (short) { const b = document.createElement('b'); b.textContent = GD_SKILL[skill].slice(0, 1); s.append(b); }
-  s.append(m ? t + ' 찰떡' : t);
-  s.title = GD_SKILL[skill] + ' · ' + t + (m ? ' · 찰떡 궁합!' : t === '몽상가' ? ' · 와일드카드' : '');
-  return s;
-}
-function gdTraits(c) { const w = document.createElement('span'); w.className = 'gd-traits';
-  ['perf', 'speed', 'safety'].forEach((k) => { const t = gdTrait(c[k + '_trait'], k, true); if (t) w.append(t); }); return w.childNodes.length ? w : null; }
-const gdMatchN = (c) => ['perf', 'speed', 'safety'].filter((k) => gdMatch(k, c[k + '_trait'])).length;
 const gdRunOf = (rs) => (rs.includes('lost') ? 'lost' : rs.includes('run') ? 'run' : rs.includes('idle') ? 'idle' : '');
 const gdAgo = (at, now) => { const s = Math.max(0, Math.round((now - new Date(at).getTime()) / 1000)); return s < 60 ? s + '초 전' : s < 3600 ? Math.floor(s / 60) + '분 전' : Math.floor(s / 3600) + '시간 전'; };
 document.querySelectorAll('[data-go]').forEach((c) => c.addEventListener('click', () => gdOpen(c.dataset.go)));
@@ -1452,7 +1423,6 @@ function gdLvRow(c, now) {
   const doing = document.createElement('span'); doing.className = 'gd-doing';
   doing.append(x.stage_label || (c.run === 'lost' ? '소식 없음' : '—'));
   const skill = document.createElement('span'); skill.className = 'gd-skillcell'; skill.append(x.level != null ? (GD_SKILL[x.level_to] || '기량') + ' ' + x.level : '—');
-  const tr8 = x.level_to ? gdTrait(x.trait || c[x.level_to + '_trait'], x.level_to) : null; if (tr8) skill.append(tr8);
   const pts = document.createElement('span'); const pv = document.createElement('span'); pv.className = 'gd-pts'; pv.textContent = gdN(c.points); pts.append(pv);
   if (c.pts) { const g = document.createElement('span'); g.className = 'gd-gain zero'; g.textContent = '퍼포먼스 ' + gdN(c.pts.perf) + ' · 스피드 ' + gdN(c.pts.speed) + ' · 안전 ' + gdN(c.pts.safety); pts.append(g); }
   const ago = document.createElement('span'); ago.className = 'gd-ago'; if (x.at) { ago.dataset.at = x.at; ago.textContent = gdAgo(x.at, now); if (now - new Date(x.at).getTime() > 60000) ago.classList.add('old'); } else ago.textContent = '소식 없음';
@@ -1492,11 +1462,6 @@ dash.draw('lv-unknown', (el) => { const u = dash.data('unknown'); if (u.status !
   c.append(gdEl('p', 'gd-sub', '허브가 소식을 보내는데 V1 CAR 목록에 없는 이름이에요. PIT에서 CAR로 넣으면 위 표로 올라가요.'));
   c.append(gdEl('div', 'gd-meta', u.data.map((x) => x.name + (x.league_no != null ? ' (LEAGUE ' + x.league_no + ')' : '')).join(' · '))); el.replaceChildren(c); });
 
-/* 성격 안내: 기량마다 성격이 무작위로 붙고, 짝이 맞으면 찰떡 */
-['trait-legend', 'trait-legend-lv'].forEach((n) => dash.draw(n, (el) => { if (el.childNodes.length) return;
-  el.append('RACER 성격은 새 기량을 키울 때 무작위로 붙어요.');
-  [['speed', '승부사'], ['perf', '모험가'], ['safety', '순항파']].forEach(([k, t]) => { const w = document.createElement('span'); w.append(GD_SKILL[k] + ' + ', gdTrait(t, k)); el.append(w); });
-  const w = document.createElement('span'); w.append(gdTrait('몽상가', 'perf'), ' 와일드카드'); el.append(w); }));
 
 /* ---------- SIMULATION ---------- */
 const GD_FORCE = { NEWBIE: '새 슬롯' };   /* 경주 모델의 단계 바꾸기는 archive/race-model/ 에 보관 */
@@ -1507,7 +1472,7 @@ const gdSimLeft = (iso, now) => { const ms = new Date(iso).getTime() - now; if (
 dash.draw('sim-count', (el) => { const d = dash.data('cars'); if (d.status !== 'ok') return; const now = Date.now(); el.textContent = '꺼짐 신호 끈 CAR ' + d.data.filter((c) => c.free_until && gdSimLeft(c.free_until, now)).length + '대'; });
 dash.draw('sim-rows', (tb) => gdRows(tb, 'cars', 8, () => { const now = Date.now(); const keep = new Set(gdChecked('sim-rows')); return gdSimView().map((c) => {
   const x = c.live || {}; const hub = x.state_label || null;
-  const sk = gdEl('span', 'gd-sk3'); [['perf', '퍼포'], ['speed', '스피드'], ['safety', '안전']].forEach(([k, lab]) => { const r = gdEl('span'); r.append(lab + ' ' + (c[k] ?? '—')); const t = gdTrait(c[k + '_trait'], k); if (t) r.append(t); sk.append(r); });
+  const sk = gdEl('span', 'gd-sk3'); [['perf', '퍼포'], ['speed', '스피드'], ['safety', '안전']].forEach(([k, lab]) => { const r = gdEl('span'); r.append(lab + ' ' + (c[k] ?? '—')); sk.append(r); });
   const left = c.free_until ? gdSimLeft(c.free_until, now) : null;
   const f = c.force; const fx = f ? gdEl('span', 'gd-muted', (GD_FORCE[f.to] || f.to) + ' · ' + gdAgo(f.at, now)) : '—';
   const cb = gdCheckCell(c.car); if (keep.has(c.car)) cb.firstChild.checked = true;
@@ -1520,7 +1485,7 @@ dash.draw('sim-picked', (el) => { el.textContent = gdChecked('sim-rows').length 
 document.querySelectorAll('.gd-sim-go').forEach((b) => b.addEventListener('click', () => {
   const names = gdChecked('sim-rows'); if (!names.length) return gdMsg('sim-msg', 'CAR를 먼저 체크해 주세요', true);
   const label = GD_FORCE[b.dataset.to];
-  if (!window.confirm(names.length + '대를 새 슬롯에서 처음부터 키울까요?\n기량과 성격이 모두 1로 비워져요.')) return;
+  if (!window.confirm(names.length + '대를 새 슬롯에서 처음부터 키울까요?\n기량이 모두 1로 비워져요.')) return;
   gdRun('sim-msg', async () => { const r = await A.force(names, b.dataset.to); return r.cars.length + '대를 ' + label + '으로 돌렸어요. 허브가 곧 따라가요.'; });
 }));
 document.querySelectorAll('.gd-sim-free').forEach((b) => b.addEventListener('click', () => {
@@ -1535,10 +1500,10 @@ const GD_SC = { total: '점수 합계', perf: '퍼포먼스', speed: '스피드'
 function gdScModel() {
   const cd = dash.data('cars'), ed = dash.data('entries'), ld = dash.data('leagues');
   if (cd.status !== 'ok' || ed.status !== 'ok' || ld.status !== 'ok') return null;
-  const carRow = (c) => ({ key: c.car, code: c.code || (c.spare ? 'SPARE' : '—'), name: c.car, total: c.points || 0, perf: c.pts.perf, speed: c.pts.speed, safety: c.pts.safety, car: c, match: gdMatchN(c) });
+  const carRow = (c) => ({ key: c.car, code: c.code || (c.spare ? 'SPARE' : '—'), name: c.car, total: c.points || 0, perf: c.pts.perf, speed: c.pts.speed, safety: c.pts.safety, car: c });
   const cars = cd.data.filter((c) => c.pts).map(carRow);
   const add = (rows, k) => (rows.some((r) => r[k] != null) ? rows.reduce((a, r) => a + (r[k] || 0), 0) : null);
-  const sum = (rows, key, label, code) => ({ key, code, name: label, total: add(rows, 'total') || 0, perf: add(rows, 'perf'), speed: add(rows, 'speed'), safety: add(rows, 'safety'), n: rows.length, match: rows.reduce((a, r) => a + (r.match || 0), 0) });
+  const sum = (rows, key, label, code) => ({ key, code, name: label, total: add(rows, 'total') || 0, perf: add(rows, 'perf'), speed: add(rows, 'speed'), safety: add(rows, 'safety'), n: rows.length });
   const byCar = new Map(cars.map((r) => [r.key, r]));
   const entries = ed.data.map((e) => sum(e.cars.map((n) => byCar.get(n)).filter(Boolean), e.entry, e.entry, e.code || '—')).filter((r) => r.n);
   const leagues = ld.data.map((l) => sum(ed.data.filter((e) => e.league === l.league).flatMap((e) => e.cars.map((n) => byCar.get(n)).filter(Boolean)), l.league, (l.brand || '') , l.no + '번 리그')).filter((r) => r.n);
@@ -1553,15 +1518,14 @@ dash.draw('sc-main-h', (el) => { el.textContent = GD_SC[window.gd.scSort]; });
 dash.draw('sc-rows', (tb) => { const m = gdScModel(); if (!m) return tb.replaceChildren();
   const rows = m[{ car: 'cars', entry: 'entries', league: 'leagues' }[window.gd.scBy]];
   const val = (r) => r[window.gd.scSort] || 0;
-  if (!rows.length) { const tr = document.createElement('tr'); const td = gdTd('아직 점수가 없어요. 허브가 RACER 소식을 보내기 시작하면 여기에 보여요.'); td.colSpan = 7; td.className = 'gd-muted'; tr.append(td); return tb.replaceChildren(tr); }
+  if (!rows.length) { const tr = document.createElement('tr'); const td = gdTd('아직 점수가 없어요. 허브가 RACER 소식을 보내기 시작하면 여기에 보여요.'); td.colSpan = 6; td.className = 'gd-muted'; tr.append(td); return tb.replaceChildren(tr); }
   const sorted = [...rows].sort((a, b) => val(b) - val(a)); const top = Math.max(1, val(sorted[0]));
   tb.replaceChildren(...sorted.slice(0, 300).map((r, i) => {
     const rk = gdEl('span', 'gd-rank' + (i < 3 ? ' r' + (i + 1) : ''), String(i + 1));
     const meter = document.createElement('span'); meter.className = 'gd-meter'; const bar = document.createElement('i'); bar.style.width = Math.max(2, (val(r) / top) * 120) + 'px';
     meter.append(bar, gdEl('span', '', gdN(val(r))));
     const who = gdCodeName(r.code, r.name);
-    const tc = r.car ? gdTraits(r.car) : r.match ? gdEl('span', 'gd-match-n', '💛 찰떡 ' + r.match) : null;
-    return gdTr([gdTd(rk), gdTd(who), gdTd(tc || '—'), gdTd(meter), gdTd(gdN(r.perf), 'gd-num'), gdTd(gdN(r.speed), 'gd-num'), gdTd(gdN(r.safety), 'gd-num')]); })); });
+    return gdTr([gdTd(rk), gdTd(who), gdTd(meter), gdTd(gdN(r.perf), 'gd-num'), gdTd(gdN(r.speed), 'gd-num'), gdTd(gdN(r.safety), 'gd-num')]); })); });
 document.querySelectorAll('#sc-by .gd-subtab').forEach((b) => b.addEventListener('click', () => { window.gd.scBy = b.dataset.by;
   document.querySelectorAll('#sc-by .gd-subtab').forEach((x) => x.setAttribute('aria-selected', String(x === b))); ['sc-rows', 'sc-name-h'].forEach((n) => dash.draw(n)); }));
 document.querySelectorAll('#sc-sort .gd-chip-f').forEach((b) => b.addEventListener('click', () => { window.gd.scSort = b.dataset.sort;
