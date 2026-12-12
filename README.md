@@ -46,7 +46,7 @@ V1은 보내지 않아요. 허브가 읽어 가고, 허브가 보내와요.
 - RACER 줄의 이름 = CAR 이름(A). PIT에 등록된 CAR만 기량이 바뀌고, 없는 이름은 LIVE 아래 "CAR에 없는 이름"으로만 보여요.
 - 줄에 들어오는 칸: `level` + `level_to`(perf · speed · safety 중 어느 기량인지), `trait`(그 기량의 성격), `state_label`(허브 상태), `activity`(running · idle · resting), `stage_label`, `run`, `missions`(받아만 둠), `league_no`, `entry`, `component`(A:B), `points`(점수).
 - 허브가 읽는 `/api/all?hub=1`의 CAR마다 `goal = { stage: 'LEVELING', skill: 키우는 기량, level: null, missions: 0 }` (목표 레벨 없음), 그리고 `terms = { mode: 'leveling', skill, shift }`.
-- 기량은 오르기만 해요. 새 슬롯으로 처음부터 달릴 때는 SIMULATION의 "새 슬롯에서 처음부터"가 1로 비워요 (허브에 가는 force.to는 예전과 같은 `NEWBIE`).
+- 기량은 오르기만 해요. (SIMULATION "새 슬롯에서 처음부터"는 2026-12-13에 지웠어요: 루아가 캐릭터를 새로 만들지 않아서 눌러도 레벨이 원래대로 돌아왔어요.)
 - CAR · COMPONENTS · ENTRY는 V1에서만 만들어요. 허브가 보낸 줄로는 새로 생기지 않아요.
 - 이름 표와 점수 기준(1만 = 1점)은 허브가 보관해요. V1은 점수 숫자만 받아요.
 
@@ -62,7 +62,7 @@ PART 트랙의 스케줄 계산(3교대)은 `public/schedule.js` 한 파일이�
 - REPAIR는 화면에서 고칠 수 없고 고장 신호로만 생겨요.
 
 ### SIMULATION
-RACER를 새 슬롯에서 처음부터 키우게 하고(기량 · 성격을 1로), 그 RACER에 한해 꺼짐 신호를 잠깐 꺼요. V1 값을 먼저 바꾸고 허브가 한 번 실행해요.
+고른 RACER에 한해 꺼짐 신호를 잠깐 꺼요(교대 차례가 아니어도 안 끔). V1 값을 먼저 바꾸고 허브가 그대로 따라요.
 
 ### LIVE · SCORE 탭과 실시간 표시
 - 화면은 1분마다 전체를, 5초마다 `GET /api/now`(RACER 상태 줄 + 점수, gzip)만 새로 읽어요.
@@ -75,7 +75,7 @@ RACER를 새 슬롯에서 처음부터 키우게 하고(기량 · 성격을 1로
 ## API (`OPEN_ACCESS`가 꺼져 있으면 `Authorization: Bearer <API_TOKEN>` 필요)
 - `GET /api/all` : 전체 (+ `live`, `schedule`)
 - `POST /api/feed` `{ "rows": [...], "faults": [...] }` : 허브가 보내는 RACER 줄과 고장 신호 · `GET /api/live` · `GET /api/now` · `GET /api/schedule`
-- `POST /api/cars/force` `{ "names", "to": "NEWBIE" }` (새 슬롯) · `POST /api/cars/free` `{ "names", "minutes" }` : SIMULATION
+- `POST /api/cars/free` `{ "names", "minutes" }` : SIMULATION (꺼짐 신호 끄기)
 - `GET /api/terms` · `POST /api/terms/set` `{ "skill", "start" }` : 키우는 기량 · 그룹 A 시작 시각
 - `GET /api/<컬렉션>` : leagues, cars, components, entries
 - `POST /api/<컬렉션>/upsert` `{ "rows": [...] }` : 이름 기준으로 추가/수정. CAR·COMPONENTS는 `{ "line": "A:B:..." }` 도 가능. 이름 바꾸기는 `"_from": "옛이름"`

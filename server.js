@@ -51,6 +51,8 @@ function init() {
   // 임무를 기량마다 세기 전에 FINAL DAY였던 CAR(세 기량 20 + 임무 2개)는 그대로 FINAL DAY로 남겨요 (한 번만)
   db.cars.forEach((c) => { if ('perf_missions' in c) return; const fin = c.perf >= 20 && c.speed >= 20 && c.safety >= 20 && c.missions_done >= 2;
     Object.assign(c, { perf_missions: fin ? 2 : 0, speed_missions: fin ? 2 : 0, safety_missions: fin ? 2 : 0 }); if (fin) c.missions_done = Math.max(c.missions_done, 6); renamed = true; });
+  // 지운 "새 슬롯"(force)의 남은 값은 비워요 (형 2026-12-13, 한 번만)
+  db.cars.forEach((c) => { if (c && 'force' in c) { delete c.force; renamed = true; } });
   if (renamed && !fresh) save('cars');
   assignSlots();
   if (fresh) {
@@ -110,7 +112,6 @@ function cleanCar(r, prev) {
     preferred_start: int(get('preferred_start'), 0, 23, 0),
     ready_at: iso(get('ready_at')),                         // 경주 모델(보관) 때 쓰던 칸: 레벨링 모델에서는 쓰지 않지만 지우지 않고 그대로 둬요
     spare: get('spare') === true || get('spare') === 'true' || get('spare') === 1,
-    force: prev ? prev.force || null : null,               // SIMULATION 단계 바꾸기 (허브가 한 번 실행): { id, to, at }
     free_until: prev ? prev.free_until || null : null,     // SIMULATION 꺼짐 신호 끄기: 이 시각까지 트랙 차례가 아니어도 안 끔
     repair: prev ? prev.repair || null : null,             // 고장 처리된 시각 (ENTRY CAR: 계속, SPARE: repair_until까지)
     repair_until: prev ? prev.repair_until || null : null,
@@ -502,7 +503,7 @@ function feed(rows) {
     if (car) {
       matched++;
       const up = { name };
-      // 기량은 오르기만 해요 (새 슬롯은 SIMULATION의 NEWBIE가 1로 비움). 휴식 러닝 · 다른 캐릭터의 낮은 레벨로 내려가지 않게
+      // 기량은 오르기만 해요. 휴식 러닝 · 다른 캐릭터의 낮은 레벨로 내려가지 않게
       if (rec.level_to && rec.level != null && rec.level >= 1 && rec.level > (car[rec.level_to] || 0)) up[rec.level_to] = rec.level;
       // 임무는 그 기량의 것으로 세요 (늘기만 함). missions_done = 세 기량 합
       if (rec.level_to && rec.missions != null && rec.missions > (car[rec.level_to + '_missions'] || 0)) {
@@ -537,25 +538,10 @@ function patchCars(updates) {
   save('cars');
 }
 
-/* ---------- SIMULATION: 새 슬롯으로 처음부터, 꺼짐 신호를 잠깐 끄기 ---------- */
-// 레벨링 모델에는 단계가 없어요. 남은 건 "새 슬롯" 하나: 기량 · 성격을 1로 비우고 허브가 새 슬롯에서 처음부터 키워요.
-// V1 값을 먼저 바꾸고, 허브는 /api/all에서 force를 읽어 한 번만 실행해요 (허브에 가는 값은 예전과 같은 to: 'NEWBIE').
-// 경주 모델의 단계 바꾸기(READY · CHALLENGE WEEK · 다음 기량 · FINAL DAY)는 archive/race-model/server.js에 있어요.
-const FORCE_TO = ['NEWBIE'];
+/* ---------- SIMULATION: 꺼짐 신호를 잠깐 끄기 ---------- */
+// "새 슬롯에서 처음부터"(force NEWBIE)는 지웠어요 (형 2026-12-13): 루아가 캐릭터를 새로 만들지 않아서 눌러도 레벨이 원래대로 돌아왔어요.
+// 지운 코드는 archive/new-slot/README.md, 경주 모델의 단계 바꾸기는 archive/race-model/server.js에 있어요.
 const FREE_MAX_MIN = 12 * 60;
-function forceStage(names, to) {
-  if (!FORCE_TO.includes(to)) throw new Bad('레벨링 모델에서는 새 슬롯(NEWBIE)만 돼요: ' + to);
-  if (!Array.isArray(names) || !names.length) throw new Bad('CAR를 골라 주세요');
-  const now = Date.now(), at = new Date(now).toISOString(), cars = byName('cars'), done = [];
-  for (const n of names.slice(0, 500)) {
-    const c = cars.get(str(n, 120)); if (!c) continue;
-    Object.assign(c, { perf: 1, speed: 1, safety: 1, perf_trait: null, speed_trait: null, safety_trait: null });
-    c.force = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), to, at };
-    done.push(c.name);
-  }
-  save('cars');
-  return { ok: true, cars: done, to };
-}
 function setFree(names, minutes) {
   const m = int(minutes, 0, FREE_MAX_MIN, null);
   if (m == null) throw new Bad('시간(분)이 필요해요');
@@ -729,7 +715,6 @@ async function api(req, res, parts) {
   if (col === 'leagues' && req.method === 'POST' && action === 'launch') return send(res, 200, askLaunch(body.league));
   if (col === 'components' && req.method === 'POST' && action === 'check') return send(res, 200, askCheck(body.names));
   if (col === 'components' && req.method === 'POST' && action === 'violet') return send(res, 200, swapToViolet(body.lines));
-  if (col === 'cars' && req.method === 'POST' && action === 'force') return send(res, 200, forceStage(body.names, body.to));
   if (col === 'entries' && req.method === 'POST' && action === 'register') return send(res, 200, setRegister(body.names, body.on));
   if (col === 'cars' && req.method === 'POST' && action === 'free') return send(res, 200, setFree(body.names, body.minutes));
   if (req.method === 'POST' && action === 'delete') return send(res, 200, remove(col, body.names));
