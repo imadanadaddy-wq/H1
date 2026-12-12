@@ -50,7 +50,7 @@
     const repairs = (raw.repairs || []).map((r) => ({ ...r, code: r.from_league && r.from_slot ? r.from_league + '-' + r.from_slot : null,
       reusable: new Date(r.reuse_at).getTime() <= now })).sort((a, b) => b.at.localeCompare(a.at));
     const unknown = (raw.live || []).filter((x) => !carMap.has(x.name) && liveOn(x));
-    views = { leagues: lv, entries, cars, components, schedule, repairs, score: [sc], unknown, now: [{ at: now }], garage: [raw.garage || null], violet: [raw.violet || null], checks: [raw.checks || null], terms: [window.V1Schedule.terms()] };
+    views = { leagues: lv, entries, cars, components, schedule, repairs, score: [sc], unknown, now: [{ at: now }], garage: [raw.garage || null], violet: [raw.violet || null], checks: [raw.checks || null], agents: [raw.agents || null], terms: [window.V1Schedule.terms()] };
   }
 
   let build = null;
@@ -154,7 +154,7 @@
     const tok = localStorage.getItem('v1-admin-token') || '';
     fetch('/api/now', { cache: 'no-store', headers: tok ? { Authorization: 'Bearer ' + tok } : {} })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (!d || !raw) return; raw.live = d.live; raw.score = d.score; raw.garage = d.garage; if (d.checks) raw.checks = d.checks; derive(); schedule(); })
+      .then((d) => { if (!d || !raw) return; raw.live = d.live; raw.score = d.score; raw.garage = d.garage; if (d.checks) raw.checks = d.checks; if (d.agents) raw.agents = d.agents; derive(); schedule(); })
       .catch(() => {});
   }
   setInterval(pollNow, 5000);
