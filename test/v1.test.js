@@ -197,3 +197,15 @@ test('끊김 원인: 허브 waits를 그대로 보여 주고, 켜진 뒤 첫 소
   now = (await call('GET', '/api/now')).j;
   assert.strictEqual(now.live.find((x) => x.name === 'w1').since, new Date(t0 + 5 * 60 * 1000).toISOString());
 });
+
+test('LIVE: 허브가 보낸 맵·채널을 저장하고, 맵 없는 보고는 마지막 맵을 그대로 둬요 (형, 2026-12-13)', async () => {
+  await call('POST', '/api/cars/upsert', { rows: [{ name: 'm1' }] });
+  const t = Date.now();
+  await call('POST', '/api/feed', { rows: [{ name: 'm1', t, stage: 'FIELD', stage_label: '필드', map_id: 100000000, map_name: '헤네시스', ch: 4 }] });
+  await call('POST', '/api/feed', { rows: [{ name: 'm1', t: t + 1000 }] });          // 오류 알림처럼 맵·화면이 없는 보고
+  let lv = (await call('GET', '/api/all')).j.live.find((x) => x.name === 'm1');
+  assert.deepStrictEqual([lv.map_id, lv.map_name, lv.ch, lv.stage_label], [100000000, '헤네시스', 4, '필드']);
+  await call('POST', '/api/feed', { rows: [{ name: 'm1', t: t + 2000, stage: 'LOGIN', stage_label: '로그인 화면' }] });
+  lv = (await call('GET', '/api/all')).j.live.find((x) => x.name === 'm1');
+  assert.deepStrictEqual([lv.map_id, lv.ch, lv.stage_label], [null, null, '로그인 화면']);
+});

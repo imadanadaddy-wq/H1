@@ -1489,6 +1489,16 @@ dash.draw('lv-kpis', (el) => { const m = gdLvModel(); if (!m) return;
     const sp = document.createElement('span'); if (col) { const d = document.createElement('i'); d.className = 'gd-dot ' + (k === 'extra' ? '' : k); if (k === 'extra') d.style.background = col; sp.append(d); } sp.append(label);
     const v = document.createElement('b'); v.textContent = m.cars.filter((c) => inL(c) && f(c)).length; b.append(sp, v);
     b.addEventListener('click', () => { window.gd.lvFilter = window.gd.lvFilter === k ? 'all' : k; dash.draw('lv-kpis'); dash.draw('lv-board'); }); return b; })); });
+/* 하는 일 = 실제 위치 (형, 2026-12-13): 맵 이름과 채널. 맵 밖이면 루아가 보낸 실제 화면(로그인 화면·캐릭터 선택) */
+function gdChNo(ch) { return ch != null ? '채널 ' + (ch + 1) : ''; }
+function gdWhere(el, x, c) {
+  if (x.map_id != null || x.map_name) {
+    el.append(gdEl('b', '', x.map_name || '맵 ' + x.map_id));
+    const sub = [gdChNo(x.ch), x.map_name && x.map_id != null ? '#' + x.map_id : ''].filter(Boolean).join(' · ');
+    if (sub) el.append(gdEl('small', '', sub));
+    el.title = [x.map_name, x.map_id != null && '맵 번호 ' + x.map_id, gdChNo(x.ch)].filter(Boolean).join(' · ');
+    return; }
+  el.append(x.stage_label || (c.run === 'lost' ? '소식 없음' : '—')); }
 function gdLvRow(c, now) {
   const x = c.live || {}; const tr = document.createElement('tr'); tr.className = 'is-' + c.run;
   const st = document.createElement('span'); st.className = 'gd-st ' + c.run; const dot = document.createElement('i'); dot.className = 'gd-dot ' + c.run;
@@ -1498,7 +1508,7 @@ function gdLvRow(c, now) {
   if (c.why) { const lab = GD_WHY[c.why.kind] || c.why.kind; doing.append(gdEl('b', '', lab));
     const rest = (c.why.why || '').startsWith(lab) ? c.why.why.slice(lab.length).replace(/^\s*·\s*/, '') : c.why.why || '';
     if (rest) doing.append(gdEl('div', 'gd-why', rest)); doing.title = gdWhy(c); }
-  else doing.append(x.stage_label || (c.run === 'lost' ? '소식 없음' : '—'));
+  else gdWhere(doing, x, c);
   /* 얼마나 달렸는지 (형, 2026-12-13): 켜진 뒤 첫 소식(since)부터 마지막 소식까지 */
   const ranMs = x.since && x.at ? new Date(x.at).getTime() - new Date(x.since).getTime() : null;
   if (ranMs != null && ranMs >= 0) { const t = gdRan(ranMs);
@@ -1535,7 +1545,7 @@ dash.draw('lv-board', {
       if (n('lost')) { meta.append(' · '); meta.append(gdEl('span', 'bad', '끊김 ' + n('lost'))); } head.append(meta);
       const tw = document.createElement('div'); tw.className = 'gd-tablewrap';
       const tb = document.createElement('table'); tb.className = 'gd-lv';
-      tb.innerHTML = '<colgroup><col style="width:13%"><col style="width:18%"><col style="width:14%"><col style="width:18%"><col style="width:12%"><col style="width:7%"><col style="width:9%"><col style="width:9%"></colgroup><thead><tr><th>상태</th><th>RACER</th><th>오늘 교대</th><th>하는 일</th><th>레벨</th><th>LEAGUE</th><th class="gd-num">점수</th><th>마지막 소식</th></tr></thead>';
+      tb.innerHTML = '<colgroup><col style="width:13%"><col style="width:18%"><col style="width:14%"><col style="width:18%"><col style="width:12%"><col style="width:7%"><col style="width:9%"><col style="width:9%"></colgroup><thead><tr><th>상태</th><th>RACER</th><th>오늘 교대</th><th>맵 · 채널</th><th>레벨</th><th>LEAGUE</th><th class="gd-num">점수</th><th>마지막 소식</th></tr></thead>';
       const body = document.createElement('tbody');
       body.append(...cars.sort((a, b) => rank[a.run] - rank[b.run] || (a.code || '~').localeCompare(b.code || '~', undefined, { numeric: true })).map((c) => gdLvRow(c, m.now)));
       tb.append(body); tw.append(tb); wrap.append(head, tw); return wrap; }));
