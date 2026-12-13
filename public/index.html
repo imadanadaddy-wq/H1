@@ -101,6 +101,9 @@ html, body { margin: 0; background: #0F1318; }
 .gd .gd-lc-slots i.bad { outline: 2px solid var(--v1-bad); outline-offset: -2px; }
 .gd .gd-lc-bar { display: flex; height: 5px; border-radius: 99px; overflow: hidden; background: var(--v1-panel2); }
 .gd .gd-lc-bar i { height: 100%; }
+.gd .gd-lc-on { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.gd .gd-lc-on-row { display: flex; align-items: center; gap: 8px; font-size: var(--cds-font-size-caption); }
+.gd .gd-lc-on-row b { font-weight: 700; }
 .gd .gd-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--cds-gap-md); }
 .gd .gd-card { background: var(--v1-panel); border: 1px solid var(--v1-line); border-radius: 14px; padding: var(--cds-pad-lg); }
 .gd .gd-tile-label { font-size: var(--cds-font-size-caption); color: var(--v1-muted); letter-spacing: .06em; display: flex; align-items: center; gap: 6px; }
@@ -446,26 +449,6 @@ html, body { margin: 0; background: #0F1318; }
 
 
   <section id="main" class="gd-page">
-    <div class="gd-sum" id="main-summary">
-      <div class="gd-card"><div class="gd-sum-k">리그</div><div class="gd-sum-v" data-draw="sum-leagues">—</div><div class="gd-sum-n" data-draw="sum-leagues-n">—</div></div>
-      <div class="gd-card"><div class="gd-sum-k">ENTRY</div><div class="gd-sum-v" data-draw="sum-entries">—</div><div class="gd-sum-n" data-draw="sum-entries-n">—</div></div>
-      <div class="gd-card"><div class="gd-sum-k">RACER · CAR</div><div class="gd-sum-v" data-draw="sum-cars">—</div><div class="gd-sum-n" data-draw="sum-cars-n">—</div></div>
-      <div class="gd-card"><div class="gd-sum-k">COMPONENTS</div><div class="gd-sum-v" data-draw="sum-comps">—</div><div class="gd-sum-n" data-draw="sum-comps-n">—</div></div>
-      <div class="gd-card is-link" data-go="live" title="LIVE 탭 열기"><div class="gd-sum-k">지금 러닝</div><div class="gd-sum-v" data-draw="sum-live">—</div><div class="gd-sum-n" data-draw="sum-live-n">—</div></div>
-      <div class="gd-card is-link" data-go="score" title="SCORE 탭 열기"><div class="gd-sum-k">점수 합계</div><div class="gd-sum-v" data-draw="sum-score">—</div><div class="gd-sum-n" data-draw="sum-score-n">—</div></div>
-    </div>
-
-    <div class="gd-card" id="main-groups">
-      <div class="gd-prog-head"><h2>3그룹</h2><span class="gd-meta" data-draw="groups-meta">—</span></div>
-      <div class="gd-groups" data-draw="groups"></div>
-    </div>
-
-    <div class="gd-card" id="main-progress">
-      <div class="gd-prog-head"><h2 data-draw="prog-title">레벨</h2><span class="gd-meta" data-draw="prog-meta">—</span></div>
-      <div class="gd-prog-bar" data-draw="prog-bar"></div>
-      <div class="gd-prog-nums" data-draw="prog-nums"></div>
-    </div>
-
     <div class="gd-card" id="main-grid">
       <div class="gd-grid-head">
         <h2>ENTRY 한눈에 <span class="gd-meta" data-draw="grid-meta"></span></h2>
@@ -478,6 +461,7 @@ html, body { margin: 0; background: #0F1318; }
       <div class="gd-egrid" data-draw="entry-grid"></div>
     </div>
 
+    <h2 class="gd-mt">LEAGUE별 켜진 RACER</h2>
     <div class="gd-lcards" data-draw="league-cards"></div>
 
 </section>
@@ -1441,19 +1425,21 @@ dash.draw('entry-grid', (el) => { const m = gdMainModel(); if (!m) return;
       e.on ? '지금 ' + gdShiftText(e.on) : '', 'COMPONENTS ' + e.component, ...e.why].filter(Boolean).join('\n');
     b.addEventListener('click', () => { gdOpen('pit'); document.querySelector('.gd-subtab[data-sub="pit-entries"]').click(); const s = document.getElementById('entry-search'); s.value = e.entry; dash.draw('entry-rows'); dash.draw('entry-count'); s.scrollIntoView({ block: 'center' }); });
     return b; })); });
+/* MAIN 아래 (형, 2026-12-13): LEAGUE(PC)별로 지금 켜져 있는 RACER만 */
 dash.draw('league-cards', (el) => { const m = gdMainModel(); if (!m) return;
-  el.replaceChildren(...m.leagues.map((l) => { const es = m.entries.filter((e) => e.league === l.league); const c = document.createElement('div'); c.className = 'gd-card';
-    const h = document.createElement('div'); h.className = 'gd-lc-head'; const n = document.createElement('span'); n.className = 'gd-meta' + (es.length < 10 || es.length > 15 ? ' warn' : ''); n.textContent = es.length + '/15'; h.append(gdLeagueTag(l), n);
-    const tw = document.createElement('div'); tw.className = 'gd-lc-live'; const nr = es.filter((e) => e.rs.includes('run')).length, nl = es.filter((e) => e.rs.includes('lost')).length;
-    tw.append(gdEl('span', '', 'ENTRY ')); tw.lastChild.append(gdEl('b', '', String(es.length))); tw.append(gdEl('span', '', '러닝 ')); tw.lastChild.append(gdEl('b', '', String(nr)));
-    if (nl) { const x = gdEl('span', 'bad', '끊김 '); x.append(gdEl('b', '', String(nl))); tw.append(x); }
-    const lvs = es.flatMap((e) => e.lv); if (lvs.length) { tw.append(gdEl('span', '', '평균 레벨 ')); tw.lastChild.append(gdEl('b', '', String(Math.round((lvs.reduce((a, v) => a + v, 0) / lvs.length) * 10) / 10))); }
-    const sl = document.createElement('div'); sl.className = 'gd-lc-slots'; const bySlot = new Map(es.map((e) => [e.slot, e]));
-    for (let k = 1; k <= Math.max(15, ...es.map((e) => e.slot || 0)); k++) { const e = bySlot.get(k); const i = document.createElement('i'); i.textContent = k;
-      if (!e) i.className = 'empty'; else { i.style.setProperty('--c', 'var(--v1-accent)'); if (e.run) i.className = 'r-' + e.run; else if (e.bad) i.className = 'bad'; i.title = l.no + '-' + k + ' ' + e.entry + (e.on ? ' · 지금 ' + gdShiftText(e.on) : '') + (e.run ? ' · ' + GD_RUN[e.run] : ''); } sl.append(i); }
-    const bar = document.createElement('div'); bar.className = 'gd-lc-bar';
-    gdBands(m.cars.filter((x) => x.league === l.league)).forEach((x) => { if (x.count) { const i = document.createElement('i'); i.style.flex = String(x.count); i.style.background = x.color; i.title = '레벨 ' + x.label + ' · ' + x.count + '명'; bar.append(i); } });
-    c.append(h, tw, sl, bar); return c; })); });
+  const onNow = (c) => c.run === 'run' || c.run === 'idle';
+  const cards = m.leagues.map((l) => ({ l, cs: m.cars.filter((c) => c.league === l.league && onNow(c)) })).filter((x) => x.cs.length)
+    .map(({ l, cs }) => { const c = gdEl('div', 'gd-card');
+      const h = gdEl('div', 'gd-lc-head'); h.append(gdLeagueTag(l), gdEl('span', 'gd-meta', '켜짐 ' + cs.length));
+      const list = gdEl('div', 'gd-lc-on');
+      cs.sort((a, b) => (a.code || '~').localeCompare(b.code || '~', undefined, { numeric: true })).forEach((x) => {
+        const r = gdEl('div', 'gd-lc-on-row'); const d = gdEl('i', 'gd-dot ' + x.run);
+        const lv = Math.max((x.live && x.live.level) || 0, gdLv(x));
+        r.append(d, gdEl('b', '', x.code || x.car), gdEl('span', 'gd-muted', GD_RUN[x.run] + (lv ? ' · 레벨 ' + lv : '')));
+        r.title = x.car; list.append(r); });
+      c.append(h, list); return c; });
+  if (!cards.length) { const p = gdEl('p', 'gd-meta', '지금 켜진 RACER가 없어요.'); return el.replaceChildren(p); }
+  el.replaceChildren(...cards); });
 
 
 /* ---------- 실시간 · 점수 공용 ---------- */
@@ -1521,7 +1507,7 @@ function gdLvRow(c, now) {
   const pts = document.createElement('span'); const pv = document.createElement('span'); pv.className = 'gd-pts'; pv.textContent = gdN(c.points); pts.append(pv);
   const ago = document.createElement('span'); ago.className = 'gd-ago'; if (x.at) { ago.dataset.at = x.at; ago.textContent = gdAgo(x.at, now); if (now - new Date(x.at).getTime() > 60000) ago.classList.add('old'); } else ago.textContent = '소식 없음';
   tr.append(gdTd(st), gdTd(gdCodeName(c.code || '—', c.car)), gdTd(gdShiftCell(c.shift)), gdTd(doing), gdTd(skill),
-    gdTd(x.run != null ? x.run + '/3' : '—'), gdTd(x.league_no != null ? x.league_no : '—'), gdTd(pts, 'gd-num'), gdTd(ago));
+    gdTd(x.league_no != null ? x.league_no : '—'), gdTd(pts, 'gd-num'), gdTd(ago));
   return tr;
 }
 dash.draw('lv-board', {
@@ -1546,7 +1532,7 @@ dash.draw('lv-board', {
       if (n('lost')) { meta.append(' · '); meta.append(gdEl('span', 'bad', '끊김 ' + n('lost'))); } head.append(meta);
       const tw = document.createElement('div'); tw.className = 'gd-tablewrap';
       const tb = document.createElement('table'); tb.className = 'gd-lv';
-      tb.innerHTML = '<colgroup><col style="width:13%"><col style="width:17%"><col style="width:13%"><col style="width:16%"><col style="width:12%"><col style="width:6%"><col style="width:6%"><col style="width:9%"><col style="width:8%"></colgroup><thead><tr><th>상태</th><th>RACER</th><th>오늘 교대</th><th>하는 일</th><th>레벨</th><th>run</th><th>LEAGUE</th><th class="gd-num">점수</th><th>마지막 소식</th></tr></thead>';
+      tb.innerHTML = '<colgroup><col style="width:13%"><col style="width:18%"><col style="width:14%"><col style="width:18%"><col style="width:12%"><col style="width:7%"><col style="width:9%"><col style="width:9%"></colgroup><thead><tr><th>상태</th><th>RACER</th><th>오늘 교대</th><th>하는 일</th><th>레벨</th><th>LEAGUE</th><th class="gd-num">점수</th><th>마지막 소식</th></tr></thead>';
       const body = document.createElement('tbody');
       body.append(...cars.sort((a, b) => rank[a.run] - rank[b.run] || (a.code || '~').localeCompare(b.code || '~', undefined, { numeric: true })).map((c) => gdLvRow(c, m.now)));
       tb.append(body); tw.append(tb); wrap.append(head, tw); return wrap; }));
