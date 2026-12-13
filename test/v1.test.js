@@ -21,16 +21,14 @@ before(async () => {
 });
 after(() => srv && srv.kill());
 
-test('고장 뒤에도 허브가 보낸 레벨과 V1 수정이 들어가요 (다른 ENTRY의 SPARE가 함께 REPAIR여도)', async () => {
+test('고장 뒤에도 허브가 보낸 레벨과 V1 수정이 들어가요', async () => {
   await call('POST', '/api/leagues/upsert', { rows: [{ no: 1 }] });
-  await call('POST', '/api/cars/upsert', { rows: ['a1', 'a2', 'a3', 'b1', 'b2', 'b3', 'c1', 'c2', 'c3'].map((name) => ({ name })).concat([{ name: 's1', spare: true }, { name: 's2', spare: true }, { name: 's3', spare: true }]) });
+  await call('POST', '/api/cars/upsert', { rows: ['a1', 'a2', 'a3', 'b1', 'b2', 'b3', 'c1', 'c2', 'c3'].map((name) => ({ name })) });
   await call('POST', '/api/components/upsert', { rows: [{ line: '10.0.0.1:80:u:p' }, { line: '10.0.0.2:80:u:p' }, { line: '10.0.0.3:80:u:p' }] });
   const ent = await call('POST', '/api/entries/upsert', { rows: [
-    { name: 'E1', league: '1', cars: ['a1', 'a2', 'a3'], spare: 's1', component: '10.0.0.1:80:u:p' },
-    { name: 'E2', league: '1', cars: ['b1', 'b2', 'b3'], spare: 's2', component: '10.0.0.2:80:u:p' }] });
+    { name: 'E1', league: '1', cars: ['a1', 'a2', 'a3'], component: '10.0.0.1:80:u:p' },
+    { name: 'E2', league: '1', cars: ['b1', 'b2', 'b3'], component: '10.0.0.2:80:u:p' }] });
   assert.strictEqual(ent.status, 200);
-  // s2가 예전에 E1의 COMPONENTS로 달린 적이 있어요 (SPARE가 한 ENTRY에 묶이기 전)
-  assert.strictEqual((await call('POST', '/api/feed', { rows: [{ name: 's2', level: 3, level_to: 'perf', component: '10.0.0.1:80' }] })).status, 200);
   const fault = await call('POST', '/api/feed', { rows: [], faults: [{ car: 'a1', t: Date.now(), why: '고장' }] });
   assert.deepStrictEqual(fault.j.repairs, ['E1']);
   const lv = await call('POST', '/api/feed', { rows: [{ name: 'b1', level: 9, level_to: 'perf', trait: '승부사' }] });
@@ -40,13 +38,23 @@ test('고장 뒤에도 허브가 보낸 레벨과 V1 수정이 들어가요 (다
   const car = (n) => all.cars.find((c) => c.name === n);
   assert.strictEqual(car('b1').perf, 9);
   assert.strictEqual(car('b1').perf_trait, null);   // 성격은 2026-12-12부터 안 씀 (레거시 칸만 남음)
-  assert.ok(car('s2').repair_until, 's2는 7일 REPAIR');
-  assert.strictEqual(all.entries.find((e) => e.name === 'E2').spare, 's2', 'E2 자리는 그대로');
-  // REPAIR 중인 s2는 E2 빈자리를 달리지 않아요 (SPARE 부족)
-  assert.ok(!all.schedule.blocks.some((b) => b.car === 's2'));
+  assert.ok(['a1', 'a2', 'a3'].every((n) => car(n).repair), 'E1의 CAR 3대는 REPAIR');
+  assert.ok(!all.schedule.blocks.some((b) => ['a1', 'a2', 'a3'].includes(b.car)));
+  const rep = all.repairs.find((r) => r.name === 'E1');
+  assert.ok(rep && !('spare' in rep) && !('spares' in rep));
   // REPAIR 중인 CAR를 새로 넣는 것은 여전히 막아요
-  const put = await call('POST', '/api/entries/upsert', { rows: [{ name: 'E3', league: '1', cars: ['c1', 'c2', 'c3'], spare: 'a2', component: '10.0.0.3:80:u:p' }] });
+  const put = await call('POST', '/api/entries/upsert', { rows: [{ name: 'E3', league: '1', cars: ['c1', 'c2', 'a2'], component: '10.0.0.3:80:u:p' }] });
   assert.strictEqual(put.status, 400);
+});
+
+test('SPARE는 없어요: 보낸 spare 칸은 저장하지 않아요', async () => {
+  await call('POST', '/api/cars/upsert', { rows: [{ name: 'g1' }, { name: 'g2' }, { name: 'g3' }, { name: 'gs', spare: true }] });
+  await call('POST', '/api/components/upsert', { rows: [{ line: '10.0.0.6:80:u:p' }] });
+  const r = await call('POST', '/api/entries/upsert', { rows: [{ name: 'E6', cars: ['g1', 'g2', 'g3'], spare: 'gs', component: '10.0.0.6:80:u:p' }] });
+  assert.strictEqual(r.status, 200);
+  const all = (await call('GET', '/api/all')).j;
+  assert.ok(!('spare' in all.entries.find((e) => e.name === 'E6')));
+  assert.ok(!('spare' in all.cars.find((c) => c.name === 'gs')));
 });
 
 test('고장 신호는 RACER 줄이 잘못돼도 처리돼요', async () => {
@@ -58,16 +66,16 @@ test('고장 신호는 RACER 줄이 잘못돼도 처리돼요', async () => {
 });
 
 test('고장은 꺼짐 신호를 끈 RACER도 멈춰요, REPAIR 중인 CAR는 다시 못 꺼요', async () => {
-  await call('POST', '/api/cars/upsert', { rows: [{ name: 'f1' }, { name: 'f2' }, { name: 'f3' }, { name: 'fs', spare: true }] });
+  await call('POST', '/api/cars/upsert', { rows: [{ name: 'f1' }, { name: 'f2' }, { name: 'f3' }] });
   await call('POST', '/api/components/upsert', { rows: [{ line: '10.0.0.5:80:u:p' }] });
-  await call('POST', '/api/entries/upsert', { rows: [{ name: 'E5', league: '1', cars: ['f1', 'f2', 'f3'], spare: 'fs', component: '10.0.0.5:80:u:p' }] });
-  assert.deepStrictEqual((await call('POST', '/api/cars/free', { names: ['fs', 'f1'], minutes: 60 })).j.cars, ['fs', 'f1']);
+  await call('POST', '/api/entries/upsert', { rows: [{ name: 'E5', league: '1', cars: ['f1', 'f2', 'f3'], component: '10.0.0.5:80:u:p' }] });
+  assert.deepStrictEqual((await call('POST', '/api/cars/free', { names: ['f3', 'f1'], minutes: 60 })).j.cars, ['f3', 'f1']);
   await call('POST', '/api/feed', { rows: [], faults: [{ car: 'f2', t: Date.now() }] });
   let all = (await call('GET', '/api/all')).j;
-  assert.ok(['f1', 'fs'].every((n) => !all.cars.find((c) => c.name === n).free_until));
-  const again = (await call('POST', '/api/cars/free', { names: ['fs'], minutes: 60 })).j;
-  assert.deepStrictEqual([again.cars, again.refused], [[], ['fs']]);
-  assert.deepStrictEqual((await call('POST', '/api/cars/free', { names: ['fs'], minutes: 0 })).j.cars, ['fs']);   // 끄기는 언제나
+  assert.ok(['f1', 'f3'].every((n) => !all.cars.find((c) => c.name === n).free_until));
+  const again = (await call('POST', '/api/cars/free', { names: ['f3'], minutes: 60 })).j;
+  assert.deepStrictEqual([again.cars, again.refused], [[], ['f3']]);
+  assert.deepStrictEqual((await call('POST', '/api/cars/free', { names: ['f3'], minutes: 0 })).j.cars, ['f3']);   // 끄기는 언제나
 });
 
 test('허브용 읽기: CAR마다 goal, 같은 내용이면 304', async () => {
@@ -137,16 +145,14 @@ test('600대 · 200개를 넣으면 ENTRY 200개 스케줄이 나와요 (그룹�
   assert.strictEqual(s.length, 600);
   ['A', 'B', 'C'].forEach((L) => assert.strictEqual(s.filter((r) => r.letter === L).length, 200));
 });
-test('CAR가 빠지면 SPARE CAR가 그 교대를 대신, SPARE도 없으면 SPARE 부족', () => {
-  const cars = crewOf([0, 8, 16]).concat([racer('sp', { spare: true })]);
-  const a = V1Schedule.build(cars.filter((c) => c.name !== 'r1'), [{ name: 'E', cars: ['r0', 'r1', 'r2'], spare: 'sp' }], DAY);
-  const sp = a.find((r) => r.car === 'sp');
-  assert.ok(sp && sp.kind === 'SPARE' && sp.slot === 'B', JSON.stringify(a));
-  assert.ok(Math.abs(cover(a) - 24) < 1e-6);
-  const b = V1Schedule.build(cars.filter((c) => c.name !== 'r1' && c.name !== 'r2'), [{ name: 'E', cars: ['r0', 'r1', 'r2'], spare: 'sp' }], DAY);
-  assert.deepStrictEqual(b.map((r) => r.kind).sort(), ['SPARE', 'SPARE 부족', '러닝']);
-  const c = V1Schedule.build(cars.slice(0, 3), [{ name: 'E', cars: ['r0', 'r1', 'r2'] }], DAY);
-  assert.ok(!c.some((r) => r.kind !== '러닝'), '다 있으면 SPARE는 안 나가요');
+test('CAR가 빠지면 그 교대는 빈자리 (대신 달리는 CAR 없음)', () => {
+  const cars = crewOf([0, 8, 16]);
+  const a = V1Schedule.build(cars.filter((c) => c.name !== 'r1'), [{ name: 'E', cars: ['r0', 'r1', 'r2'], spare: 'r9' }], DAY);
+  assert.deepStrictEqual(a.map((r) => r.kind).sort(), ['러닝', '러닝', '빈자리']);
+  const gap = a.find((r) => !r.car); assert.ok(gap.slot === 'B' && gap.letter === 'B', JSON.stringify(a));
+  assert.ok(Math.abs(a.reduce((t, r) => t + r.hours, 0) - 24) < 1e-6);
+  const c = V1Schedule.build(cars, [{ name: 'E', cars: ['r0', 'r1', 'r2'] }], DAY);
+  assert.ok(!c.some((r) => r.kind !== '러닝'));
   assert.deepStrictEqual(V1Schedule.build([], [{ name: 'E', cars: ['r0', 'r1', 'r2'] }], DAY), []);
 });
 test('예전 경주 단계 값이 남아 있어도 모두 레벨링이에요 (FINISH였던 CAR도 계속 달림)', () => {
@@ -156,18 +162,25 @@ test('예전 경주 단계 값이 남아 있어도 모두 레벨링이에요 (FI
   const s = V1Schedule.build([old, racer('y'), racer('z')], [{ name: 'E', cars: ['x', 'y', 'z'] }], DAY);
   assert.ok(s.some((r) => r.car === 'x'));
 });
-test('키우는 기량은 PART에서 바꾸고, 허브 goal에 그대로 가요. 예전 데이터 칸은 지우지 않아요', async () => {
+test('첫 번째 캐릭터(perf 칸) 하나만 키워요: 기량 바꾸기 없음, RUN · 임무 칸 안 받음. 예전 데이터 칸은 지우지 않아요', async () => {
   await call('POST', '/api/cars/upsert', { rows: [{ name: 'k1', perf: 22, perf_missions: 2, ready_at: '2026-11-01T00:00:00Z' }] });
-  assert.strictEqual((await call('POST', '/api/terms/set', { skill: 'nope' })).status, 400);
+  assert.strictEqual((await call('POST', '/api/terms/set', { skill: 'speed' })).status, 400);   // 바꿀 값 없음
   assert.strictEqual((await call('POST', '/api/terms/set', { start: 24 })).status, 400);
-  assert.strictEqual((await call('POST', '/api/terms/set', { skill: 'speed', start: 6 })).status, 200);
+  assert.strictEqual((await call('POST', '/api/terms/set', { start: 6 })).status, 200);
   const hub = await (await fetch(base + '/api/all?hub=1')).json();
   const k1 = hub.cars.find((c) => c.name === 'k1');
-  assert.deepStrictEqual(k1.goal, { stage: 'LEVELING', skill: 'speed', level: null, missions: 0 });
-  assert.strictEqual(hub.terms.skill, 'speed'); assert.strictEqual(hub.terms.start, 6);
+  assert.deepStrictEqual(k1.goal, { stage: 'LEVELING', skill: 'perf', level: null, missions: 0 });
+  assert.strictEqual(hub.terms.skill, 'perf'); assert.strictEqual(hub.terms.start, 6); assert.ok(!('missions_each' in hub.terms));
   assert.strictEqual(k1.perf_missions, 2); assert.strictEqual(k1.ready_at, '2026-11-01T00:00:00.000Z');
+  // 허브가 다른 기량 이름을 보내도 레벨은 그 캐릭터 칸(perf)으로, RUN · 임무 칸은 버려요
+  await call('POST', '/api/feed', { rows: [{ name: 'k1', level: 30, level_to: 'speed', run: 2, run_main: true, runs: 1, missions: 2, points: 7 }] });
+  const all = (await call('GET', '/api/all')).j;
+  const c = all.cars.find((x) => x.name === 'k1'), lv = all.live.find((x) => x.name === 'k1');
+  assert.deepStrictEqual([c.perf, c.speed, lv.level_to], [30, 1, 'perf']);
+  assert.ok(!['run', 'run_main', 'runs', 'missions'].some((k) => k in lv));
+  assert.deepStrictEqual(all.score.cars.k1, { perf: 7, total: 7 });
   // SIMULATION "새 슬롯"(force)은 지웠어요 (형 2026-12-13): 길도 없고, CAR에 force 칸도 없어요
   assert.strictEqual((await call('POST', '/api/cars/force', { names: ['k1'], to: 'NEWBIE' })).status, 405);
   assert.ok(!('force' in (await (await fetch(base + '/api/all?hub=1')).json()).cars.find((c) => c.name === 'k1')));
-  await call('POST', '/api/terms/set', { skill: 'perf', start: 0 });
+  await call('POST', '/api/terms/set', { start: 0 });
 });
