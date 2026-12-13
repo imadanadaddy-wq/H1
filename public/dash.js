@@ -2,7 +2,8 @@
 // Loads /api/all, derives the joined views the page draws from, and exposes admin write helpers.
 (function () {
   const H = 3600 * 1000;
-  const LIVE_OK_MS = 60 * 1000;   /* 허브는 안 바뀐 RACER도 30초마다 다시 보내요: 60초 넘게 소식이 없으면 끊김 */
+  const LIVE_OK_MS = 60 * 1000;
+  const SWAP_GRACE_MIN = 5;      /* 허브 소식이 없을 때: 교대 시작 5분 안의 소식 없음은 교대 출발 중으로 봐요 */   /* 허브는 안 바뀐 RACER도 30초마다 다시 보내요: 60초 넘게 소식이 없으면 끊김 */
   let raw = null, status = 'loading', views = {}, scheduled = false;
   const calcs = {}, draws = [], listeners = [];
 
@@ -23,14 +24,26 @@
     const expected = new Set(schedule0.filter((s) => s.car && [hNow, hNow + 24, hNow - 24].some((h) => s.start <= h && h < s.end)).map((s) => s.car));
     const shiftOf = new Map(); schedule0.forEach((s) => { if (s.car) shiftOf.set(s.car, s); });   /* 오늘 그 CAR의 교대 (레벨링: 하루 한 번) */
     const liveOn = (x) => !!x && now - new Date(x.at).getTime() <= LIVE_OK_MS;
+    /* 끊김 원인 (형, 2026-12-13): 허브가 보낸 사실(feed waits)로 끊김을 나눠요. 교대 출발 중(shift)은 끊김이 아니라 'swap'.
+       허브 소식이 없으면 V1 스케줄로만: 교대 시작 5분 안이면 교대 출발 중 */
+    const W = raw.waits || { at: 0, list: [] }, wFresh = now - (W.at || 0) <= LIVE_OK_MS;
+    const waitBy = new Map(wFresh ? (W.list || []).map((w) => [w.car, w]) : []);
+    const shiftAgo = (name) => { const s = schedule0.find((b) => b.car === name && [hNow, hNow + 24, hNow - 24].some((h) => b.start <= h && h < b.end)); if (!s) return null;
+      const h = [hNow, hNow + 24, hNow - 24].find((x) => s.start <= x && x < s.end); return (h - s.start) * 60; };
+    const whyOf = (name) => { const w = waitBy.get(name); if (w) return { kind: w.kind, why: w.why };
+      const m = shiftAgo(name);
+      if (m != null && m < SWAP_GRACE_MIN) return { kind: 'shift', why: '교대 시작 ' + Math.floor(m) + '분째' };
+      return wFresh ? { kind: 'quiet', why: '허브에는 보고가 있는데 V1에 안 옴' } : { kind: 'hub', why: '허브 소식 없음' }; };
     const runOf = (name) => { const x = liveBy.get(name); const on = liveOn(x);
-      return on ? (x.activity === 'running' ? 'run' : 'idle') : expected.has(name) ? 'lost' : 'off'; };
+      if (on) return x.activity === 'running' ? 'run' : 'idle';
+      if (!expected.has(name)) return 'off';
+      return whyOf(name).kind === 'shift' ? 'swap' : 'lost'; };
     const cars = raw.cars.map((c) => {
       const e = carEntry.get(c.name);
       const code = codeOf(e) ? codeOf(e) + '-' + 'ABC'[e.cars.indexOf(c.name)] : null;
       return { car: c.name, code, secret: c.secret, entry: e ? e.name : null, entry_code: codeOf(e), league: e ? e.league : null, server: c.server, repair: inRepair(c), repair_until: c.repair_until || null, group: e && e.cars.includes(c.name) ? 'ABC'[e.cars.indexOf(c.name)] : null, stage: stageOf(c), shift: shiftOf.get(c.name) || null,
         preferred_start: c.preferred_start, perf: c.perf, speed: c.speed, safety: c.safety, perf_trait: c.perf_trait || null, speed_trait: c.speed_trait || null, safety_trait: c.safety_trait || null, free_until: c.free_until || null, missions_done: c.missions_done, ready_at: c.ready_at, live: liveBy.get(c.name) || null,
-        run: runOf(c.name), due: expected.has(c.name), points: sc.cars[c.name] ? sc.cars[c.name].total : null, pts: sc.cars[c.name] || null };   /* points = 키우는 캐릭터 하나의 마지막 점수 */
+        run: runOf(c.name), why: !liveOn(liveBy.get(c.name)) && expected.has(c.name) ? whyOf(c.name) : null, due: expected.has(c.name), points: sc.cars[c.name] ? sc.cars[c.name].total : null, pts: sc.cars[c.name] || null };   /* points = 키우는 캐릭터 하나의 마지막 점수 */
     });
     const carMap = new Map(cars.map((c) => [c.car, c]));
     const fit = new Set((raw.garage && raw.garage.fitting) || []);   /* COMPONENTS를 바꿔 다는 중: 아직 준비 끝 아님 */
@@ -152,7 +165,7 @@
     const tok = localStorage.getItem('v1-admin-token') || '';
     fetch('/api/now', { cache: 'no-store', headers: tok ? { Authorization: 'Bearer ' + tok } : {} })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (!d || !raw) return; raw.live = d.live; raw.score = d.score; raw.garage = d.garage; if (d.checks) raw.checks = d.checks; if (d.agents) raw.agents = d.agents; derive(); schedule(); })
+      .then((d) => { if (!d || !raw) return; raw.live = d.live; raw.score = d.score; raw.garage = d.garage; if (d.checks) raw.checks = d.checks; if (d.agents) raw.agents = d.agents; if (d.waits) raw.waits = d.waits; derive(); schedule(); })
       .catch(() => {});
   }
   setInterval(pollNow, 5000);
