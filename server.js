@@ -22,7 +22,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   '.zip': 'application/zip', '.exe': 'application/vnd.microsoft.portable-executable' };
 
 /* ---------- storage ---------- */
-const COLLECTIONS = ['leagues', 'cars', 'components', 'entries', 'repairs'];
+const COLLECTIONS = ['leagues', 'cars', 'components', 'entries', 'repairs', 'tests'];   // tests = TEST 탭: 빼 둔 ENTRY (CAR 3대 통째로)
 const EDITABLE = ['leagues', 'cars', 'components', 'entries']; // repairs는 고장 신호로만 생겨요 (repairFault)
 const REUSE_MS = 7 * 24 * 3600 * 1000; // 고장 처리된 COMPONENTS는 7일 뒤 다시 쓸 수 있어요
 const db = {};
@@ -257,6 +257,52 @@ function remove(col, names) {
   assignSlots();
   save(col); save('entries');
   return { ok: true, removed: before - db[col].length };
+}
+
+/* ---------- TEST 탭 (형 2026-12-13): ENTRY를 CAR 3대째 빼 두었다가 언제든 다시 등록 ---------- */
+// 빼면 ENTRY와 그 CAR 3대가 ENTRY · CAR 탭에서 사라지고 tests.json에 그대로 남아요 (CAR 칸 전부, 리그 · 순번, COMPONENTS 이름).
+// COMPONENTS는 COMPONENTS 탭에 그대로 둬요. 다시 등록하면 CAR 3대와 ENTRY가 원래 모습으로 돌아와요.
+function parkEntries(names) {
+  const want = Array.isArray(names) ? new Set(names.map((n) => str(n))) : null;   // 없으면 지금 ENTRY 모두
+  const pick = db.entries.filter((e) => !want || want.has(e.name));
+  const cars = byName('cars'), at = new Date().toISOString();
+  const taken = new Set(db.tests.map((t) => t.name));
+  const moved = [];
+  for (const e of pick) {
+    let name = e.name; for (let i = 2; taken.has(name); i++) name = e.name + ' (' + i + ')';
+    taken.add(name);
+    moved.push({ name, entry: e.name, league: e.league, slot: e.slot, component: e.component, register: !!e.register,
+      cars: e.cars.map((c) => cars.get(c) || { name: c }), at });
+  }
+  const gone = new Set(pick.map((e) => e.name)), goneCars = new Set(pick.flatMap((e) => e.cars));
+  db.tests = db.tests.concat(moved);
+  db.entries = db.entries.filter((e) => !gone.has(e.name));
+  db.cars = db.cars.filter((c) => !goneCars.has(c.name));
+  for (const c of ['tests', 'entries', 'cars']) save(c);
+  return { ok: true, moved: moved.length, cars: goneCars.size };
+}
+function restoreTests(names) {
+  const want = Array.isArray(names) ? new Set(names.map((n) => str(n))) : null;   // 없으면 TEST 모두
+  const cars = byName('cars'), entries = byName('entries'), leagues = byName('leagues');
+  const usedComp = new Set(db.entries.map((e) => e.component)), comps = byName('components');
+  const done = [], refused = [];
+  for (const t of db.tests.filter((x) => !want || want.has(x.name))) {
+    const why = t.cars.some((c) => cars.has(c.name)) ? 'CAR가 이미 CAR 탭에 있어요'
+      : entries.has(t.entry) ? '같은 이름의 ENTRY가 있어요'
+      : !comps.has(t.component) ? 'COMPONENTS가 COMPONENTS 탭에 없어요'
+      : usedComp.has(t.component) ? 'COMPONENTS를 다른 ENTRY가 쓰고 있어요' : null;
+    if (why) { refused.push({ name: t.name, why }); continue; }
+    t.cars.forEach((c) => { db.cars.push(c); cars.set(c.name, c); });
+    const league = t.league && leagues.has(t.league) ? t.league : null;
+    const e = { name: t.entry, league, cars: t.cars.map((c) => c.name), component: t.component, slot: league ? t.slot : null, register: t.register };
+    db.entries.push(e); entries.set(e.name, e); usedComp.add(t.component);
+    done.push(t.name);
+  }
+  const back = new Set(done);
+  db.tests = db.tests.filter((t) => !back.has(t.name));
+  assignSlots();
+  for (const c of ['tests', 'entries', 'cars']) save(c);
+  return { ok: true, restored: done.length, refused };
 }
 
 /* ---------- feed: HERV DASH가 이미 바꿔서 보낸 줄을 받아 저장만 ---------- */
@@ -649,7 +695,8 @@ async function api(req, res, parts) {
     const sched = scheduleNow();
     if (!/[?&]hub=1/.test(req.url)) return sendGz(req, res, { ...db, live: Object.values(live), score: scoreView(), schedule: sched, garage, violet, checks, agents, waits, terms: V1Schedule.terms() });
     // 허브에는 CAR마다 할 일(goal)을 정해서 보내요. 레벨링 모델: { stage: 'LEVELING', skill: 'perf', level: null } (목표 레벨 없음)
-    return sendHub(req, res, { ...db, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched, checkReq: checkReq(), launchReq: launchReq(), terms: V1Schedule.terms() });
+    const { tests, ...hubDb } = db;   // TEST 탭은 허브에 안 보내요
+    return sendHub(req, res, { ...hubDb, cars: db.cars.map((c) => ({ ...c, goal: V1Schedule.goalOf(c, sched.now) })), schedule: sched, checkReq: checkReq(), launchReq: launchReq(), terms: V1Schedule.terms() });
   }
   if (col === 'schedule' && req.method === 'GET') return send(res, 200, scheduleNow());
   if (col === 'live' && req.method === 'GET') return send(res, 200, Object.values(live));
@@ -676,6 +723,8 @@ async function api(req, res, parts) {
   if (!COLLECTIONS.includes(col)) return send(res, 404, { error: 'unknown collection' });
   if (req.method === 'GET' && !action) return send(res, 200, db[col]);
   const body = await readJson(req);
+  if (col === 'tests' && req.method === 'POST' && action === 'park') return send(res, 200, parkEntries(body.names));
+  if (col === 'tests' && req.method === 'POST' && action === 'restore') return send(res, 200, restoreTests(body.names));
   if (req.method === 'POST' && !EDITABLE.includes(col)) return send(res, 405, { error: 'REPAIR는 고장 신호로만 바뀌어요' });
   if (req.method === 'POST' && action === 'upsert') return send(res, 200, upsert(col, body.rows));
   if (col === 'leagues' && req.method === 'POST' && action === 'launch') return send(res, 200, askLaunch(body.league));

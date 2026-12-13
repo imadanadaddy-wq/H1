@@ -63,7 +63,7 @@
     const repairs = (raw.repairs || []).map((r) => ({ ...r, code: r.from_league && r.from_slot ? r.from_league + '-' + r.from_slot : null,
       reusable: new Date(r.reuse_at).getTime() <= now })).sort((a, b) => b.at.localeCompare(a.at));
     const unknown = (raw.live || []).filter((x) => !carMap.has(x.name) && liveOn(x));
-    views = { leagues: lv, entries, cars, components, schedule, repairs, score: [sc], unknown, now: [{ at: now }], garage: [raw.garage || null], violet: [raw.violet || null], checks: [raw.checks || null], agents: [raw.agents || null], terms: [window.V1Schedule.terms()] };
+    views = { leagues: lv, entries, cars, components, schedule, repairs, tests: raw.tests || [], score: [sc], unknown, now: [{ at: now }], garage: [raw.garage || null], violet: [raw.violet || null], checks: [raw.checks || null], agents: [raw.agents || null], terms: [window.V1Schedule.terms()] };
   }
 
   let build = null;
@@ -139,6 +139,8 @@
     launchLeague(league) { return admin.call('leagues', 'launch', { league }); },
     toViolet(lines) { return admin.call('components', 'violet', { lines }); },
     register(names, on) { return admin.call('entries', 'register', { names, on }); },
+    park(names) { return admin.call('tests', 'park', names ? { names } : {}); },
+    restore(names) { return admin.call('tests', 'restore', names ? { names } : {}); },
     remove(col, names) { return admin.call(col, 'delete', { names }); },
     raw() { return raw; },
     status() { return status; },

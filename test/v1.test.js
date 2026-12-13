@@ -215,3 +215,28 @@ test('LIVE: IGN도 저장해요 (형, 2026-12-13)', async () => {
   await call('POST', '/api/feed', { rows: [{ name: 'g1', t: Date.now(), stage: 'FIELD', map_id: 1, ch: 0, ign: 'Racer01' }] });
   assert.strictEqual((await call('GET', '/api/all')).j.live.find((x) => x.name === 'g1').ign, 'Racer01');
 });
+
+test('TEST 탭: ENTRY를 CAR째 빼 두었다가 다시 등록해요', async () => {
+  await call('POST', '/api/leagues/upsert', { rows: [{ no: 7 }] });
+  await call('POST', '/api/cars/upsert', { rows: ['t1', 't2', 't3', 'u1'].map((name) => ({ name, secret: 'pw-' + name })) });
+  await call('POST', '/api/components/upsert', { rows: [{ line: '10.9.0.1:80:u:p' }] });
+  assert.strictEqual((await call('POST', '/api/entries/upsert', { rows: [{ name: 'T1', league: '7', cars: ['t1', 't2', 't3'], component: '10.9.0.1:80:u:p' }] })).status, 200);
+  await call('POST', '/api/feed', { rows: [{ name: 't1', level: 12, level_to: 'perf' }] });
+  const park = await call('POST', '/api/tests/park', {});
+  assert.strictEqual(park.status, 200, JSON.stringify(park.j));
+  let all = (await call('GET', '/api/all')).j;
+  assert.strictEqual(all.entries.length, 0);
+  assert.ok(!all.cars.some((c) => c.name.startsWith('t')));
+  assert.ok(all.cars.some((c) => c.name === 'u1'));                       // ENTRY 없는 CAR는 그대로
+  assert.ok(all.components.some((c) => c.name === '10.9.0.1:80:u:p'));    // COMPONENTS도 그대로
+  const t = all.tests.find((x) => x.entry === 'T1');
+  assert.ok(t); assert.strictEqual(t.cars[0].perf, 12); assert.strictEqual(t.cars[0].secret, 'pw-t1');
+  assert.ok(!('tests' in (await call('GET', '/api/all?hub=1')).j));           // 허브에는 안 감
+  const back = await call('POST', '/api/tests/restore', { names: [t.name] });
+  assert.strictEqual(back.j.restored, 1, JSON.stringify(back.j));
+  all = (await call('GET', '/api/all')).j;
+  const e = all.entries.find((x) => x.name === 'T1');
+  assert.deepStrictEqual(e.cars, ['t1', 't2', 't3']); assert.strictEqual(e.league, '7');
+  assert.strictEqual(all.cars.find((c) => c.name === 't1').perf, 12);
+  assert.ok(!all.tests.some((x) => x.entry === 'T1'));
+});
