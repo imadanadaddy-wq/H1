@@ -395,7 +395,7 @@ function changeTerms(body) {
 function liveFile() { return path.join(DATA_DIR, 'live.json'); }
 // 저장하는 칸은 이것뿐이에요 (예전에 받은 다른 칸은 읽을 때 버려요)
 const LIVE_KEYS = ['name', 'matched', 'at', 'level', 'level_to', 'trait', 'state', 'state_label', 'activity', 'activity_label', 'stage', 'stage_label',
-  'league_no', 'map_id', 'map_name', 'ch', 'points', 'x', 'component', 'entry', 'since'];   // RUN · 임무 칸은 없앰 (형 2026-12-13)
+  'league_no', 'map_id', 'map_name', 'ch', 'ign', 'points', 'x', 'component', 'entry', 'since'];   // RUN · 임무 칸은 없앰 (형 2026-12-13)
 function loadLive() {
   let got = {};
   try { got = JSON.parse(fs.readFileSync(liveFile(), 'utf8')) || {}; } catch { got = {}; }
@@ -472,7 +472,7 @@ function feed(rows) {
       activity: opt(r.activity, 20), activity_label: opt(r.activity_label, 40),
       stage: opt(r.stage, 20), stage_label: opt(r.stage_label, 40),
       league_no: num(r.league_no),                        // 허브가 본, 이 RACER가 달리는 LEAGUE 번호
-      map_id: num(r.map_id), map_name: opt(r.map_name, 60), ch: num(r.ch),   // 지금 있는 맵·채널 (형, 2026-12-13: LIVE에 실제 위치)
+      map_id: num(r.map_id), map_name: opt(r.map_name, 60), ch: num(r.ch), ign: opt(r.ign, 30),   // 지금 있는 맵·채널, 캐릭터 이름 (형, 2026-12-13: LIVE에 실제 위치)
       points: num(r.points),                             // 점수: 허브가 1만 = 1점으로 바꿔 보낸 값 하나만 받아요
       x: passThrough(r.x),
       component: addr ? compByAddr.get(addr) || null : null,
@@ -490,7 +490,7 @@ function feed(rows) {
     const prev = live[name], tNew = Date.parse(rec.at), tOld = prev ? Date.parse(prev.at) : NaN;
     // 맵·채널이 없는 보고(오류 알림 등)는 같은 접속 중이면 마지막으로 본 맵·채널을 그대로 둬요
     if (prev && rec.map_id == null && rec.ch == null && (rec.stage == null || rec.stage === prev.stage) && tNew - tOld <= SINCE_GAP_MS) {
-      for (const k of ['map_id', 'map_name', 'ch']) if (prev[k] != null) rec[k] = prev[k];
+      for (const k of ['map_id', 'map_name', 'ch', 'ign']) if (prev[k] != null) rec[k] = prev[k];
       if (rec.stage == null && prev.stage) { rec.stage = prev.stage; rec.stage_label = prev.stage_label || null; } }
     rec.since = prev && prev.since && tNew >= tOld && tNew - tOld <= SINCE_GAP_MS ? prev.since : rec.at;
     delete live[name]; live[name] = rec;

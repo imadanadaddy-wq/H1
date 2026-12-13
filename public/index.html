@@ -350,6 +350,8 @@ html, body { margin: 0; background: #0F1318; }
 .gd .gd-ago { font-variant-numeric: tabular-nums; color: var(--v1-muted); }
 .gd .gd-ago.old { color: var(--v1-bad); font-weight: 600; }
 .gd .gd-doing { display: flex; flex-direction: column; line-height: 1.25; }
+.gd .gd-codename:has(.gd-ign) { flex-wrap: wrap; row-gap: 2px; }
+.gd .gd-codename .gd-ign { flex-basis: 100%; color: var(--v1-text, #E6EAF0); font-size: 11.5px; }
 .gd .gd-doing small { color: var(--v1-muted); font-size: 11.5px; }
 .gd .gd-empty { padding: 28px; text-align: center; color: var(--v1-muted); border: 1px dashed var(--v1-line); border-radius: 14px; }
 
@@ -1499,6 +1501,8 @@ function gdWhere(el, x, c) {
     el.title = [x.map_name, x.map_id != null && '맵 번호 ' + x.map_id, gdChNo(x.ch)].filter(Boolean).join(' · ');
     return; }
   el.append(x.stage_label || (c.run === 'lost' ? '소식 없음' : '—')); }
+/* IGN도 (형, 2026-12-13): RACER 코드 옆 CAR 이름 아래에 마지막으로 본 IGN */
+function gdLvName(c, x) { const w = gdCodeName(c.code || '—', c.car); if (x.ign) { const i = gdEl('small', 'gd-ign', 'IGN ' + x.ign); i.title = 'IGN ' + x.ign; w.append(i); } return w; }
 function gdLvRow(c, now) {
   const x = c.live || {}; const tr = document.createElement('tr'); tr.className = 'is-' + c.run;
   const st = document.createElement('span'); st.className = 'gd-st ' + c.run; const dot = document.createElement('i'); dot.className = 'gd-dot ' + c.run;
@@ -1519,7 +1523,7 @@ function gdLvRow(c, now) {
   const skill = document.createElement('span'); skill.className = 'gd-skillcell'; skill.append(lvShow ? '레벨 ' + lvShow : '—');
   const pts = document.createElement('span'); const pv = document.createElement('span'); pv.className = 'gd-pts'; pv.textContent = gdN(c.points); pts.append(pv);
   const ago = document.createElement('span'); ago.className = 'gd-ago'; if (x.at) { ago.dataset.at = x.at; ago.textContent = gdAgo(x.at, now); if (now - new Date(x.at).getTime() > 60000) ago.classList.add('old'); } else ago.textContent = '소식 없음';
-  tr.append(gdTd(st), gdTd(gdCodeName(c.code || '—', c.car)), gdTd(gdShiftCell(c.shift)), gdTd(doing), gdTd(skill),
+  tr.append(gdTd(st), gdTd(gdLvName(c, x)), gdTd(gdShiftCell(c.shift)), gdTd(doing), gdTd(skill),
     gdTd(x.league_no != null ? x.league_no : '—'), gdTd(pts, 'gd-num'), gdTd(ago));
   return tr;
 }
@@ -1568,7 +1572,7 @@ dash.draw('sim-rows', (tb) => gdRows(tb, 'cars', 8, () => { const now = Date.now
   const sk = gdEl('span', '', String(gdLv(c) || '—'));
   const left = c.free_until ? gdSimLeft(c.free_until, now) : null;
   const cb = gdCheckCell(c.car); if (keep.has(c.car)) cb.firstChild.checked = true;
-  return gdTr([cb, gdTd(gdCodeName(c.code || '—', c.car)), gdTd(gdShiftCell(c.shift)), gdTd(hub || '—'), gdTd(sk),
+  return gdTr([cb, gdTd(gdLvName(c, x)), gdTd(gdShiftCell(c.shift)), gdTd(hub || '—'), gdTd(sk),
     gdTd(GD_RUN[c.run] || '—'), gdTd(left ? gdEl('span', 'gd-free', '꺼짐 신호 끔 · ' + left) : '켜짐')]); }); }));
 document.getElementById('sim-search').addEventListener('input', () => dash.draw('sim-rows'));
 document.getElementById('sim-rows').addEventListener('change', () => dash.draw('sim-picked'));

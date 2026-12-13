@@ -209,3 +209,9 @@ test('LIVE: 허브가 보낸 맵·채널을 저장하고, 맵 없는 보고는 �
   lv = (await call('GET', '/api/all')).j.live.find((x) => x.name === 'm1');
   assert.deepStrictEqual([lv.map_id, lv.ch, lv.stage_label], [null, null, '로그인 화면']);
 });
+
+test('LIVE: IGN도 저장해요 (형, 2026-12-13)', async () => {
+  await call('POST', '/api/cars/upsert', { rows: [{ name: 'g1' }] });
+  await call('POST', '/api/feed', { rows: [{ name: 'g1', t: Date.now(), stage: 'FIELD', map_id: 1, ch: 0, ign: 'Racer01' }] });
+  assert.strictEqual((await call('GET', '/api/all')).j.live.find((x) => x.name === 'g1').ign, 'Racer01');
+});
