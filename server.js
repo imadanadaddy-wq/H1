@@ -552,6 +552,16 @@ function towerTick(b, now = Date.now()) {
         if (o) ops.push({ op: 'update', key: o.key, car: n, label, pname: label, profile_id: c.violet_id, settings: grow, ...px });
       }
     });
+    // 켜져 있던 게임이 VCW가 끄지 않았는데 꺼지면 최근 일에 남겨요 (튕김 · 다른 스크립트가 끔 · 정지 등, 2026-12-17)
+    for (const n of t.cars.filter(Boolean)) {
+      const c = find('cars', n), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
+      if (!prof) continue;
+      if (prof.running) { if (!c.run_since) c.run_since = iso(now); continue; }
+      if (!c.run_since) continue;
+      const mine = c.stop && ms(c.stop.at) >= ms(c.run_since);
+      if (!mine) ev('gone', who(c) + ' 게임이 꺼짐 (켜진 지 ' + Math.round((now - ms(c.run_since)) / 60000) + '분, VCW가 끈 게 아님)', now);
+      delete c.run_since;
+    }
     // 차례가 아닌데 켜져 있는 이 TRACK의 CAR는 끄고, 다 꺼진 뒤에 차례인 CAR를 켜요 (심장은 한 번에 하나)
     const cur = runners.get(t.name);
     let other = false;
@@ -613,6 +623,7 @@ function towerTick(b, now = Date.now()) {
     const o = opSend(c, 'nrl', 'norelaunch|' + c.name, now);
     if (o) ops.push({ op: 'norelaunch', key: o.key, car: c.name, label: labelOf(c) || c.name, profile_id: c.violet_id });
   }
+  for (const c of db.cars) if (c.run_since && !seatAt.has(c.name)) delete c.run_since;   // 자리를 떠난 CAR는 꺼짐 기록을 안 해요
   // 자리를 떠난 CAR(WAIT 등)도 이름표가 바뀌면(TRACK이 PC를 옮김 등) 이름만 고쳐요 (0.3.0부터, 꺼져 있을 때만)
   if (towerAtLeast(b.v, '0.3.0')) for (const c of db.cars) {
     const home = c.home ? find('tracks', c.home) : null, lb = labelOf(c);

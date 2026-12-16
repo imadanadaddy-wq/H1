@@ -533,6 +533,13 @@ test('끄기 · 맞추기를 다시 보내요: 안 됐거나 그대로면 1분 �
   const n1 = (await lua('tower', { pc: 1, v: '0.3.1', listed: true, settings, proxies, profiles })).body.ops.find((o) => o.op === 'norelaunch');
   assert.ok(n1 && n1.car === l.car, '켜져 있어도 자동 다시 켜기만 꺼요');
   profiles = profiles.map((p) => (p.id === Number(l.car.slice(1)) ? { ...p, auto_relaunch: false } : p));
+  // 켜져 있던 게임이 VCW가 끄지 않았는데 꺼지면 최근 일에 (VCW가 끈 것은 안 남김)
+  profiles = profiles.map((p) => (p.id === Number(l.car.slice(1)) ? { ...p, running: false } : p));
+  await tick();
+  const gone = (await all(L)).events.filter((e) => e.kind === 'gone').map((e) => e.text);
+  const lab = (n) => '1-1-' + 'ABCD'[t.cars.indexOf(n)];
+  assert.ok(gone.some((e) => e.startsWith(lab(l.car) + ' 게임이 꺼짐')), '스스로 꺼짐: ' + gone.join(' / '));
+  assert.ok(!gone.some((e) => e.startsWith(lab(other) + ' ')), 'VCW가 끈 것은 안 남겨요');
   profiles = profiles.map((p) => (p.id === Number(other.slice(1)) ? { ...p, running: false } : p));
   await wait(1000);
   assert.ok(!(await tick()).ops.some((o) => o.op === 'terminate'), '꺼지면 더 안 보내요');
