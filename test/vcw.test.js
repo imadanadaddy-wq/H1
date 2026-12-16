@@ -369,3 +369,85 @@ test('RACER 자동: Violet 프로필 · 프록시 가져오기, 4개가 모이�
   v = await all(L);
   assert.ok(!car(v, 'P206').label && !car(v, 'P206').home);
 });
+
+test('켜기 재시도 · 확인 필요 · 격리 (형 2026-12-17): 5분마다 3번, 그래도 안 되면 확인 필요, 로그인 파란 창, 격리 = OUT + 7일 + 허가 대기 + 새로 채움', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_RETRY_MS: '400', VCW_OK_RUN_MS: '900' })).base;
+  const lua = (p, body) => post('lua/' + p, body, L, 'luatok');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
+  const settings = [{ id: 1, name: 'VCW 육성' }];
+  const ids = Array.from({ length: 10 }, (_, i) => 301 + i);
+  let profiles = [{ id: 900, name: 'tower', running: true, current: true, game: 'classic' }, ...ids.map((id) => ({ id, name: 'q' + id + '***@x.com', game: 'classic', proxy_id: 0, settings_profile_id: 0 }))];
+  profiles[10].running = true;   // 형이 따로 돌리는 게임 (P310)
+  const proxies = [{ id: 71, ip: '70.0.0.1', port: 8000, managed: false }, { id: 72, ip: '70.0.0.2', port: 8000, managed: false }];
+  const tick = async () => (await lua('tower', { pc: 1, v: '0.3.0', listed: true, settings, proxies, profiles })).body;
+  await tick();
+  await post('racer/import', { what: 'profiles' }, L); await post('racer/import', { what: 'proxies' }, L);
+  await tick();   // 따로 켜진 P310을 알아봐요
+  await post('auto/set', { pc: 1, max: 1 }, L);
+  await tick();
+  let v = await all(L);
+  const t = v.tracks[0];
+  assert.ok(!t.cars.includes('P310') && car(v, 'P310').ext_run, '따로 켜진 프로필은 TRACK에 안 넣어요');
+  const fix = () => { const m = new Map(t.cars.map((n, i) => [Number(n.slice(1)), '1-1-' + 'ABCD'[i]])); profiles = profiles.map((p) => (m.has(p.id) ? { ...p, name: m.get(p.id), proxy_id: 71, settings_profile_id: 1 } : p)); };
+  fix();
+  let r = await tick();
+  const l1 = r.ops.find((o) => o.op === 'launch');
+  assert.ok(l1, '맞춰진 뒤 켜요');
+  const runner = l1.car;
+  assert.strictEqual((await tick()).ops.filter((o) => o.op === 'launch').length, 0, '5분(시험은 0.4초) 안에는 다시 안 켜요');
+  await wait(450);
+  const l2 = (await tick()).ops.find((o) => o.op === 'launch');
+  assert.ok(l2 && l2.car === runner && l2.key !== l1.key, '안 켜졌으면 다시 (새 key)');
+  await wait(450);
+  const l3 = (await tick()).ops.find((o) => o.op === 'launch');
+  assert.ok(l3 && l3.key !== l2.key, '세 번째');
+  await wait(450);
+  r = await tick();
+  assert.ok(!r.ops.some((o) => o.op === 'launch'), '세 번 하고 멈춰요');
+  v = await all(L);
+  assert.ok(/3번/.test(car(v, runner).attention.why), '확인 필요');
+  assert.strictEqual((await lua('worker', { profile_id: Number(runner.slice(1)), stage: 'login' })).body.cmd, 'stop', '확인 필요면 워커도 멈춤');
+  // 다시: 횟수를 처음부터
+  await post('cars/retry', { names: [runner], what: 'launch' }, L);
+  const l4 = (await tick()).ops.find((o) => o.op === 'launch');
+  assert.ok(l4 && ![l1.key, l2.key, l3.key].includes(l4.key), '다시 누르면 새 key로 켜요');
+  // 10분(시험 0.9초) 넘게 켜져 있으면 잘 된 것 → 나중에 꺼지면 다시 3번
+  profiles = profiles.map((p) => (p.id === Number(runner.slice(1)) ? { ...p, running: true } : p));
+  await tick(); await wait(950); await tick();
+  v = await all(L);
+  assert.strictEqual(car(v, runner).tries.n, 0);
+  profiles = profiles.map((p) => (p.id === Number(runner.slice(1)) ? { ...p, running: false } : p));
+  assert.ok((await tick()).ops.some((o) => o.op === 'launch' && o.car === runner), '켜져 있다 꺼지면 바로 다시');
+  // 로그인 파란 창: 격리 문구가 없으면 확인 필요 + 기록
+  const other = t.cars.find((n) => n !== runner);
+  let w = (await lua('worker', { profile_id: Number(other.slice(1)), stage: 'login', box: 'ZZTEST notice: account locked until 2027' })).body;
+  assert.strictEqual(w.cmd, 'stop');
+  v = await all(L);
+  assert.ok(/파란 창/.test(car(v, other).attention.why) && v.boxes[0].text.includes('ZZTEST'));
+  // 격리 문구를 넣으면 다음부터 바로 격리
+  await post('quarantine/words', { words: ['account locked', 'ab'] }, L);
+  assert.deepStrictEqual((await all(L)).qwords, ['account locked'], '3글자 미만은 버려요');
+  const third = t.cars.find((n) => n !== runner && n !== other);
+  w = (await lua('worker', { profile_id: Number(third.slice(1)), stage: 'login', box: 'ZZTEST notice: Account Locked until 2027' })).body;
+  assert.strictEqual(w.cmd, 'stop');
+  v = await all(L);
+  assert.strictEqual(car(v, third).state, 'OUT', '격리 = OUT');
+  const f = v.faults[0];
+  assert.strictEqual(f.out, third);
+  assert.ok(f.stopped.includes(runner) && f.stopped.includes(other), '같은 TRACK 나머지는 허가 대기');
+  assert.ok(v.components.find((p) => p.name === '70.0.0.1:8000').quarantine_until, 'COMPONENTS 7일 격리');
+  const t2 = tr(v, '1-1');
+  assert.strictEqual(t2.component, '70.0.0.2:8000', '다른 COMPONENTS로');
+  assert.ok(t2.cars.filter(Boolean).every((n) => !t.cars.includes(n) && n !== 'P310'), '쉬는 CAR로 다시 채움 (따로 켜진 것은 빼고)');
+  assert.strictEqual(t2.cars.filter(Boolean).length, 4, '쉬는 CAR 4개로 꽉 채움');
+  r = await tick();
+  assert.ok(r.ops.filter((o) => o.op === 'update').every((o) => o.ip === '70.0.0.2') && r.ops.some((o) => o.op === 'update'), '새 COMPONENTS 프록시로 맞추고');
+  assert.ok(!r.ops.some((o) => o.op === 'launch' && t2.cars.includes(o.car)), '맞추기 전에는 안 켜요');
+  // 자리에 없는 CAR(WAIT 등)도 격리하면 그 CAR가 OUT, 자기 TRACK은 고장 규칙
+  await post('cars/permit', { names: [runner] }, L);
+  const q = (await post('cars/quarantine', { names: [runner], why: '시험' }, L)).body;
+  v = await all(L);
+  assert.strictEqual(car(v, runner).state, 'OUT');
+  assert.strictEqual(q.faults[0].out, runner, '자리에 없어도 이름 준 CAR가 OUT (지금 달리던 CAR가 아니라)');
+});

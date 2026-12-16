@@ -61,6 +61,7 @@
     cars.forEach((c) => { count[c.state] = (count[c.state] || 0) + 1; });
     count.stopped = cars.filter((c) => c.stopped_at).length;
     count.due = cars.filter((c) => c.state === 'WAIT' && c.left72 != null && c.left72 <= 0).length;
+    count.attn = cars.filter((c) => c.attention && c.state !== 'OUT').length;
     const trackOfComp = new Map(raw.tracks.map((t) => [t.component, t]));
     const comps = raw.components.map((p) => ({ ...p, track: trackOfComp.get(p.name) || null,
       quarLeft: p.quarantine_until ? new Date(p.quarantine_until).getTime() - now : 0 }));

@@ -181,6 +181,19 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     for (let i = 0; i < 8; i++) await C3.tick(2, 1000);
     v = await all();
     ok(v.cars.find((c) => c.name === runner.name).check.result === 'NO_LEMON', '레몬이 없으면 NO_LEMON (사러 가기는 [미처리])');
+
+    console.log('--- 워커 (로그인 화면 파란 창)');
+    const c4 = v.cars.find((c) => c.name === 'c4');
+    const W2logs = [], W2 = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), W2logs);
+    W2.doLua('G.current = { id = ' + c4.violet_id + ', name = "1-1-D" }');
+    await W2.tick(1, 1000);   // 로그인 화면
+    ok(W2.call('__bluebox', ['ZZTEST notice: account locked'], 1) === null, '파란 창은 누르지 않아요 (nil)');
+    let t2 = false; for (let i = 0; i < 40 && !t2; i++) { await W2.tick(1, 1000); t2 = W2.get('__terminated') === true; }
+    v = await all();
+    const a4 = v.cars.find((c) => c.name === 'c4');
+    ok(a4.attention && /ZZTEST/.test(a4.attention.why) && v.boxes[0].text.includes('ZZTEST'), 'VCW: 확인 필요 + 파란 창 문구 기록');
+    ok(t2, '서버가 멈추라고 해서 게임을 끔 (로그인 되풀이 안 함)');
+    ok(!W2logs.some((l) => l.startsWith('E ')), '워커 오류 없음');
   } catch (e) { console.log('FAIL exception', e); fails++; }
   finally { srv.kill(); }
   console.log(fails ? fails + ' FAILED' : 'ALL OK');

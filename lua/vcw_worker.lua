@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Worker",
-    version = "0.1.0",
+    version = "0.2.0",
     author = "VCW",
-    description = "VCW 워커 (육성 프로필에 스피어맨과 함께): 레벨 · 맵 · 채널 · 메소를 VCW에 보내고, 차례가 끝났거나 NEW가 15를 찍어 서버가 멈추라고 하면 게임을 꺼요. 캐릭터를 움직이거나 로그인 · 생성하지 않아요.",
+    description = "VCW 워커 (육성 프로필에 스피어맨과 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구를 VCW에 보내고, 차례가 끝났거나 NEW가 15를 찍었거나 확인 필요 · 격리라서 서버가 멈추라고 하면 게임을 꺼요. 캐릭터를 움직이거나 로그인 · 생성하지 않고, 파란 창도 누르지 않아요 (읽기만).",
     load = true,
 }
 
@@ -12,7 +12,8 @@ local TOKEN    = ""            -- 루아 토큰 (리포에는 비워 둠, 형 PC
 local EVERY_MS = 15000         -- 보고 간격
 local STOP_AFTER = 2           -- 멈추라는 답이 이만큼 이어지면 끔 (한 번의 엇갈림으로 끄지 않게)
 -- ================================================================
--- 보내는 것: 이 게임의 Violet 게임 프로필 id, 단계, 레벨, 맵 id, 채널, 메소, 캐릭터 이름. 계정 · 비번은 보내지 않아요.
+-- 보내는 것: 이 게임의 Violet 게임 프로필 id, 단계, 레벨, 맵 id, 채널, 메소, 캐릭터 이름, 로그인 화면 파란 창 문구. 계정 · 비번은 보내지 않아요.
+-- 형 (2026-12-17): 계정이 정지되면 로그인 화면에 파란 창이 떠요 → 문구를 VCW로 보내면 서버가 격리 문구와 맞춰 격리하거나 "확인 필요"로 둬요.
 
 local json = {}
 do
@@ -98,13 +99,15 @@ do
     json.decode = function(s) return (parse(s, 1)) end
 end
 
-local st = { next_at = 0, busy = false, stops = 0, warned = {} }
+local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil }
 local function now() return core.get_system_time().epoch end
 local function log(m) core.log("[VCW 워커] " .. m) end
 local function warn_once(k, m) if not st.warned[k] then st.warned[k] = true; core.log_warning("[VCW 워커] " .. m) end end
 
 local function report(stage, me)
     local b = { profile_id = me.id, v = plugin.version, stage = stage == core.stage.FIELD and "field" or stage == core.stage.LOGIN and "login" or "other" }
+    local box = st.box
+    if box then b.box = box end
     if stage == core.stage.FIELD then
         local p = core.object_manager.get_local_player()
         if p and p:is_valid() then
@@ -119,6 +122,7 @@ local function report(stage, me)
         st.busy = false
         if resp.status ~= 200 then return warn_once("http" .. tostring(resp.status), "서버 답 " .. tostring(resp.status) .. " " .. string.sub(tostring(resp.body), 1, 100)) end
         st.warned = {}
+        if box and st.box == box then st.box = nil end   -- 보낸 파란 창은 지워요 (실패하면 다음에 다시)
         local ok, data = pcall(json.decode, resp.body)
         if not ok or type(data) ~= "table" then return core.log_error("[VCW 워커] 서버 답을 못 읽었어요") end
         if data.cmd == "stop" then
@@ -135,8 +139,19 @@ local function report(stage, me)
     end)
 end
 
+-- 로그인 화면(필드 밖)의 파란 창 문구만 기억해서 보내요. 누르지 않고 그대로 둬요 (nil = 다른 스크립트 · Violet이 하던 대로)
+function on_dialog(dialog)
+    if dialog and dialog.kind == "bluebox" and st.stage ~= core.stage.FIELD and type(dialog.text) == "string" and dialog.text ~= "" then
+        st.box = string.sub(dialog.text, 1, 300)
+        st.next_at = 0
+        log("로그인 화면 파란 창을 VCW로 보내요")
+    end
+    return nil
+end
+
 function on_tick(stage)
     local t = now()
+    st.stage = stage
     if st.busy or t < st.next_at then return end
     st.next_at = t + EVERY_MS
     if TOKEN == "" then return warn_once("cfg", "CONFIG의 TOKEN을 넣어 주세요") end
