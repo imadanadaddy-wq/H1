@@ -100,7 +100,9 @@ const find = (c, name) => db[c].find((r) => r.name === name);
 const need = (c, name, what) => { const r = find(c, name); if (!r) throw new Bad('없는 ' + what + ': ' + name, 404); return r; };
 // 최근 일 (형 2026-12-17: 일어나서 밤사이 일을 한눈에): 켜기 · 끄기 · 15 · 확인 필요 · 격리 · 타워 끊김. 계정 이메일은 가려서
 let evTimer = null;
-const who = (c) => (c ? labelOf(c) || (String(c.name).includes('@') ? mask(c.name) : c.name) : '?');
+// 최근 일 등에 쓰는 CAR 이름 (형 2026-12-17: Violet 프로필 이름으로): 자리 이름표(1-1-A) → Violet 프로필 이름 → 서버 이름(P번호). 이메일은 가려요
+const pnameOf = (c) => { const p = violetSnap && c.violet_id != null ? violetSnap.profiles.find((x) => x.id === c.violet_id) : null; return p && p.name ? p.name : null; };
+const who = (c) => { if (!c) return '?'; const n = labelOf(c) || pnameOf(c) || c.name; return String(n).includes('@') ? mask(n) : n; };
 function ev(kind, text, now = Date.now()) {
   db.events.unshift({ at: iso(now), kind, text: str(text, 200) });
   if (db.events.length > 1000) db.events.length = 1000;
@@ -123,7 +125,9 @@ function freeComponents(now = Date.now()) {
   return db.components.filter((p) => !trackOfComp(p.name) && !quarantined(p, now))
     .sort((a, b) => (a.b_mark ? 1 : 0) - (b.b_mark ? 1 : 0) || ms(a.made_at) - ms(b.made_at) || a.name.localeCompare(b.name));
 }
-const bMark = (t) => { const d = new Date(t); return 'B-' + (d.getUTCMonth() + 1) + '.' + d.getUTCDate(); };   // 형: B-12.16 (연도 없음)
+// 형 2026-12-17: 화면 · 기록에 보이는 시간은 한국 시간 (시간표 계산은 UTC 하루 그대로)
+const KST_MS = 9 * 3600 * 1000, kst = (t) => new Date(new Date(t).getTime() + KST_MS);
+const bMark = (t) => { const d = kst(t); return 'B-' + (d.getUTCMonth() + 1) + '.' + d.getUTCDate(); };   // 형: B-12.16 (연도 없음, 한국 날짜)
 function nextSlot(pc) { const used = new Set(db.tracks.filter((t) => t.pc === pc).map((t) => t.slot)); let n = 1; while (used.has(n)) n++; return n; }
 function nextTrackName() { let n = 1; const used = new Set(db.tracks.map((t) => t.name)); while (used.has('T' + n)) n++; return 'T' + n; }
 // 형 (2026-12-16): Violet 프로필 이름 = 자리 코드. TRACK 코드 + 그 TRACK에 들어온 순서 글자 (A~D 다음에 들어오면 E, F …)
@@ -906,7 +910,7 @@ init();
 backupDaily();
 setInterval(() => backupDaily(), 3600 * 1000).unref();
 // 타워가 2분 넘게 연락이 없으면 최근 일에 한 번 남겨요 (다시 오면 "다시 연락")
-setInterval(() => { const now = Date.now(); for (const p of db.pcs) if (p.tower_at && !p.tower_lost && now - ms(p.tower_at) > 120000) { p.tower_lost = true; ev('tower', 'PC ' + p.no + ' 타워 연락 끊김 (마지막 ' + p.tower_at.slice(11, 16) + ' UTC)', now); save('pcs'); } }, 60000).unref();
+setInterval(() => { const now = Date.now(); for (const p of db.pcs) if (p.tower_at && !p.tower_lost && now - ms(p.tower_at) > 120000) { p.tower_lost = true; ev('tower', 'PC ' + p.no + ' 타워 연락 끊김 (마지막 ' + kst(p.tower_at).toISOString().slice(11, 16) + ')', now); save('pcs'); } }, 60000).unref();
 http.createServer((req, res) => {
   try {
     let url;

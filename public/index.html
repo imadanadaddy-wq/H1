@@ -184,7 +184,7 @@ html, body { margin: 0; background: #0F1318; }
       <button class="tab" role="tab" data-tab="fault" aria-selected="false">고장<small>허가</small></button>
       <button class="tab" role="tab" data-tab="dl" aria-selected="false">DOWNLOAD<small>받기</small></button>
     </nav>
-    <span class="utc" id="utc-clock" title="TRACK 기준 시간 UTC+0">UTC --:--</span>
+    <span class="utc" id="utc-clock" title="한국 시간 (TRACK 하루 계산은 UTC 0시 = 한국 9시)">한국 --:--</span>
     <button class="btn sm" id="logout-btn" type="button">나가기</button>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
@@ -216,10 +216,10 @@ html, body { margin: 0; background: #0F1318; }
       <p class="sub">NEW → WAIT(15 찍고 72시간) → RUN / HOLD → FINISH → R.FINISH, 또는 KEEP GOING(36까지). 칸을 누르면 CAR 탭에서 그 상태만 보여요.</p>
       <div class="kpis" id="main-kpis" style="margin-top:12px"></div>
     </div>
-    <div class="head"><h2>PC · TRACK</h2><span class="sub">초록 테두리 = 지금 그 자리 CAR가 달리는 차례 (UTC 시간표 기준)</span></div>
+    <div class="head"><h2>PC · TRACK</h2><span class="sub">초록 테두리 = 지금 그 자리 CAR가 달리는 차례 (시간은 모두 한국 시간)</span></div>
     <div class="pcs" id="main-pcs" data-live></div>
     <div class="card">
-      <div class="head"><h2>최근 일</h2><span class="sub">켜기 · 끄기 · 스스로 꺼짐 · 15 · 확인 필요 · 격리 · 타워 끊김 (UTC, 새것이 위)</span></div>
+      <div class="head"><h2>최근 일</h2><span class="sub">켜기 · 끄기 · 스스로 꺼짐 · 15 · 확인 필요 · 격리 · 타워 끊김 (한국 시간, 새것이 위)</span></div>
       <div id="main-events" data-live style="margin-top:10px;max-height:340px;overflow:auto"></div>
     </div>
     <div class="card">
@@ -243,9 +243,9 @@ html, body { margin: 0; background: #0F1318; }
       </div>
       <div class="card">
         <h2>하루 시작</h2>
-        <p class="sub">육성 · 체크 프로필 = Violet 설정 프로필 이름 (타워가 게임 프로필에 붙이고, 체크 때 바꿔 켜요). TRACK의 하루는 UTC 이 시각부터 24시간. CAR 넷의 러닝은 각각 5:30~6:30 랜덤, 합은 늘 24시간. TRACK마다 시작이 ±30분 흔들리고, 한 PC에서 같은 5분에 교대 시작이 15개 넘게 몰리지 않게 밀어요 (예전 규칙 그대로).</p>
+        <p class="sub">육성 · 체크 프로필 = Violet 설정 프로필 이름 (타워가 게임 프로필에 붙이고, 체크 때 바꿔 켜요). TRACK의 하루는 이 시각(한국 시간)부터 24시간. CAR 넷의 러닝은 각각 5:30~6:30 랜덤, 합은 늘 24시간. TRACK마다 시작이 ±30분 흔들리고, 한 PC에서 같은 5분에 교대 시작이 15개 넘게 몰리지 않게 밀어요 (예전 규칙 그대로).</p>
         <form id="terms-form" class="row" style="margin-top:12px">
-          <label class="sub">UTC <select class="input sm" name="start" id="terms-start"></select> 시</label>
+          <label class="sub">한국 <select class="input sm" name="start" id="terms-start"></select> 시</label>
           <label class="sub">육성 프로필 <input class="input" name="grow" id="terms-grow" style="width:120px"></label>
           <label class="sub">체크 프로필 <input class="input" name="check" id="terms-check" style="width:120px"></label>
           <button class="btn" type="submit">저장</button>
@@ -319,7 +319,7 @@ html, body { margin: 0; background: #0F1318; }
       <p class="sub" style="margin-top:8px">레벨을 15 이상으로 넣으면 NEW는 WAIT(그 TRACK의 먼저 찍은 4개) 또는 SPARE가 되고, 그 자리는 쉬고 있는 NEW가 이어받아요. RUN · HOLD는 체크 프로필이 보낼 결과를 손으로 넣는 자리예요.</p>
       <div class="tablewrap" style="margin-top:10px">
         <table>
-          <thead><tr><th><input type="checkbox" id="car-all"></th><th>CAR</th><th>상태</th><th>레벨</th><th>TRACK</th><th>오늘 러닝 (UTC)</th><th>72시간</th><th>HOLD</th><th>RUN 확인</th><th>Violet</th><th>메모</th></tr></thead>
+          <thead><tr><th><input type="checkbox" id="car-all"></th><th>CAR</th><th>상태</th><th>레벨</th><th>TRACK</th><th>오늘 러닝 (한국)</th><th>72시간</th><th>HOLD</th><th>RUN 확인</th><th>Violet</th><th>메모</th></tr></thead>
           <tbody id="car-rows" data-live></tbody>
         </table>
       </div>
@@ -381,7 +381,7 @@ html, body { margin: 0; background: #0F1318; }
     </div>
     <div class="tablewrap">
       <table>
-        <thead><tr><th><input type="checkbox" id="comp-all"></th><th>COMPONENTS</th><th>지금</th><th>B 표시</th><th>격리 남음</th><th>등급</th><th>로그인 값</th><th>넣은 때 (UTC)</th><th></th></tr></thead>
+        <thead><tr><th><input type="checkbox" id="comp-all"></th><th>COMPONENTS</th><th>지금</th><th>B 표시</th><th>격리 남음</th><th>등급</th><th>로그인 값</th><th>넣은 때 (한국)</th><th></th></tr></thead>
         <tbody id="comp-rows" data-live></tbody>
       </table>
     </div>
@@ -441,7 +441,7 @@ html, body { margin: 0; background: #0F1318; }
     </div>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>때 (UTC)</th><th>TRACK</th><th>COMPONENTS</th><th>B 표시</th><th>영구 격리</th><th>허가 대기</th><th>새 CAR</th><th>새 COMPONENTS</th><th>이유</th></tr></thead>
+        <thead><tr><th>때 (한국)</th><th>TRACK</th><th>COMPONENTS</th><th>B 표시</th><th>영구 격리</th><th>허가 대기</th><th>새 CAR</th><th>새 COMPONENTS</th><th>이유</th></tr></thead>
         <tbody id="fault-rows"></tbody>
       </table>
     </div>
@@ -484,15 +484,18 @@ function pill(state) { const p = el('span', 'st', S.LABEL[state] || state); p.st
 function btn(text, cls, on) { const b = el('button', 'btn sm' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.addEventListener('click', on); return b; }
 function fill(sel, opts) { const was = sel.value; sel.replaceChildren(...opts.map(([v, t]) => new Option(t, v))); if (opts.some(([v]) => String(v) === was)) sel.value = was; }
 const left = (ms) => { if (ms == null) return ''; const m = Math.max(0, Math.floor(ms / 60000)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
-const hhmm = (h) => { const m = Math.round((((h % 24) + 24) % 24) * 60); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+// 형 2026-12-17: 화면의 시간은 한국 시간. 시간표는 UTC 하루로 계산하고 보일 때만 +9시간
+const KST_H = 9, KST = KST_H * 3600e3;
+const hhmm = (h) => { const m = Math.round(((((h + KST_H) % 24) + 24) % 24) * 60); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 const dur = (h) => { const m = Math.round(h * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
-const when = (t) => { if (!t) return ''; const d = new Date(t); return (d.getUTCMonth() + 1) + '.' + d.getUTCDate() + ' ' + d.toISOString().slice(11, 16); };
+const when = (t) => { if (!t) return ''; const d = new Date(new Date(t).getTime() + KST); return (d.getUTCMonth() + 1) + '.' + d.getUTCDate() + ' ' + d.toISOString().slice(11, 16); };
 function toast(t, bad) { const e = $('toast'); e.textContent = t; e.classList.toggle('bad', !!bad); e.classList.add('on'); clearTimeout(e._h); e._h = setTimeout(() => e.classList.remove('on'), bad ? 4000 : 2200); }
 async function act(path, body, ok) {
   try { const j = await A.call(path, body); toast(typeof ok === 'function' ? ok(j) : ok || '저장했어요'); return j; }
   catch (e) { toast(e.message, true); return null; }
 }
-const nm = (c) => (c ? c.label || c.name : '');   // 화면에 보이는 CAR 이름: 이름표(1-1-A)가 있으면 그것
+const nm = (c) => (c ? c.label || c.pname || c.name : '');   // 화면에 보이는 CAR 이름 (형 2026-12-17): 자리 이름표(1-1-A) → Violet 프로필 이름 → P번호
+const cn = (n) => { const v = V.view(); return (v && nm(v.carBy.get(n))) || n; };   // 서버가 돌려준 CAR 이름(P번호)을 보이는 이름으로
 const lines = (id) => $(id).value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 const trackOrder = (a, b) => (a.pc == null) - (b.pc == null) || (a.pc || 0) - (b.pc || 0) || (a.slot || 0) - (b.slot || 0);
 
@@ -520,16 +523,17 @@ function bar(v, t) {
   if (!rows.length) { b.append(el('div', 'off', !t.component ? 'COMPONENTS가 없어서 쉬어요' : '달릴 수 있는 CAR가 없어서 쉬어요')); return b; }
   rows.forEach((s) => {
     const c = s.car ? v.carBy.get(s.car) : null;
-    const parts = s.start + s.hours <= 24 ? [[s.start, s.hours]] : [[s.start, 24 - s.start], [0, s.start + s.hours - 24]];
+    const a = (((s.start + KST_H) % 24) + 24) % 24;   // 한국 시간 자리
+    const parts = a + s.hours <= 24 ? [[a, s.hours]] : [[a, 24 - a], [0, a + s.hours - 24]];
     parts.forEach(([x, w]) => {
-      const seg = el('div', 'seg' + (c ? '' : ' gap'), s.seat + ' ' + (c ? c.name : '빈자리'));
+      const seg = el('div', 'seg' + (c ? '' : ' gap'), s.seat + ' ' + (c ? nm(c) : '빈자리'));
       seg.style.left = (x / 24 * 100) + '%'; seg.style.width = (w / 24 * 100) + '%';
       if (c) seg.style.setProperty('--t', COL[c.state]);
-      seg.title = s.seat + ' ' + (c ? c.name + ' (' + c.state + ')' : '빈자리') + ' · ' + hhmm(s.start) + '~' + hhmm(s.end) + ' · ' + dur(s.hours);
+      seg.title = s.seat + ' ' + (c ? nm(c) + ' (' + c.state + ')' : '빈자리') + ' · ' + hhmm(s.start) + '~' + hhmm(s.end) + ' · ' + dur(s.hours);
       b.append(seg);
     });
   });
-  const now = el('i', 'now'); now.style.left = ((v.now % 86400000) / 86400000 * 100) + '%'; b.append(now);
+  const now = el('i', 'now'); now.style.left = (((v.now + KST) % 86400000) / 86400000 * 100) + '%'; b.append(now);
   return b;
 }
 function axis() { const a = el('div', 'axis'); [0, 6, 12, 18, 24].forEach((h) => { const s = el('span', '', String(h)); s.style.left = (h / 24 * 100) + '%'; if (h === 0) s.style.transform = 'none'; if (h === 24) s.style.transform = 'translateX(-100%)'; a.append(s); }); return a; }
@@ -613,7 +617,7 @@ function drawTrack(v) {
   const { raw } = v;
   fill($('build-pc'), raw.pcs.length ? raw.pcs.map((p) => [p.name, 'PC ' + p.name + (p.memo ? ' · ' + p.memo : '')]) : [['', 'PC 없음 (PC 탭에서 넣기)']]);
   $('build-free').textContent = '쉬는 NEW ' + freeNew(v).length + '개 · 쉬는 COMPONENTS ' + freeComps(v).length + '개';
-  fill($('terms-start'), Array.from({ length: 24 }, (_, h) => [String(h), String(h)]));
+  fill($('terms-start'), Array.from({ length: 24 }, (_, k) => [String((k - KST_H + 24) % 24), String(k)]));
   if (document.activeElement !== $('terms-start')) $('terms-start').value = String(raw.terms.start);
   if (document.activeElement !== $('terms-grow')) $('terms-grow').value = raw.profiles.grow;
   if (document.activeElement !== $('terms-check')) $('terms-check').value = raw.profiles.check;
@@ -639,7 +643,7 @@ function drawTrack(v) {
     t.cars.forEach((n, i) => {
       const c = n ? v.carBy.get(n) : null, s = v.sched.find((x) => x.track === t.name && x.seat === S.SEATS[i]);
       const sel = el('select', 'input sm'); fill(sel, seatable(v, n)); sel.value = n || '';
-      sel.addEventListener('change', () => act('tracks/seat', { track: t.name, seat: S.SEATS[i], car: sel.value }, (j) => t.code + '-' + j.seat + ' ← ' + (j.car || '빈자리')));
+      sel.addEventListener('change', () => act('tracks/seat', { track: t.name, seat: S.SEATS[i], car: sel.value }, (j) => t.code + '-' + j.seat + ' ← ' + (j.car ? cn(j.car) : '빈자리')));
       const info = el('span');
       if (c) { info.append(pill(c.state), el('span', 'sub', ' ' + (c.level || 0))); if (c.stopped_at) info.append(el('span', 'flag bad', '허가 대기')); if (c.attention && c.state !== 'OUT') info.append(el('span', 'flag bad', '확인 필요')); }
       g.append(el('b', '', S.SEATS[i]), el('span', 'when', s ? hhmm(s.start) + '~' + hhmm(s.end) : '—'), sel, info);
@@ -660,7 +664,7 @@ function drawCars(v) {
   fill($('car-to'), S.STATES.map((s) => [s, s + (S.LABEL[s] ? ' · ' + S.LABEL[s] : '')]));
   const f = ui.filter, q = ui.search.toLowerCase();
   let rows = v.cars.filter((c) => !f || (f === 'attn' ? !!c.attention && c.state !== 'OUT' : f === 'stopped' ? !!c.stopped_at : f === 'due' ? c.state === 'WAIT' && c.left72 != null && c.left72 <= 0 : c.state === f));
-  if (q) rows = rows.filter((c) => c.name.toLowerCase().includes(q) || (c.label || '').toLowerCase().includes(q) || (c.track && (c.track.code + '-' + c.seat).toLowerCase().includes(q)));
+  if (q) rows = rows.filter((c) => c.name.toLowerCase().includes(q) || (c.label || '').toLowerCase().includes(q) || (c.pname || '').toLowerCase().includes(q) || (c.track && (c.track.code + '-' + c.seat).toLowerCase().includes(q)));
   rows.sort((a, b) => S.STATES.indexOf(a.state) - S.STATES.indexOf(b.state) || String(a.made_at).localeCompare(String(b.made_at)) || a.name.localeCompare(b.name));
   $('car-picked').textContent = ui.picked.size + '개 고름';
   if (!rows.length) return $('car-rows').replaceChildren(emptyRow(11, v.cars.length ? '조건에 맞는 CAR가 없어요' : 'CAR가 아직 없어요. 위에 붙여 넣어 주세요.'));
@@ -668,20 +672,20 @@ function drawCars(v) {
     const cb = el('input'); cb.type = 'checkbox'; cb.checked = ui.picked.has(c.name);
     cb.addEventListener('change', () => { if (cb.checked) ui.picked.add(c.name); else ui.picked.delete(c.name); $('car-picked').textContent = ui.picked.size + '개 고름'; });
     const lv = el('input', 'input lv'); lv.type = 'number'; lv.min = 0; lv.max = 300; lv.value = c.level || 0;
-    lv.addEventListener('change', () => act('cars/level', { name: c.name, level: lv.value }, (j) => c.name + ' 레벨 ' + j.level + (j.state !== c.state ? ' → ' + j.state + (j.track ? ', ' + j.track + ' 자리는 ' + (j.replaced_by || '비었어요 (쉬는 NEW 없음)') : '') : '')));
+    lv.addEventListener('change', () => act('cars/level', { name: c.name, level: lv.value }, (j) => nm(c) + ' 레벨 ' + j.level + (j.state !== c.state ? ' → ' + j.state + (j.track ? ', ' + j.track + ' 자리는 ' + (j.replaced_by ? cn(j.replaced_by) : '비었어요 (쉬는 NEW 없음)') : '') : '')));
     const seat = c.track ? [c.now ? el('i', 'dot') : '', c.track.code + '-' + c.seat] : '—';
     let w72 = '';
     if (c.left72 != null && ['WAIT', 'SPARE'].includes(c.state)) w72 = c.left72 > 0 ? left(c.left72) + ' 남음' : (c.state === 'WAIT' ? el('span', 'warn', '확인 차례') : '72시간 지남');
     else if (c.at15) w72 = el('span', 'muted', '15: ' + when(c.at15));
     const hold = c.state === 'HOLD' && c.holdLeft != null ? (c.holdLeft > 0 ? left(c.holdLeft) + ' 남음' : el('span', 'warn', '다시 확인')) : '';
-    const chk = CHECKABLE.includes(c.state) ? [btn(c.check_req ? '체크 대기' : '체크', '', () => { if (c.check_req) { if (confirm(c.name + ' 체크 요청을 거둘까요?')) act('cars/retry', { names: [c.name], what: 'check' }, '거뒀어요'); } else if (confirm(c.name + '를 체크 프로필로 켤까요?\n같은 COMPONENTS로 다른 CAR가 달리는 중이면 심장이 겹쳐요.')) act('cars/checkrun', { names: [c.name] }, '다음 타워 연락 때 켜요'); }), btn('RUN', '', () => act('cars/check', { name: c.name, result: 'RUN' }, c.name + ' → RUN')),
-      btn('HOLD', '', () => { const t = prompt(c.name + ': 파란 창의 남은 시간 (예: 167:48:04)'); if (t) act('cars/check', { name: c.name, result: 'HOLD', left: t }, c.name + ' → HOLD'); })] : '';
+    const chk = CHECKABLE.includes(c.state) ? [btn(c.check_req ? '체크 대기' : '체크', '', () => { if (c.check_req) { if (confirm(nm(c) + ' 체크 요청을 거둘까요?')) act('cars/retry', { names: [c.name], what: 'check' }, '거뒀어요'); } else if (confirm(nm(c) + '를 체크 프로필로 켤까요?\n같은 COMPONENTS로 다른 CAR가 달리는 중이면 심장이 겹쳐요.')) act('cars/checkrun', { names: [c.name] }, '다음 타워 연락 때 켜요'); }), btn('RUN', '', () => act('cars/check', { name: c.name, result: 'RUN' }, nm(c) + ' → RUN')),
+      btn('HOLD', '', () => { const t = prompt(nm(c) + ': 파란 창의 남은 시간 (예: 167:48:04)'); if (t) act('cars/check', { name: c.name, result: 'HOLD', left: t }, nm(c) + ' → HOLD'); })] : '';
     const memo = el('span');
     if (c.stopped_at) memo.append(el('span', 'flag bad', '허가 대기'), el('span', 'sub', ' ' + (c.stopped_why || '')));
     if (c.state === 'OUT' && c.out_at) memo.append(el('span', 'sub', '격리 ' + when(c.out_at)));
     if (c.checked_at) memo.append(el('span', 'sub', ' 확인 ' + when(c.checked_at)));
     if (!c.has_secret) memo.append(el('span', 'flag', '비밀값 없음'));
-    const nameCell = el('span'); nameCell.append(el('b', '', nm(c))); if (c.label && c.label !== c.name) nameCell.append(el('span', 'sub', ' ' + c.name));
+    const nameCell = el('b', '', nm(c));
     return tr([td(cb), td(nameCell), td(pill(c.state)), td(lv), td(seat), td(c.shift ? hhmm(c.shift.start) + '~' + hhmm(c.shift.end) + ' (' + dur(c.shift.hours) + ')' : ''), td(w72), td(hold), td(chk), td(violet(c, v.now)), td(memo)]);
   }));
 }
@@ -739,7 +743,7 @@ function drawViolet(v) {
   $('mk-line').textContent = 'CAR ' + v.cars.length + ' · 프로필 있음 ' + have + ' · 남음 ' + wait.length + ' · 안 됨 ' + err.length + ' · 이번 1시간 ' + cr.hour + '/' + cr.cap
     + (cr.hour >= cr.cap && cr.next_at ? ' · 다음 ' + when(cr.next_at) : '') + (wait.length > cr.cap ? ' · 다 만드는 데 약 ' + Math.ceil(wait.length / cr.cap) + '시간' : '');
   $('mk-errs').replaceChildren(...(err.length ? err.slice(0, 100).map((c) => { const r = el('div', 'row'); r.style.marginBottom = '6px';
-    r.append(el('b', '', c.name), el('span', 'bad', c.make.error || ''), btn('다시', '', () => act('cars/retry', { names: [c.name], what: 'make' }, '다음 타워 연락 때 다시 만들어요'))); return r; }) : [el('p', 'sub', '안 된 것 없음')]));
+    r.append(el('b', '', nm(c)), el('span', 'bad', c.make.error || ''), btn('다시', '', () => act('cars/retry', { names: [c.name], what: 'make' }, '다음 타워 연락 때 다시 만들어요'))); return r; }) : [el('p', 'sub', '안 된 것 없음')]));
 }
 
 /* ---------- RACER 자동 ---------- */
@@ -820,7 +824,7 @@ function drawFaults(v) {
   fill($('fault-car'), [['', run && run.car ? '시간표대로 (' + ln(run.car) + ')' : '시간표대로'], ...(t ? t.cars.filter(Boolean).map((n) => [n, ln(n)]) : [])]);
   const stopped = v.cars.filter((c) => c.stopped_at);
   if (!stopped.length) $('stopped-list').replaceChildren(el('p', 'sub', '허가 대기 CAR가 없어요'));
-  else $('stopped-list').replaceChildren(...stopped.map((c) => { const r = el('div', 'row'); r.style.marginBottom = '6px'; r.append(pill(c.state), el('b', '', nm(c)), el('span', 'sub', (c.stopped_why || '') + ' · ' + when(c.stopped_at)), btn('허가', '', () => act('cars/permit', { names: [c.name] }, c.name + ' 허가했어요'))); return r; }));
+  else $('stopped-list').replaceChildren(...stopped.map((c) => { const r = el('div', 'row'); r.style.marginBottom = '6px'; r.append(pill(c.state), el('b', '', nm(c)), el('span', 'sub', (c.stopped_why || '') + ' · ' + when(c.stopped_at)), btn('허가', '', () => act('cars/permit', { names: [c.name] }, nm(c) + ' 허가했어요'))); return r; }));
   const attn = v.cars.filter((c) => c.attention && c.state !== 'OUT');
   $('attn-line').textContent = attn.length ? attn.length + '개' : '';
   $('attn-list').replaceChildren(...(attn.length ? attn.map((c) => { const r = el('div', 'row'); r.style.marginBottom = '6px';
@@ -828,7 +832,7 @@ function drawFaults(v) {
   if (document.activeElement !== $('qwords')) $('qwords').value = (raw.qwords || []).join('\n');
   $('qwords-line').textContent = (raw.qwords || []).length ? '문구 ' + raw.qwords.length + '개' : '문구 없음 (전부 확인 필요로)';
   const bx = raw.boxes || [];
-  $('box-list').replaceChildren(...(bx.length ? bx.map((b) => { const d = el('div'); d.style.marginBottom = '6px'; d.append(el('span', 'sub', when(b.at) + ' · ' + (b.label || b.car) + ' '), el('span', '', b.text)); return d; }) : [el('p', 'sub', '아직 로그인 파란 창 기록이 없어요 (워커 0.2.0부터)')]));
+  $('box-list').replaceChildren(...(bx.length ? bx.map((b) => { const d = el('div'); d.style.marginBottom = '6px'; d.append(el('span', 'sub', when(b.at) + ' · ' + (b.label || ln(b.car)) + ' '), el('span', '', b.text)); return d; }) : [el('p', 'sub', '아직 로그인 파란 창 기록이 없어요 (워커 0.2.0부터)')]));
   const fs = raw.faults || [];
   if (!fs.length) return $('fault-rows').replaceChildren(emptyRow(9, '고장 기록이 없어요'));
   $('fault-rows').replaceChildren(...fs.map((f) => tr([td(when(f.at)), td(f.track || ''), td(f.component || ''), td(f.b_mark || ''), td(f.out ? el('span', 'bad', ln(f.out)) : ''), td(f.stopped.map(ln).join(', ')), td(f.new_cars.map(ln).join(', ')), td(f.new_component || el('span', 'muted', '없음')), td(f.why || '')])));
@@ -856,7 +860,7 @@ $('car-add').addEventListener('click', async () => { const ls = lines('car-paste
 $('comp-add').addEventListener('click', async () => { const ls = lines('comp-paste'); if (!ls.length) return; if (await act('components/upsert', { rows: ls.map((line) => ({ line })) }, (j) => '새 COMPONENTS ' + j.added + '개' + (j.changed ? ', 고침 ' + j.changed + '개' : ''))) $('comp-paste').value = ''; });
 $('pc-form').addEventListener('submit', async (ev) => { ev.preventDefault(); const f = ev.target.elements; if (await act('pcs/upsert', { rows: [{ no: f.no.value, memo: f.memo.value }] }, 'PC ' + f.no.value + ' 저장')) ev.target.reset(); });
 $('build-form').addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target.elements; act('tracks/build', { pc: f.pc.value, count: f.count.value }, (j) => (j.made.length ? 'TRACK ' + j.made.join(', ') + ' 만들었어요' : '못 만들었어요') + (j.short ? ' · ' + j.short : '')); });
-$('terms-form').addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target.elements; act('terms/set', { start: Number(f.start.value), grow: f.grow.value.trim(), check: f.check.value.trim() }, (j) => '저장: UTC ' + j.terms.start + '시 · ' + j.profiles.grow + ' · ' + j.profiles.check); });
+$('terms-form').addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target.elements; act('terms/set', { start: Number(f.start.value), grow: f.grow.value.trim(), check: f.check.value.trim() }, (j) => '저장: 한국 ' + ((j.terms.start + KST_H) % 24) + '시 · ' + j.profiles.grow + ' · ' + j.profiles.check); });
 $('fault-track').addEventListener('change', () => { const v = V.view(); if (v) drawFaults(v); });
 $('fault-form').addEventListener('submit', (ev) => {
   ev.preventDefault(); const f = ev.target.elements; if (!f.track.value) return;
@@ -919,7 +923,7 @@ $('login-form').addEventListener('submit', async (ev) => {
   try { await A.login(t); ev.target.reset(); $('login-msg').textContent = ''; } catch (e) { $('login-msg').textContent = e.message; }
 });
 $('logout-btn').addEventListener('click', () => A.logout());
-(() => { const e = $('utc-clock'); const tick = () => { e.textContent = 'UTC ' + new Date().toISOString().slice(11, 19); }; tick(); setInterval(tick, 1000); })();
+(() => { const e = $('utc-clock'); const tick = () => { e.textContent = '한국 ' + new Date(Date.now() + KST).toISOString().slice(11, 19); }; tick(); setInterval(tick, 1000); })();
 /* DOWNLOAD: 「전체 받기」는 직접 받기(같은 서버) 항목만 차례로 */
 $('dl-all').addEventListener('click', () => {
   document.querySelectorAll('#dl a.dl-host').forEach((a, i) => setTimeout(() => { const l = document.createElement('a'); l.href = a.getAttribute('href'); l.setAttribute('download', ''); document.body.appendChild(l); l.click(); l.remove(); }, i * 500));

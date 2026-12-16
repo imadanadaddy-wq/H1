@@ -49,11 +49,12 @@
     const sched = raw.schedule || [];
     const runningNow = new Map();
     raw.tracks.forEach((t) => { const c = S.current(sched, t.name, now); if (c && c.car) runningNow.set(t.name, c); });
+    const pn = new Map(raw.violet && raw.violet.profiles ? raw.violet.profiles.map((p) => [p.id, p.name]) : []);   // Violet 프로필 이름 (화면에 보이는 CAR 이름)
     const cars = raw.cars.map((c) => {
       const s = seatBy.get(c.name);
       const end72 = c.at15 ? new Date(c.at15).getTime() + S.WAIT_MS : null;
       const shift = sched.find((x) => x.car === c.name) || null;
-      return { ...c, track: s ? s.track : null, seat: s ? s.seat : null, end72, left72: end72 ? end72 - now : null,
+      return { ...c, pname: c.violet_id != null ? pn.get(c.violet_id) || null : null, track: s ? s.track : null, seat: s ? s.seat : null, end72, left72: end72 ? end72 - now : null,
         holdLeft: c.hold_until ? new Date(c.hold_until).getTime() - now : null, shift,
         now: !!(s && runningNow.get(s.track.name) && runningNow.get(s.track.name).car === c.name) };
     });
