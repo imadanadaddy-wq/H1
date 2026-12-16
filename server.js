@@ -575,12 +575,16 @@ function importViolet(what, now = Date.now()) {
 }
 
 /* ---------- 지우기 ---------- */
-function remove(col, list) {
+// skip = 여러 개를 한꺼번에 지울 때 TRACK에 있는 것은 남기고 나머지만 (형 2026-12-17: 고르기 · 전체 지우기)
+function remove(col, list, skip = false) {
   const gone = new Set(names(list));
-  for (const n of gone) {
-    if (col === 'cars' && seatOf(n)) throw new Bad('CAR ' + n + '는 ' + code(seatOf(n).track) + '에 있어요. 먼저 자리를 비워 주세요', 409);
-    if (col === 'components' && trackOfComp(n)) throw new Bad('COMPONENTS ' + n + '는 ' + code(trackOfComp(n)) + '에 있어요', 409);
+  let kept = 0;
+  for (const n of [...gone]) {
+    let why = null;
+    if (col === 'cars' && seatOf(n)) why = 'CAR ' + n + '는 ' + code(seatOf(n).track) + '에 있어요. 먼저 자리를 비워 주세요';
+    if (col === 'components' && trackOfComp(n)) why = 'COMPONENTS ' + n + '는 ' + code(trackOfComp(n)) + '에 있어요';
     if (col === 'pcs' && db.tracks.some((t) => String(t.pc) === n)) throw new Bad('PC ' + n + '에 TRACK이 있어요. 먼저 옮기거나 지워 주세요', 409);
+    if (why) { if (!skip) throw new Bad(why, 409); gone.delete(n); kept++; }
   }
   const before = db[col].length;
   if (col === 'tracks') {   // 지운 TRACK의 이름표는 떼요 (같은 이름의 새 TRACK이 생겨도 이름이 겹치지 않게)
@@ -590,7 +594,7 @@ function remove(col, list) {
   }
   db[col] = db[col].filter((r) => !gone.has(r.name) && !(col === 'tracks' && gone.has(code(r))));
   save(col);
-  return { ok: true, removed: before - db[col].length };
+  return { ok: true, removed: before - db[col].length, kept };
 }
 
 /* ---------- 보기 ---------- */
@@ -653,13 +657,13 @@ const ACTIONS = {
   'pcs/upsert': (b) => upsertPcs(b.rows),
   'pcs/delete': (b) => remove('pcs', b.names),
   'cars/upsert': (b) => upsertCars(b.rows),
-  'cars/delete': (b) => remove('cars', b.names),
+  'cars/delete': (b) => remove('cars', b.names, !!b.skip),
   'cars/state': (b) => setState(b.names, str(b.state, 20)),
   'cars/level': (b) => reachLevel(str(b.name, 200), b.level),
   'cars/check': (b) => checkResult(str(b.name, 200), str(b.result, 10), b.left),
   'cars/permit': (b) => permit(b.names),
   'components/upsert': (b) => upsertComponents(b.rows),
-  'components/delete': (b) => remove('components', b.names),
+  'components/delete': (b) => remove('components', b.names, !!b.skip),
   'tracks/build': (b) => buildTracks(b.pc, b.count),
   'tracks/edit': (b) => editTrack(b),
   'tracks/seat': (b) => seat(b.track, b.seat, b.car),

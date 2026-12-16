@@ -159,6 +159,17 @@ test('고장: 달리던 CAR는 영구 격리, 나머지는 허가 대기, COMPON
     assert.strictEqual((await post('cars/permit', { names: [stopped] })).body.permitted, 1);
   }
   assert.strictEqual((await post('cars/delete', { names: [nt.cars.find(Boolean)] })).status, 409, 'TRACK에 있는 CAR는 못 지워요');
+  { // 고르기 · 전체 지우기: skip이면 TRACK에 있는 것만 남기고 나머지는 지워요
+    const v0 = await all();
+    const inTrack = new Set(v0.tracks.flatMap((t) => t.cars).filter(Boolean)), usedComp = new Set(v0.tracks.map((t) => t.component).filter(Boolean));
+    const free = v0.cars.filter((c) => !inTrack.has(c.name)).length;
+    const r1 = (await post('cars/delete', { names: v0.cars.map((c) => c.name), skip: true })).body;
+    assert.deepStrictEqual([r1.removed, r1.kept], [free, inTrack.size]);
+    const r2 = (await post('components/delete', { names: v0.components.map((p) => p.name), skip: true })).body;
+    assert.deepStrictEqual([r2.removed, r2.kept], [v0.components.length - usedComp.size, usedComp.size]);
+    const v1 = await all();
+    assert.strictEqual(v1.cars.length, inTrack.size); assert.strictEqual(v1.components.length, usedComp.size);
+  }
   assert.strictEqual((await post('pcs/delete', { names: ['1'] })).status, 409, 'TRACK 있는 PC는 못 지워요');
 });
 

@@ -306,6 +306,7 @@ html, body { margin: 0; background: #0F1318; }
           <select class="input sm" id="car-to"></select><button class="btn" id="car-set" type="button">상태 바꾸기</button>
           <button class="btn" id="car-permit" type="button">허가</button>
           <button class="btn danger" id="car-del" type="button">지우기</button>
+          <button class="btn danger" id="car-del-all" type="button">전체 지우기</button>
         </div>
       </div>
     </div>
@@ -368,9 +369,15 @@ html, body { margin: 0; background: #0F1318; }
       <textarea class="input" id="comp-paste" style="margin-top:10px" placeholder="1.2.3.4:8000:id:pw"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn primary" id="comp-add" type="button">넣기</button></div>
     </div>
+    <div class="row" style="margin:12px 0">
+      <span class="sub" id="comp-picked">0개 고름</span>
+      <button class="btn danger" id="comp-del" type="button">고른 것 지우기</button>
+      <button class="btn danger" id="comp-del-all" type="button">전체 지우기</button>
+      <span class="sub">TRACK에서 쓰는 COMPONENTS는 남겨요</span>
+    </div>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>COMPONENTS</th><th>지금</th><th>B 표시</th><th>격리 남음</th><th>등급</th><th>로그인 값</th><th>넣은 때 (UTC)</th><th></th></tr></thead>
+        <thead><tr><th><input type="checkbox" id="comp-all"></th><th>COMPONENTS</th><th>지금</th><th>B 표시</th><th>격리 남음</th><th>등급</th><th>로그인 값</th><th>넣은 때 (UTC)</th><th></th></tr></thead>
         <tbody id="comp-rows" data-live></tbody>
       </table>
     </div>
@@ -447,7 +454,7 @@ const root = document.querySelector('.gd');
 const COL = { NEW: '#6EA0FF', WAIT: '#E3A33B', SPARE: '#C9A36B', RUN: '#3FB950', HOLD: '#F0883E', FINISH: '#A371F7', 'R.FINISH': '#D2A8FF', 'KEEP GOING': '#46BFAE', OUT: '#F05252' };
 const NOTE = { NEW: '15까지 달리는 중', WAIT: '15 찍고 72시간 기다림 (TRACK마다 4개)', SPARE: 'WAIT 4자리에 못 든 15', RUN: '거래 제한 풀림 · 21까지', HOLD: '제한이 남음 (파란 창 시간)',
   FINISH: '21 + 퀘스트 3개', 'R.FINISH': '4개가 함께 퀘스트 1개', 'KEEP GOING': '36까지', OUT: '영구 격리' };
-const ui = { tab: 'main', filter: '', search: '', picked: new Set() };
+const ui = { tab: 'main', filter: '', search: '', picked: new Set(), cpicked: new Set() };
 
 /* ---------- 작은 도우미 ---------- */
 const $ = (id) => document.getElementById(id);
@@ -727,14 +734,18 @@ $('imp-px').addEventListener('click', () => { const n = (V.view().raw.racer || {
 function drawComps(v) {
   const order = new Map(freeComps(v).map((p, i) => [p.name, i + 1]));
   const rows = [...v.comps].sort((a, b) => (order.get(a.name) || 1e9) - (order.get(b.name) || 1e9) || a.name.localeCompare(b.name));
-  if (!rows.length) return $('comp-rows').replaceChildren(emptyRow(8, 'COMPONENTS가 아직 없어요. 위에 붙여 넣어 주세요.'));
+  const have = new Set(rows.map((p) => p.name)); [...ui.cpicked].forEach((n) => { if (!have.has(n)) ui.cpicked.delete(n); });
+  $('comp-picked').textContent = ui.cpicked.size + '개 고름';
+  if (!rows.length) return $('comp-rows').replaceChildren(emptyRow(9, 'COMPONENTS가 아직 없어요. 위에 붙여 넣어 주세요.'));
   $('comp-rows').replaceChildren(...rows.map((p) => {
+    const cb = el('input'); cb.type = 'checkbox'; cb.checked = ui.cpicked.has(p.name);
+    cb.addEventListener('change', () => { if (cb.checked) ui.cpicked.add(p.name); else ui.cpicked.delete(p.name); $('comp-picked').textContent = ui.cpicked.size + '개 고름'; });
     const now = p.track ? p.track.code + ' 에서 씀' : p.quarLeft > 0 ? el('span', 'bad', '격리') : '쉼 · 대체 ' + order.get(p.name) + '번째';
     const acts = el('span');
     if (p.quarLeft > 0) acts.append(btn('격리 풀기', '', () => { if (confirm(p.name + ' 격리를 지금 풀까요? (B 표시는 그대로)')) act('components/upsert', { rows: [{ name: p.name, quarantine_until: null }] }, '격리를 풀었어요'); }));
     if (p.b_mark) acts.append(btn('B 지우기', '', () => { if (confirm(p.name + '의 ' + p.b_mark + ' 표시를 지울까요? 대체 순서가 앞으로 가요.')) act('components/upsert', { rows: [{ name: p.name, b_mark: '' }] }, 'B 표시를 지웠어요'); }));
     acts.append(btn('지우기', 'danger', () => { if (confirm(p.name + '를 지울까요?')) act('components/delete', { names: [p.name] }, '지웠어요'); }));
-    return tr([td(el('b', '', p.name)), td(now), td(p.b_mark ? el('span', 'warn', p.b_mark) : ''), td(p.quarLeft > 0 ? left(p.quarLeft) : ''), td(p.grade || ''), td(p.has_login ? '있음' : el('span', 'muted', '없음 (Violet에 있는 주소)')), td(when(p.made_at)), td(acts)]);
+    return tr([td(cb), td(el('b', '', p.name)), td(now), td(p.b_mark ? el('span', 'warn', p.b_mark) : ''), td(p.quarLeft > 0 ? left(p.quarLeft) : ''), td(p.grade || ''), td(p.has_login ? '있음' : el('span', 'muted', '없음 (Violet에 있는 주소)')), td(when(p.made_at)), td(acts)]);
   }));
 }
 
@@ -804,7 +815,12 @@ $('car-all').addEventListener('change', () => { document.querySelectorAll('#car-
 const picked = () => { const ns = [...ui.picked]; if (!ns.length) toast('먼저 표에서 CAR를 체크해 주세요', true); return ns; };
 $('car-set').addEventListener('click', () => { const ns = picked(), st = $('car-to').value; if (ns.length && confirm(ns.length + '개를 ' + st + '로 바꿀까요?')) act('cars/state', { names: ns, state: st }, ns.length + '개 → ' + st); });
 $('car-permit').addEventListener('click', () => { const ns = picked(); if (ns.length) act('cars/permit', { names: ns }, (j) => j.permitted + '개 허가했어요'); });
-$('car-del').addEventListener('click', async () => { const ns = picked(); if (ns.length && confirm(ns.length + '개를 지울까요? (TRACK에 있는 CAR는 먼저 자리를 비워야 해요)')) { if (await act('cars/delete', { names: ns }, (j) => j.removed + '개 지웠어요')) ui.picked.clear(); } });
+const delMsg = (j) => j.removed + '개 지웠어요' + (j.kept ? ' · ' + j.kept + '개는 TRACK에 있어 남김' : '');
+$('car-del').addEventListener('click', async () => { const ns = picked(); if (ns.length && confirm(ns.length + '개를 지울까요? (TRACK에 앉은 CAR는 남겨요)')) { if (await act('cars/delete', { names: ns, skip: true }, delMsg)) ui.picked.clear(); } });
+$('car-del-all').addEventListener('click', async () => { const v = V.view(); const ns = v.cars.map((c) => c.name), seated = v.cars.filter((c) => c.track).length; if (!ns.length) return; if (confirm('CAR ' + ns.length + '개를 전부 지울까요?' + (seated ? '\nTRACK에 앉은 ' + seated + '개는 남겨요.' : '') + '\n되돌릴 수 없어요.')) { if (await act('cars/delete', { names: ns, skip: true }, delMsg)) ui.picked.clear(); } });
+$('comp-all').addEventListener('change', () => { document.querySelectorAll('#comp-rows input[type=checkbox]').forEach((cb) => { if (cb.checked !== $('comp-all').checked) cb.click(); }); });
+$('comp-del').addEventListener('click', async () => { const ns = [...ui.cpicked]; if (!ns.length) return toast('먼저 표에서 COMPONENTS를 체크해 주세요', true); if (confirm(ns.length + '개를 지울까요? (TRACK에서 쓰는 것은 남겨요)')) { if (await act('components/delete', { names: ns, skip: true }, delMsg)) { ui.cpicked.clear(); $('comp-all').checked = false; } } });
+$('comp-del-all').addEventListener('click', async () => { const v = V.view(); const ns = v.comps.map((p) => p.name), used = v.comps.filter((p) => p.track).length; if (!ns.length) return; if (confirm('COMPONENTS ' + ns.length + '개를 전부 지울까요?' + (used ? '\nTRACK에서 쓰는 ' + used + '개는 남겨요.' : '') + '\n되돌릴 수 없어요.')) { if (await act('components/delete', { names: ns, skip: true }, delMsg)) { ui.cpicked.clear(); $('comp-all').checked = false; } } });
 
 /* ---------- CAR 탭 MAIN / SUB ---------- */
 function carSub(k) {
