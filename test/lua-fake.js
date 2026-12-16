@@ -44,7 +44,9 @@ function __flush() local q = G.queue; G.queue = {}; for _, r in ipairs(q) do loc
 core.profiles = { list = function() return { { id = 1, name = "VCW 육성" }, { id = 2, name = "VCW 체크" }, { id = 3, name = "VCW 타워" } } end }
 core.get_active_sessions = function() local out = {}; for _, p in ipairs(G.profiles) do if p.running and p.id ~= 900 then out[#out + 1] = { profile_id = p.id, in_game = true, level = G.levels[p.id] or 1, map_id = 10000, channel_id = 3, character_name = "c" .. p.id } end end; return out end
 core.object_manager = {
-  get_local_player = function() local P = G.player; return { is_valid = function() return true end, get_level = function() return P.level end, get_meso = function() return P.meso end, get_name = function() return P.name end } end,
+  get_local_player = function() local P = G.player; return { is_valid = function() return true end, get_level = function() return P.level end, get_meso = function() return P.meso end, get_name = function() return P.name end,
+    get_exp = function() return 500 end, get_exp_percent = function() return 12.5 end, get_health = function() return P.hp or 80 end, get_max_health = function() return 100 end, get_mana = function() return 30 end, get_max_mana = function() return 60 end,
+    get_session_stats = function() return { meso_gained = 777, exp_gained = 999 } end } end,
   get_current_map = function() return { is_valid = function() return true end, get_id = function() return 100000000 end } end }
 core.get_channel_id = function() return 5 end
 core.inventory = {
@@ -133,6 +135,17 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     let rc = v.cars.find((c) => c.name === runner.name);
     ok(rc.level === 7 && rc.meso === 4321 && rc.map === 100000000 && rc.ch === 5 && rc.char === 'Me', '워커 보고가 VCW에 들어감 (레벨 7, 메소, 맵, 채널)');
     ok(!W.get('__terminated'), '차례인 동안은 안 꺼요');
+    // 0.2.1 행동 기록: 15초 보고에 줄을 붙여요 (요청 수는 그대로)
+    const bodies = () => W.sent.filter((r) => /lua\/worker/.test(r.url)).map((r) => JSON.parse(r.body));
+    const nReq = bodies().length;
+    ok(bodies().some((b) => (b.log || []).some((x) => x.k === 'map' && x.m === 100000000)) && bodies().some((b) => (b.log || []).some((x) => x.k === 's' && x.lv === 7 && x.ep === 12.5 && x.hp === 80 && x.mp === 50 && x.mg === 777)), '행동 기록: 맵 · 1분 기록 (레벨 · 경험치 · HP/MP · 번 메소)');
+    W.doLua('on_level_up(8); on_dialog({ kind = "npc", type = 0, text = "Go to Perion", npc_id = 9 }); on_dialog({ kind = "bluebox", type = 1000, text = "Bob has invited you to a party" }); G.player.hp = 30; on_damage_taken(70)');
+    for (let i = 0; i < 16; i++) await W.tick(2, 1000);
+    const lines = bodies().slice(nReq).flatMap((b) => b.log || []);
+    ok(lines.some((x) => x.k === 'lv' && x.lv === 8) && lines.some((x) => x.k === 'npc' && x.npc === 9 && x.x === 'Go to Perion') && lines.some((x) => x.k === 'hit' && x.hp === 30), '레벨 업 · NPC 대화 · 큰 피해');
+    ok(lines.some((x) => x.k === 'box' && /초대/.test(x.x)) && !JSON.stringify(lines).includes('Bob'), '초대 알림창엔 다른 사람 이름을 안 적어요');
+    ok(bodies().length - nReq <= 2, '요청 수는 그대로 (15초마다 한 번)');
+    W.doLua('G.player.hp = nil');
     W.doLua('G.player.level = 15');
     let term = false;
     for (let i = 0; i < 60 && !term; i++) { await W.tick(2, 1000); term = W.get('__terminated') === true; }

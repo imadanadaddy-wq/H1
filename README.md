@@ -24,6 +24,7 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - **끄기 · 맞추기 · 이름 바꾸기 다시 보내기:** 아직 필요하면(안 됐음 · 타워가 못 받음 · 했는데도 그대로) 1분, 2분 … 10분 간격으로 새 key로 다시 보내요. 끄기가 한 번 안 되면 다음 CAR가 못 켜지던 것을 막아요.
 - **확인 필요 → 격리 (형 2026-12-17):** 로그인 화면의 파란 창은 워커 · 체크 루아(0.2.0)가 글만 읽어 보내요 (누르지 않음). 서버 설정의 격리 문구와 맞으면 계정 정지로 보고 격리, 아니면 `확인 필요`. 격리 = CAR `OUT`, COMPONENTS 7일, 같은 TRACK 허가 대기, TRACK은 다른 COMPONENTS와 쉬는 CAR로 다시 채움. 확인 필요 · OUT인 CAR가 켜져 있으면 타워가 끄고 워커도 멈춰요. 고장 탭에서 `다시` · `격리`를 사람이 눌러요. 격리 문구는 서버 설정에만 (리포에 안 넣음).
 - **스스로 꺼짐 (형 2026-12-17):** 켜져 있던 게임이 VCW가 끄지 않았는데 꺼지면 최근 일에 "게임이 꺼짐 (켜진 지 N분)"을 남기고, 그 CAR 차례면 1분 30초 쉬었다 다시 켜요 (형의 인계 한계). 켠 지 10분 안에 꺼지면 켜기 재시도 규칙(5분 · 3번)이 그대로예요. CAR의 `다시`를 누르면 기다리지 않아요.
+- **행동 기록 (워커 0.2.1, 형 2026-12-17):** 맵 이동 · 게임 단계 · NPC 대화 · 알림창 · 창 · 레벨 업 · 죽음 · 큰 피해(HP 50% 아래) · 회피 동작(사람 수만) · 1분 기록(레벨 · 경험치 · 메소 · HP/MP · 번 메소/경험치)을 바뀔 때만 적어 15초 보고에 붙여요 (요청 수는 그대로, 회피 동작만 바로). 서버는 시각을 서버 시계로 맞춰 `logs/YYYY-MM-DD.jsonl`(한국 날짜)에 3초마다 붙이고, 지난 날짜는 `.jsonl.gz`로 압축, 30일 보관. 게임이 꺼지면 그 CAR의 마지막 2분을 최근 일의 "게임이 꺼짐"에 붙여요. 회피 동작은 최근 일에. DOWNLOAD 탭에서 날짜별로 받고, 끄면(`logs/set {on:false}`) 워커가 안 보내요. 다른 사람 이름 · 채팅(초대 · 거래 알림창 글 포함)은 안 적어요. 사냥 · 메소 · 성장 통계용.
 - **루아 다시 올리기:** 타워 · 워커 · 체크가 보낸 버전이 리포 `lua/`의 버전과 다르면 MAIN PC 카드에 보여요.
 - **형이 따로 켠 게임:** 자리에 없는 프로필이 켜져 있으면 TRACK에 넣지 않아요.
 - **최근 일:** 켜기 · 끄기 · 15 · 확인 필요 · 격리 · 만들기 · 타워 끊김을 `events`에 남기고 MAIN에 보여요 (최근 1000개 보관 · 화면엔 200개, 계정 이메일은 안 남김).
@@ -48,7 +49,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 하루 한 번(UTC 날짜마다) `DATA_DIR/backups/YYYY-MM-DD/`에 사본을 7일치 남겨요. `backup/restore {day}`로 그날로 되돌리면 지금 것은 `backups/before-restore-<시각>/`에 먼저 남겨요 (3개까지).
 
 ## API (`OPEN_ACCESS`가 아니면 `Authorization: Bearer <API_TOKEN>`)
-- `GET /api/all` : 전체 + 오늘 `schedule` · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health`
+- `GET /api/all` : 전체 + 오늘 `schedule` · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health` · `GET /api/logs` : 행동 기록 날짜 목록 · `GET /api/logs/YYYY-MM-DD` : 그날 기록 파일
 - `POST /api/pcs/upsert` `{rows:[{no, memo, _from?}]}` · `pcs/delete` `{names}`
 - `POST /api/cars/upsert` `{rows:[{line:"이름:비밀값"}]}` · `cars/delete` · `cars/state` `{names, state}` · `cars/level` `{name, level}` · `cars/check` `{name, result:"RUN"|"HOLD", left:"167:48:04"}` · `cars/permit` `{names}`
 - `POST /api/components/upsert` `{rows:[{line:"A:B:C:D"}|{line:"A:B"}|{name, quarantine_until, b_mark, grade}]}` · `components/delete`
@@ -66,7 +67,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `GET /api/agent` : 예전 허브용 에이전트 (레거시, 에이전트 단계에서 VCW용으로 바뀌어요)
 
 ## 환경 변수
-`PORT`, `DATA_DIR`, `API_TOKEN`, `OPEN_ACCESS`(1이면 토큰 없이), `LUA_TOKEN`(루아용, 없으면 `HUB_LUA_TOKEN`), `HUB_LUA_TOKEN`(레거시 에이전트 받기용). 시험용: `VCW_RETRY_MS`(켜기 재시도 간격, 기본 5분), `VCW_OK_RUN_MS`(잘 켜진 걸로 보는 시간, 기본 10분), `VCW_OP_RETRY_MS`(끄기 · 맞추기 다시 보내기 첫 간격, 기본 1분), `VCW_GONE_WAIT_MS`(스스로 꺼진 뒤 다시 켜기까지, 기본 1분 30초).
+`PORT`, `DATA_DIR`, `API_TOKEN`, `OPEN_ACCESS`(1이면 토큰 없이), `LUA_TOKEN`(루아용, 없으면 `HUB_LUA_TOKEN`), `HUB_LUA_TOKEN`(레거시 에이전트 받기용). 시험용: `VCW_RETRY_MS`(켜기 재시도 간격, 기본 5분), `VCW_OK_RUN_MS`(잘 켜진 걸로 보는 시간, 기본 10분), `VCW_OP_RETRY_MS`(끄기 · 맞추기 다시 보내기 첫 간격, 기본 1분), `VCW_GONE_WAIT_MS`(스스로 꺼진 뒤 다시 켜기까지, 기본 1분 30초), `VCW_LOG_FLUSH_MS`(행동 기록을 파일에 붙이는 간격, 기본 3초).
 
 ## 로컬 실행
 ```bash

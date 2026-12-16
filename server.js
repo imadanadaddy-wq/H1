@@ -50,6 +50,94 @@ function backupDaily(now = Date.now()) {
     for (const d of extra.slice(0, -3)) fs.rmSync(path.join(root, d), { recursive: true, force: true });
   } catch (e) { console.error('backup:', e.message); }
 }
+// ---------- 행동 기록 (워커 0.2.1, 형 2026-12-17: 꺼짐 원인 · 사냥 · 메소 · 성장 통계용) ----------
+// 줄마다 시각을 서버 시계로 맞추고(PC 시계가 달라도) 그날(한국 날짜) 파일 logs/YYYY-MM-DD.jsonl에 3초마다 모아 붙여요.
+// 지난 날짜는 .jsonl.gz로 압축, 30일 지나면 지워요. CAR마다 마지막 2분은 메모리에만 두고, 게임이 꺼지면 최근 일에 붙여요.
+const LOG_DIR = path.join(DATA_DIR, 'logs'), LOG_DAYS = 30, TRAIL_MS = 2 * 60 * 1000;
+const LOG_FLUSH_MS = Number(process.env.VCW_LOG_FLUSH_MS) || 3000;
+const LOG_NUM = ['m', 'from', 'lv', 'exp', 'ep', 'meso', 'hp', 'mp', 'mg', 'eg', 'd', 'npc', 'ty', 'u', 'n'], LOG_STR = ['k', 's', 'x', 'w', 'e'];
+const trails = new Map();   // CAR 이름 → 마지막 2분 줄
+let logBuf = new Map(), logTimer = null;
+const kstDay = (t) => kst(t).toISOString().slice(0, 10);
+function flushLogs() {
+  logTimer = null;
+  const buf = logBuf; logBuf = new Map();
+  try { fs.mkdirSync(LOG_DIR, { recursive: true }); for (const [day, rows] of buf) fs.appendFileSync(path.join(LOG_DIR, day + '.jsonl'), rows.join('\n') + '\n'); }
+  catch (e) { console.error('logs:', e.message); }
+}
+function takeLog(c, b, now) {
+  const off = num(b.now) != null ? now - b.now : 0, trail = trails.get(c.name) || [], lab = labelOf(c);
+  for (const L of b.log.slice(-300)) {
+    if (!L || typeof L !== 'object' || typeof L.k !== 'string') continue;
+    const at = Math.min(now, num(L.t) != null ? L.t + off : now), o = { at };
+    for (const k of LOG_NUM) if (num(L[k]) != null) o[k] = L[k];
+    for (const k of LOG_STR) if (typeof L[k] === 'string') o[k] = L[k].slice(0, 120);
+    trail.push(o);
+    const day = kstDay(at);
+    if (!logBuf.has(day)) logBuf.set(day, []);
+    logBuf.get(day).push(JSON.stringify({ ...o, at: iso(at), car: c.name, lab }));
+    if (o.k === 'eva') ev('eva', who(c) + ' 회피 동작 시작 (' + (o.e === 'gm' ? 'GM' : o.e === 'force' ? '안 보이는 사람' : '사람 ' + (o.n != null ? o.n + '명' : '')) + ')', at);
+  }
+  const last = trail.length ? trail[trail.length - 1].at : now;
+  trails.set(c.name, trail.filter((o) => o.at >= last - TRAIL_MS).slice(-80));
+  if (!logTimer) logTimer = setTimeout(flushLogs, LOG_FLUSH_MS);
+}
+// 최근 일에 붙일 한 줄 (한국 시간)
+function lineText(o) {
+  const t = kst(o.at).toISOString().slice(11, 19) + ' ';
+  switch (o.k) {
+    case 'map': return t + '맵 ' + o.m;
+    case 'st': return t + '단계 ' + o.s;
+    case 'lv': return t + '레벨 ' + o.lv;
+    case 'die': return t + '죽음';
+    case 'hit': return t + '큰 피해 ' + (o.d ?? '') + ' (HP ' + o.hp + '%)';
+    case 'npc': return t + 'NPC ' + (o.npc ?? '?') + ' 대화' + (o.x ? ': ' + o.x : '');
+    case 'box': return t + '알림창' + (o.x ? ': ' + o.x : '');
+    case 'win': return t + '창 열림 ' + (o.w || '') + (o.u != null ? ' ' + o.u : '');
+    case 'winx': return t + '창 닫힘 ' + (o.w || '') + (o.u != null ? ' ' + o.u : '');
+    case 'eva': return t + '회피 동작 (' + (o.e || '') + (o.n != null ? ', ' + o.n + '명' : '') + ')';
+    case 's': return t + '1분 기록: 레벨 ' + o.lv + ' · 경험치 ' + (o.ep ?? '?') + '% · 메소 ' + (o.meso ?? '?') + ' · 맵 ' + (o.m ?? '?') + ' · HP ' + (o.hp ?? '?') + '% · MP ' + (o.mp ?? '?') + '%';
+    default: return t + o.k;
+  }
+}
+function takeTrail(name) { const tr = trails.get(name); trails.delete(name); return tr && tr.length ? { trail: tr.map(lineText) } : null; }
+// 지난 날짜 압축 · 30일 지난 것 지우기 (한 시간마다)
+function logHousekeep(now = Date.now()) {
+  let names; try { names = fs.readdirSync(LOG_DIR); } catch { return; }
+  const today = kstDay(now), cut = kstDay(now - LOG_DAYS * 864e5);
+  for (const f of names) {
+    const m = /^(\d{4}-\d{2}-\d{2})\.jsonl(\.gz)?$/.exec(f);
+    if (!m) continue;
+    if (m[1] < cut) { fs.rmSync(path.join(LOG_DIR, f), { force: true }); continue; }
+    if (!m[2] && m[1] < today && !fs.existsSync(path.join(LOG_DIR, f + '.gz'))) {
+      const src = path.join(LOG_DIR, f), tmp = src + '.gz.tmp';
+      require('stream').pipeline(fs.createReadStream(src), zlib.createGzip(), fs.createWriteStream(tmp), (e) => {
+        if (e) { console.error('logs gzip:', e.message); fs.rmSync(tmp, { force: true }); return; }
+        fs.renameSync(tmp, src + '.gz'); fs.rmSync(src, { force: true });
+      });
+    }
+  }
+}
+function logDays() {
+  let names; try { names = fs.readdirSync(LOG_DIR); } catch { return []; }
+  const out = [];
+  for (const f of names) { const m = /^(\d{4}-\d{2}-\d{2})\.jsonl(\.gz)?$/.exec(f); if (m) { try { out.push({ day: m[1], gz: !!m[2], size: fs.statSync(path.join(LOG_DIR, f)).size }); } catch { /* 지워지는 중 */ } } }
+  return out.sort((a, b) => b.day.localeCompare(a.day));
+}
+function serveLog(res, day) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return send(res, 404, { error: '날짜가 필요해요 (YYYY-MM-DD)' });
+  if (day === kstDay(Date.now())) flushLogs();
+  for (const [ext, type] of [['.jsonl.gz', 'application/gzip'], ['.jsonl', 'application/x-ndjson']]) {
+    const f = path.join(LOG_DIR, day + ext);
+    if (!fs.existsSync(f)) continue;
+    res.writeHead(200, { ...SECURITY, 'Content-Type': type, 'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="vcw-log-' + day + ext + '"' });
+    return fs.createReadStream(f).pipe(res);
+  }
+  return send(res, 404, { error: '그날 기록이 없어요' });
+}
+
+let logDaysAt = 0, logDaysVal = [];
+function logDaysCached() { if (Date.now() - logDaysAt > 60000) { logDaysVal = logDays(); logDaysAt = Date.now(); } return logDaysVal; }
 function backups() {
   try { return fs.readdirSync(path.join(DATA_DIR, 'backups')).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse(); } catch { return []; }
 }
@@ -103,8 +191,8 @@ let evTimer = null;
 // 최근 일 등에 쓰는 CAR 이름 (형 2026-12-17: Violet 프로필 이름으로): 자리 이름표(1-1-A) → Violet 프로필 이름 → 서버 이름(P번호). 이메일은 가려요
 const pnameOf = (c) => { const p = violetSnap && c.violet_id != null ? violetSnap.profiles.find((x) => x.id === c.violet_id) : null; return p && p.name ? p.name : null; };
 const who = (c) => { if (!c) return '?'; const n = labelOf(c) || pnameOf(c) || c.name; return String(n).includes('@') ? mask(n) : n; };
-function ev(kind, text, now = Date.now()) {
-  db.events.unshift({ at: iso(now), kind, text: str(text, 200) });
+function ev(kind, text, now = Date.now(), extra = null) {
+  db.events.unshift({ at: iso(now), kind, text: str(text, 200), ...(extra || {}) });
   if (db.events.length > 1000) db.events.length = 1000;
   if (!evTimer) evTimer = setTimeout(() => { evTimer = null; save('events'); }, 3000);
 }
@@ -567,7 +655,7 @@ function towerTick(b, now = Date.now()) {
       if (prof.running) { if (!c.run_since) c.run_since = iso(now); continue; }
       if (!c.run_since) continue;
       const mine = c.stop && ms(c.stop.at) >= ms(c.run_since);
-      if (!mine) { c.gone_at = iso(now); ev('gone', who(c) + ' 게임이 꺼짐 (켜진 지 ' + Math.round((now - ms(c.run_since)) / 60000) + '분, VCW가 끈 게 아님)' + (cur && cur.car === n ? ' → ' + secs(GONE_WAIT_MS) + ' 뒤 다시 켜요' : ''), now); }
+      if (!mine) { c.gone_at = iso(now); ev('gone', who(c) + ' 게임이 꺼짐 (켜진 지 ' + Math.round((now - ms(c.run_since)) / 60000) + '분, VCW가 끈 게 아님)' + (cur && cur.car === n ? ' → ' + secs(GONE_WAIT_MS) + ' 뒤 다시 켜요' : ''), now, takeTrail(n)); }
       delete c.run_since;
     }
     // 차례가 아닌데 켜져 있는 이 TRACK의 CAR는 끄고, 다 꺼진 뒤에 차례인 CAR를 켜요 (심장은 한 번에 하나)
@@ -660,6 +748,12 @@ function workerTick(b, now = Date.now()) {
   seen(c, b, now);
   if (b.v) c.worker_v = str(b.v, 12);
   if (b.box && b.stage !== 'field') loginBox(c, b.box, now);
+  if (Array.isArray(b.log) && settings.rec !== false) takeLog(c, b, now);
+  const rec = settings.rec !== false;
+  const r = workerAnswer(c, now);
+  return { ...r, rec };
+}
+function workerAnswer(c, now) {
   if (c.state === 'OUT') return { ok: true, cmd: 'stop', why: '격리 (OUT)' };
   if (c.attention) return { ok: true, cmd: 'stop', why: '확인 필요: ' + c.attention.why };
   if (c.check_req) return { ok: true, cmd: 'run', note: '체크 중' };
@@ -760,7 +854,7 @@ function view() {
     faults: db.faults.slice(0, 300),
     events: db.events.slice(0, 200),
     schedule: sched,
-    lua: LUA_LATEST, backups: backups(), violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
+    lua: LUA_LATEST, backups: backups(), logs: { rec: settings.rec !== false, days: logDaysCached() }, violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
     creates: { hour: (settings.creates || []).filter((t) => now - t < HOUR).length, cap: CREATE_CAP, next_at: (settings.creates || []).length ? iso(Math.min(...settings.creates) + HOUR) : null },
   };
 }
@@ -827,6 +921,7 @@ const ACTIONS = {
   // 체크 켜기 (형이 누른 CAR): 다음 타워 연락 때 체크 설정 프로필로 한 번 켜요
   'cars/checkrun': (b) => { const at = iso(Date.now()); names(b.names).forEach((n) => { need('cars', n, 'CAR').check_req = at; }); save('cars'); return { ok: true }; },
   // 다시: 프로필 만들기 · 켜기가 안 됐을 때 형이 눌러서 한 번 더 (한 번만 규칙은 그대로, 사람이 다시 허락하는 것)
+  'logs/set': (b) => { settings.rec = !!b.on; saveSettings(); ev('track', '행동 기록 ' + (settings.rec ? '켬' : '끔'), Date.now()); return { ok: true, rec: settings.rec }; },
   'cars/retry': (b) => { names(b.names).forEach((n) => { const c = need('cars', n, 'CAR'); if (b.what === 'launch') { delete c.launch; delete c.tries; delete c.attention; delete c.gone_at; } else if (b.what === 'check') delete c.check_req; else { delete c.make; delete c.upd; } }); save('cars'); return { ok: true }; },
   // 격리 (형 2026-12-17): 계정이 정지된 CAR → OUT, COMPONENTS 7일 격리, 같은 TRACK은 허가 대기, TRACK은 새로 채움
   'cars/quarantine': (b) => { const out = names(b.names).map((n) => quarantineCar(n, str(b.why, 120) || '격리')); return { ok: true, count: out.length, faults: out.map((x) => x.fault) }; },
@@ -858,6 +953,7 @@ async function api(req, res, col, action) {
   if (col === 'all' && req.method === 'GET') return sendGz(req, res, view());
   if (col === 'schedule' && req.method === 'GET') { const v = view(); return send(res, 200, { now: v.now, blocks: S.blocks(v.schedule, v.now) }); }
   if (col === 'terms' && req.method === 'GET') return send(res, 200, S.terms());
+  if (col === 'logs' && req.method === 'GET') return action ? serveLog(res, action) : send(res, 200, { rec: settings.rec !== false, days: logDays() });
   const fn = ACTIONS[col + '/' + action];
   if (!fn) return send(res, 404, { error: 'unknown api' });
   if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
@@ -909,6 +1005,8 @@ function fail(res, e) {
 init();
 backupDaily();
 setInterval(() => backupDaily(), 3600 * 1000).unref();
+logHousekeep();
+setInterval(() => logHousekeep(), 3600 * 1000).unref();
 // 타워가 2분 넘게 연락이 없으면 최근 일에 한 번 남겨요 (다시 오면 "다시 연락")
 setInterval(() => { const now = Date.now(); for (const p of db.pcs) if (p.tower_at && !p.tower_lost && now - ms(p.tower_at) > 120000) { p.tower_lost = true; ev('tower', 'PC ' + p.no + ' 타워 연락 끊김 (마지막 ' + kst(p.tower_at).toISOString().slice(11, 16) + ')', now); save('pcs'); } }, 60000).unref();
 http.createServer((req, res) => {
@@ -920,7 +1018,7 @@ http.createServer((req, res) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
       return serveAgent(req, res);
     }
-    const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+))?$/);
+    const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+|\d{4}-\d{2}-\d{2}))?$/);   // 날짜는 행동 기록 받기 (/api/logs/2026-12-17)
     if (m) return api(req, res, m[1], m[2]).catch((e) => fail(res, e));
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
     return serveStatic(req, res, url.pathname);

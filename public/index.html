@@ -160,6 +160,9 @@ html, body { margin: 0; background: #0F1318; }
 .gd .subpage[hidden] { display: none; }
 .gd .kpi.static { cursor: default; }
 
+.gd details.trail { margin: 2px 0 6px 14px; }
+.gd details.trail summary { cursor: pointer; }
+.gd details.trail div { font-variant-numeric: tabular-nums; padding-left: 12px; }
 /* DOWNLOAD */
 .gd .dl-row { display: flex; align-items: center; gap: 14px; padding: 13px 16px; }
 .gd .dl-row div { flex: 1; min-width: 0; }
@@ -453,6 +456,10 @@ html, body { margin: 0; background: #0F1318; }
       <div><h2>DOWNLOAD</h2><p class="sub">PC에 깔 프로그램을 여기서 받아요. 버튼을 누르면 파일이 열리지 않고 바로 저장돼요. 설치·실행은 직접 하세요. 공식 사이트 항목은 새 창으로 열려요. 「전체 받기」는 직접 받기 항목만 한 번에 내려받아요.</p></div>
       <button type="button" class="btn" id="dl-all">전체 받기</button>
     </div>
+    <div class="card">
+      <div class="head"><div><h2>행동 기록</h2><p class="sub">워커 0.2.1이 15초 보고에 붙여 보내는 맵 · 게임 단계 · NPC 대화 · 알림창 · 창 · 레벨 · 죽음 · 큰 피해 · 회피 동작 · 1분 기록(레벨 · 경험치 · 메소 · HP/MP). 한국 날짜별 파일, 30일 보관, 지난 날짜는 압축(.gz). 다른 사람 이름 · 채팅은 안 적어요. 사냥 · 메소 · 성장 통계용.</p></div><button type="button" class="btn" id="log-toggle">끄기</button></div>
+      <div id="log-days" data-live style="margin-top:10px"></div>
+    </div>
     <div class="card dl-row"><div><b>WinRAR</b><small>압축 프로그램 · 공식 사이트</small></div><a class="btn sm" href="https://www.win-rar.com/download.html" target="_blank" rel="noopener noreferrer">공식 사이트</a></div>
     <div class="card dl-row"><div><b>MapleTile</b><small>창 자동 배치 · 직접 받기</small></div><a class="btn sm dl-host" href="/dl/MapleTile.zip" download>받기</a></div>
     <div class="card dl-row"><div><b>24122024</b><small>보안 프로그램 · 직접 받기 · 형이 올린 파일</small></div><a class="btn sm dl-host" href="/dl/24122024.rar" download>받기</a></div>
@@ -472,7 +479,7 @@ const root = document.querySelector('.gd');
 const COL = { NEW: '#6EA0FF', WAIT: '#E3A33B', SPARE: '#C9A36B', RUN: '#3FB950', HOLD: '#F0883E', FINISH: '#A371F7', 'R.FINISH': '#D2A8FF', 'KEEP GOING': '#46BFAE', OUT: '#F05252' };
 const NOTE = { NEW: '15까지 달리는 중', WAIT: '15 찍고 72시간 기다림 (TRACK마다 4개)', SPARE: 'WAIT 4자리에 못 든 15', RUN: '거래 제한 풀림 · 21까지', HOLD: '제한이 남음 (파란 창 시간)',
   FINISH: '21 + 퀘스트 3개', 'R.FINISH': '4개가 함께 퀘스트 1개', 'KEEP GOING': '36까지', OUT: '영구 격리' };
-const ui = { tab: 'main', filter: '', search: '', picked: new Set(), cpicked: new Set() };
+const ui = { tab: 'main', filter: '', search: '', picked: new Set(), cpicked: new Set(), trails: new Set() };
 
 /* ---------- 작은 도우미 ---------- */
 const $ = (id) => document.getElementById(id);
@@ -597,9 +604,16 @@ function drawMain(v) {
     return card;
   }));
 
-  const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', gone: 'warn', lv15: 'good', launch: '', stop: 'muted', check: 'good', track: 'good', make: 'muted' };
+  const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', gone: 'warn', eva: 'warn', lv15: 'good', launch: '', stop: 'muted', check: 'good', track: 'good', make: 'muted' };
   const evs = raw.events || [];
-  $('main-events').replaceChildren(...(evs.length ? evs.slice(0, 120).map((e) => { const d = el('div'); d.style.marginBottom = '4px'; d.append(el('span', 'sub', when(e.at) + ' '), el('span', EVC[e.kind] || '', e.text)); return d; }) : [el('p', 'sub', '아직 기록이 없어요')]));
+  $('main-events').replaceChildren(...(evs.length ? evs.slice(0, 120).map((e) => { const d = el('div'); d.style.marginBottom = '4px'; d.append(el('span', 'sub', when(e.at) + ' '), el('span', EVC[e.kind] || '', e.text));
+    if (e.trail && e.trail.length) {   // 워커 0.2.1: 꺼지기 전 2분 (한국 시간)
+      const det = el('details', 'trail'), k = e.at + e.text; det.open = ui.trails.has(k);
+      det.addEventListener('toggle', () => { if (det.open) ui.trails.add(k); else ui.trails.delete(k); });
+      det.append(el('summary', 'sub', '꺼지기 전 2분 (' + e.trail.length + '줄)'), ...e.trail.map((t) => el('div', 'sub', t)));
+      d.append(det);
+    }
+    return d; }) : [el('p', 'sub', '아직 기록이 없어요')]));
   const spares = v.cars.filter((c) => c.state === 'SPARE').sort((a, b) => String(a.at15).localeCompare(String(b.at15)));
   if (!spares.length) $('main-spares').replaceChildren(el('p', 'sub', '아직 SPARE가 없어요'));
   else {
@@ -814,6 +828,28 @@ function drawPcs(v) {
   }));
 }
 
+/* ---------- 행동 기록 (DOWNLOAD) ---------- */
+const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+function drawLogs(v) {
+  const L = v.raw.logs || { rec: true, days: [] };
+  $('log-toggle').textContent = L.rec ? '끄기' : '켜기';
+  $('log-toggle').classList.toggle('danger', L.rec);
+  $('log-days').replaceChildren(...(L.days.length ? L.days.map((d) => { const r = el('div', 'row'); r.style.marginBottom = '6px';
+    r.append(el('b', '', d.day), el('span', 'sub', kb(d.size) + (d.gz ? ' · 압축' : ' · 오늘 쌓는 중')), btn('받기', '', () => getLog(d.day))); return r; })
+    : [el('p', 'sub', L.rec ? '아직 기록이 없어요 (워커 0.2.1을 올리면 쌓여요)' : '행동 기록이 꺼져 있어요')]));
+}
+async function getLog(day) {   // 토큰을 실어 받아서 파일로 저장 (링크로는 토큰을 못 실어서)
+  try {
+    const h = A.token() ? { Authorization: 'Bearer ' + A.token() } : {};
+    const r = await fetch('/api/logs/' + day, { headers: h, cache: 'no-store' });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
+    const name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'vcw-log-' + day + '.jsonl';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { toast('받기 안 됨: ' + e.message, true); }
+}
+$('log-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).logs?.rec; if (on || confirm('행동 기록을 끌까요?\n워커가 기록을 보내지 않고, 쌓인 파일은 그대로 남아요.')) act('logs/set', { on }, on ? '행동 기록 켬' : '행동 기록 끔'); });
+
 /* ---------- 고장 ---------- */
 function drawFaults(v) {
   const { raw } = v;
@@ -843,7 +879,7 @@ function render() {
   root.classList.toggle('need-login', V.status() === 'login');
   root.classList.toggle('need-gate', V.status() === 'gate');
   const v = V.view(); if (!v) { if (V.status() === 'error') toast('서버에서 자료를 못 읽었어요', true); return; }
-  [drawMain, drawTrack, drawRacer, drawCars, drawViolet, drawComps, drawPcs, drawFaults].forEach((f) => { try { f(v); } catch (e) { console.error(f.name, e); } });
+  [drawMain, drawTrack, drawRacer, drawCars, drawViolet, drawComps, drawPcs, drawFaults, drawLogs].forEach((f) => { try { f(v); } catch (e) { console.error(f.name, e); } });
 }
 function go(tab) {
   ui.tab = tab;
