@@ -761,12 +761,13 @@ function drawRacer(v) {
   $('imp-prof').disabled = !rc.profiles; $('imp-px').disabled = !rc.proxies;
   const prof = new Map(vs ? vs.profiles.map((p) => [p.id, p]) : []);
   const rows = v.cars.filter((c) => c.label).sort((a, b) => String(a.label).localeCompare(String(b.label), undefined, { numeric: true }));
-  $('tag-line').textContent = '이름표 ' + rows.length + '개' + (vs ? ' · 타워 ' + ago(vs.at, v.now) : '');
+  const ar = rows.filter((c) => { const p = c.violet_id != null ? prof.get(c.violet_id) : null; return p && p.auto_relaunch; }).length;
+  $('tag-line').textContent = '이름표 ' + rows.length + '개' + (vs ? ' · 타워 ' + ago(vs.at, v.now) : '') + (ar ? ' · Violet 자동 다시 켜기 켜진 프로필 ' + ar + '개 (타워 0.3.1이 꺼요)' : '');
   $('tag-rows').replaceChildren(...(rows.length ? rows.slice(0, 1500).map((c) => {
     const p = c.violet_id != null ? prof.get(c.violet_id) : null;
     const same = p && String(p.name || '').trim() === c.label;
     const st = !p ? el('span', 'muted', c.violet_id != null ? '프로필이 안 보여요' : c.make ? '만드는 중' : '프로필 없음')
-      : same ? el('span', 'good', '맞음') : p.running ? el('span', 'warn', '켜져 있어 나중에') : el('span', 'warn', '맞추는 중');
+      : same ? el('span', p.auto_relaunch ? 'warn' : 'good', p.auto_relaunch ? '맞음 · 자동 다시 켜기 켜짐' : '맞음') : p.running ? el('span', 'warn', '켜져 있어 나중에') : el('span', 'warn', '맞추는 중');
     return tr([td(el('b', '', c.label)), td(pill(c.state)), td(c.track ? c.track.code + '-' + c.seat + (c.track.forming ? ' (모이는 중)' : '') : '—'),
       td(c.violet_id != null ? String(c.violet_id) : '—'), td(p ? p.name : ''), td(st)]);
   }) : [emptyRow(6, '아직 이름표가 없어요. TRACK에 들어간 CAR에 붙어요.')]));

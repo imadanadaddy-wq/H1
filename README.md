@@ -20,6 +20,7 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
   - 프록시 · 설정 프로필이 TRACK과 아직 다르면 켜지 않아요 (다른 심장으로 켜지지 않게).
 - **고장:** COMPONENTS는 7일 격리되고 `B-월.일` 표시를 달아요 (대체 순서 맨 뒤). 그 순간 달리던 CAR는 `OUT`(영구 격리), 같은 TRACK의 나머지는 관리자 허가까지 멈춰요. TRACK은 쉬고 있는 NEW 4개와 새 COMPONENTS로 바로 다시 시작해요.
 - **켜기 재시도 (형 2026-12-17):** 차례인 CAR가 꺼져 있으면 5분마다 다시 켜요 (한 차례에 3번, 켤 때마다 새 key). 10분 넘게 켜져 있었으면 잘 된 걸로 보고 횟수를 0으로. 3번 다 안 되면 `확인 필요`.
+- **Violet 자동 다시 켜기:** VCW가 끈 게임을 Violet이 다시 켜면 심장이 겹쳐서, VCW CAR 프로필은 타워 0.3.1이 이 설정만 꺼요.
 - **끄기 · 맞추기 · 이름 바꾸기 다시 보내기:** 아직 필요하면(안 됐음 · 타워가 못 받음 · 했는데도 그대로) 1분, 2분 … 10분 간격으로 새 key로 다시 보내요. 끄기가 한 번 안 되면 다음 CAR가 못 켜지던 것을 막아요.
 - **확인 필요 → 격리 (형 2026-12-17):** 로그인 화면의 파란 창은 워커 · 체크 루아(0.2.0)가 글만 읽어 보내요 (누르지 않음). 서버 설정의 격리 문구와 맞으면 계정 정지로 보고 격리, 아니면 `확인 필요`. 격리 = CAR `OUT`, COMPONENTS 7일, 같은 TRACK 허가 대기, TRACK은 다른 COMPONENTS와 쉬는 CAR로 다시 채움. 확인 필요 · OUT인 CAR가 켜져 있으면 타워가 끄고 워커도 멈춰요. 고장 탭에서 `다시` · `격리`를 사람이 눌러요. 격리 문구는 서버 설정에만 (리포에 안 넣음).
 - **형이 따로 켠 게임:** 자리에 없는 프로필이 켜져 있으면 TRACK에 넣지 않아요.
@@ -55,7 +56,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/backup/restore` `{day:"YYYY-MM-DD"}` : 그날 사본으로 되돌리기 (`/api/all`의 `backups`에 있는 날)
 - `POST /api/cars/quarantine` `{names, why?}` : 격리 (위와 같음) · `quarantine/words` `{words:[...]}` : 격리 문구 (3글자 이상, 대소문자 무시)
 - 루아 (`OPEN_ACCESS`여도 늘 `Authorization: Bearer <LUA_TOKEN>` 필요, 타워가 받는 일에 계정 비번이 있어서):
-  - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate)을 받아요. 켜기는 교대마다 한 번 (key). 만들기 · rename은 타워 0.3.0부터
+  - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate · norelaunch)을 받아요. 같은 key는 한 번만 (다시 할 땐 새 key). 만들기 · rename은 타워 0.3.0부터, norelaunch(VCW CAR 프로필의 Violet 자동 다시 켜기 끄기, 켜져 있어도)는 0.3.1부터. 이미 꺼진 게임 끄기(not_running)는 된 것으로
   - `POST /api/lua/worker` : 워커가 레벨 · 맵 · 메소를 보내고 `run` / `stop`을 받아요 (차례 끝 · 15 · 허가 대기 · 확인 필요 · OUT이면 stop, 로그인 파란 창 글은 `box`로)
   - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR / BOX(로그인 파란 창 글)
 - `GET /api/agent` : 예전 허브용 에이전트 (레거시, 에이전트 단계에서 VCW용으로 바뀌어요)

@@ -26,7 +26,7 @@ G = { profiles = { { id = 900, name = "tower", running = true, settings_profile_
 local function find(id) for _, p in ipairs(G.profiles) do if p.id == id then return p end end end
 local function req(fn) G.req = G.req + 1; G.queue[#G.queue + 1] = { id = G.req, fn = fn }; return G.req end
 core.game_profiles = {}
-function core.game_profiles.list() local out = {}; for i, p in ipairs(G.profiles) do out[i] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id, settings_profile_id = p.settings_profile_id, is_current = (p.id == 900), game = "classic" } end; return out end
+function core.game_profiles.list() local out = {}; for i, p in ipairs(G.profiles) do out[i] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id, settings_profile_id = p.settings_profile_id, is_current = (p.id == 900), game = "classic", auto_relaunch = p.auto_relaunch == true } end; return out end
 function core.game_profiles.proxies() local out = {}; for i, x in ipairs(G.proxies) do out[i] = { id = x.id, ip = x.ip, port = x.port, auth = x.auth, managed = x.managed or false } end; return out end
 function core.game_profiles.get_current() return G.current end
 function core.game_profiles.create(o)
@@ -156,6 +156,13 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     T.doLua('G.profiles[' + ri + '].name = "oops"; G.profiles[' + ri + '].running = false');
     for (let i = 0; i < 20; i++) await T.tick(2, 1000);
     ok(T.get('G.profiles[' + ri + '].name') === want, 'rename: ' + want + '로 되돌림');
+    // Violet 자동 다시 켜기가 켜져 있으면 타워 0.3.1이 그것만 꺼요 (켜져 있어도)
+    T.doLua('G.profiles[' + ri + '].auto_relaunch = true; G.profiles[' + ri + '].running = true');
+    for (let i = 0; i < 20; i++) await T.tick(2, 1000);
+    ok(T.get('G.profiles[' + ri + '].auto_relaunch') === false, 'norelaunch: 자동 다시 켜기 끔');
+    ok(T.get('G.profiles[' + ri + '].name') === want, 'norelaunch: 이름 · 프록시는 그대로');
+    T.doLua('G.profiles[' + ri + '].running = false');
+    for (let i = 0; i < 10; i++) await T.tick(2, 1000);
 
     console.log('--- 체크 (HOLD)');
     const clogs = [], C = luaState(path.join(REPO, 'lua/vcw_check.lua'), cfgC(), clogs);

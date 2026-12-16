@@ -509,6 +509,14 @@ test('끄기 · 맞추기를 다시 보내요: 안 됐거나 그대로면 1분 �
   assert.ok(!(await tick()).ops.some((o) => o.op === 'terminate'), '두 번째 뒤엔 간격이 2배');
   await wait(300);
   assert.strictEqual((await tick()).ops.find((o) => o.op === 'terminate').key, s1.key + '#3');
+  r = await tick([{ op: 'terminate', key: s1.key + '#3', car: other, ok: false, error: 'not_running' }]);
+  assert.ok(!(await all(L)).events.some((e) => /not_running/.test(e.text)), '이미 꺼져 있었으면(not_running) 된 것으로');
+  // Violet 자동 다시 켜기가 켜진 프로필: 타워 0.3.1부터 그것만 꺼요 (켜져 있어도)
+  profiles = profiles.map((p) => (p.id === Number(l.car.slice(1)) ? { ...p, auto_relaunch: true } : p));
+  assert.ok(!(await tick()).ops.some((o) => o.op === 'norelaunch'), '0.3.0 타워에는 안 보내요');
+  const n1 = (await lua('tower', { pc: 1, v: '0.3.1', listed: true, settings, proxies, profiles })).body.ops.find((o) => o.op === 'norelaunch');
+  assert.ok(n1 && n1.car === l.car, '켜져 있어도 자동 다시 켜기만 꺼요');
+  profiles = profiles.map((p) => (p.id === Number(l.car.slice(1)) ? { ...p, auto_relaunch: false } : p));
   profiles = profiles.map((p) => (p.id === Number(other.slice(1)) ? { ...p, running: false } : p));
   await wait(1000);
   assert.ok(!(await tick()).ops.some((o) => o.op === 'terminate'), '꺼지면 더 안 보내요');

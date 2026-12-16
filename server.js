@@ -445,10 +445,11 @@ function runnersOf(tracks, now) {
 function towerResult(r, now) {
   const c = r && r.car ? find('cars', str(r.car, 200)) : null;
   if (!c) return;
-  const slot = { create: 'make', update: 'upd', rename: 'ren', launch: 'launch', terminate: 'stop' }[r.op];
+  const slot = { create: 'make', update: 'upd', rename: 'ren', launch: 'launch', terminate: 'stop', norelaunch: 'nrl' }[r.op];
   if (!slot || !c[slot] || (r.key && c[slot].key !== r.key)) return;
+  if (r.op === 'terminate' && !r.ok && r.error === 'not_running') r = { ...r, ok: true };   // 이미 꺼져 있었음 = 된 것
   Object.assign(c[slot], { ok: !!r.ok, error: r.ok ? null : str(r.error, 80), done_at: iso(now) });
-  if (!r.ok) ev('bad', who(c) + ' ' + ({ create: '만들기', update: '맞추기', rename: '이름 바꾸기', launch: '켜기', terminate: '끄기' }[r.op]) + ' 안 됨: ' + str(r.error, 80), now);
+  if (!r.ok) ev('bad', who(c) + ' ' + ({ create: '만들기', update: '맞추기', rename: '이름 바꾸기', launch: '켜기', terminate: '끄기', norelaunch: '자동 다시 켜기 끄기' }[r.op]) + ' 안 됨: ' + str(r.error, 80), now);
   else if (r.op === 'create') ev('make', who(c) + ' 프로필 만듦', now);
   if (r.op === 'create' && r.ok && num(r.profile_id) != null) c.violet_id = r.profile_id;
 }
@@ -603,6 +604,14 @@ function towerTick(b, now = Date.now()) {
       const o = opSend(c, 'stop', key, now);
       if (o) { ops.push({ op: 'terminate', key: o.key, car: c.name, label: c.state, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · TRACK을 떠남 (' + c.state + ')', now); }
     }
+  }
+  // Violet 자동 다시 켜기가 켜진 VCW CAR 프로필은 그것만 꺼요 (VCW가 끈 게임을 Violet이 다시 켜면 심장이 겹쳐서). 타워 0.3.1부터, 켜져 있어도 됨
+  if (towerAtLeast(b.v, '0.3.1')) for (const c of db.cars) {
+    if (!hasProfile(c) || profiles.get(c.violet_id).auto_relaunch !== true) continue;
+    const t = c.home ? find('tracks', c.home) : seatAt.get(c.name);
+    if (!t || t.pc !== pc) continue;
+    const o = opSend(c, 'nrl', 'norelaunch|' + c.name, now);
+    if (o) ops.push({ op: 'norelaunch', key: o.key, car: c.name, label: labelOf(c) || c.name, profile_id: c.violet_id });
   }
   // 자리를 떠난 CAR(WAIT 등)도 이름표가 바뀌면(TRACK이 PC를 옮김 등) 이름만 고쳐요 (0.3.0부터, 꺼져 있을 때만)
   if (towerAtLeast(b.v, '0.3.0')) for (const c of db.cars) {

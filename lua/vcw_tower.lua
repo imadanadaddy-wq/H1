@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.3.0",
+    version = "0.3.1",
     author = "VCW",
-    description = "VCW 타워 (PC마다 하나): VCW CAR로 게임 프로필을 만들고 (1시간 25개까지, 서버가 나눠 줌), 이름을 자리 코드(1-1-A)로 맞추고, 지금 차례인 CAR를 켜고, 차례가 끝난 CAR를 꺼요. 판단은 VCW 서버가, 타워는 받은 일만. 켜기는 교대마다 한 번만.",
+    description = "VCW 타워 (PC마다 하나): VCW CAR로 게임 프로필을 만들고 (1시간 25개까지, 서버가 나눠 줌), 이름을 자리 코드(1-1-A)로 맞추고, 지금 차례인 CAR를 켜고, 차례가 끝난 CAR를 꺼요. VCW CAR 프로필의 Violet 자동 다시 켜기는 꺼요 (0.3.1). 판단은 VCW 서버가, 타워는 받은 일만. 같은 일은 key마다 한 번만 (다시 할 땐 서버가 새 key).",
     load = true,
 }
 
@@ -154,6 +154,10 @@ local function run(op)
         end
         if not req then return result(op, false, why) end
         st.pending[req] = { op = op }
+    elseif op.op == "norelaunch" then   -- 0.3.1: Violet 자동 다시 켜기만 끔 (VCW가 끈 게임을 Violet이 다시 켜지 않게, 켜져 있어도 됨)
+        local req, why = core.game_profiles.update(op.profile_id, { auto_relaunch = false })
+        if not req then return result(op, false, why) end
+        st.pending[req] = { op = op }
     elseif op.op == "rename" then   -- 이름만 (자리를 떠난 CAR의 이름표가 바뀌었을 때)
         local req, why = core.game_profiles.update(op.profile_id, { name = op.pname })
         if not req then return result(op, false, why) end
@@ -192,7 +196,7 @@ end
 local function snapshot()
     local b = { pc = PC, v = plugin.version, profiles = {}, proxies = {}, settings = {}, sessions = {}, results = st.results }
     for _, p in ipairs(core.game_profiles.list() or {}) do
-        b.profiles[#b.profiles + 1] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id or 0, settings_profile_id = p.settings_profile_id or 0, current = p.is_current == true, game = p.game }
+        b.profiles[#b.profiles + 1] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id or 0, settings_profile_id = p.settings_profile_id or 0, current = p.is_current == true, game = p.game, auto_relaunch = p.auto_relaunch == true }
     end
     for _, x in ipairs(core.game_profiles.proxies() or {}) do b.proxies[#b.proxies + 1] = { id = x.id, ip = x.ip, port = x.port, managed = x.managed == true, auth = x.auth == true } end
     for _, s in ipairs(core.profiles.list() or {}) do b.settings[#b.settings + 1] = { id = s.id, name = s.name } end
