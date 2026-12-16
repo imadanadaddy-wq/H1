@@ -152,6 +152,14 @@ html, body { margin: 0; background: #0F1318; }
 .gd.need-gate .gate { display: grid; }
 .gd.need-gate > :not(.gate) { display: none !important; }
 
+/* CAR 탭 MAIN / SUB */
+.gd .subtabs { display: flex; gap: 6px; }
+.gd .subtab { appearance: none; font: inherit; font-size: 12.5px; letter-spacing: .04em; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; }
+.gd .subtab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.gd .subpage { display: flex; flex-direction: column; gap: 18px; }
+.gd .subpage[hidden] { display: none; }
+.gd .kpi.static { cursor: default; }
+
 /* DOWNLOAD */
 .gd .dl-row { display: flex; align-items: center; gap: 14px; padding: 13px 16px; }
 .gd .dl-row div { flex: 1; min-width: 0; }
@@ -244,6 +252,11 @@ html, body { margin: 0; background: #0F1318; }
 
   <!-- CAR -->
   <section id="car" class="page" hidden>
+    <div class="subtabs" role="tablist" aria-label="CAR 화면">
+      <button class="subtab" type="button" data-sub="main" aria-selected="true">MAIN</button>
+      <button class="subtab" type="button" data-sub="sub" aria-selected="false">SUB · Violet 현황 · 리스트 비교 · 정리 도구</button>
+    </div>
+    <div id="car-main" class="subpage">
     <div class="two">
       <div class="card">
         <h2>CAR 넣기</h2>
@@ -270,6 +283,45 @@ html, body { margin: 0; background: #0F1318; }
           <thead><tr><th><input type="checkbox" id="car-all"></th><th>CAR</th><th>상태</th><th>레벨</th><th>TRACK</th><th>오늘 러닝 (UTC)</th><th>72시간</th><th>HOLD</th><th>RUN 확인</th><th>Violet</th><th>메모</th></tr></thead>
           <tbody id="car-rows" data-live></tbody>
         </table>
+      </div>
+    </div>
+    </div>
+
+    <div id="car-sub" class="subpage" hidden>
+      <div class="card">
+        <div class="head"><h2>Violet 현황</h2><span class="sub" id="vi-line"></span></div>
+        <p class="sub">타워가 10초마다 보내는 Violet 게임 프로필 · 프록시예요. Account Bank는 SDK로 읽을 수 없어요. 이름이 계정 ID와 같은 프로필은 새로 만들지 않고 VCW CAR에 이어요. 이름이 비어 있으면 Violet이 kin***@… 처럼 가려서 보여 줘 맞출 수 없어요.</p>
+        <div class="kpis" id="vi-kpis" style="margin-top:12px"></div>
+      </div>
+      <div class="card">
+        <div class="head"><h2>프로필 만들기</h2><span class="sub" id="mk-line"></span></div>
+        <p class="sub">VCW CAR마다 Violet 게임 프로필(이름 = 계정 ID, TRACK의 COMPONENTS 프록시, 육성 설정 프로필)을 타워가 만들어요. Violet 한도(계정당 1시간 30개) 안에서 1시간 25개씩, 지금 차례 · 자리에 앉은 CAR 먼저. 한도 · 시간 초과로 안 된 것은 15분 뒤 다시 해요.</p>
+        <div id="mk-errs" data-live style="margin-top:10px"></div>
+      </div>
+      <div class="two">
+        <div class="card">
+          <h2>리스트 비교</h2>
+          <p class="sub">형 리스트(한 줄에 ID 또는 ID:PW, | 뒤는 무시)와 Violet 게임 프로필 이름을 맞춰 봐요. 보여 주기만 하고 아무것도 바꾸지 않아요.</p>
+          <textarea class="input" id="cmp-in" style="margin-top:10px" placeholder="id1@yahoo.com:pw|..."></textarea>
+          <div class="row" style="margin-top:8px"><button class="btn primary" id="cmp-go" type="button">비교</button><span class="sub" id="cmp-line"></span></div>
+          <div id="cmp-out"></div>
+        </div>
+        <div class="card">
+          <h2>정리 도구</h2>
+          <p class="sub">ID:PW|~~~ 줄에서 | 뒤를 지워 ID:PW만 남겨요. 이 화면 안에서만 바뀌고 서버로 보내지 않아요.</p>
+          <textarea class="input" id="cut-in" style="margin-top:10px" placeholder="id@yahoo.com:pw|..."></textarea>
+          <div class="row" style="margin-top:8px"><button class="btn primary" id="cut-go" type="button">정리</button><button class="btn" id="cut-copy" type="button">복사</button><button class="btn" id="cut-tocar" type="button">CAR 넣기 칸으로</button><span class="sub" id="cut-line"></span></div>
+          <textarea class="input" id="cut-out" style="margin-top:8px" readonly></textarea>
+        </div>
+      </div>
+      <div class="card">
+        <div class="head"><h2>Violet 게임 프로필</h2><input class="input" id="vi-search" placeholder="이름 · 프록시 찾기" style="max-width:220px"></div>
+        <div class="tablewrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>id</th><th>이름</th><th>프록시</th><th>설정 프로필</th><th>켜짐</th><th>VCW CAR</th></tr></thead>
+            <tbody id="vi-rows" data-live></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </section>
@@ -573,6 +625,35 @@ function violet(c, now) {
   return box;
 }
 
+/* ---------- CAR SUB: Violet 현황 · 만들기 진행 ---------- */
+function drawViolet(v) {
+  const vs = v.raw.violet, cr = v.raw.creates || { hour: 0, cap: 25 };
+  if (!vs) {
+    $('vi-line').textContent = '타워 연락이 아직 없어요'; $('vi-kpis').replaceChildren();
+    $('vi-rows').replaceChildren(emptyRow(6, '타워가 켜지면 보여요'));
+  } else {
+    const px = new Map(vs.proxies.map((x) => [x.id, x.ip + ':' + x.port]));
+    const sets = new Map(vs.settings.map((x) => [x.id, x.name]));
+    const carOf = new Map(v.cars.filter((c) => c.violet_id != null).map((c) => [c.violet_id, c]));
+    const hidden = (p) => p.name.includes('***');
+    $('vi-line').textContent = 'PC ' + vs.pc + ' 타워 · ' + ago(vs.at, v.now);
+    const k = (label, n, note) => { const d = el('div', 'kpi static'); d.append(el('span', '', label), el('b', '', String(n)), el('small', '', note || '')); return d; };
+    $('vi-kpis').replaceChildren(k('게임 프로필', vs.profiles.length, 'Violet 한도 500'), k('이름 없음 (가려짐)', vs.profiles.filter(hidden).length, '계정과 맞출 수 없음'),
+      k('VCW CAR에 이어짐', vs.profiles.filter((p) => carOf.has(p.id)).length), k('켜짐', vs.profiles.filter((p) => p.running).length), k('프록시', vs.proxies.length));
+    const q = ($('vi-search').value || '').trim().toLowerCase();
+    const rows = q ? vs.profiles.filter((p) => p.name.toLowerCase().includes(q) || (px.get(p.proxy_id) || '').includes(q)) : vs.profiles;
+    $('vi-rows').replaceChildren(...(rows.length ? rows.slice(0, 800).map((p) => { const c = carOf.get(p.id);
+      return tr([td(String(p.id)), td(hidden(p) ? el('span', 'muted', p.name + ' (이름 없음)') : p.name), td(px.get(p.proxy_id) || el('span', 'muted', '없음')),
+        td(sets.get(p.settings_profile_id) || el('span', 'muted', p.settings_profile_id ? String(p.settings_profile_id) : '없음')), td(p.running ? el('span', 'good', '켜짐') : ''), td(c ? pill(c.state) : el('span', 'muted', '—'))]); }) : [emptyRow(6, '없어요')]));
+  }
+  const have = v.cars.filter((c) => c.violet_id != null).length, err = v.cars.filter((c) => c.make && c.make.ok === false);
+  const wait = v.cars.filter((c) => c.violet_id == null && c.state !== 'OUT' && !(c.make && c.make.ok === false));
+  $('mk-line').textContent = 'CAR ' + v.cars.length + ' · 프로필 있음 ' + have + ' · 남음 ' + wait.length + ' · 안 됨 ' + err.length + ' · 이번 1시간 ' + cr.hour + '/' + cr.cap
+    + (cr.hour >= cr.cap && cr.next_at ? ' · 다음 ' + when(cr.next_at) : '') + (wait.length > cr.cap ? ' · 다 만드는 데 약 ' + Math.ceil(wait.length / cr.cap) + '시간' : '');
+  $('mk-errs').replaceChildren(...(err.length ? err.slice(0, 100).map((c) => { const r = el('div', 'row'); r.style.marginBottom = '6px';
+    r.append(el('b', '', c.name), el('span', 'bad', c.make.error || ''), btn('다시', '', () => act('cars/retry', { names: [c.name], what: 'make' }, '다음 타워 연락 때 다시 만들어요'))); return r; }) : [el('p', 'sub', '안 된 것 없음')]));
+}
+
 /* ---------- COMPONENTS ---------- */
 function drawComps(v) {
   const order = new Map(freeComps(v).map((p, i) => [p.name, i + 1]));
@@ -623,7 +704,7 @@ function render() {
   root.classList.toggle('need-login', V.status() === 'login');
   root.classList.toggle('need-gate', V.status() === 'gate');
   const v = V.view(); if (!v) { if (V.status() === 'error') toast('서버에서 자료를 못 읽었어요', true); return; }
-  [drawMain, drawTrack, drawCars, drawComps, drawPcs, drawFaults].forEach((f) => { try { f(v); } catch (e) { console.error(f.name, e); } });
+  [drawMain, drawTrack, drawCars, drawViolet, drawComps, drawPcs, drawFaults].forEach((f) => { try { f(v); } catch (e) { console.error(f.name, e); } });
 }
 function go(tab) {
   ui.tab = tab;
@@ -655,6 +736,34 @@ const picked = () => { const ns = [...ui.picked]; if (!ns.length) toast('먼저 
 $('car-set').addEventListener('click', () => { const ns = picked(), st = $('car-to').value; if (ns.length && confirm(ns.length + '개를 ' + st + '로 바꿀까요?')) act('cars/state', { names: ns, state: st }, ns.length + '개 → ' + st); });
 $('car-permit').addEventListener('click', () => { const ns = picked(); if (ns.length) act('cars/permit', { names: ns }, (j) => j.permitted + '개 허가했어요'); });
 $('car-del').addEventListener('click', async () => { const ns = picked(); if (ns.length && confirm(ns.length + '개를 지울까요? (TRACK에 있는 CAR는 먼저 자리를 비워야 해요)')) { if (await act('cars/delete', { names: ns }, (j) => j.removed + '개 지웠어요')) ui.picked.clear(); } });
+
+/* ---------- CAR 탭 MAIN / SUB ---------- */
+function carSub(k) {
+  document.querySelectorAll('#car .subtab').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.sub === k)));
+  $('car-main').hidden = k !== 'main'; $('car-sub').hidden = k !== 'sub';
+}
+document.querySelectorAll('#car .subtab').forEach((b) => b.addEventListener('click', () => carSub(b.dataset.sub)));
+$('vi-search').addEventListener('input', () => { const v = V.view(); if (v) drawViolet(v); });
+/* 리스트 비교: 보여 주기만 (형 2026-12-16) */
+$('cmp-go').addEventListener('click', () => {
+  const v = V.view(), vs = v && v.raw.violet; if (!vs) return toast('타워 연락이 아직 없어요', true);
+  const ids = new Map(); lines('cmp-in').forEach((l) => { const id = l.split('|')[0].split(':')[0].trim(); if (id) ids.set(id.toLowerCase(), id); });
+  const named = new Map(); vs.profiles.forEach((p) => { if (!p.name.includes('***')) named.set(p.name.trim().toLowerCase(), p); });
+  const hidden = vs.profiles.filter((p) => p.name.includes('***')).length;
+  const notInList = [...named.values()].filter((p) => !ids.has(p.name.trim().toLowerCase()));
+  const notInViolet = [...ids.entries()].filter(([k]) => !named.has(k)).map(([, id]) => id);
+  $('cmp-line').textContent = '리스트 ' + ids.size + ' · 이름 있는 프로필 ' + named.size + (hidden ? ' · 이름 없는 ' + hidden + '개는 비교 못 함' : '');
+  const block = (title, list) => { const d = el('div'); d.style.marginTop = '10px'; const ta = el('textarea', 'input'); ta.readOnly = true; ta.value = list.join('\n'); d.append(el('b', '', title + ' (' + list.length + ')'), ta); return d; };
+  $('cmp-out').replaceChildren(block('Violet에 있는데 리스트에 없음', notInList.map((p) => p.name + '  (프로필 ' + p.id + ')')), block('리스트에 있는데 Violet에 없음', notInViolet));
+});
+/* 정리 도구: ID:PW|~~~ → ID:PW (이 화면 안에서만) */
+$('cut-go').addEventListener('click', () => {
+  let n = 0, cut = 0;
+  const out = $('cut-in').value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => { n++; const i = l.indexOf('|'); if (i < 0) return l; cut++; return l.slice(0, i).trim(); });
+  $('cut-out').value = out.join('\n'); $('cut-line').textContent = n + '줄 · | 뒤 지움 ' + cut + '줄';
+});
+$('cut-copy').addEventListener('click', () => { if (!$('cut-out').value) return; navigator.clipboard.writeText($('cut-out').value).then(() => toast('복사했어요'), () => { $('cut-out').select(); toast('Ctrl+C로 복사해 주세요', true); }); });
+$('cut-tocar').addEventListener('click', () => { if (!$('cut-out').value) return; $('car-paste').value = $('cut-out').value; carSub('main'); $('car-paste').focus(); toast('CAR 넣기 칸에 옮겼어요. 넣기를 눌러 주세요'); });
 
 /* ---------- 접속 화면 · 로그인 (허브 시절 그대로: 로고 다섯 번) ---------- */
 (() => { const box = $('gate-dust'); for (let k = 0; k < 42; k++) { const i = document.createElement('i'); const z = 1 + Math.random() * 2.2;

@@ -106,16 +106,18 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     const tlogs = [], T = luaState(path.join(REPO, 'lua/vcw_tower.lua'), cfg(1), tlogs);
     for (let i = 0; i < 40; i++) await T.tick(2, 1000);
     let v = await all();
-    ok(T.get('#G.profiles') === 5, '게임 프로필 4개를 만들었어요 (타워 포함 5)');
+    ok(T.get('#G.profiles') === 6, '게임 프로필 5개를 만들었어요 (CAR마다, 타워 포함 6)');
     ok(T.get('#G.proxies') === 1 && T.get('G.proxies[1].auth') === true && T.get('G.proxies[1].user') === 'u', '프록시는 socks5 하나, 아이디 · 비번 붙음');
-    ok(['1-1-A', '1-1-B', '1-1-C', '1-1-D'].every((n, i) => T.get('G.profiles[' + (i + 2) + '].name') === n), '프로필 이름 = 자리 코드 (이메일 아님)');
+    ok([2, 3, 4, 5, 6].map((i) => T.get('G.profiles[' + i + '].name')).sort().join(',') === 'c1,c2,c3,c4,c5', '프로필 이름 = 계정 ID');
     ok(T.get('G.profiles[2].proxy_id') === 51 && T.get('G.profiles[2].settings_profile_id') === 1, '프록시 · 육성 설정 프로필이 붙음');
 
     ok(T.get('#G.launched') === 1, '차례인 CAR 하나만 켬');
     const runnerId = T.get('G.launched[1].id');
     const runner = v.cars.find((c) => c.violet_id === runnerId);
     ok(runner && runner.launch && runner.launch.ok === true, 'VCW에 켜기 결과 ok가 남음 (' + (runner && runner.name) + ')');
-    ok(v.cars.filter((c) => c.violet_id).length === 4, 'VCW CAR 4개에 프로필 id가 붙음');
+    ok(v.cars.filter((c) => c.violet_id).length === 5, 'VCW CAR 5개에 프로필 id가 붙음');
+    const c5i = [2, 3, 4, 5, 6].find((i) => T.get('G.profiles[' + i + '].name') === 'c5');
+    ok(T.get('G.profiles[' + c5i + '].proxy_id == nil'), '자리 없는 c5는 프록시 없이');
     ok(!tlogs.some((l) => /p[1-5]\b|c[1-5]@|pw/.test(l)), '타워 로그에 비번이 안 나옴');
     ok(!tlogs.some((l) => l.startsWith('E ')), '타워 오류 없음: ' + (tlogs.filter((l) => l.startsWith('E ')).join(' | ') || '-'));
     ok(T.sent.every((r) => r.auth === 'Bearer ' + TOK), '타워는 루아 토큰으로 보냄');
@@ -140,7 +142,8 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     console.log('--- 타워 (15 뒤)');
     for (let i = 0; i < 30; i++) await T.tick(2, 1000);
     v = await all();
-    ok(T.get('#G.profiles') === 6, 'c5 프로필을 만듦');
+    ok(T.get('#G.profiles') === 6, '새로 만들지 않음 (c5는 이미 있음)');
+    ok(T.get('G.profiles[' + c5i + '].proxy_id') === 51, 'c5가 자리를 이어받자 TRACK 프록시를 붙임');
     const c5 = v.cars.find((c) => c.name === 'c5');
     ok(c5.violet_id != null, 'c5에 프로필 id');
 

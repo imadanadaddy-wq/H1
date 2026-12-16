@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.1.0",
+    version = "0.2.0",
     author = "VCW",
-    description = "VCW 타워 (PC마다 하나): 이 PC TRACK 자리의 CAR로 게임 프로필을 만들고, 지금 차례인 CAR를 켜고, 차례가 끝난 CAR를 꺼요. 판단은 VCW 서버가, 타워는 받은 일만. 켜기는 교대마다 한 번만.",
+    description = "VCW 타워 (PC마다 하나): VCW CAR로 게임 프로필을 만들고 (이름 = 계정 ID, 1시간 25개까지, 서버가 나눠 줌), 지금 차례인 CAR를 켜고, 차례가 끝난 CAR를 꺼요. 판단은 VCW 서버가, 타워는 받은 일만. 켜기는 교대마다 한 번만.",
     load = true,
 }
 
@@ -145,10 +145,12 @@ local function run(op)
         end
         local req, why
         if op.op == "create" then
-            req, why = core.game_profiles.create({ email = op.email, password = op.password, name = op.label, settings_profile_id = sid, proxy_id = pid })
+            req, why = core.game_profiles.create({ email = op.email, password = op.password, name = op.pname or op.label, settings_profile_id = sid, proxy_id = pid })
             op.email, op.password = nil, nil
         else
-            req, why = core.game_profiles.update(op.profile_id, { name = op.label, settings_profile_id = sid, proxy_id = pid })
+            local ch = { settings_profile_id = sid, proxy_id = pid }
+            if op.pname then ch.name = op.pname end
+            req, why = core.game_profiles.update(op.profile_id, ch)
         end
         if not req then return result(op, false, why) end
         st.pending[req] = { op = op }

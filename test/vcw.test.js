@@ -211,13 +211,16 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   const base = { pc: 1, listed: true, settings, proxies: [], profiles: [{ id: 900, name: 'tower', running: true }] };
   let r = (await lua('tower', base)).body;
   const creates = r.ops.filter((o) => o.op === 'create');
-  assert.strictEqual(creates.length, 4);
-  assert.deepStrictEqual(creates.map((o) => o.label), ['1-1-A', '1-1-B', '1-1-C', '1-1-D']);
-  assert.ok(creates.every((o) => o.email && o.password && o.ip === '10.1.1.1' && o.port === 9000 && o.user === 'u' && o.settings === 'VCW 육성'));
+  assert.strictEqual(creates.length, 5, '자리와 상관없이 CAR마다 (한 번에 5개까지)');
+  assert.strictEqual(creates[4].car, 'c5', '자리에 앉은 CAR 먼저');
+  assert.ok(creates.every((o) => o.pname === o.car && o.email === o.car && o.password), '프로필 이름 = 계정 ID');
+  assert.ok(creates.slice(0, 4).every((o) => o.ip === '10.1.1.1' && o.port === 9000 && o.user === 'u' && o.settings === 'VCW 육성'), 'TRACK의 COMPONENTS 프록시');
+  assert.ok(!creates[4].ip, '자리 없는 CAR는 프록시 없이');
+  assert.ok(creates.every((o) => !o.label.includes(o.car) || o.car.length <= 3), '로그용 이름은 가림');
   assert.strictEqual((await lua('tower', base)).body.ops.length, 0, '만들기는 한 번만');
   const v0 = await all(L);
   assert.ok(!JSON.stringify(v0).includes('"p1"'), '비밀값은 화면에 안 나가요');
-  const ids = { c1: 101, c2: 102, c3: 103, c4: 104 };
+  const ids = { c1: 101, c2: 102, c3: 103, c4: 104, c5: 105 };
   const results = creates.map((o) => ({ op: 'create', key: o.key, car: o.car, ok: true, profile_id: ids[o.car] }));
   const prof = (running = {}) => [{ id: 900, running: true }, ...Object.entries(ids).map(([n, id]) => ({ id, running: !!running[n], proxy_id: 50, settings_profile_id: 1 }))];
   const withPx = { ...base, proxies: [{ id: 50, ip: '10.1.1.1', port: 9000 }] };
@@ -240,9 +243,10 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   assert.strictEqual(w.cmd, 'stop');
   assert.strictEqual(car(v, runner).level, 15);
   assert.strictEqual(car(v, runner).meso, 50);
-  r = (await lua('tower', { ...withPx, profiles: prof({ [runner]: true }) })).body;
+  r = (await lua('tower', { ...withPx, profiles: prof({ [runner]: true }).map((p) => (p.id === ids.c5 ? { ...p, proxy_id: 0 } : p)) })).body;
   assert.ok(r.ops.some((o) => o.op === 'terminate' && o.car === runner), '자리를 떠난 CAR는 꺼요');
-  assert.ok(r.ops.some((o) => o.op === 'create' && o.car === 'c5'), '이어받은 CAR는 프로필을 만들어요');
+  assert.ok(!r.ops.some((o) => o.op === 'create' && o.car === 'c5'), '이어받은 CAR는 이미 프로필이 있어 다시 안 만들어요');
+  assert.ok(r.ops.some((o) => o.op === 'update' && o.car === 'c5' && o.ip === '10.1.1.1'), '이어받은 CAR 프로필에 TRACK 프록시를 붙여요');
   // 체크: 형이 누르면 체크 설정 프로필로 한 번 켜고, 결과 HOLD + 남은 시간
   await post('cars/checkrun', { names: [runner] }, L);
   r = (await lua('tower', { ...withPx, profiles: prof() })).body;
@@ -257,4 +261,26 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   r = (await lua('tower', { ...withPx, profiles: prof(), results: [{ op: 'launch', key: launches[0].key, car: runner, ok: false, error: 'computer_offline' }] })).body;
   v = await all(L);
   assert.strictEqual(car(v, runner).launch.key.startsWith('check|') ? 'check' : car(v, runner).launch.error, 'check', '지난 결과는 그 켜기 key에만 붙어요');
+});
+
+test('루아: 이름이 계정 ID인 프로필은 새로 만들지 않고 잇고, 가려진 이름은 안 이음, 만들기는 1시간 25개까지', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base;
+  const lua = (p, body) => post('lua/' + p, body, L, 'luatok');
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
+  const names = Array.from({ length: 40 }, (_, i) => 'kin' + String(i).padStart(3, '0') + '@yahoo.com');
+  await post('cars/upsert', { rows: names.map((n) => ({ line: n + ':pw' })) }, L);
+  const settings = [{ id: 1, name: 'VCW 육성' }];
+  const profiles = [{ id: 900, name: 'tower', running: true }, { id: 7, name: 'KIN000@yahoo.com ' }, { id: 8, name: 'kin***@yahoo.com' }];
+  let made = 0;
+  for (let k = 0; k < 10; k++) {
+    const r = (await lua('tower', { pc: 1, listed: true, settings, proxies: [], profiles })).body;
+    made += r.ops.filter((o) => o.op === 'create').length;
+    assert.ok(!r.ops.some((o) => o.car === names[0]), '이름이 같은 프로필이 있으면 안 만들어요');
+  }
+  assert.strictEqual(made, 25, '1시간에 25개까지');
+  const v = await all(L);
+  assert.strictEqual(car(v, names[0]).violet_id, 7, '대소문자 · 앞뒤 칸은 무시하고 이어요');
+  assert.ok(!v.cars.some((c) => c.violet_id === 8), '가려진 이름(이름 없음)은 안 이어요');
+  assert.strictEqual(v.creates.hour, 25);
+  assert.ok(v.violet && v.violet.profiles.length === 3, '화면에 Violet 현황');
 });
