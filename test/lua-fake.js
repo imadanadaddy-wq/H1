@@ -26,8 +26,8 @@ G = { profiles = { { id = 900, name = "tower", running = true, settings_profile_
 local function find(id) for _, p in ipairs(G.profiles) do if p.id == id then return p end end end
 local function req(fn) G.req = G.req + 1; G.queue[#G.queue + 1] = { id = G.req, fn = fn }; return G.req end
 core.game_profiles = {}
-function core.game_profiles.list() local out = {}; for i, p in ipairs(G.profiles) do out[i] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id, settings_profile_id = p.settings_profile_id } end; return out end
-function core.game_profiles.proxies() local out = {}; for i, x in ipairs(G.proxies) do out[i] = { id = x.id, ip = x.ip, port = x.port, auth = x.auth } end; return out end
+function core.game_profiles.list() local out = {}; for i, p in ipairs(G.profiles) do out[i] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id, settings_profile_id = p.settings_profile_id, is_current = (p.id == 900), game = "classic" } end; return out end
+function core.game_profiles.proxies() local out = {}; for i, x in ipairs(G.proxies) do out[i] = { id = x.id, ip = x.ip, port = x.port, auth = x.auth, managed = x.managed or false } end; return out end
 function core.game_profiles.get_current() return G.current end
 function core.game_profiles.create(o)
   assert(type(o.email) == "string" and o.email ~= "" and type(o.password) == "string" and o.password ~= "", "create needs email/password")
@@ -108,7 +108,10 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     let v = await all();
     ok(T.get('#G.profiles') === 6, '게임 프로필 5개를 만들었어요 (CAR마다, 타워 포함 6)');
     ok(T.get('#G.proxies') === 1 && T.get('G.proxies[1].auth') === true && T.get('G.proxies[1].user') === 'u', '프록시는 socks5 하나, 아이디 · 비번 붙음');
-    ok([2, 3, 4, 5, 6].map((i) => T.get('G.profiles[' + i + '].name')).sort().join(',') === 'c1,c2,c3,c4,c5', '프로필 이름 = 계정 ID');
+    const pi = (email) => [2, 3, 4, 5, 6].find((i) => T.get('G.profiles[' + i + '].email') === email);
+    const nameOf = (email) => T.get('tostring(G.profiles[' + pi(email) + '].name)');
+    ok(['c1', 'c2', 'c3', 'c4'].map(nameOf).join(',') === '1-1-A,1-1-B,1-1-C,1-1-D', '프로필 이름 = 자리 코드 (1-1-A ~ D)');
+    ok(nameOf('c5') === 'nil', 'TRACK에 안 들어간 c5는 이름 없이 (Violet이 가린 이메일로 보여 줌)');
     ok(T.get('G.profiles[2].proxy_id') === 51 && T.get('G.profiles[2].settings_profile_id') === 1, '프록시 · 육성 설정 프로필이 붙음');
 
     ok(T.get('#G.launched') === 1, '차례인 CAR 하나만 켬');
@@ -116,7 +119,7 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     const runner = v.cars.find((c) => c.violet_id === runnerId);
     ok(runner && runner.launch && runner.launch.ok === true, 'VCW에 켜기 결과 ok가 남음 (' + (runner && runner.name) + ')');
     ok(v.cars.filter((c) => c.violet_id).length === 5, 'VCW CAR 5개에 프로필 id가 붙음');
-    const c5i = [2, 3, 4, 5, 6].find((i) => T.get('G.profiles[' + i + '].name') === 'c5');
+    const c5i = pi('c5');
     ok(T.get('G.profiles[' + c5i + '].proxy_id == nil'), '자리 없는 c5는 프록시 없이');
     ok(!tlogs.some((l) => /p[1-5]\b|c[1-5]@|pw/.test(l)), '타워 로그에 비번이 안 나옴');
     ok(!tlogs.some((l) => l.startsWith('E ')), '타워 오류 없음: ' + (tlogs.filter((l) => l.startsWith('E ')).join(' | ') || '-'));
@@ -146,6 +149,13 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     ok(T.get('G.profiles[' + c5i + '].proxy_id') === 51, 'c5가 자리를 이어받자 TRACK 프록시를 붙임');
     const c5 = v.cars.find((c) => c.name === 'c5');
     ok(c5.violet_id != null, 'c5에 프로필 id');
+    ok(nameOf('c5') === '1-1-E', 'c5 이름 = 1-1-E (그 TRACK에 다섯 번째로 들어옴)');
+    // Violet에서 이름이 바뀌어도 서버가 기억한 이름으로 되돌림 (자리를 떠난 CAR는 rename)
+    const ri = [2, 3, 4, 5, 6].find((i) => T.get('G.profiles[' + i + '].id') === runnerId);
+    const want = T.get('G.profiles[' + ri + '].name');
+    T.doLua('G.profiles[' + ri + '].name = "oops"; G.profiles[' + ri + '].running = false');
+    for (let i = 0; i < 20; i++) await T.tick(2, 1000);
+    ok(T.get('G.profiles[' + ri + '].name') === want, 'rename: ' + want + '로 되돌림');
 
     console.log('--- 체크 (HOLD)');
     const clogs = [], C = luaState(path.join(REPO, 'lua/vcw_check.lua'), cfgC(), clogs);

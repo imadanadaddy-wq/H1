@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.2.0",
+    version = "0.3.0",
     author = "VCW",
-    description = "VCW 타워 (PC마다 하나): VCW CAR로 게임 프로필을 만들고 (이름 = 계정 ID, 1시간 25개까지, 서버가 나눠 줌), 지금 차례인 CAR를 켜고, 차례가 끝난 CAR를 꺼요. 판단은 VCW 서버가, 타워는 받은 일만. 켜기는 교대마다 한 번만.",
+    description = "VCW 타워 (PC마다 하나): VCW CAR로 게임 프로필을 만들고 (1시간 25개까지, 서버가 나눠 줌), 이름을 자리 코드(1-1-A)로 맞추고, 지금 차례인 CAR를 켜고, 차례가 끝난 CAR를 꺼요. 판단은 VCW 서버가, 타워는 받은 일만. 켜기는 교대마다 한 번만.",
     load = true,
 }
 
@@ -145,13 +145,17 @@ local function run(op)
         end
         local req, why
         if op.op == "create" then
-            req, why = core.game_profiles.create({ email = op.email, password = op.password, name = op.pname or op.label, settings_profile_id = sid, proxy_id = pid })
+            req, why = core.game_profiles.create({ email = op.email, password = op.password, name = op.pname, settings_profile_id = sid, proxy_id = pid })   -- 이름은 서버가 준 자리 코드만 (없으면 비워 둠)
             op.email, op.password = nil, nil
         else
             local ch = { settings_profile_id = sid, proxy_id = pid }
             if op.pname then ch.name = op.pname end
             req, why = core.game_profiles.update(op.profile_id, ch)
         end
+        if not req then return result(op, false, why) end
+        st.pending[req] = { op = op }
+    elseif op.op == "rename" then   -- 이름만 (자리를 떠난 CAR의 이름표가 바뀌었을 때)
+        local req, why = core.game_profiles.update(op.profile_id, { name = op.pname })
         if not req then return result(op, false, why) end
         st.pending[req] = { op = op }
     elseif op.op == "launch" then
@@ -188,9 +192,9 @@ end
 local function snapshot()
     local b = { pc = PC, v = plugin.version, profiles = {}, proxies = {}, settings = {}, sessions = {}, results = st.results }
     for _, p in ipairs(core.game_profiles.list() or {}) do
-        b.profiles[#b.profiles + 1] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id or 0, settings_profile_id = p.settings_profile_id or 0 }
+        b.profiles[#b.profiles + 1] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id or 0, settings_profile_id = p.settings_profile_id or 0, current = p.is_current == true, game = p.game }
     end
-    for _, x in ipairs(core.game_profiles.proxies() or {}) do b.proxies[#b.proxies + 1] = { id = x.id, ip = x.ip, port = x.port } end
+    for _, x in ipairs(core.game_profiles.proxies() or {}) do b.proxies[#b.proxies + 1] = { id = x.id, ip = x.ip, port = x.port, managed = x.managed == true, auth = x.auth == true } end
     for _, s in ipairs(core.profiles.list() or {}) do b.settings[#b.settings + 1] = { id = s.id, name = s.name } end
     for _, s in ipairs(core.get_active_sessions() or {}) do
         if s.profile_id then

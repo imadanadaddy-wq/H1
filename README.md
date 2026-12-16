@@ -14,10 +14,14 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
   - WAIT · SPARE는 15를 찍고 72시간까지 남은 시간을 보여요. WAIT는 72시간 뒤 체크 프로필(레몬 버리기)로 거래 제한을 확인해요 → 풀렸으면 `RUN`(스피어맨으로 21까지), 아니면 `HOLD`(파란 창의 남은 시간을 기억). SPARE는 체크하지 않아요.
   - RUN이 못 된 자리는 형이 SPARE에서 골라 TRACK에 넣어요 (SPARE를 자리에 넣으면 RUN).
   - `FINISH` = 21 + 퀘스트 3개, `R.FINISH` = 서로 다른 COMPONENTS의 CAR 4개가 함께 퀘스트 1개, `KEEP GOING` = 36까지. 퀘스트 · 등록할 아이템 · KEEP GOING 고르기는 아직 [미처리]라 화면에서 손으로 바꿔요.
+- **이름표 (형 2026-12-16):** Violet 게임 프로필 이름 = 자리 코드 `TRACK코드-글자` (예: `1-1-A`). 글자는 그 TRACK에 들어온 순서라 A~D 다음에 이어받은 CAR는 `E`, `F` …. 서버가 기억하고, 다르면 타워가 꺼져 있을 때 맞춰요 (TRACK을 지우면 이름표를 떼요).
+- **RACER 자동:** PC마다 최대 TRACK 수를 정하면, 서버가 쉬는 COMPONENTS 하나에 남는 CAR(프로필이 있거나 만들 수 있는 NEW)를 A → D로 넣어요. 4개가 다 앉고 모두 프로필이 있으면 그때 달려요 (그 전엔 "모이는 중", 시간표에 없음). 빈자리도 남는 CAR로 채워요.
+  - Violet에서 가져오기: 이름 없는 게임 프로필 → CAR `P<프로필 번호>` (계정은 SDK로 못 읽어서), 다른 계정에 붙일 수 있는 프록시 → COMPONENTS. 타워 0.3.0이 보낸 목록으로만.
+  - 프록시 · 설정 프로필이 TRACK과 아직 다르면 켜지 않아요 (다른 심장으로 켜지지 않게).
 - **고장:** COMPONENTS는 7일 격리되고 `B-월.일` 표시를 달아요 (대체 순서 맨 뒤). 그 순간 달리던 CAR는 `OUT`(영구 격리), 같은 TRACK의 나머지는 관리자 허가까지 멈춰요. TRACK은 쉬고 있는 NEW 4개와 새 COMPONENTS로 바로 다시 시작해요.
 
 ## 화면
-MAIN(상태 · PC별 TRACK) · TRACK(24시간 막대, 자리 넣기, 만들기, 고장) · CAR(넣기, 상태, 레벨, RUN 확인 결과, 허가) · COMPONENTS(넣기, 격리, B 표시) · PC(번호, 메모) · 고장(기록, 허가 대기) · DOWNLOAD.
+MAIN(상태 · PC별 TRACK) · TRACK(24시간 막대, 자리 넣기, 만들기, 고장) · RACER(자동 TRACK, Violet에서 가져오기, 이름표) · CAR(넣기, 상태, 레벨, RUN 확인 결과, 허가) · COMPONENTS(넣기, 격리, B 표시) · PC(번호, 메모) · 고장(기록, 허가 대기) · DOWNLOAD.
 첫 화면의 로고를 다섯 번 누르면 들어가요. `OPEN_ACCESS=1`이면 토큰 없이, 아니면 `API_TOKEN`을 물어봐요.
 
 ## 파일
@@ -40,9 +44,10 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/tracks/build` `{pc, count}` · `tracks/edit` `{name, pc?, component?}` · `tracks/seat` `{track, seat:"A"~"D", car}` · `tracks/delete`
 - `POST /api/faults/report` `{track | component, car?, why?}`
 - `POST /api/terms/set` `{start: 0~23}`
+- `POST /api/auto/set` `{pc, max}` : RACER 자동 (0 = 끔) · `racer/import` `{what:"profiles"|"proxies"}` : Violet에서 가져오기
 - `POST /api/cars/checkrun` `{names}` : 체크 프로필로 한 번 켜기 · `cars/retry` `{names, what:"make"|"launch"|"check"}` : 안 된 만들기 · 켜기를 사람이 한 번 더
 - 루아 (`OPEN_ACCESS`여도 늘 `Authorization: Bearer <LUA_TOKEN>` 필요, 타워가 받는 일에 계정 비번이 있어서):
-  - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · launch · terminate)을 받아요. 켜기는 교대마다 한 번 (key)
+  - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate)을 받아요. 켜기는 교대마다 한 번 (key). 만들기 · rename은 타워 0.3.0부터
   - `POST /api/lua/worker` : 워커가 레벨 · 맵 · 메소를 보내고 `run` / `stop`을 받아요 (차례 끝 · 15 · 허가 대기면 stop)
   - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR
 - `GET /api/agent` : 예전 허브용 에이전트 (레거시, 에이전트 단계에서 VCW용으로 바뀌어요)

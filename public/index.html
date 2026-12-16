@@ -177,6 +177,7 @@ html, body { margin: 0; background: #0F1318; }
     <nav class="tabs" role="tablist" aria-label="페이지">
       <button class="tab" role="tab" data-tab="main" aria-selected="true">MAIN<small>총괄</small></button>
       <button class="tab" role="tab" data-tab="track" aria-selected="false">TRACK<small>하루 교대</small></button>
+      <button class="tab" role="tab" data-tab="racer" aria-selected="false">RACER<small>자동</small></button>
       <button class="tab" role="tab" data-tab="car" aria-selected="false">CAR<small>캐릭터</small></button>
       <button class="tab" role="tab" data-tab="comp" aria-selected="false">COMPONENTS<small>심장</small></button>
       <button class="tab" role="tab" data-tab="pc" aria-selected="false">PC<small>번호</small></button>
@@ -248,6 +249,39 @@ html, body { margin: 0; background: #0F1318; }
       </div>
     </div>
     <div class="tracks" id="track-list" data-live></div>
+  </section>
+
+  <!-- RACER 자동 (형 2026-12-16) -->
+  <section id="racer" class="page" hidden>
+    <div class="two">
+      <div class="card">
+        <h2>자동 TRACK</h2>
+        <p class="sub">형이 TRACK을 만들지 않아도, 서버가 PC마다 최대 수까지 쉬는 COMPONENTS 하나에 남는 CAR를 A → B → C → D로 넣어요. 4개가 다 앉고 모두 Violet 프로필이 있으면 그때 TRACK으로 달려요. 그 뒤에 들어오는 CAR는 E, F … (15를 찍어 떠난 자리를 이어받음, 앞의 4개가 이미 15를 찍었으면 15에서 SPARE). 0 = 끔.</p>
+        <form id="auto-form" class="row" style="margin-top:12px">
+          <label class="sub">PC <select class="input sm" name="pc" id="auto-pc"></select></label>
+          <label class="sub">최대 TRACK <input class="input" type="number" name="max" min="0" max="200" value="1" style="width:80px"></label>
+          <button class="btn primary" type="submit">저장</button>
+        </form>
+        <div id="auto-list" style="margin-top:12px"></div>
+      </div>
+      <div class="card">
+        <h2>Violet에서 가져오기</h2>
+        <p class="sub">이름 없는 게임 프로필(가린 이메일로 보이는 것)은 계정을 읽을 수 없어서 프로필 번호로 CAR가 돼요 (P + 번호, 상태 NEW). 타워 자기 프로필 · 다른 게임 프로필은 빼요. 프록시는 다른 계정에 붙일 수 있는 것만 COMPONENTS로 (Violet이 준 프록시는 그 계정 전용이라 빼요). 타워 0.3.0이 필요해요.</p>
+        <div class="row" style="margin-top:12px"><button class="btn primary" id="imp-prof" type="button">프로필 → CAR</button><span class="sub" id="imp-prof-n"></span></div>
+        <div class="row" style="margin-top:8px"><button class="btn primary" id="imp-px" type="button">프록시 → COMPONENTS</button><span class="sub" id="imp-px-n"></span></div>
+        <p class="sub" id="imp-why" style="margin-top:8px"></p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="head"><h2>이름표</h2><span class="sub" id="tag-line"></span></div>
+      <p class="sub">Violet 게임 프로필 이름 = 자리 코드. 서버가 기억하고, 다르면 타워가 꺼져 있을 때 맞춰요 (TRACK이 PC를 옮기면 이름도 따라 바뀜).</p>
+      <div class="tablewrap" style="margin-top:10px">
+        <table>
+          <thead><tr><th>이름표</th><th>상태</th><th>지금 자리</th><th>프로필</th><th>Violet 이름</th><th>맞춤</th></tr></thead>
+          <tbody id="tag-rows" data-live></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
   <!-- CAR -->
@@ -433,6 +467,7 @@ async function act(path, body, ok) {
   try { const j = await A.call(path, body); toast(typeof ok === 'function' ? ok(j) : ok || '저장했어요'); return j; }
   catch (e) { toast(e.message, true); return null; }
 }
+const nm = (c) => (c ? c.label || c.name : '');   // 화면에 보이는 CAR 이름: 이름표(1-1-A)가 있으면 그것
 const lines = (id) => $(id).value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 const trackOrder = (a, b) => (a.pc == null) - (b.pc == null) || (a.pc || 0) - (b.pc || 0) || (a.slot || 0) - (b.slot || 0);
 
@@ -442,8 +477,8 @@ function seatable(v, cur) {
   const order = { NEW: 0, RUN: 1, 'KEEP GOING': 2, SPARE: 3 };
   list.sort((a, b) => order[a.state] - order[b.state] || String(a.made_at).localeCompare(String(b.made_at)));
   const opts = [['', '— 비우기']];
-  if (cur) opts.push([cur, cur + ' (이 자리)']);
-  return opts.concat(list.slice(0, 300).map((c) => [c.name, c.name + ' · ' + c.state + (c.level ? ' ' + c.level : '')]));
+  if (cur) opts.push([cur, nm(v.carBy.get(cur)) + ' (이 자리)']);
+  return opts.concat(list.slice(0, 300).map((c) => [c.name, nm(c) + ' · ' + c.state + (c.level ? ' ' + c.level : '')]));
 }
 /* 쉬는 COMPONENTS (서버와 같은 순서: 깨끗한 것 먼저, B 표시는 맨 뒤) */
 function freeComps(v) {
@@ -502,13 +537,13 @@ function drawMain(v) {
     card.append(h);
     if (!ts.length) card.append(el('p', 'sub', 'TRACK이 없어요'));
     ts.forEach((t) => {
-      const row = el('div', 'trow'), code = el('div', 'tcode', t.code); code.append(el('small', '', t.name));
+      const row = el('div', 'trow'), code = el('div', 'tcode', t.code); code.append(el('small', '', t.forming ? '모이는 중' : t.name));
       const right = el('div'), seats = el('div', 'seats'), run = v.runningNow.get(t.name);
       t.cars.forEach((n, i) => {
         const c = n ? v.carBy.get(n) : null, s = el('div', 'seat' + (c ? '' : ' empty') + (run && run.car && run.car === n ? ' now' : ''));
         if (c) s.style.setProperty('--t', COL[c.state]);
-        s.append(el('b', '', S.SEATS[i] + (c ? ' · ' + c.state + ' ' + (c.level || 0) : '')), el('span', '', c ? c.name : '빈자리'));
-        if (c) s.title = c.name + ' · ' + c.state + ' · 레벨 ' + (c.level || 0) + (c.stopped_at ? ' · 허가 대기' : '');
+        s.append(el('b', '', S.SEATS[i] + (c ? ' · ' + c.state + ' ' + (c.level || 0) : '')), el('span', '', c ? nm(c) : '빈자리'));
+        if (c) s.title = nm(c) + ' · ' + c.state + ' · 레벨 ' + (c.level || 0) + (c.stopped_at ? ' · 허가 대기' : '');
         seats.append(s);
       });
       const comp = v.comps.find((x) => x.name === t.component);
@@ -524,7 +559,7 @@ function drawMain(v) {
     const groups = []; for (let i = 0; i < spares.length; i += 4) groups.push(spares.slice(i, i + 4));
     $('main-spares').replaceChildren(...groups.map((g, k) => {
       const r = el('div', 'row'); r.style.marginBottom = '6px';
-      r.append(el('b', '', '묶음 ' + (k + 1)), ...g.map((c) => { const s = el('span', 'sub', c.name + ' (' + (c.left72 > 0 ? left(c.left72) + ' 남음' : '72시간 지남') + ')'); return s; }), el('span', 'sub', g.length < 4 ? '· ' + (4 - g.length) + '개 모자람' : ''));
+      r.append(el('b', '', '묶음 ' + (k + 1)), ...g.map((c) => { const s = el('span', 'sub', nm(c) + ' (' + (c.left72 > 0 ? left(c.left72) + ' 남음' : '72시간 지남') + ')'); return s; }), el('span', 'sub', g.length < 4 ? '· ' + (4 - g.length) + '개 모자람' : ''));
       return r;
     }));
   }
@@ -544,7 +579,7 @@ function drawTrack(v) {
   const frees = freeComps(v);
   $('track-list').replaceChildren(...ts.map((t) => {
     const card = el('div', 'card'), h = el('div', 'head'), name = el('div', 'row');
-    name.append(el('h2', '', t.code), el('span', 'sub', t.name + (t.restarted_at ? ' · 새로 시작 ' + when(t.restarted_at) : '')));
+    name.append(el('h2', '', t.code), el('span', 'sub', t.name + (t.forming ? ' · 모이는 중 (4개가 모이고 프로필이 다 있으면 달려요)' : '') + (t.restarted_at ? ' · 새로 시작 ' + when(t.restarted_at) : '')));
     const pcSel = el('select', 'input sm'); fill(pcSel, [['', 'PC 없음'], ...raw.pcs.map((p) => [p.name, 'PC ' + p.name])]); pcSel.value = t.pc == null ? '' : String(t.pc);
     pcSel.addEventListener('change', () => act('tracks/edit', { name: t.name, pc: pcSel.value }, (j) => 'TRACK → ' + j.track));
     const comp = v.comps.find((x) => x.name === t.component);
@@ -567,7 +602,7 @@ function drawTrack(v) {
       g.append(el('b', '', S.SEATS[i]), el('span', 'when', s ? hhmm(s.start) + '~' + hhmm(s.end) : '—'), sel, info);
     });
     card.append(g);
-    if (t.waits.length) card.append(el('p', 'sub', 'WAIT ' + t.waits.length + '/4: ' + t.waits.join(', ')));
+    if (t.waits.length) card.append(el('p', 'sub', 'WAIT ' + t.waits.length + '/4: ' + t.waits.map((n) => nm(v.carBy.get(n)) || n).join(', ')));
     return card;
   }));
 }
@@ -582,7 +617,7 @@ function drawCars(v) {
   fill($('car-to'), S.STATES.map((s) => [s, s + (S.LABEL[s] ? ' · ' + S.LABEL[s] : '')]));
   const f = ui.filter, q = ui.search.toLowerCase();
   let rows = v.cars.filter((c) => !f || (f === 'stopped' ? !!c.stopped_at : f === 'due' ? c.state === 'WAIT' && c.left72 != null && c.left72 <= 0 : c.state === f));
-  if (q) rows = rows.filter((c) => c.name.toLowerCase().includes(q) || (c.track && (c.track.code + '-' + c.seat).toLowerCase().includes(q)));
+  if (q) rows = rows.filter((c) => c.name.toLowerCase().includes(q) || (c.label || '').toLowerCase().includes(q) || (c.track && (c.track.code + '-' + c.seat).toLowerCase().includes(q)));
   rows.sort((a, b) => S.STATES.indexOf(a.state) - S.STATES.indexOf(b.state) || String(a.made_at).localeCompare(String(b.made_at)) || a.name.localeCompare(b.name));
   $('car-picked').textContent = ui.picked.size + '개 고름';
   if (!rows.length) return $('car-rows').replaceChildren(emptyRow(11, v.cars.length ? '조건에 맞는 CAR가 없어요' : 'CAR가 아직 없어요. 위에 붙여 넣어 주세요.'));
@@ -603,7 +638,8 @@ function drawCars(v) {
     if (c.state === 'OUT' && c.out_at) memo.append(el('span', 'sub', '격리 ' + when(c.out_at)));
     if (c.checked_at) memo.append(el('span', 'sub', ' 확인 ' + when(c.checked_at)));
     if (!c.has_secret) memo.append(el('span', 'flag', '비밀값 없음'));
-    return tr([td(cb), td(el('b', '', c.name)), td(pill(c.state)), td(lv), td(seat), td(c.shift ? hhmm(c.shift.start) + '~' + hhmm(c.shift.end) + ' (' + dur(c.shift.hours) + ')' : ''), td(w72), td(hold), td(chk), td(violet(c, v.now)), td(memo)]);
+    const nameCell = el('span'); nameCell.append(el('b', '', nm(c))); if (c.label && c.label !== c.name) nameCell.append(el('span', 'sub', ' ' + c.name));
+    return tr([td(cb), td(nameCell), td(pill(c.state)), td(lv), td(seat), td(c.shift ? hhmm(c.shift.start) + '~' + hhmm(c.shift.end) + ' (' + dur(c.shift.hours) + ')' : ''), td(w72), td(hold), td(chk), td(violet(c, v.now)), td(memo)]);
   }));
 }
 
@@ -653,6 +689,39 @@ function drawViolet(v) {
   $('mk-errs').replaceChildren(...(err.length ? err.slice(0, 100).map((c) => { const r = el('div', 'row'); r.style.marginBottom = '6px';
     r.append(el('b', '', c.name), el('span', 'bad', c.make.error || ''), btn('다시', '', () => act('cars/retry', { names: [c.name], what: 'make' }, '다음 타워 연락 때 다시 만들어요'))); return r; }) : [el('p', 'sub', '안 된 것 없음')]));
 }
+
+/* ---------- RACER 자동 ---------- */
+function drawRacer(v) {
+  const { raw } = v, auto = raw.auto || {}, rc = raw.racer || {}, vs = raw.violet;
+  fill($('auto-pc'), raw.pcs.length ? raw.pcs.map((p) => [p.name, 'PC ' + p.name + (p.memo ? ' · ' + p.memo : '')]) : [['', 'PC 없음 (PC 탭에서 넣기)']]);
+  const pcs = raw.pcs.filter((p) => auto[p.no] || raw.tracks.some((t) => t.pc === p.no && t.auto));
+  $('auto-list').replaceChildren(...(pcs.length ? pcs.map((p) => {
+    const ts = raw.tracks.filter((t) => t.pc === p.no).sort(trackOrder), forming = ts.filter((t) => t.forming);
+    const r = el('div'); r.style.marginBottom = '8px';
+    r.append(el('b', '', 'PC ' + p.no + ' · ' + (auto[p.no] ? '최대 ' + auto[p.no] : '자동 꺼짐') + ' · TRACK ' + ts.length + '개'),
+      el('div', 'sub', forming.length ? '모이는 중: ' + forming.map((t) => t.code + ' ' + t.cars.filter(Boolean).length + '/4').join(', ') : '모이는 중 없음'),
+      el('div', 'sub', '쉬는 NEW ' + freeNew(v).length + ' · 쉬는 COMPONENTS ' + freeComps(v).length));
+    return r;
+  }) : [el('p', 'sub', '자동 TRACK이 켜진 PC가 없어요')]));
+  $('imp-prof-n').textContent = rc.profiles == null ? '' : '가져올 것 ' + rc.profiles + '개';
+  $('imp-px-n').textContent = rc.proxies == null ? '' : '가져올 것 ' + rc.proxies + '개' + (rc.managed ? ' (Violet 전용 ' + rc.managed + '개는 뺌)' : '');
+  $('imp-why').textContent = rc.why || '';
+  $('imp-prof').disabled = !rc.profiles; $('imp-px').disabled = !rc.proxies;
+  const prof = new Map(vs ? vs.profiles.map((p) => [p.id, p]) : []);
+  const rows = v.cars.filter((c) => c.label).sort((a, b) => String(a.label).localeCompare(String(b.label), undefined, { numeric: true }));
+  $('tag-line').textContent = '이름표 ' + rows.length + '개' + (vs ? ' · 타워 ' + ago(vs.at, v.now) : '');
+  $('tag-rows').replaceChildren(...(rows.length ? rows.slice(0, 1500).map((c) => {
+    const p = c.violet_id != null ? prof.get(c.violet_id) : null;
+    const same = p && String(p.name || '').trim() === c.label;
+    const st = !p ? el('span', 'muted', c.violet_id != null ? '프로필이 안 보여요' : c.make ? '만드는 중' : '프로필 없음')
+      : same ? el('span', 'good', '맞음') : p.running ? el('span', 'warn', '켜져 있어 나중에') : el('span', 'warn', '맞추는 중');
+    return tr([td(el('b', '', c.label)), td(pill(c.state)), td(c.track ? c.track.code + '-' + c.seat + (c.track.forming ? ' (모이는 중)' : '') : '—'),
+      td(c.violet_id != null ? String(c.violet_id) : '—'), td(p ? p.name : ''), td(st)]);
+  }) : [emptyRow(6, '아직 이름표가 없어요. TRACK에 들어간 CAR에 붙어요.')]));
+}
+$('auto-form').addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target.elements; if (!f.pc.value) return; act('auto/set', { pc: f.pc.value, max: f.max.value }, (j) => 'PC ' + f.pc.value + ' 자동 TRACK ' + (j.auto[f.pc.value] ? '최대 ' + j.auto[f.pc.value] : '끔')); });
+$('imp-prof').addEventListener('click', () => { const n = (V.view().raw.racer || {}).profiles; if (n && confirm('이름 없는 Violet 프로필 ' + n + '개를 NEW CAR로 넣을까요?')) act('racer/import', { what: 'profiles' }, (j) => 'CAR ' + j.added + '개 넣었어요'); });
+$('imp-px').addEventListener('click', () => { const n = (V.view().raw.racer || {}).proxies; if (n && confirm('Violet 프록시 ' + n + '개를 COMPONENTS로 넣을까요?')) act('racer/import', { what: 'proxies' }, (j) => 'COMPONENTS ' + j.added + '개 넣었어요'); });
 
 /* ---------- COMPONENTS ---------- */
 function drawComps(v) {
@@ -704,7 +773,7 @@ function render() {
   root.classList.toggle('need-login', V.status() === 'login');
   root.classList.toggle('need-gate', V.status() === 'gate');
   const v = V.view(); if (!v) { if (V.status() === 'error') toast('서버에서 자료를 못 읽었어요', true); return; }
-  [drawMain, drawTrack, drawCars, drawViolet, drawComps, drawPcs, drawFaults].forEach((f) => { try { f(v); } catch (e) { console.error(f.name, e); } });
+  [drawMain, drawTrack, drawRacer, drawCars, drawViolet, drawComps, drawPcs, drawFaults].forEach((f) => { try { f(v); } catch (e) { console.error(f.name, e); } });
 }
 function go(tab) {
   ui.tab = tab;

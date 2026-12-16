@@ -24,7 +24,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 /* ---------- 저장 ---------- */
 const COLLECTIONS = ['pcs', 'cars', 'components', 'tracks', 'faults'];
 const db = {};
-let settings = { start: 0, profiles: { grow: 'VCW 육성', check: 'VCW 체크' } };   // profiles = Violet 설정 프로필 이름 (화면에서 바꿈)
+let settings = { start: 0, profiles: { grow: 'VCW 육성', check: 'VCW 체크' }, auto: {} };   // profiles = Violet 설정 프로필 이름 (화면에서 바꿈), auto = PC마다 자동 TRACK 최대 수
 const file = (c) => path.join(DATA_DIR, c + '.json');
 function save(c) { const tmp = file(c) + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db[c])); fs.renameSync(tmp, file(c)); }
 function saveSettings() { const f = path.join(DATA_DIR, 'settings.json'); fs.writeFileSync(f + '.tmp', JSON.stringify(settings)); fs.renameSync(f + '.tmp', f); }
@@ -49,6 +49,14 @@ function init() {
     try { const f = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'settings.json'), 'utf8')); settings = { ...settings, ...f, profiles: { ...settings.profiles, ...(f.profiles || {}) } }; } catch { /* 기본값 */ }
   }
   S.setTerms(settings);
+  // 이름표(1-1-A)가 없던 TRACK: 지금 앉은 CAR에 자리 글자를 그대로 붙여요
+  let moved = false;
+  for (const t of db.tracks) {
+    if (t.entered != null) continue;
+    t.entered = 0; moved = true;
+    t.cars.forEach((n, i) => { const c = n && find('cars', n); if (c && !c.home) { c.home = t.name; c.letter = S.SEATS[i]; t.entered = Math.max(t.entered, i + 1); } });
+  }
+  if (moved) { save('tracks'); save('cars'); }
 }
 
 /* ---------- 값 검사 ---------- */
@@ -75,7 +83,7 @@ const code = (t) => (t.pc ? t.pc + '-' + t.slot : t.name);
 // 출격할 NEW: 쉬고 있는 NEW (어느 TRACK에도 없고 허가 대기도 아닌 것), 먼저 넣은 순서
 function freeNew(skip = new Set()) {
   return db.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !skip.has(c.name) && !seatOf(c.name))
-    .sort((a, b) => ms(a.made_at) - ms(b.made_at) || a.name.localeCompare(b.name));
+    .sort((a, b) => (b.violet_id != null) - (a.violet_id != null) || ms(a.made_at) - ms(b.made_at) || a.name.localeCompare(b.name));
 }
 // 대체 COMPONENTS: 어느 TRACK에도 없고 격리 중이 아닌 것. 한 번 고장 난 것(B-월.일)은 맨 뒤 (형 2026-12-16)
 function freeComponents(now = Date.now()) {
@@ -85,6 +93,12 @@ function freeComponents(now = Date.now()) {
 const bMark = (t) => { const d = new Date(t); return 'B-' + (d.getUTCMonth() + 1) + '.' + d.getUTCDate(); };   // 형: B-12.16 (연도 없음)
 function nextSlot(pc) { const used = new Set(db.tracks.filter((t) => t.pc === pc).map((t) => t.slot)); let n = 1; while (used.has(n)) n++; return n; }
 function nextTrackName() { let n = 1; const used = new Set(db.tracks.map((t) => t.name)); while (used.has('T' + n)) n++; return 'T' + n; }
+// 형 (2026-12-16): Violet 프로필 이름 = 자리 코드. TRACK 코드 + 그 TRACK에 들어온 순서 글자 (A~D 다음에 들어오면 E, F …)
+// 서버가 기억하고, TRACK 코드가 바뀌면(PC 옮김 등) 타워가 이름을 다시 바꿔요
+const letterOf = (n) => { let out = ''; while (n > 0) { n--; out = String.fromCharCode(65 + (n % 26)) + out; n = Math.floor(n / 26); } return out; };
+const labelOf = (c) => { const t = c && c.home ? find('tracks', c.home) : null; return t && c.letter ? code(t) + '-' + c.letter : null; };
+function enter(t, i, c) { t.cars[i] = c.name; t.entered = (t.entered || 0) + 1; c.home = t.name; c.letter = letterOf(t.entered); }
+const ready = (c) => c.violet_id != null || !!c.secret;   // 프로필이 있거나 만들 수 있는 CAR
 
 /* ---------- PC ---------- */
 // PC 번호는 형이 직접 붙여요 (TRACK 여러 개를 켜는 단위). 이름 = 번호
@@ -140,7 +154,7 @@ function reachLevel(name, level, now = Date.now()) {
     else c.state = 'SPARE';
     if (s) {
       const next = freeNew(new Set([name]))[0];
-      s.track.cars[s.seat] = next ? next.name : '';
+      if (next) enter(s.track, s.seat, next); else s.track.cars[s.seat] = '';
       out.replaced_by = next ? next.name : null;
       out.track = code(s.track);
     }
@@ -227,13 +241,13 @@ function buildTracks(pcNo, count) {
   for (let k = 0; k < n; k++) {
     const comp = freeComponents()[0];
     if (!comp) { short = '쉬는 COMPONENTS가 없어요'; break; }
-    const cars = freeNew().slice(0, 4).map((c) => c.name);
+    const cars = freeNew().slice(0, 4);
     if (!cars.length) { short = '쉬는 NEW CAR가 없어요'; break; }
-    while (cars.length < 4) cars.push('');
-    const t = { name: nextTrackName(), pc, slot: nextSlot(pc), cars, component: comp.name, waits: [], made_at: iso(Date.now()) };
+    const t = { name: nextTrackName(), pc, slot: nextSlot(pc), cars: ['', '', '', ''], component: comp.name, waits: [], entered: 0, made_at: iso(Date.now()) };
+    cars.forEach((c, i) => enter(t, i, c));
     db.tracks.push(t); made.push(code(t));
   }
-  save('tracks');
+  save('tracks'); save('cars');
   return { ok: true, made, short };
 }
 // TRACK 고치기: PC 옮기기, COMPONENTS 바꾸기
@@ -271,8 +285,8 @@ function seat(trackName, seatNo, carName) {
     const s = seatOf(name);
     if (s && !(s.track === t && s.seat === i)) throw new Bad(name + '는 이미 ' + code(s.track) + '-' + S.SEATS[s.seat] + '에 있어요');
     if (c.state === 'SPARE') c.state = 'RUN';   // SPARE를 TRACK에 넣으면 RUN으로 달려요 (형 2026-12-16: WAIT가 RUN이 못 된 자리를 SPARE로)
-  }
-  t.cars[i] = name;
+    if (t.cars[i] !== name) enter(t, i, c);
+  } else t.cars[i] = '';
   save('tracks'); save('cars');
   return { ok: true, track: code(t), seat: S.SEATS[i], car: name || null };
 }
@@ -302,8 +316,7 @@ function reportFault(body, now = Date.now()) {
     }
     t.cars = ['', '', '', ''];
     t.waits = [];
-    t.cars = freeNew().slice(0, 4).map((c) => c.name);
-    while (t.cars.length < 4) t.cars.push('');
+    freeNew().slice(0, 4).forEach((c, i) => enter(t, i, c));
     rec.new_cars = t.cars.filter(Boolean);
     const next = freeComponents(now)[0];
     t.component = next ? next.name : '';
@@ -345,6 +358,7 @@ function seen(c, s, now) {
   return null;
 }
 function runnersOf(tracks, now) {
+  tracks = tracks.filter((t) => !t.forming);   // 모이는 중인 TRACK(4개가 안 됨)은 아직 안 달려요
   const sched = S.build(tracks, (n) => canRun(find('cars', n)), now);
   const out = new Map();
   tracks.forEach((t) => { const cur = S.current(sched, t.name, now); if (cur && cur.car) out.set(t.name, cur); });
@@ -353,10 +367,32 @@ function runnersOf(tracks, now) {
 function towerResult(r, now) {
   const c = r && r.car ? find('cars', str(r.car, 200)) : null;
   if (!c) return;
-  const slot = { create: 'make', update: 'upd', launch: 'launch', terminate: 'stop' }[r.op];
+  const slot = { create: 'make', update: 'upd', rename: 'ren', launch: 'launch', terminate: 'stop' }[r.op];
   if (!slot || !c[slot] || (r.key && c[slot].key !== r.key)) return;
   Object.assign(c[slot], { ok: !!r.ok, error: r.ok ? null : str(r.error, 80), done_at: iso(now) });
   if (r.op === 'create' && r.ok && num(r.profile_id) != null) c.violet_id = r.profile_id;
+}
+// 형 (2026-12-16) RACER 자동: TRACK을 형이 안 만들어도, 이 PC에 최대 수까지 쉬는 COMPONENTS 하나에 남는 CAR를 A → B → C → D로 넣어요.
+// 4개가 다 앉고 모두 프로필이 있으면 그때 한 TRACK으로 달려요. 빈자리가 생기면(15를 찍어 떠났는데 쉬는 NEW가 없었음 등) 남는 CAR로 채워요
+const vnum = (v) => String(v || '0').split('.').map((x) => parseInt(x, 10) || 0).reduce((a, x) => a * 1000 + x, 0);
+const towerAtLeast = (v, want) => vnum(v) >= vnum(want);
+function autoForm(pc, now, hasProf) {
+  const max = int((settings.auto || {})[pc], 0, 200, 0);
+  if (!max) return false;
+  const mine = db.tracks.filter((t) => t.pc === pc);
+  const pool = () => freeNew().filter(ready);
+  let changed = false;
+  const fill = (t) => { for (let i = 0; i < 4; i++) if (!t.cars[i]) { const c = pool()[0]; if (!c) return; enter(t, i, c); changed = true; } };
+  mine.forEach(fill);
+  while (mine.length < max) {
+    const comp = freeComponents(now)[0];
+    if (!comp || !pool().length) break;
+    const t = { name: nextTrackName(), pc, slot: nextSlot(pc), cars: ['', '', '', ''], component: comp.name, waits: [], entered: 0, forming: true, auto: true, made_at: iso(now) };
+    db.tracks.push(t); mine.push(t); fill(t); changed = true;
+  }
+  for (const t of mine) if (t.forming && t.cars.every((n) => n && hasProf(find('cars', n)))) { t.forming = false; t.formed_at = iso(now); changed = true; }
+  if (changed) { save('tracks'); save('cars'); }
+  return changed;
 }
 function towerTick(b, now = Date.now()) {
   const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요');
@@ -372,9 +408,11 @@ function towerTick(b, now = Date.now()) {
   const settingsId = (name) => { const x = arr(b.settings).find((y) => y.name === name); return x ? x.id : null; };
   const grow = settings.profiles.grow, check = settings.profiles.check;
   const day = iso(now).slice(0, 10);
-  violetSnap = { at: iso(now), pc,
-    profiles: arr(b.profiles).slice(0, 2000).map((x) => ({ id: Number(x.id), name: str(x.name, 120), running: !!x.running, proxy_id: Number(x.proxy_id || 0), settings_profile_id: Number(x.settings_profile_id || 0) })),
-    proxies: arr(b.proxies).slice(0, 5000).map((x) => ({ id: Number(x.id), ip: str(x.ip, 64), port: Number(x.port) })),
+  // 타워 0.3.0부터: current(타워 자기 프로필) · game · 프록시 managed(Violet 프록시라 다른 계정에 못 붙임) · auth
+  const opt = (v) => (v === undefined || v === null ? null : !!v);
+  violetSnap = { at: iso(now), pc, v: str(b.v, 12),
+    profiles: arr(b.profiles).slice(0, 2000).map((x) => ({ id: Number(x.id), name: str(x.name, 120), running: !!x.running, proxy_id: Number(x.proxy_id || 0), settings_profile_id: Number(x.settings_profile_id || 0), current: opt(x.current), game: x.game ? str(x.game, 10) : null })),
+    proxies: arr(b.proxies).slice(0, 5000).map((x) => ({ id: Number(x.id), ip: str(x.ip, 64), port: Number(x.port), managed: opt(x.managed), auth: opt(x.auth) })),
     settings: arr(b.settings).slice(0, 200).map((x) => ({ id: Number(x.id), name: str(x.name, 60) })) };
   // 없어진 프로필은 떼고, 이름이 계정 ID와 같은 프로필은 새로 만들지 않고 이어요 (같은 이름이 둘이면 애매해서 안 이음)
   const byName = new Map();
@@ -384,10 +422,13 @@ function towerTick(b, now = Date.now()) {
     if (c.violet_id == null) { const id = byName.get(pkey(c.name)); if (id && ![...db.cars].some((o) => o.violet_id === id)) { c.violet_id = id; c.linked_at = iso(now); } }
     if (c.make && c.make.ok === false && /rate_limited|timeout|busy/.test(c.make.error || '') && now - ms(c.make.done_at || c.make.at) > RETRY_CREATE_MS) c.make = null;
   }
+  const hasProfile = (c) => c && c.violet_id != null && profiles.has(c.violet_id);
+  autoForm(pc, now, hasProfile);
   settings.creates = (settings.creates || []).filter((t) => now - t < HOUR);
   const seatAt = new Map(); db.tracks.forEach((t) => t.cars.forEach((n, i) => { if (n) seatAt.set(n, t); }));
   const runNow = new Set([...runnersOf(db.tracks, now).values()].map((r) => r.car));
-  const wantMake = settingsId(grow) ? db.cars.filter((c) => c.state !== 'OUT' && !c.make && !(c.violet_id != null && profiles.has(c.violet_id)))
+  const canCreate = towerAtLeast(b.v, '0.3.0');   // 0.2.0은 이름 없는 프로필을 가린 이메일 이름으로 만들어서, 만들기는 0.3.0부터
+  const wantMake = settingsId(grow) && canCreate ? db.cars.filter((c) => c.state !== 'OUT' && !c.make && !(c.violet_id != null && profiles.has(c.violet_id)))
     .sort((a, b) => runNow.has(b.name) - runNow.has(a.name) || seatAt.has(b.name) - seatAt.has(a.name) || String(a.made_at).localeCompare(String(b.made_at))) : [];
   let room = Math.min(5, CREATE_CAP - settings.creates.length);
   for (const c of wantMake) {
@@ -395,29 +436,34 @@ function towerTick(b, now = Date.now()) {
     const t = seatAt.get(c.name), comp = t && t.component ? find('components', t.component) : null;
     const px = comp ? { ip: comp.a, port: Number(comp.b), user: comp.c || '', pass: comp.d || '' } : {};
     c.make = { key: 'create|' + c.name + '|' + iso(now), at: iso(now) };
-    ops.push({ op: 'create', key: c.make.key, car: c.name, label: mask(c.name), pname: c.name, email: c.name, password: c.secret || '', settings: grow, ...px });
+    const lb = labelOf(c);   // TRACK에 들어간 CAR는 자리 코드 이름으로, 아직이면 이름 없이 (들어가면 이름을 붙여요)
+    ops.push({ op: 'create', key: c.make.key, car: c.name, label: lb || mask(c.name), ...(lb ? { pname: lb } : {}), email: c.name, password: c.secret || '', settings: grow, ...px });
     settings.creates.push(now); room--;
   }
   if (ops.length) saveSettings();
   const left = wantMake.filter((c) => !c.make).length;
-  const makeNote = left ? '프로필 만들기: 남은 ' + left + '개, 이번 1시간 ' + settings.creates.length + '/' + CREATE_CAP : null;
+  const makeNote = left ? '프로필 만들기: 남은 ' + left + '개, 이번 1시간 ' + settings.creates.length + '/' + CREATE_CAP
+    : !canCreate && db.cars.some((c) => c.state !== 'OUT' && !hasProfile(c) && c.secret) ? '프로필 만들기는 타워 0.3.0부터 (지금 ' + (b.v || '?') + ')' : null;
   const tracks = db.tracks.filter((t) => t.pc === pc);
   const runners = runnersOf(tracks, now);
   const runnerCars = new Set([...runners.values()].map((r) => r.car));
-  const hasProfile = (c) => c && c.violet_id != null && profiles.has(c.violet_id);
+  const nameOk = (prof, lb) => !lb || String(prof.name || '').trim() === lb;
   for (const t of tracks) {
     const comp = t.component ? find('components', t.component) : null;
     const px = comp ? { ip: comp.a, port: Number(comp.b), user: comp.c || '', pass: comp.d || '' } : {};
+    const unfit = new Set();   // 프록시 · 설정 프로필이 아직 TRACK과 다른 CAR는 켜지 않아요 (다른 심장으로 켜지지 않게)
     t.cars.forEach((n, i) => {
       const c = n ? find('cars', n) : null; if (!c) return;
-      const label = code(t) + '-' + S.SEATS[i];
+      const label = labelOf(c) || code(t) + '-' + S.SEATS[i];
       if (!hasProfile(c)) return;   // 만들기는 위에서 (한도 안에서, 자리에 앉은 CAR 먼저)
-      const prof = profiles.get(c.violet_id);   // 프록시 · 설정 프로필이 TRACK과 다르면 고치기 (원하는 모양마다 한 번)
+      const prof = profiles.get(c.violet_id);   // 이름 · 프록시 · 설정 프로필이 TRACK과 다르면 고치기 (원하는 모양마다 한 번, 꺼져 있을 때만)
       const wantProxy = comp ? proxyId(px.ip, px.port) : 0;
       const wantSet = settingsId(grow);
-      if (wantSet && (Number(prof.proxy_id || 0) !== Number(wantProxy || -1) || Number(prof.settings_profile_id || 0) !== Number(wantSet)) && !prof.running) {
+      const off = Number(prof.proxy_id || 0) !== Number(wantProxy || -1) || Number(prof.settings_profile_id || 0) !== Number(wantSet);
+      if (off) unfit.add(n);
+      if (wantSet && (off || !nameOk(prof, label)) && !prof.running) {
         const key = 'update|' + n + '|' + (comp ? comp.name : '') + '|' + grow + '|' + label;
-        if (!c.upd || c.upd.key !== key) { c.upd = { key, at: iso(now) }; ops.push({ op: 'update', key, car: n, label: mask(n), pname: n, profile_id: c.violet_id, settings: grow, ...px }); }
+        if (!c.upd || c.upd.key !== key) { c.upd = { key, at: iso(now) }; ops.push({ op: 'update', key, car: n, label, pname: label, profile_id: c.violet_id, settings: grow, ...px }); }
       }
     });
     // 차례가 아닌데 켜져 있는 이 TRACK의 CAR는 끄고, 다 꺼진 뒤에 차례인 CAR를 켜요 (심장은 한 번에 하나)
@@ -434,7 +480,7 @@ function towerTick(b, now = Date.now()) {
     if (cur) {
       const c = find('cars', cur.car), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
       const key = 'launch|' + day + '|' + t.name + '|' + cur.seat + '|' + cur.car;
-      if (prof && !prof.running && !other && (!c.launch || c.launch.key !== key)) {
+      if (prof && !prof.running && !other && !unfit.has(cur.car) && (!c.launch || c.launch.key !== key)) {
         c.launch = { key, at: iso(now), pc, track: t.name };
         ops.push({ op: 'launch', key, car: cur.car, label: code(t) + '-' + cur.seat, profile_id: c.violet_id });
       }
@@ -448,6 +494,15 @@ function towerTick(b, now = Date.now()) {
       const key = 'stop|' + c.name + '|left|' + c.state + '|' + (c.at15 || '');
       if (!c.stop || c.stop.key !== key) { c.stop = { key, at: iso(now) }; ops.push({ op: 'terminate', key, car: c.name, label: c.state, profile_id: c.violet_id }); }
     }
+  }
+  // 자리를 떠난 CAR(WAIT 등)도 이름표가 바뀌면(TRACK이 PC를 옮김 등) 이름만 고쳐요 (0.3.0부터, 꺼져 있을 때만)
+  if (towerAtLeast(b.v, '0.3.0')) for (const c of db.cars) {
+    const home = c.home ? find('tracks', c.home) : null, lb = labelOf(c);
+    if (!home || home.pc !== pc || !lb || seatOf(c.name) || !hasProfile(c)) continue;
+    const prof = profiles.get(c.violet_id);
+    if (nameOk(prof, lb) || prof.running) continue;
+    const key = 'rename|' + c.name + '|' + lb;
+    if (!c.ren || c.ren.key !== key) { c.ren = { key, at: iso(now) }; ops.push({ op: 'rename', key, car: c.name, label: lb, pname: lb, profile_id: c.violet_id }); }
   }
   // 체크 (형이 화면에서 누른 CAR만): 그 CAR 프로필을 체크 설정 프로필로 한 번 켜요. 끝나면 체크 루아가 결과를 보내고 게임을 꺼요
   for (const c of db.cars) {
@@ -491,6 +546,34 @@ const LUA_TOKEN = process.env.LUA_TOKEN || process.env.HUB_LUA_TOKEN || '';
 // 루아 주소는 OPEN_ACCESS여도 늘 토큰이 있어야 해요 (타워가 받는 일에 계정 비번이 들어 있어서)
 function luaAuthorized(req) { const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, ''); return same(got, LUA_TOKEN) || same(got, API_TOKEN); }
 
+// 형 (2026-12-16): Violet에 이미 있는 게임 프로필 · 프록시를 VCW가 알아보게. 계정(이메일)은 SDK로 못 읽어서 프로필 번호로 기억해요 (CAR 이름 P + 번호)
+function importable(what) {
+  const vs = violetSnap;
+  if (!vs) throw new Bad('타워 연락이 아직 없어요');
+  if (!towerAtLeast(vs.v, '0.3.0')) throw new Bad('타워 0.3.0이 필요해요 (지금 ' + (vs.v || '?') + '): 타워 자기 프로필 · Violet 프록시를 가려내야 해서요');
+  if (what === 'profiles') {
+    const linked = new Set(db.cars.map((c) => c.violet_id).filter((x) => x != null));
+    const me = vs.profiles.find((p) => p.current);
+    return vs.profiles.filter((p) => p.name.includes('***') && !p.current && !linked.has(p.id) && (!me || !me.game || !p.game || p.game === me.game));
+  }
+  if (what === 'proxies') return vs.proxies.filter((x) => x.managed === false && x.ip && x.port && !find('components', x.ip + ':' + x.port));
+  throw new Bad('what은 profiles 또는 proxies');
+}
+function importViolet(what, now = Date.now()) {
+  const list = importable(what);
+  if (what === 'proxies') { const r = upsertComponents(list.map((x) => ({ a: x.ip, b: String(x.port) }))); return { ok: true, added: r.added }; }
+  let added = 0;
+  list.forEach((p, i) => {   // Violet 웹 목록 순서 그대로 (먼저 넣은 순서 = 먼저 출격)
+    const name = 'P' + p.id;
+    const prev = find('cars', name);
+    if (prev) { if (prev.violet_id == null) { prev.violet_id = p.id; added++; } return; }
+    db.cars.push({ name, secret: '', state: 'NEW', level: 0, violet_id: p.id, imported: true, made_at: iso(now + i) });
+    added++;
+  });
+  save('cars');
+  return { ok: true, added };
+}
+
 /* ---------- 지우기 ---------- */
 function remove(col, list) {
   const gone = new Set(names(list));
@@ -500,24 +583,35 @@ function remove(col, list) {
     if (col === 'pcs' && db.tracks.some((t) => String(t.pc) === n)) throw new Bad('PC ' + n + '에 TRACK이 있어요. 먼저 옮기거나 지워 주세요', 409);
   }
   const before = db[col].length;
+  if (col === 'tracks') {   // 지운 TRACK의 이름표는 떼요 (같은 이름의 새 TRACK이 생겨도 이름이 겹치지 않게)
+    const dead = new Set(db.tracks.filter((r) => gone.has(r.name) || gone.has(code(r))).map((r) => r.name));
+    db.cars.forEach((c) => { if (dead.has(c.home)) { delete c.home; delete c.letter; } });
+    save('cars');
+  }
   db[col] = db[col].filter((r) => !gone.has(r.name) && !(col === 'tracks' && gone.has(code(r))));
   save(col);
   return { ok: true, removed: before - db[col].length };
 }
 
 /* ---------- 보기 ---------- */
+function racerView() {
+  const one = (w) => { try { return importable(w).length; } catch { return null; } };
+  let why = null; try { importable('profiles'); } catch (e) { why = e.message; }
+  const px = violetSnap ? violetSnap.proxies : [];
+  return { profiles: one('profiles'), proxies: one('proxies'), managed: px.filter((x) => x.managed === true).length, why };
+}
 function view() {
   const now = Date.now();
-  const sched = S.build(db.tracks, (n) => canRun(find('cars', n)), now);
+  const sched = S.build(db.tracks.filter((t) => !t.forming), (n) => canRun(find('cars', n)), now);
   return {
     now, terms: S.terms(), profiles: settings.profiles,
     pcs: db.pcs,
-    cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret })),           // 비밀값은 화면에 안 보내요
+    cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret, label: labelOf(c) })),           // 비밀값은 화면에 안 보내요
     components: db.components.map(({ c, d, ...p }) => ({ ...p, has_login: !!(c && d) })), // 프록시 아이디 · 비번도
     tracks: db.tracks.map((t) => ({ ...t, code: code(t) })),
     faults: db.faults.slice(0, 300),
     schedule: sched,
-    violet: violetSnap,
+    violet: violetSnap, auto: settings.auto || {}, racer: racerView(),
     creates: { hour: (settings.creates || []).filter((t) => now - t < HOUR).length, cap: CREATE_CAP, next_at: (settings.creates || []).length ? iso(Math.min(...settings.creates) + HOUR) : null },
   };
 }
@@ -577,6 +671,10 @@ const ACTIONS = {
     if (b.check != null && str(b.check, 60)) settings.profiles.check = str(b.check, 60);
     saveSettings(); return { ok: true, terms: S.terms(), profiles: settings.profiles };
   },
+  // RACER 자동: PC마다 자동 TRACK 최대 수 (0 = 끔)
+  'auto/set': (b) => { const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요'); need('pcs', String(pc), 'PC'); settings.auto = { ...(settings.auto || {}) }; const n = int(b.max, 0, 200, 0); if (n) settings.auto[pc] = n; else delete settings.auto[pc]; saveSettings(); return { ok: true, auto: settings.auto }; },
+  // Violet에서 가져오기 (타워 0.3.0이 보낸 목록으로): 이름 없는 게임 프로필 → NEW CAR, 다른 계정에 붙일 수 있는 프록시 → COMPONENTS
+  'racer/import': (b) => importViolet(str(b.what, 10)),
   // 체크 켜기 (형이 누른 CAR): 다음 타워 연락 때 체크 설정 프로필로 한 번 켜요
   'cars/checkrun': (b) => { const at = iso(Date.now()); names(b.names).forEach((n) => { need('cars', n, 'CAR').check_req = at; }); save('cars'); return { ok: true }; },
   // 다시: 프로필 만들기 · 켜기가 안 됐을 때 형이 눌러서 한 번 더 (한 번만 규칙은 그대로, 사람이 다시 허락하는 것)

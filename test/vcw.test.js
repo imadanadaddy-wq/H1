@@ -208,12 +208,14 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   await post('components/upsert', { rows: [{ line: '10.1.1.1:9000:u:pw' }] }, L);
   await post('tracks/build', { pc: 1, count: 1 }, L);
   const settings = [{ id: 1, name: 'VCW 육성' }, { id: 2, name: 'VCW 체크' }];
-  const base = { pc: 1, listed: true, settings, proxies: [], profiles: [{ id: 900, name: 'tower', running: true }] };
+  const base = { pc: 1, v: '0.3.0', listed: true, settings, proxies: [], profiles: [{ id: 900, name: 'tower', running: true }] };
+  assert.ok(!(await lua('tower', { ...base, v: '0.2.0' })).body.ops.some((o) => o.op === 'create'), '0.2.0 타워에는 만들기를 안 보내요 (이름이 가린 이메일로 들어가서)');
   let r = (await lua('tower', base)).body;
   const creates = r.ops.filter((o) => o.op === 'create');
   assert.strictEqual(creates.length, 5, '자리와 상관없이 CAR마다 (한 번에 5개까지)');
   assert.strictEqual(creates[4].car, 'c5', '자리에 앉은 CAR 먼저');
-  assert.ok(creates.every((o) => o.pname === o.car && o.email === o.car && o.password), '프로필 이름 = 계정 ID');
+  assert.deepStrictEqual([...creates.slice(0, 4).map((o) => o.pname).sort(), creates[4].pname], ['1-1-A', '1-1-B', '1-1-C', '1-1-D', undefined], '프로필 이름 = 자리 코드, TRACK에 안 들어간 CAR는 이름 없이');
+  assert.ok(creates.every((o) => o.email === o.car && o.password), '계정 · 비번은 CAR 그대로');
   assert.ok(creates.slice(0, 4).every((o) => o.ip === '10.1.1.1' && o.port === 9000 && o.user === 'u' && o.settings === 'VCW 육성'), 'TRACK의 COMPONENTS 프록시');
   assert.ok(!creates[4].ip, '자리 없는 CAR는 프록시 없이');
   assert.ok(creates.every((o) => !o.label.includes(o.car) || o.car.length <= 3), '로그용 이름은 가림');
@@ -222,7 +224,8 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   assert.ok(!JSON.stringify(v0).includes('"p1"'), '비밀값은 화면에 안 나가요');
   const ids = { c1: 101, c2: 102, c3: 103, c4: 104, c5: 105 };
   const results = creates.map((o) => ({ op: 'create', key: o.key, car: o.car, ok: true, profile_id: ids[o.car] }));
-  const prof = (running = {}) => [{ id: 900, running: true }, ...Object.entries(ids).map(([n, id]) => ({ id, running: !!running[n], proxy_id: 50, settings_profile_id: 1 }))];
+  const lbl = { c1: '1-1-A', c2: '1-1-B', c3: '1-1-C', c4: '1-1-D', c5: 'kin***@yahoo.com' };
+  const prof = (running = {}) => [{ id: 900, running: true }, ...Object.entries(ids).map(([n, id]) => ({ id, name: lbl[n], running: !!running[n], proxy_id: 50, settings_profile_id: 1 }))];
   const withPx = { ...base, proxies: [{ id: 50, ip: '10.1.1.1', port: 9000 }] };
   r = (await lua('tower', { ...withPx, results, profiles: prof() })).body;
   const launches = r.ops.filter((o) => o.op === 'launch');
@@ -246,7 +249,8 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   r = (await lua('tower', { ...withPx, profiles: prof({ [runner]: true }).map((p) => (p.id === ids.c5 ? { ...p, proxy_id: 0 } : p)) })).body;
   assert.ok(r.ops.some((o) => o.op === 'terminate' && o.car === runner), '자리를 떠난 CAR는 꺼요');
   assert.ok(!r.ops.some((o) => o.op === 'create' && o.car === 'c5'), '이어받은 CAR는 이미 프로필이 있어 다시 안 만들어요');
-  assert.ok(r.ops.some((o) => o.op === 'update' && o.car === 'c5' && o.ip === '10.1.1.1'), '이어받은 CAR 프로필에 TRACK 프록시를 붙여요');
+  assert.ok(r.ops.some((o) => o.op === 'update' && o.car === 'c5' && o.ip === '10.1.1.1' && o.pname === '1-1-E'), '이어받은 CAR 프로필에 TRACK 프록시 · 이름 1-1-E (그 TRACK에 다섯 번째로 들어옴)');
+  assert.strictEqual(car(await all(L), runner).label, lbl[runner], '자리를 떠난 CAR는 이름표 그대로');
   // 체크: 형이 누르면 체크 설정 프로필로 한 번 켜고, 결과 HOLD + 남은 시간
   await post('cars/checkrun', { names: [runner] }, L);
   r = (await lua('tower', { ...withPx, profiles: prof() })).body;
@@ -273,7 +277,7 @@ test('루아: 이름이 계정 ID인 프로필은 새로 만들지 않고 잇고
   const profiles = [{ id: 900, name: 'tower', running: true }, { id: 7, name: 'KIN000@yahoo.com ' }, { id: 8, name: 'kin***@yahoo.com' }];
   let made = 0;
   for (let k = 0; k < 10; k++) {
-    const r = (await lua('tower', { pc: 1, listed: true, settings, proxies: [], profiles })).body;
+    const r = (await lua('tower', { pc: 1, v: '0.3.0', listed: true, settings, proxies: [], profiles })).body;
     made += r.ops.filter((o) => o.op === 'create').length;
     assert.ok(!r.ops.some((o) => o.car === names[0]), '이름이 같은 프로필이 있으면 안 만들어요');
   }
@@ -283,4 +287,74 @@ test('루아: 이름이 계정 ID인 프로필은 새로 만들지 않고 잇고
   assert.ok(!v.cars.some((c) => c.violet_id === 8), '가려진 이름(이름 없음)은 안 이어요');
   assert.strictEqual(v.creates.hour, 25);
   assert.ok(v.violet && v.violet.profiles.length === 3, '화면에 Violet 현황');
+});
+
+test('RACER 자동: Violet 프로필 · 프록시 가져오기, 4개가 모이면 TRACK, 이름 = 자리 코드(E는 다섯 번째), 맞지 않으면 안 켬', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base;
+  const lua = (p, body) => post('lua/' + p, body, L, 'luatok');
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
+  const settings = [{ id: 1, name: 'VCW 육성' }, { id: 3, name: '타워' }];
+  const masked = Array.from({ length: 7 }, (_, i) => ({ id: 201 + i, name: 'ab' + i + '***@yahoo.com', game: 'classic', proxy_id: 0, settings_profile_id: 0 }));
+  let profiles = [{ id: 900, name: 'VCW tower', running: true, current: true, game: 'classic' }, ...masked, { id: 300, name: 'zz***@x.com', game: 'gms' }];
+  const proxies = [{ id: 61, ip: '67.0.0.1', port: 8000, managed: false }, { id: 62, ip: '67.0.0.2', port: 8000, managed: false }, { id: 63, ip: '9.9.9.9', port: 1, managed: true }];
+  const tick = async (v = '0.3.0') => (await lua('tower', { pc: 1, v, listed: true, settings, proxies, profiles })).body;
+  await tick('0.2.0');
+  let v = await all(L);
+  assert.ok(/0\.3\.0/.test(v.racer.why), '가져오기는 타워 0.3.0부터');
+  assert.strictEqual((await post('racer/import', { what: 'profiles' }, L)).status, 400);
+  await tick();
+  v = await all(L);
+  assert.deepStrictEqual([v.racer.profiles, v.racer.proxies, v.racer.managed], [7, 2, 1], '타워 자기 프로필 · 다른 게임 · Violet 프록시는 빼요');
+  assert.strictEqual((await post('racer/import', { what: 'profiles' }, L)).body.added, 7);
+  assert.strictEqual((await post('racer/import', { what: 'profiles' }, L)).body.added, 0, '두 번 넣지 않아요');
+  assert.strictEqual((await post('racer/import', { what: 'proxies' }, L)).body.added, 2);
+  // 자동 끔: TRACK 안 생김
+  let r = await tick();
+  assert.strictEqual((await all(L)).tracks.length, 0);
+  assert.strictEqual((await post('auto/set', { pc: 1, max: 1 }, L)).status, 200);
+  r = await tick();
+  v = await all(L);
+  assert.strictEqual(v.tracks.length, 1);
+  const t = v.tracks[0];
+  assert.strictEqual(t.code, '1-1');
+  assert.deepStrictEqual(t.cars, ['P201', 'P202', 'P203', 'P204'], 'Violet 목록 순서대로 A~D');
+  assert.ok(!t.forming, '4개 다 프로필이 있어 바로 TRACK');
+  assert.strictEqual(t.component, '67.0.0.1:8000');
+  assert.deepStrictEqual(['P201', 'P202', 'P203', 'P204'].map((n) => car(v, n).label), ['1-1-A', '1-1-B', '1-1-C', '1-1-D']);
+  const ups = r.ops.filter((o) => o.op === 'update');
+  assert.deepStrictEqual(ups.map((o) => o.pname), ['1-1-A', '1-1-B', '1-1-C', '1-1-D'], '타워가 이름 · 프록시 · 설정을 맞춰요');
+  assert.ok(ups.every((o) => o.ip === '67.0.0.1' && o.settings === 'VCW 육성' && !o.user));
+  assert.ok(!r.ops.some((o) => o.op === 'launch'), '프록시가 아직 안 맞으면 안 켜요');
+  // 타워가 고친 뒤: 차례인 CAR 하나를 켜요
+  const fixed = new Map([[201, '1-1-A'], [202, '1-1-B'], [203, '1-1-C'], [204, '1-1-D']]);
+  profiles = profiles.map((p) => (fixed.has(p.id) ? { ...p, name: fixed.get(p.id), proxy_id: 61, settings_profile_id: 1 } : p));
+  r = await tick();
+  const launch = r.ops.find((o) => o.op === 'launch');
+  assert.ok(launch && r.ops.length === 1, '맞춰진 뒤에 켜요');
+  // 15 → WAIT, 자리는 다섯 번째로 들어온 P205 = 1-1-E
+  await post('cars/level', { name: launch.car, level: 15 }, L);
+  v = await all(L);
+  assert.strictEqual(car(v, 'P205').label, '1-1-E');
+  assert.strictEqual(car(v, launch.car).label, fixed.get(car(v, launch.car).violet_id), '떠난 CAR는 이름표 그대로');
+  // 최대 2개: 남은 2개로 1-2가 모이는 중 (4개가 안 돼 아직 안 달림)
+  await post('auto/set', { pc: 1, max: 2 }, L);
+  r = await tick();
+  v = await all(L);
+  const t2 = tr(v, '1-2');
+  assert.ok(t2 && t2.forming, '1-2는 모이는 중');
+  assert.deepStrictEqual(t2.cars, ['P206', 'P207', '', '']);
+  assert.deepStrictEqual(['P206', 'P207'].map((n) => car(v, n).label), ['1-2-A', '1-2-B']);
+  assert.ok(!v.schedule.some((x) => x.track === t2.name), '모이는 중인 TRACK은 시간표에 없어요');
+  assert.ok(!r.ops.some((o) => o.op === 'launch' && ['P206', 'P207'].includes(o.car)));
+  // Violet에서 이름이 바뀌어도(형이 손으로 등) 서버가 기억한 이름으로 되돌려요: 자리를 떠난 CAR는 rename
+  const gone = car(v, launch.car);
+  profiles = profiles.map((p) => (p.id === gone.violet_id ? { ...p, name: 'oops', running: false } : p));
+  r = await tick();
+  assert.ok(r.ops.some((o) => o.op === 'rename' && o.car === launch.car && o.pname === gone.label));
+  assert.ok(!(await tick('0.2.0')).ops.some((o) => o.op === 'rename'), '0.2.0에는 rename을 안 보내요');
+  // TRACK을 지우면 이름표를 떼요
+  await post('auto/set', { pc: 1, max: 0 }, L);
+  await post('tracks/delete', { names: [t2.name] }, L);
+  v = await all(L);
+  assert.ok(!car(v, 'P206').label && !car(v, 'P206').home);
 });
