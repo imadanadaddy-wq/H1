@@ -563,6 +563,17 @@ function drawMain(v) {
     const hr = el('span', 'sub'); hr.append(tw, document.createTextNode(' · TRACK ' + ts.length + '개'));
     h.append(name, hr);
     card.append(h);
+    // 리포의 루아보다 낮은 버전이 이 PC에서 돌면 "다시 올리기" (워커 · 체크는 이 PC TRACK의 CAR가 24시간 안에 보낸 버전)
+    const L = raw.lua || {}, vn = (x) => String(x || '0').split('.').map((y) => parseInt(y, 10) || 0).reduce((a, y) => a * 1000 + y, 0);
+    const tn = new Set(ts.map((t) => t.name)), seated = new Set(ts.flatMap((t) => t.cars).filter(Boolean));
+    const mine = raw.cars.filter((c) => (tn.has(c.home) || seated.has(c.name)) && c.seen_at && Date.now() - new Date(c.seen_at).getTime() < 864e5);
+    const old = [];
+    if (L.tower && p && p.tower_v && vn(p.tower_v) < vn(L.tower)) old.push('타워 ' + p.tower_v + ' → ' + L.tower);
+    for (const [k, f, nmK] of [['worker', 'worker_v', '워커 (VCW 육성)'], ['check', 'check_v', '체크 (VCW 체크)']]) {
+      const lo = [...new Set(mine.map((c) => c[f]).filter((x) => x && L[k] && vn(x) < vn(L[k])))];
+      if (lo.length) old.push(nmK + ' ' + lo.join(', ') + ' → ' + L[k]);
+    }
+    if (old.length) card.append(el('p', 'warn', '루아 다시 올리기: ' + old.join(' · ')));
     if (!ts.length) card.append(el('p', 'sub', 'TRACK이 없어요'));
     ts.forEach((t) => {
       const row = el('div', 'trow'), code = el('div', 'tcode', t.code); code.append(el('small', '', t.forming ? '모이는 중' : t.name));

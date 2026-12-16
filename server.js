@@ -13,6 +13,11 @@ const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH |
 const API_TOKEN = process.env.API_TOKEN || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const S = require('./public/schedule.js');   // 스케줄 규칙 (화면과 같은 파일)
+// 리포에 있는 루아의 버전 (PC에 올린 루아가 이것보다 낮으면 화면에 "다시 올리기"로 보여요)
+const LUA_LATEST = {};
+for (const k of ['tower', 'worker', 'check']) {
+  try { const m = fs.readFileSync(path.join(__dirname, 'lua', 'vcw_' + k + '.lua'), 'utf8').match(/version\s*=\s*"([\d.]+)"/); if (m) LUA_LATEST[k] = m[1]; } catch { /* 없으면 안 보여 줌 */ }
+}
 const SCHEMA = '3';
 const MAX_BODY = 10 * 1024 * 1024;
 const DAY = 24 * 3600 * 1000;
@@ -590,6 +595,7 @@ function workerTick(b, now = Date.now()) {
   const c = carByVid(b.profile_id);
   if (!c) return { ok: true, cmd: 'run', note: 'VCW에 없는 프로필이에요 (보고만 받아요)' };
   seen(c, b, now);
+  if (b.v) c.worker_v = str(b.v, 12);
   if (b.box && b.stage !== 'field') loginBox(c, b.box, now);
   if (c.state === 'OUT') return { ok: true, cmd: 'stop', why: '격리 (OUT)' };
   if (c.attention) return { ok: true, cmd: 'stop', why: '확인 필요: ' + c.attention.why };
@@ -608,6 +614,7 @@ function checkTick(b, now = Date.now()) {
   const result = str(b.result, 10).toUpperCase();
   c.check = { at: iso(now), result, text: str(b.text, 160) };
   delete c.check_req;
+  if (b.v) c.check_v = str(b.v, 12);
   if (b.box) loginBox(c, b.box, now);   // 체크 프로필 로그인 때 뜬 파란 창 (체크 0.2.0)
   ev('check', who(c) + ' 체크 ' + result + (b.left ? ' (남은 ' + str(b.left, 12) + ')' : ''), now);
   if (result === 'RUN') checkResult(c.name, 'RUN', null, now);
@@ -690,7 +697,7 @@ function view() {
     faults: db.faults.slice(0, 300),
     events: db.events.slice(0, 200),
     schedule: sched,
-    violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
+    lua: LUA_LATEST, violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
     creates: { hour: (settings.creates || []).filter((t) => now - t < HOUR).length, cap: CREATE_CAP, next_at: (settings.creates || []).length ? iso(Math.min(...settings.creates) + HOUR) : null },
   };
 }

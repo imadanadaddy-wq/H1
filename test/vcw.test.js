@@ -244,7 +244,8 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   assert.strictEqual(r.ops.length, 1, '프록시 · 설정이 맞으면 고치기 없음');
   const runner = launches[0].car;
   assert.strictEqual((await lua('tower', { ...withPx, profiles: prof() })).body.ops.length, 0, '켜기는 교대마다 한 번만 (안 켜져도 다시 안 보냄)');
-  assert.strictEqual((await lua('worker', { profile_id: ids[runner], level: 3, map: 10000, meso: 50 })).body.cmd, 'run');
+  assert.strictEqual((await lua('worker', { profile_id: ids[runner], level: 3, map: 10000, meso: 50, v: '0.1.0' })).body.cmd, 'run');
+  { const v0 = await all(L); assert.strictEqual(car(v0, runner).worker_v, '0.1.0', '워커 버전을 기억해요'); assert.match(v0.lua.worker, /^\d+\.\d+\.\d+$/, '리포 루아 버전을 화면에 줘요'); assert.ok(v0.lua.tower && v0.lua.check); }
   const other = Object.keys(ids).find((n) => n !== runner);
   assert.strictEqual((await lua('worker', { profile_id: ids[other], level: 1 })).body.cmd, 'stop', '차례가 아니면 멈춤');
   r = (await lua('tower', { ...withPx, profiles: prof({ [runner]: true, [other]: true }) })).body;
@@ -274,8 +275,9 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   const ck = r.ops.find((o) => o.op === 'launch' && o.car === runner);
   assert.ok(ck && ck.settings === 'VCW 체크');
   assert.strictEqual((await lua('worker', { profile_id: ids[runner], level: 15 })).body.cmd, 'run', '체크 중에는 멈추지 않아요');
-  assert.strictEqual((await lua('check', { profile_id: ids[runner], result: 'HOLD', left: '167:48:04', text: 'Time remaining: 167:48:04' })).body.state, 'HOLD');
+  assert.strictEqual((await lua('check', { profile_id: ids[runner], result: 'HOLD', left: '167:48:04', text: 'Time remaining: 167:48:04', v: '0.2.0' })).body.state, 'HOLD');
   v = await all(L);
+  assert.strictEqual(car(v, runner).check_v, '0.2.0', '체크 버전을 기억해요');
   assert.ok(car(v, runner).hold_until && !car(v, runner).check_req);
   assert.strictEqual((await lua('check', { profile_id: 999, result: 'RUN' })).status, 404);
   // 다시: 켜기가 안 됐으면 형이 눌러야 한 번 더
