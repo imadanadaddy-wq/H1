@@ -410,6 +410,9 @@ const RETRY_MS = Number(process.env.VCW_RETRY_MS) || 5 * 60 * 1000, OK_RUN_MS = 
 // 끄기 · 맞추기 · 이름 바꾸기가 아직 필요하면 다시 보내요: 안 됐거나(busy 등) · 타워가 못 받았거나 · 했는데도 그대로일 때.
 // 1분, 2분, … 10분 간격, 타워는 같은 key를 한 번만 하니까 새 key (예전엔 한 번만 보내서 끄기가 안 되면 다음 CAR가 못 켜졌음)
 const OP_RETRY_MS = Number(process.env.VCW_OP_RETRY_MS) || 60 * 1000;
+// 켜져 있던 게임이 VCW가 끄지 않았는데 꺼지면 1분 30초 쉬었다 다시 켜요 (형 2026-12-17: "그게 내 인계 한계")
+const GONE_WAIT_MS = Number(process.env.VCW_GONE_WAIT_MS) || 90 * 1000;
+const secs = (t) => { const s = Math.round(t / 1000), m = Math.floor(s / 60); return ((m ? m + '분 ' : '') + (s % 60 ? (s % 60) + '초' : '')).trim() || '0초'; };
 function opSend(c, slot, base, now) {
   const o = c[slot];
   if (!o || (o.base !== base && o.key !== base)) { c[slot] = { key: base, base, n: 1, at: iso(now) }; return c[slot]; }
@@ -552,18 +555,18 @@ function towerTick(b, now = Date.now()) {
         if (o) ops.push({ op: 'update', key: o.key, car: n, label, pname: label, profile_id: c.violet_id, settings: grow, ...px });
       }
     });
-    // 켜져 있던 게임이 VCW가 끄지 않았는데 꺼지면 최근 일에 남겨요 (튕김 · 다른 스크립트가 끔 · 정지 등, 2026-12-17)
+    // 켜져 있던 게임이 VCW가 끄지 않았는데 꺼지면 최근 일에 남기고, 차례면 1분 30초 뒤에 다시 켜요 (튕김 · 다른 스크립트가 끔 · 정지 등, 2026-12-17)
+    const cur = runners.get(t.name);
     for (const n of t.cars.filter(Boolean)) {
       const c = find('cars', n), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
       if (!prof) continue;
       if (prof.running) { if (!c.run_since) c.run_since = iso(now); continue; }
       if (!c.run_since) continue;
       const mine = c.stop && ms(c.stop.at) >= ms(c.run_since);
-      if (!mine) ev('gone', who(c) + ' 게임이 꺼짐 (켜진 지 ' + Math.round((now - ms(c.run_since)) / 60000) + '분, VCW가 끈 게 아님)', now);
+      if (!mine) { c.gone_at = iso(now); ev('gone', who(c) + ' 게임이 꺼짐 (켜진 지 ' + Math.round((now - ms(c.run_since)) / 60000) + '분, VCW가 끈 게 아님)' + (cur && cur.car === n ? ' → ' + secs(GONE_WAIT_MS) + ' 뒤 다시 켜요' : ''), now); }
       delete c.run_since;
     }
     // 차례가 아닌데 켜져 있는 이 TRACK의 CAR는 끄고, 다 꺼진 뒤에 차례인 CAR를 켜요 (심장은 한 번에 하나)
-    const cur = runners.get(t.name);
     let other = false;
     for (const n of t.cars.filter(Boolean)) {
       const c = find('cars', n), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
@@ -585,7 +588,7 @@ function towerTick(b, now = Date.now()) {
       }
       const T = c.tries;
       if (prof && prof.running) { if (T.n && T.last_at && now - ms(T.last_at) >= OK_RUN_MS) { T.n = 0; T.last_at = null; } }
-      else if (prof && !other && !unfit.has(cur.car) && !c.attention && (!T.last_at || now - ms(T.last_at) >= RETRY_MS)) {
+      else if (prof && !other && !unfit.has(cur.car) && !c.attention && (!T.last_at || now - ms(T.last_at) >= RETRY_MS) && !(c.gone_at && now - ms(c.gone_at) < GONE_WAIT_MS)) {
         if (T.n >= MAX_TRIES) { c.attention = { at: iso(now), why: '켜기 ' + MAX_TRIES + '번 안 됨' + (c.launch && c.launch.error ? ' (' + c.launch.error + ')' : ' (켜졌다 꺼짐 · 안 켜짐)') }; ev('attn', who(c) + ' 확인 필요 · ' + c.attention.why, now); }
         else {
           T.n++; T.total = (T.total || 0) + 1; T.last_at = iso(now);
@@ -820,7 +823,7 @@ const ACTIONS = {
   // 체크 켜기 (형이 누른 CAR): 다음 타워 연락 때 체크 설정 프로필로 한 번 켜요
   'cars/checkrun': (b) => { const at = iso(Date.now()); names(b.names).forEach((n) => { need('cars', n, 'CAR').check_req = at; }); save('cars'); return { ok: true }; },
   // 다시: 프로필 만들기 · 켜기가 안 됐을 때 형이 눌러서 한 번 더 (한 번만 규칙은 그대로, 사람이 다시 허락하는 것)
-  'cars/retry': (b) => { names(b.names).forEach((n) => { const c = need('cars', n, 'CAR'); if (b.what === 'launch') { delete c.launch; delete c.tries; delete c.attention; } else if (b.what === 'check') delete c.check_req; else { delete c.make; delete c.upd; } }); save('cars'); return { ok: true }; },
+  'cars/retry': (b) => { names(b.names).forEach((n) => { const c = need('cars', n, 'CAR'); if (b.what === 'launch') { delete c.launch; delete c.tries; delete c.attention; delete c.gone_at; } else if (b.what === 'check') delete c.check_req; else { delete c.make; delete c.upd; } }); save('cars'); return { ok: true }; },
   // 격리 (형 2026-12-17): 계정이 정지된 CAR → OUT, COMPONENTS 7일 격리, 같은 TRACK은 허가 대기, TRACK은 새로 채움
   'cars/quarantine': (b) => { const out = names(b.names).map((n) => quarantineCar(n, str(b.why, 120) || '격리')); return { ok: true, count: out.length, faults: out.map((x) => x.fault) }; },
   // 격리 문구: 로그인 파란 창에 이 말이 들어 있으면 바로 격리 (리포에는 안 넣고 서버 볼륨에만)

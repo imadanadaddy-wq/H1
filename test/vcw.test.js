@@ -395,7 +395,7 @@ test('RACER 자동: Violet 프로필 · 프록시 가져오기, 4개가 모이�
 });
 
 test('켜기 재시도 · 확인 필요 · 격리 (형 2026-12-17): 5분마다 3번, 그래도 안 되면 확인 필요, 로그인 파란 창, 격리 = OUT + 7일 + 허가 대기 + 새로 채움', async () => {
-  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_RETRY_MS: '400', VCW_OK_RUN_MS: '900' })).base;
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_RETRY_MS: '400', VCW_OK_RUN_MS: '900', VCW_GONE_WAIT_MS: '200' })).base;
   const lua = (p, body) => post('lua/' + p, body, L, 'luatok');
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
@@ -442,7 +442,9 @@ test('켜기 재시도 · 확인 필요 · 격리 (형 2026-12-17): 5분마다 3
   v = await all(L);
   assert.strictEqual(car(v, runner).tries.n, 0);
   profiles = profiles.map((p) => (p.id === Number(runner.slice(1)) ? { ...p, running: false } : p));
-  assert.ok((await tick()).ops.some((o) => o.op === 'launch' && o.car === runner), '켜져 있다 꺼지면 바로 다시');
+  assert.ok(!(await tick()).ops.some((o) => o.op === 'launch'), '켜져 있다 꺼지면 바로는 안 켜고');
+  await wait(250);
+  assert.ok((await tick()).ops.some((o) => o.op === 'launch' && o.car === runner), '1분 30초(시험 0.2초) 뒤 다시');
   // 로그인 파란 창: 격리 문구가 없으면 확인 필요 + 기록
   const other = t.cars.find((n) => n !== runner);
   let w = (await lua('worker', { profile_id: Number(other.slice(1)), stage: 'login', box: 'ZZTEST notice: account locked until 2027' })).body;
@@ -545,6 +547,38 @@ test('끄기 · 맞추기를 다시 보내요: 안 됐거나 그대로면 1분 �
   assert.ok(!(await tick()).ops.some((o) => o.op === 'terminate'), '꺼지면 더 안 보내요');
   const evs = (await all(L)).events.map((e) => e.text);
   assert.ok(evs.some((e) => /끄기 \(다시 2\)/.test(e)), '최근 일에 다시 끄기');
+});
+
+test('스스로 꺼지면 기다렸다(형: 1분 30초) 다시 켜요', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_OK_RUN_MS: '100', VCW_GONE_WAIT_MS: '600' })).base;
+  const lua = (p, body) => post('lua/' + p, body, L, 'luatok');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
+  const settings = [{ id: 1, name: 'VCW 육성' }];
+  let profiles = [{ id: 900, name: 'tower', running: true, current: true, game: 'classic' }, ...[501, 502, 503, 504].map((id) => ({ id, name: 'g' + id + '***@x.com', game: 'classic', proxy_id: 0, settings_profile_id: 0 }))];
+  const proxies = [{ id: 82, ip: '80.0.0.2', port: 8000, managed: false }];
+  const tick = async () => (await lua('tower', { pc: 1, v: '0.3.1', listed: true, settings, proxies, profiles })).body;
+  await tick();
+  await post('racer/import', { what: 'profiles' }, L); await post('racer/import', { what: 'proxies' }, L);
+  await post('auto/set', { pc: 1, max: 1 }, L);
+  await tick();
+  const t = (await all(L)).tracks[0];
+  const m = new Map(t.cars.map((n, i) => [Number(n.slice(1)), '1-1-' + 'ABCD'[i]]));
+  profiles = profiles.map((p) => (m.has(p.id) ? { ...p, name: m.get(p.id), proxy_id: 82, settings_profile_id: 1 } : p));
+  const l = (await tick()).ops.find((o) => o.op === 'launch');
+  assert.ok(l);
+  const id = Number(l.car.slice(1));
+  profiles = profiles.map((p) => (p.id === id ? { ...p, running: true } : p));
+  await tick(); await wait(150); await tick();   // 오래 켜져 있었음 → 켜기 횟수 0
+  profiles = profiles.map((p) => (p.id === id ? { ...p, running: false } : p));
+  assert.ok(!(await tick()).ops.some((o) => o.op === 'launch'), '꺼진 바로 그때는 안 켜요');
+  const g = (await all(L)).events.find((e) => e.kind === 'gone');
+  assert.ok(g && / → 1초 뒤 다시 켜요$/.test(g.text), g && g.text);
+  await wait(200);
+  assert.ok(!(await tick()).ops.some((o) => o.op === 'launch'), '기다리는 동안은 안 켜요');
+  await wait(500);
+  const l2 = (await tick()).ops.find((o) => o.op === 'launch');
+  assert.ok(l2 && l2.car === l.car && l2.key !== l.key, '기다린 뒤 새 key로 다시 켜요');
 });
 
 test('하루 한 번 데이터 사본, 그날 사본으로 되돌리기 (지금 것은 먼저 남김)', async () => {
