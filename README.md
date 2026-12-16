@@ -40,6 +40,7 @@ MAIN(상태 · PC별 TRACK) · TRACK(24시간 막대, 자리 넣기, 만들기, 
 `DATA_DIR`(Railway 볼륨 `/data`)에 `pcs.json`, `cars.json`, `components.json`, `tracks.json`, `faults.json`, `settings.json`, `events.json`.
 처음 뜰 때 `_schema`가 3이 아니면 예전 파일을 지우지 않고 `DATA_DIR/legacy-v<옛 번호>-<시각>/`으로 옮긴 뒤 빈 데이터로 시작해요.
 CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/api/all`)으로는 안 나가요.
+하루 한 번(UTC 날짜마다) `DATA_DIR/backups/YYYY-MM-DD/`에 사본을 7일치 남겨요. `backup/restore {day}`로 그날로 되돌리면 지금 것은 `backups/before-restore-<시각>/`에 먼저 남겨요 (3개까지).
 
 ## API (`OPEN_ACCESS`가 아니면 `Authorization: Bearer <API_TOKEN>`)
 - `GET /api/all` : 전체 + 오늘 `schedule` · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health`
@@ -51,6 +52,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/terms/set` `{start: 0~23}`
 - `POST /api/auto/set` `{pc, max}` : RACER 자동 (0 = 끔) · `racer/import` `{what:"profiles"|"proxies"}` : Violet에서 가져오기
 - `POST /api/cars/checkrun` `{names}` : 체크 프로필로 한 번 켜기 · `cars/retry` `{names, what:"make"|"launch"|"check"}` : 안 된 만들기 · 켜기를 사람이 한 번 더 (launch는 횟수 · 확인 필요도 지움)
+- `POST /api/backup/restore` `{day:"YYYY-MM-DD"}` : 그날 사본으로 되돌리기 (`/api/all`의 `backups`에 있는 날)
 - `POST /api/cars/quarantine` `{names, why?}` : 격리 (위와 같음) · `quarantine/words` `{words:[...]}` : 격리 문구 (3글자 이상, 대소문자 무시)
 - 루아 (`OPEN_ACCESS`여도 늘 `Authorization: Bearer <LUA_TOKEN>` 필요, 타워가 받는 일에 계정 비번이 있어서):
   - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate)을 받아요. 켜기는 교대마다 한 번 (key). 만들기 · rename은 타워 0.3.0부터

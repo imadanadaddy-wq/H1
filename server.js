@@ -33,6 +33,26 @@ let settings = { start: 0, profiles: { grow: 'VCW 육성', check: 'VCW 체크' }
 const file = (c) => path.join(DATA_DIR, c + '.json');
 function save(c) { const tmp = file(c) + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db[c])); fs.renameSync(tmp, file(c)); }
 function saveSettings() { const f = path.join(DATA_DIR, 'settings.json'); fs.writeFileSync(f + '.tmp', JSON.stringify(settings)); fs.renameSync(f + '.tmp', f); }
+// 하루 한 번 데이터 사본 (DATA_DIR/backups/YYYY-MM-DD, 7일치). 지우기를 잘못 눌러도 되돌릴 수 있게 (되돌리기는 backup/restore)
+const DATA_FILES = () => [...COLLECTIONS.map((c) => c + '.json'), 'settings.json'];
+function copyData(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of DATA_FILES()) { const p = path.join(DATA_DIR, f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(dir, f)); }
+}
+function backupDaily(now = Date.now()) {
+  const root = path.join(DATA_DIR, 'backups'), day = iso(now).slice(0, 10), dir = path.join(root, day);
+  try {
+    if (fs.existsSync(path.join(dir, 'cars.json'))) return;
+    copyData(dir);
+    const days = fs.readdirSync(root).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+    for (const d of days.slice(0, -7)) fs.rmSync(path.join(root, d), { recursive: true, force: true });
+    const extra = fs.readdirSync(root).filter((d) => d.startsWith('before-restore-')).sort();
+    for (const d of extra.slice(0, -3)) fs.rmSync(path.join(root, d), { recursive: true, force: true });
+  } catch (e) { console.error('backup:', e.message); }
+}
+function backups() {
+  try { return fs.readdirSync(path.join(DATA_DIR, 'backups')).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse(); } catch { return []; }
+}
 function init() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const marker = path.join(DATA_DIR, '_schema');
@@ -713,7 +733,7 @@ function view() {
     faults: db.faults.slice(0, 300),
     events: db.events.slice(0, 200),
     schedule: sched,
-    lua: LUA_LATEST, violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
+    lua: LUA_LATEST, backups: backups(), violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
     creates: { hour: (settings.creates || []).filter((t) => now - t < HOUR).length, cap: CREATE_CAP, next_at: (settings.creates || []).length ? iso(Math.min(...settings.creates) + HOUR) : null },
   };
 }
@@ -785,6 +805,19 @@ const ACTIONS = {
   'cars/quarantine': (b) => { const out = names(b.names).map((n) => quarantineCar(n, str(b.why, 120) || '격리')); return { ok: true, count: out.length, faults: out.map((x) => x.fault) }; },
   // 격리 문구: 로그인 파란 창에 이 말이 들어 있으면 바로 격리 (리포에는 안 넣고 서버 볼륨에만)
   'quarantine/words': (b) => { settings.qwords = names(b.words).map((w) => str(w, 80)).filter((w) => w.length >= 3).slice(0, 50); saveSettings(); return { ok: true, words: settings.qwords }; },
+  // 그날 사본으로 되돌리기 (지금 데이터는 before-restore-시각 으로 먼저 남겨요)
+  'backup/restore': (b) => {
+    const day = str(b.day, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Bad('날짜를 YYYY-MM-DD로');
+    const dir = path.join(DATA_DIR, 'backups', day);
+    if (!fs.existsSync(path.join(dir, 'cars.json'))) throw new Bad('그날 사본이 없어요', 404);
+    const keep = 'before-restore-' + iso(Date.now()).replace(/[:.]/g, '-');
+    copyData(path.join(DATA_DIR, 'backups', keep));
+    for (const c of COLLECTIONS) { const p = path.join(dir, c + '.json'); try { db[c] = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : []; } catch { db[c] = []; } save(c); }
+    try { const f = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); settings = { ...settings, ...f, profiles: { ...settings.profiles, ...(f.profiles || {}) } }; saveSettings(); S.setTerms(settings); } catch { /* 설정은 그대로 */ }
+    ev('track', '데이터를 ' + day + ' 사본으로 되돌림 (그 전 것은 ' + keep + ')');
+    return { ok: true, day, kept: keep };
+  },
 };
 
 async function api(req, res, col, action) {
@@ -847,6 +880,8 @@ function fail(res, e) {
 }
 
 init();
+backupDaily();
+setInterval(() => backupDaily(), 3600 * 1000).unref();
 // 타워가 2분 넘게 연락이 없으면 최근 일에 한 번 남겨요 (다시 오면 "다시 연락")
 setInterval(() => { const now = Date.now(); for (const p of db.pcs) if (p.tower_at && !p.tower_lost && now - ms(p.tower_at) > 120000) { p.tower_lost = true; ev('tower', 'PC ' + p.no + ' 타워 연락 끊김 (마지막 ' + p.tower_at.slice(11, 16) + ' UTC)', now); save('pcs'); } }, 60000).unref();
 http.createServer((req, res) => {

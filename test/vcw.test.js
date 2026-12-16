@@ -515,3 +515,18 @@ test('끄기 · 맞추기를 다시 보내요: 안 됐거나 그대로면 1분 �
   const evs = (await all(L)).events.map((e) => e.text);
   assert.ok(evs.some((e) => /끄기 \(다시 2\)/.test(e)), '최근 일에 다시 끄기');
 });
+
+test('하루 한 번 데이터 사본, 그날 사본으로 되돌리기 (지금 것은 먼저 남김)', async () => {
+  const { base: L, dir } = await start({ OPEN_ACCESS: '1' });
+  const day = new Date().toISOString().slice(0, 10);
+  let v = await all(L);
+  assert.deepStrictEqual(v.backups, [day], '뜰 때 오늘 사본');
+  await post('pcs/upsert', { rows: [{ no: 7 }] }, L);
+  assert.strictEqual((await all(L)).pcs.length, 1);
+  assert.strictEqual((await post('backup/restore', { day: '2020-01-01' }, L)).status, 404);
+  const r = (await post('backup/restore', { day }, L)).body;
+  assert.ok(r.ok && fs.existsSync(path.join(dir, 'backups', r.kept, 'pcs.json')), '되돌리기 전 것을 남겨요');
+  v = await all(L);
+  assert.strictEqual(v.pcs.length, 0, '사본 때로 돌아가요');
+  assert.ok(v.events.some((e) => e.text.includes('되돌림')));
+});
