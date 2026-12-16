@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Check",
-    version = "0.1.0",
+    version = "0.2.0",
     author = "VCW",
-    description = "VCW 체크 (체크 프로필): 소비창에 레몬이 있는지 보고, 하나 버려서 거래 제한이 풀렸는지 확인해요. 풀렸으면 RUN, 파란 창이 뜨면 남은 시간과 함께 HOLD를 VCW에 보내고 게임을 꺼요. 레몬을 사러 가는 부분은 아직 [미처리].",
+    description = "VCW 체크 (체크 프로필): 소비창에 레몬이 있는지 보고, 하나 버려서 거래 제한이 풀렸는지 확인해요. 풀렸으면 RUN, 파란 창이 뜨면 남은 시간과 함께 HOLD를 VCW에 보내고 게임을 꺼요. 로그인 화면에 파란 창이 뜨면(계정 정지 등) 문구를 BOX로 보내요. 레몬을 사러 가는 부분은 아직 [미처리].",
     load = true,
 }
 
@@ -116,16 +116,16 @@ local function lemons()
     return n, pos
 end
 
-local function send(result, left, text)
+local function send(result, left, text, box)
     st.phase = "sending"
     local me = core.game_profiles.get_current()
-    local b = { profile_id = me and me.id or nil, v = plugin.version, result = result, left = left, text = text and string.sub(text, 1, 160) or nil }
+    local b = { profile_id = me and me.id or nil, v = plugin.version, result = result, left = left, text = text and string.sub(text, 1, 160) or nil, box = box }
     log("결과: " .. result .. (left and (" 남은 시간 " .. left) or ""))
     core.http.post(SERVER .. "/api/lua/check", json.encode(b), "application/json", { ["Authorization"] = "Bearer " .. TOKEN }, function(resp)
         if resp.status ~= 200 then
             core.log_error("[VCW 체크] 서버 답 " .. tostring(resp.status) .. " " .. string.sub(tostring(resp.body), 1, 100))
             st.phase, st.retry_at = "retry", now() + 15000
-            st.retry = { result, left, text }
+            st.retry = { result, left, text, box }
             return
         end
         st.phase, st.close_at = "done", now() + 3000
@@ -133,6 +133,11 @@ local function send(result, left, text)
 end
 
 function on_dialog(dialog)
+    -- 로그인 화면(필드 밖)의 파란 창: 문구만 VCW로 보내고 누르지 않아요 (서버가 격리 문구와 맞춰 격리 · 확인 필요)
+    if dialog.kind == "bluebox" and st.phase == "wait_field" and st.stage ~= core.stage.FIELD and type(dialog.text) == "string" and dialog.text ~= "" then
+        st.login_box = string.sub(dialog.text, 1, 300)
+        return nil
+    end
     if dialog.kind ~= "bluebox" or (st.phase ~= "dropped") then return nil end
     local text = tostring(dialog.text or "")
     st.box = text
@@ -147,6 +152,7 @@ end
 
 function on_tick(stage)
     local t = now()
+    st.stage = stage
     if TOKEN == "" then
         if not st.warned.cfg then st.warned.cfg = true; core.log_warning("[VCW 체크] CONFIG의 TOKEN을 넣어 주세요") end
         return
@@ -156,9 +162,10 @@ function on_tick(stage)
         return
     end
     if st.phase == "retry" then
-        if t >= st.retry_at then send(st.retry[1], st.retry[2], st.retry[3]) end
+        if t >= st.retry_at then send(st.retry[1], st.retry[2], st.retry[3], st.retry[4]) end
         return
     end
+    if st.login_box and st.phase == "wait_field" then return send("BOX", nil, st.login_box, st.login_box) end
     if stage ~= core.stage.FIELD then return end
     local p = core.object_manager.get_local_player()
     if not p or not p:is_valid() then return end

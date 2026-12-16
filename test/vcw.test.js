@@ -456,4 +456,9 @@ test('켜기 재시도 · 확인 필요 · 격리 (형 2026-12-17): 5분마다 3
   v = await all(L);
   assert.strictEqual(car(v, runner).state, 'OUT');
   assert.strictEqual(q.faults[0].out, runner, '자리에 없어도 이름 준 CAR가 OUT (지금 달리던 CAR가 아니라)');
+  // 최근 일: 켜기 · 다시 · 확인 필요 · 격리가 남고, 이메일은 안 나와요
+  const evs = (await all(L)).events.map((e) => e.kind + ':' + e.text);
+  for (const k of ['launch:', 'attn:', 'fault:']) assert.ok(evs.some((e) => e.startsWith(k)), '최근 일에 ' + k);
+  assert.ok(evs.some((e) => /다시 2\/3/.test(e)), '다시 켜기 횟수');
+  assert.ok(!evs.some((e) => e.includes('@')), '이메일 없음');
 });

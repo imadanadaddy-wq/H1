@@ -182,6 +182,18 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     v = await all();
     ok(v.cars.find((c) => c.name === runner.name).check.result === 'NO_LEMON', '레몬이 없으면 NO_LEMON (사러 가기는 [미처리])');
 
+    console.log('--- 체크 (로그인 화면 파란 창)');
+    const c3c = v.cars.find((c) => c.name === 'c3');
+    const C4 = luaState(path.join(REPO, 'lua/vcw_check.lua'), cfgC(), []);
+    C4.doLua('G.current = { id = ' + c3c.violet_id + ' }; G.use = {}');
+    await C4.tick(1, 1000);
+    ok(C4.call('__bluebox', ['ZZTEST check notice'], 1) === null, '로그인 파란 창은 누르지 않아요');
+    let c4t = false; for (let i = 0; i < 10 && !c4t; i++) c4t = (await C4.tick(1, 1000)) === 'TERMINATED';
+    v = await all();
+    const a3 = v.cars.find((c) => c.name === 'c3');
+    ok(a3.check && a3.check.result === 'BOX' && a3.attention && /ZZTEST/.test(a3.attention.why), '체크: BOX → 확인 필요');
+    ok(c4t, '보낸 뒤 게임을 끔');
+
     console.log('--- 워커 (로그인 화면 파란 창)');
     const c4 = v.cars.find((c) => c.name === 'c4');
     const W2logs = [], W2 = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), W2logs);
