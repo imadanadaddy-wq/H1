@@ -5,6 +5,7 @@ plugin = {
     description = "VCW 워커 (육성 프로필에 스피어맨과 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구를 VCW에 보내고, 차례가 끝났거나 NEW가 15를 찍었거나 확인 필요 · 격리라서 서버가 멈추라고 하면 게임을 꺼요. 캐릭터를 움직이거나 로그인 · 생성하지 않고, 파란 창도 누르지 않아요 (읽기만).",
     load = true,
 }
+local VERSION = plugin.version   -- 불러올 때 붙잡아 둠 (2026-12-17: 게임이 닫힐 때 보고에 다른 버전 값이 실려 온 적이 있어서)
 
 -- ============================ CONFIG ============================
 local SERVER   = "https://vcw.up.railway.app"
@@ -105,7 +106,7 @@ local function log(m) core.log("[VCW 워커] " .. m) end
 local function warn_once(k, m) if not st.warned[k] then st.warned[k] = true; core.log_warning("[VCW 워커] " .. m) end end
 
 local function report(stage, me)
-    local b = { profile_id = me.id, v = plugin.version, stage = stage == core.stage.FIELD and "field" or stage == core.stage.LOGIN and "login" or "other" }
+    local b = { profile_id = me.id, v = VERSION, stage = stage == core.stage.FIELD and "field" or stage == core.stage.LOGIN and "login" or "other" }
     local box = st.box
     if box then b.box = box end
     if stage == core.stage.FIELD then
@@ -157,6 +158,6 @@ function on_tick(stage)
     if TOKEN == "" then return warn_once("cfg", "CONFIG의 TOKEN을 넣어 주세요") end
     local me = core.game_profiles.get_current()
     if not me then return warn_once("noprof", "Violet 게임 프로필로 켠 게임이 아니에요 (보고 안 함)") end
-    if not st.started then st.started = true; log("v" .. plugin.version .. " 프로필 " .. tostring(me.name) .. " 보고 시작") end
+    if not st.started then st.started = true; log("v" .. VERSION .. " 프로필 " .. tostring(me.name) .. " 보고 시작") end
     report(stage, me)
 end

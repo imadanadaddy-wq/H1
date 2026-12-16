@@ -5,6 +5,7 @@ plugin = {
     description = "VCW 체크 (체크 프로필): 소비창에 레몬이 있는지 보고, 하나 버려서 거래 제한이 풀렸는지 확인해요. 풀렸으면 RUN, 파란 창이 뜨면 남은 시간과 함께 HOLD를 VCW에 보내고 게임을 꺼요. 로그인 화면에 파란 창이 뜨면(계정 정지 등) 문구를 BOX로 보내요. 레몬을 사러 가는 부분은 아직 [미처리].",
     load = true,
 }
+local VERSION = plugin.version   -- 불러올 때 붙잡아 둠 (2026-12-17: 게임이 닫힐 때 보고에 다른 버전 값이 실려 온 적이 있어서)
 
 -- ============================ CONFIG ============================
 local SERVER    = "https://vcw.up.railway.app"
@@ -119,7 +120,7 @@ end
 local function send(result, left, text, box)
     st.phase = "sending"
     local me = core.game_profiles.get_current()
-    local b = { profile_id = me and me.id or nil, v = plugin.version, result = result, left = left, text = text and string.sub(text, 1, 160) or nil, box = box }
+    local b = { profile_id = me and me.id or nil, v = VERSION, result = result, left = left, text = text and string.sub(text, 1, 160) or nil, box = box }
     log("결과: " .. result .. (left and (" 남은 시간 " .. left) or ""))
     core.http.post(SERVER .. "/api/lua/check", json.encode(b), "application/json", { ["Authorization"] = "Bearer " .. TOKEN }, function(resp)
         if resp.status ~= 200 then

@@ -5,6 +5,7 @@ plugin = {
     description = "VCW 타워 (PC마다 하나): VCW CAR로 게임 프로필을 만들고 (1시간 25개까지, 서버가 나눠 줌), 이름을 자리 코드(1-1-A)로 맞추고, 지금 차례인 CAR를 켜고, 차례가 끝난 CAR를 꺼요. VCW CAR 프로필의 Violet 자동 다시 켜기는 꺼요 (0.3.1). 판단은 VCW 서버가, 타워는 받은 일만. 같은 일은 key마다 한 번만 (다시 할 땐 서버가 새 key).",
     load = true,
 }
+local VERSION = plugin.version   -- 불러올 때 붙잡아 둠 (2026-12-17: 게임이 닫힐 때 보고에 다른 버전 값이 실려 온 적이 있어서)
 
 -- ============================ CONFIG ============================
 local SERVER   = "https://vcw.up.railway.app"
@@ -194,7 +195,7 @@ function on_game_profile_result(request_id, r)
 end
 
 local function snapshot()
-    local b = { pc = PC, v = plugin.version, profiles = {}, proxies = {}, settings = {}, sessions = {}, results = st.results }
+    local b = { pc = PC, v = VERSION, profiles = {}, proxies = {}, settings = {}, sessions = {}, results = st.results }
     for _, p in ipairs(core.game_profiles.list() or {}) do
         b.profiles[#b.profiles + 1] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id or 0, settings_profile_id = p.settings_profile_id or 0, current = p.is_current == true, game = p.game, auto_relaunch = p.auto_relaunch == true }
     end
@@ -236,7 +237,7 @@ end
 
 function on_tick(stage)
     local t = now()
-    if not st.started then st.started = true; log("v" .. plugin.version .. " PC " .. tostring(PC) .. " 시작") end
+    if not st.started then st.started = true; log("v" .. VERSION .. " PC " .. tostring(PC) .. " 시작") end
     if #st.ops > 0 and t - st.op_at >= OP_GAP then
         st.op_at = t
         local op = table.remove(st.ops, 1)
