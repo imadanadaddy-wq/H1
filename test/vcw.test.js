@@ -198,3 +198,63 @@ test('로그인: 토큰 없으면 401, API_TOKEN이면 열려요', async () => {
   assert.strictEqual((await fetch(s.base + '/health')).status, 200);
   assert.strictEqual((await fetch(s.base + '/health')).status, 200);
 });
+
+test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜기를 한 번씩만, 워커는 차례 끝 · 15에 멈춤, 체크는 HOLD', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base;
+  const lua = (p, body) => post('lua/' + p, body, L, 'luatok');
+  assert.strictEqual((await post('lua/tower', { pc: 1 }, L)).status, 401, 'OPEN_ACCESS여도 루아는 토큰이 필요해요');
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
+  await post('cars/upsert', { rows: ['c1:p1', 'c2:p2', 'c3:p3', 'c4:p4', 'c5:p5'].map((line) => ({ line })) }, L);
+  await post('components/upsert', { rows: [{ line: '10.1.1.1:9000:u:pw' }] }, L);
+  await post('tracks/build', { pc: 1, count: 1 }, L);
+  const settings = [{ id: 1, name: 'VCW 육성' }, { id: 2, name: 'VCW 체크' }];
+  const base = { pc: 1, listed: true, settings, proxies: [], profiles: [{ id: 900, name: 'tower', running: true }] };
+  let r = (await lua('tower', base)).body;
+  const creates = r.ops.filter((o) => o.op === 'create');
+  assert.strictEqual(creates.length, 4);
+  assert.deepStrictEqual(creates.map((o) => o.label), ['1-1-A', '1-1-B', '1-1-C', '1-1-D']);
+  assert.ok(creates.every((o) => o.email && o.password && o.ip === '10.1.1.1' && o.port === 9000 && o.user === 'u' && o.settings === 'VCW 육성'));
+  assert.strictEqual((await lua('tower', base)).body.ops.length, 0, '만들기는 한 번만');
+  const v0 = await all(L);
+  assert.ok(!JSON.stringify(v0).includes('"p1"'), '비밀값은 화면에 안 나가요');
+  const ids = { c1: 101, c2: 102, c3: 103, c4: 104 };
+  const results = creates.map((o) => ({ op: 'create', key: o.key, car: o.car, ok: true, profile_id: ids[o.car] }));
+  const prof = (running = {}) => [{ id: 900, running: true }, ...Object.entries(ids).map(([n, id]) => ({ id, running: !!running[n], proxy_id: 50, settings_profile_id: 1 }))];
+  const withPx = { ...base, proxies: [{ id: 50, ip: '10.1.1.1', port: 9000 }] };
+  r = (await lua('tower', { ...withPx, results, profiles: prof() })).body;
+  const launches = r.ops.filter((o) => o.op === 'launch');
+  assert.strictEqual(launches.length, 1, '차례인 CAR 하나만 켜요');
+  assert.strictEqual(r.ops.length, 1, '프록시 · 설정이 맞으면 고치기 없음');
+  const runner = launches[0].car;
+  assert.strictEqual((await lua('tower', { ...withPx, profiles: prof() })).body.ops.length, 0, '켜기는 교대마다 한 번만 (안 켜져도 다시 안 보냄)');
+  assert.strictEqual((await lua('worker', { profile_id: ids[runner], level: 3, map: 10000, meso: 50 })).body.cmd, 'run');
+  const other = Object.keys(ids).find((n) => n !== runner);
+  assert.strictEqual((await lua('worker', { profile_id: ids[other], level: 1 })).body.cmd, 'stop', '차례가 아니면 멈춤');
+  r = (await lua('tower', { ...withPx, profiles: prof({ [runner]: true, [other]: true }) })).body;
+  assert.deepStrictEqual(r.ops.map((o) => o.op + ':' + o.car), ['terminate:' + other], '차례 아닌 CAR는 끄고, 차례인 CAR는 이미 켜져 있음');
+  // 15를 찍으면 WAIT, 자리는 c5가 이어받고, 워커는 멈춤, 타워는 끄기 + c5 만들기
+  const w = (await lua('worker', { profile_id: ids[runner], level: 15 })).body;
+  let v = await all(L);
+  assert.strictEqual(car(v, runner).state, 'WAIT');
+  assert.ok(tr(v, '1-1').cars.includes('c5'));
+  assert.strictEqual(w.cmd, 'stop');
+  assert.strictEqual(car(v, runner).level, 15);
+  assert.strictEqual(car(v, runner).meso, 50);
+  r = (await lua('tower', { ...withPx, profiles: prof({ [runner]: true }) })).body;
+  assert.ok(r.ops.some((o) => o.op === 'terminate' && o.car === runner), '자리를 떠난 CAR는 꺼요');
+  assert.ok(r.ops.some((o) => o.op === 'create' && o.car === 'c5'), '이어받은 CAR는 프로필을 만들어요');
+  // 체크: 형이 누르면 체크 설정 프로필로 한 번 켜고, 결과 HOLD + 남은 시간
+  await post('cars/checkrun', { names: [runner] }, L);
+  r = (await lua('tower', { ...withPx, profiles: prof() })).body;
+  const ck = r.ops.find((o) => o.op === 'launch' && o.car === runner);
+  assert.ok(ck && ck.settings === 'VCW 체크');
+  assert.strictEqual((await lua('worker', { profile_id: ids[runner], level: 15 })).body.cmd, 'run', '체크 중에는 멈추지 않아요');
+  assert.strictEqual((await lua('check', { profile_id: ids[runner], result: 'HOLD', left: '167:48:04', text: 'Time remaining: 167:48:04' })).body.state, 'HOLD');
+  v = await all(L);
+  assert.ok(car(v, runner).hold_until && !car(v, runner).check_req);
+  assert.strictEqual((await lua('check', { profile_id: 999, result: 'RUN' })).status, 404);
+  // 다시: 켜기가 안 됐으면 형이 눌러야 한 번 더
+  r = (await lua('tower', { ...withPx, profiles: prof(), results: [{ op: 'launch', key: launches[0].key, car: runner, ok: false, error: 'computer_offline' }] })).body;
+  v = await all(L);
+  assert.strictEqual(car(v, runner).launch.key.startsWith('check|') ? 'check' : car(v, runner).launch.error, 'check', '지난 결과는 그 켜기 key에만 붙어요');
+});

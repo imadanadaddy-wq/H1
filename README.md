@@ -24,7 +24,8 @@ MAIN(상태 · PC별 TRACK) · TRACK(24시간 막대, 자리 넣기, 만들기, 
 - `server.js` : Node 서버. 정적 화면(`public/`)과 API
 - `public/schedule.js` : 하루 TRACK 스케줄 규칙 (서버 · 화면이 같은 파일)
 - `public/index.html`, `public/dash.js` : 화면
-- `test/vcw.test.js` : `npm test`
+- `lua/` : 타워 · 워커 · 체크 루아 (토큰 칸은 비워 둠)
+- `test/vcw.test.js` : `npm test` · `test/lua-fake.js` : 루아 3개를 가짜 게임으로 `npm run test:lua`
 
 ## 데이터
 `DATA_DIR`(Railway 볼륨 `/data`)에 `pcs.json`, `cars.json`, `components.json`, `tracks.json`, `faults.json`, `settings.json`.
@@ -39,10 +40,15 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/tracks/build` `{pc, count}` · `tracks/edit` `{name, pc?, component?}` · `tracks/seat` `{track, seat:"A"~"D", car}` · `tracks/delete`
 - `POST /api/faults/report` `{track | component, car?, why?}`
 - `POST /api/terms/set` `{start: 0~23}`
+- `POST /api/cars/checkrun` `{names}` : 체크 프로필로 한 번 켜기 · `cars/retry` `{names, what:"make"|"launch"|"check"}` : 안 된 만들기 · 켜기를 사람이 한 번 더
+- 루아 (`OPEN_ACCESS`여도 늘 `Authorization: Bearer <LUA_TOKEN>` 필요, 타워가 받는 일에 계정 비번이 있어서):
+  - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · launch · terminate)을 받아요. 켜기는 교대마다 한 번 (key)
+  - `POST /api/lua/worker` : 워커가 레벨 · 맵 · 메소를 보내고 `run` / `stop`을 받아요 (차례 끝 · 15 · 허가 대기면 stop)
+  - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR
 - `GET /api/agent` : 예전 허브용 에이전트 (레거시, 에이전트 단계에서 VCW용으로 바뀌어요)
 
 ## 환경 변수
-`PORT`, `DATA_DIR`, `API_TOKEN`, `OPEN_ACCESS`(1이면 토큰 없이), `HUB_LUA_TOKEN`(레거시 에이전트 받기용).
+`PORT`, `DATA_DIR`, `API_TOKEN`, `OPEN_ACCESS`(1이면 토큰 없이), `LUA_TOKEN`(루아용, 없으면 `HUB_LUA_TOKEN`), `HUB_LUA_TOKEN`(레거시 에이전트 받기용).
 
 ## 로컬 실행
 ```bash

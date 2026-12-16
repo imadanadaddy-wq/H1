@@ -6,12 +6,16 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "test:lua": "node test/lua-fake.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
     "adm-zip": "^0.5.18"
+  },
+  "devDependencies": {
+    "fengari": "^0.1.4"
   }
 }

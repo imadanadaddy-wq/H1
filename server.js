@@ -24,7 +24,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 /* ---------- 저장 ---------- */
 const COLLECTIONS = ['pcs', 'cars', 'components', 'tracks', 'faults'];
 const db = {};
-let settings = { start: 0 };
+let settings = { start: 0, profiles: { grow: 'VCW 육성', check: 'VCW 체크' } };   // profiles = Violet 설정 프로필 이름 (화면에서 바꿈)
 const file = (c) => path.join(DATA_DIR, c + '.json');
 function save(c) { const tmp = file(c) + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db[c])); fs.renameSync(tmp, file(c)); }
 function saveSettings() { const f = path.join(DATA_DIR, 'settings.json'); fs.writeFileSync(f + '.tmp', JSON.stringify(settings)); fs.renameSync(f + '.tmp', f); }
@@ -46,7 +46,7 @@ function init() {
     fs.writeFileSync(marker, SCHEMA);
   } else {
     for (const c of COLLECTIONS) { try { db[c] = JSON.parse(fs.readFileSync(file(c), 'utf8')); } catch { db[c] = []; } }
-    try { settings = { ...settings, ...JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'settings.json'), 'utf8')) }; } catch { /* 기본값 */ }
+    try { const f = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'settings.json'), 'utf8')); settings = { ...settings, ...f, profiles: { ...settings.profiles, ...(f.profiles || {}) } }; } catch { /* 기본값 */ }
   }
   S.setTerms(settings);
 }
@@ -316,6 +316,150 @@ function reportFault(body, now = Date.now()) {
   return { ok: true, fault: rec };
 }
 
+/* ---------- 루아 (타워 · 워커 · 체크) ---------- */
+// 형 (2026-12-16): 켜기 · 끄기는 PC마다 도는 타워 루아가 core.game_profiles로. 판단은 여기(서버), 타워는 받은 일만.
+// 켜기는 교대마다 딱 한 번 (key가 같으면 다시 안 보냄). 안 되면 그대로 멈추고 화면에 표시해요.
+const arr = (v) => (Array.isArray(v) ? v : []);
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const carByVid = (id) => { const n = Number(id); return Number.isFinite(n) ? db.cars.find((c) => c.violet_id === n) || null : null; };
+let dirtyTimer = null;
+function saveSoon() { if (!dirtyTimer) dirtyTimer = setTimeout(() => { dirtyTimer = null; save('cars'); }, 3000); }
+// 루아가 본 것 (레벨 · 맵 · 채널 · 메소 · 캐릭터). 레벨은 오르기만 하고, NEW가 15를 찍으면 reachLevel이 WAIT/SPARE로 옮겨요
+function seen(c, s, now) {
+  c.seen_at = iso(now);
+  if (s.stage) c.stage = str(s.stage, 10);
+  if (num(s.map) != null) c.map = s.map;
+  if (s.map_name) c.map_name = str(s.map_name, 60);
+  if (num(s.ch) != null) c.ch = s.ch;
+  if (num(s.meso) != null) c.meso = s.meso;
+  if (s.char) c.char = str(s.char, 30);
+  const lv = num(s.level);
+  if (lv != null && lv > (c.level || 0)) return reachLevel(c.name, lv, now);
+  saveSoon();
+  return null;
+}
+function runnersOf(tracks, now) {
+  const sched = S.build(tracks, (n) => canRun(find('cars', n)), now);
+  const out = new Map();
+  tracks.forEach((t) => { const cur = S.current(sched, t.name, now); if (cur && cur.car) out.set(t.name, cur); });
+  return out;
+}
+function towerResult(r, now) {
+  const c = r && r.car ? find('cars', str(r.car, 200)) : null;
+  if (!c) return;
+  const slot = { create: 'make', update: 'upd', launch: 'launch', terminate: 'stop' }[r.op];
+  if (!slot || !c[slot] || (r.key && c[slot].key !== r.key)) return;
+  Object.assign(c[slot], { ok: !!r.ok, error: r.ok ? null : str(r.error, 80), done_at: iso(now) });
+  if (r.op === 'create' && r.ok && num(r.profile_id) != null) c.violet_id = r.profile_id;
+}
+function towerTick(b, now = Date.now()) {
+  const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요');
+  const p = find('pcs', String(pc));
+  if (!p) return { ok: true, ops: [], note: 'VCW에 PC ' + pc + '번이 없어요 (PC 탭에서 넣어 주세요)' };
+  p.tower_at = iso(now); p.tower_v = str(b.v, 12);
+  arr(b.results).forEach((r) => towerResult(r, now));
+  for (const s of arr(b.sessions)) { const c = carByVid(s.profile_id); if (c) seen(c, { ...s, stage: s.in_game ? 'field' : 'login' }, now); }
+  const ops = [];
+  if (!b.listed) { save('cars'); save('pcs'); return { ok: true, ops, note: 'Violet 프로필 목록을 기다려요' }; }
+  const profiles = new Map(arr(b.profiles).map((x) => [Number(x.id), x]));
+  const proxyId = (ip, port) => { const x = arr(b.proxies).find((y) => y.ip === ip && Number(y.port) === Number(port)); return x ? x.id : null; };
+  const settingsId = (name) => { const x = arr(b.settings).find((y) => y.name === name); return x ? x.id : null; };
+  const grow = settings.profiles.grow, check = settings.profiles.check;
+  const day = iso(now).slice(0, 10);
+  const tracks = db.tracks.filter((t) => t.pc === pc);
+  const runners = runnersOf(tracks, now);
+  const runnerCars = new Set([...runners.values()].map((r) => r.car));
+  const hasProfile = (c) => c && c.violet_id != null && profiles.has(c.violet_id);
+  for (const t of tracks) {
+    const comp = t.component ? find('components', t.component) : null;
+    const px = comp ? { ip: comp.a, port: Number(comp.b), user: comp.c || '', pass: comp.d || '' } : {};
+    t.cars.forEach((n, i) => {
+      const c = n ? find('cars', n) : null; if (!c) return;
+      const label = code(t) + '-' + S.SEATS[i];
+      if (!hasProfile(c)) {   // 게임 프로필 만들기 (한 번, 안 되면 화면의 "다시"로)
+        if (c.violet_id != null && profiles.size) { c.violet_id = null; c.make = null; }
+        if (!c.make && settingsId(grow)) { c.make = { key: 'create|' + n + '|' + iso(now), at: iso(now), label }; ops.push({ op: 'create', key: c.make.key, car: n, label, email: n, password: c.secret || '', settings: grow, ...px }); }
+        return;
+      }
+      const prof = profiles.get(c.violet_id);   // 프록시 · 설정 프로필이 TRACK과 다르면 고치기 (원하는 모양마다 한 번)
+      const wantProxy = comp ? proxyId(px.ip, px.port) : 0;
+      const wantSet = settingsId(grow);
+      if (wantSet && (Number(prof.proxy_id || 0) !== Number(wantProxy || -1) || Number(prof.settings_profile_id || 0) !== Number(wantSet)) && !prof.running) {
+        const key = 'update|' + n + '|' + (comp ? comp.name : '') + '|' + grow + '|' + label;
+        if (!c.upd || c.upd.key !== key) { c.upd = { key, at: iso(now) }; ops.push({ op: 'update', key, car: n, label, profile_id: c.violet_id, settings: grow, ...px }); }
+      }
+    });
+    // 차례가 아닌데 켜져 있는 이 TRACK의 CAR는 끄고, 다 꺼진 뒤에 차례인 CAR를 켜요 (심장은 한 번에 하나)
+    const cur = runners.get(t.name);
+    let other = false;
+    for (const n of t.cars.filter(Boolean)) {
+      const c = find('cars', n), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
+      if (prof && prof.running && !(cur && cur.car === n)) {
+        other = true;
+        const key = 'stop|' + n + '|' + day + '|' + (cur ? cur.seat + '|' + cur.car : 'none');
+        if (!c.stop || c.stop.key !== key) { c.stop = { key, at: iso(now) }; ops.push({ op: 'terminate', key, car: n, label: code(t), profile_id: c.violet_id }); }
+      }
+    }
+    if (cur) {
+      const c = find('cars', cur.car), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
+      const key = 'launch|' + day + '|' + t.name + '|' + cur.seat + '|' + cur.car;
+      if (prof && !prof.running && !other && (!c.launch || c.launch.key !== key)) {
+        c.launch = { key, at: iso(now), pc, track: t.name };
+        ops.push({ op: 'launch', key, car: cur.car, label: code(t) + '-' + cur.seat, profile_id: c.violet_id });
+      }
+    }
+  }
+  // 이 PC에서 켰던 CAR가 TRACK을 떠났는데(15 → WAIT 등) 아직 켜져 있으면 끄기. 체크 중인 CAR는 빼요
+  for (const c of db.cars) {
+    if (!c.launch || c.launch.pc !== pc || runnerCars.has(c.name) || c.check_req || seatOf(c.name)) continue;
+    const prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
+    if (prof && prof.running) {
+      const key = 'stop|' + c.name + '|left|' + c.state + '|' + (c.at15 || '');
+      if (!c.stop || c.stop.key !== key) { c.stop = { key, at: iso(now) }; ops.push({ op: 'terminate', key, car: c.name, label: c.state, profile_id: c.violet_id }); }
+    }
+  }
+  // 체크 (형이 화면에서 누른 CAR만): 그 CAR 프로필을 체크 설정 프로필로 한 번 켜요. 끝나면 체크 루아가 결과를 보내고 게임을 꺼요
+  for (const c of db.cars) {
+    if (!c.check_req || !hasProfile(c)) continue;
+    const home = (c.launch && c.launch.pc) || (db.tracks.find((t) => t.name === c.wait_track) || {}).pc;
+    if (home !== pc || profiles.get(c.violet_id).running) continue;
+    const key = 'check|' + c.name + '|' + c.check_req;
+    if (!c.launch || c.launch.key !== key) { c.launch = { key, at: iso(now), pc, check: true }; ops.push({ op: 'launch', key, car: c.name, label: 'CHECK', profile_id: c.violet_id, settings: check }); }
+  }
+  save('cars'); save('pcs');
+  const note = !settingsId(grow) ? 'Violet에 설정 프로필 "' + grow + '"가 없어요' : null;
+  return { ok: true, ops, note };
+}
+// 워커: 보고를 받고, 지금 차례가 아니면(차례 끝 · 15를 찍어 자리를 떠남 · 허가 대기) 멈추라고 답해요
+function workerTick(b, now = Date.now()) {
+  const c = carByVid(b.profile_id);
+  if (!c) return { ok: true, cmd: 'run', note: 'VCW에 없는 프로필이에요 (보고만 받아요)' };
+  seen(c, b, now);
+  if (c.check_req) return { ok: true, cmd: 'run', note: '체크 중' };
+  const s = seatOf(c.name);
+  if (!s) return { ok: true, cmd: 'stop', why: c.state + ', TRACK 자리 없음' };
+  if (!canRun(c)) return { ok: true, cmd: 'stop', why: c.stopped_at ? '허가 대기' : c.state };
+  const cur = runnersOf([s.track], now).get(s.track.name);
+  if (!cur || cur.car !== c.name) return { ok: true, cmd: 'stop', why: '차례 끝 (' + code(s.track) + '-' + S.SEATS[s.seat] + ')' };
+  return { ok: true, cmd: 'run', note: code(s.track) + '-' + cur.seat + ' 차례' };
+}
+// 체크 결과: RUN / HOLD(남은 시간) / NO_LEMON(사러 가기는 [미처리]) / ERROR
+function checkTick(b, now = Date.now()) {
+  const c = carByVid(b.profile_id);
+  if (!c) throw new Bad('VCW에 없는 프로필이에요', 404);
+  const result = str(b.result, 10).toUpperCase();
+  c.check = { at: iso(now), result, text: str(b.text, 160) };
+  delete c.check_req;
+  if (result === 'RUN') checkResult(c.name, 'RUN', null, now);
+  else if (result === 'HOLD' && b.left) checkResult(c.name, 'HOLD', b.left, now);
+  else save('cars');
+  return { ok: true, state: c.state };
+}
+const LUA = { tower: towerTick, worker: workerTick, check: checkTick };
+const LUA_TOKEN = process.env.LUA_TOKEN || process.env.HUB_LUA_TOKEN || '';
+// 루아 주소는 OPEN_ACCESS여도 늘 토큰이 있어야 해요 (타워가 받는 일에 계정 비번이 들어 있어서)
+function luaAuthorized(req) { const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, ''); return same(got, LUA_TOKEN) || same(got, API_TOKEN); }
+
 /* ---------- 지우기 ---------- */
 function remove(col, list) {
   const gone = new Set(names(list));
@@ -335,7 +479,7 @@ function view() {
   const now = Date.now();
   const sched = S.build(db.tracks, (n) => canRun(find('cars', n)), now);
   return {
-    now, terms: S.terms(),
+    now, terms: S.terms(), profiles: settings.profiles,
     pcs: db.pcs,
     cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret })),           // 비밀값은 화면에 안 보내요
     components: db.components.map(({ c, d, ...p }) => ({ ...p, has_login: !!(c && d) })), // 프록시 아이디 · 비번도
@@ -394,10 +538,24 @@ const ACTIONS = {
   'tracks/seat': (b) => seat(b.track, b.seat, b.car),
   'tracks/delete': (b) => remove('tracks', b.names),
   'faults/report': (b) => reportFault(b),
-  'terms/set': (b) => { S.setTerms(b); settings.start = S.terms().start; saveSettings(); return { ok: true, terms: S.terms() }; },
+  'terms/set': (b) => {
+    S.setTerms(b); settings.start = S.terms().start;
+    if (b.grow != null && str(b.grow, 60)) settings.profiles.grow = str(b.grow, 60);
+    if (b.check != null && str(b.check, 60)) settings.profiles.check = str(b.check, 60);
+    saveSettings(); return { ok: true, terms: S.terms(), profiles: settings.profiles };
+  },
+  // 체크 켜기 (형이 누른 CAR): 다음 타워 연락 때 체크 설정 프로필로 한 번 켜요
+  'cars/checkrun': (b) => { const at = iso(Date.now()); names(b.names).forEach((n) => { need('cars', n, 'CAR').check_req = at; }); save('cars'); return { ok: true }; },
+  // 다시: 프로필 만들기 · 켜기가 안 됐을 때 형이 눌러서 한 번 더 (한 번만 규칙은 그대로, 사람이 다시 허락하는 것)
+  'cars/retry': (b) => { names(b.names).forEach((n) => { const c = need('cars', n, 'CAR'); if (b.what === 'launch') delete c.launch; else if (b.what === 'check') delete c.check_req; else { delete c.make; delete c.upd; } }); save('cars'); return { ok: true }; },
 };
 
 async function api(req, res, col, action) {
+  if (col === 'lua') {
+    if (!luaAuthorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '루아 토큰이 맞지 않아요' }); }
+    if (!LUA[action] || req.method !== 'POST') return send(res, 404, { error: 'unknown api' });
+    return send(res, 200, LUA[action](await readJson(req)));
+  }
   if (!authorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') return sendGz(req, res, view());

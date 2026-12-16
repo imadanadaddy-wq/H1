@@ -1,0 +1,175 @@
+// VCW 루아 3개를 가짜 게임(가짜 core)으로 돌려 보는 시험. 서버는 진짜 VCW server.js를 임시 데이터로 띄워요.
+// 사용: npm run test:lua (fengari = 자바스크립트로 돌리는 Lua 5.3, Violet은 Luau라 둘 다 되는 문법만 써요)
+const { lua, lauxlib, lualib, to_luastring } = require('fengari');
+const { spawn } = require('child_process');
+const fs = require('fs'), path = require('path'), os = require('os');
+const REPO = path.join(__dirname, '..');
+const PORT = 3977, BASE = 'http://127.0.0.1:' + PORT, TOK = 'luatok';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+const ok = (cond, msg) => { console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!cond) fails++; };
+
+const PRELUDE = `
+__clock = 1000000
+__terminated = false
+core = {}
+core.stage = { LOGIN = 1, FIELD = 2 }
+core.get_system_time = function() return { epoch = __clock } end
+core.log = function(m) __log("L " .. m) end
+core.log_error = function(m) __log("E " .. m) end
+core.log_warning = function(m) __log("W " .. m) end
+core.terminate = function() __terminated = true; __log("TERMINATE"); error("__terminated__") end
+__cbs = {}
+core.http = { post = function(url, body, ctype, headers, cb) local id = __http_post(url, body, headers and headers["Authorization"] or "", ctype or ""); __cbs[id] = cb end }
+function __deliver(id, status, body) local cb = __cbs[id]; __cbs[id] = nil; cb({ status = status, body = body, headers = {} }) end
+G = { profiles = { { id = 900, name = "tower", running = true, settings_profile_id = 3 } }, proxies = {}, next_id = 100, next_px = 50, req = 0, queue = {}, launched = {}, levels = {}, use = {}, player = { level = 1, meso = 1234, name = "Me" } }
+local function find(id) for _, p in ipairs(G.profiles) do if p.id == id then return p end end end
+local function req(fn) G.req = G.req + 1; G.queue[#G.queue + 1] = { id = G.req, fn = fn }; return G.req end
+core.game_profiles = {}
+function core.game_profiles.list() local out = {}; for i, p in ipairs(G.profiles) do out[i] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id, settings_profile_id = p.settings_profile_id } end; return out end
+function core.game_profiles.proxies() local out = {}; for i, x in ipairs(G.proxies) do out[i] = { id = x.id, ip = x.ip, port = x.port, auth = x.auth } end; return out end
+function core.game_profiles.get_current() return G.current end
+function core.game_profiles.create(o)
+  assert(type(o.email) == "string" and o.email ~= "" and type(o.password) == "string" and o.password ~= "", "create needs email/password")
+  return req(function() G.next_id = G.next_id + 1; G.profiles[#G.profiles + 1] = { id = G.next_id, name = o.name, running = false, proxy_id = (o.proxy_id ~= 0) and o.proxy_id or nil, settings_profile_id = o.settings_profile_id, email = o.email }; return { ok = true, profile_id = G.next_id } end)
+end
+function core.game_profiles.create_proxy(o)
+  assert(o.type == "socks5" and o.ip and o.port, "bad proxy")
+  return req(function() G.next_px = G.next_px + 1; G.proxies[#G.proxies + 1] = { id = G.next_px, ip = o.ip, port = o.port, auth = o.username ~= nil, user = o.username }; return { ok = true, proxy_id = G.next_px } end)
+end
+function core.game_profiles.update(id, ch) return req(function() local p = find(id); if not p then return { ok = false, error = "not_found" } end; for k, v in pairs(ch) do p[k] = v end; return { ok = true, profile_id = id } end) end
+function core.game_profiles.launch(id, opt) return req(function() local p = find(id); if not p then return { ok = false, error = "not_found" } end; if p.running then return { ok = false, error = "busy" } end; p.running = true; G.launched[#G.launched + 1] = { id = id, settings = opt and opt.settings_profile_id }; return { ok = true } end) end
+function core.game_profiles.terminate(id) return req(function() local p = find(id); if not p or not p.running then return { ok = false, error = "not_running" } end; p.running = false; return { ok = true } end) end
+function __flush() local q = G.queue; G.queue = {}; for _, r in ipairs(q) do local res = r.fn(); if on_game_profile_result then on_game_profile_result(r.id, res) end end end
+core.profiles = { list = function() return { { id = 1, name = "VCW 육성" }, { id = 2, name = "VCW 체크" }, { id = 3, name = "VCW 타워" } } end }
+core.get_active_sessions = function() local out = {}; for _, p in ipairs(G.profiles) do if p.running and p.id ~= 900 then out[#out + 1] = { profile_id = p.id, in_game = true, level = G.levels[p.id] or 1, map_id = 10000, channel_id = 3, character_name = "c" .. p.id } end end; return out end
+core.object_manager = {
+  get_local_player = function() local P = G.player; return { is_valid = function() return true end, get_level = function() return P.level end, get_meso = function() return P.meso end, get_name = function() return P.name end } end,
+  get_current_map = function() return { is_valid = function() return true end, get_id = function() return 100000000 end } end }
+core.get_channel_id = function() return 5 end
+core.inventory = {
+  get_use_items = function() return G.use end,
+  change_slot_position = function(tab, pos, new, cnt) G.dropped = { tab, pos, new, cnt }; __log("DROP " .. tab .. " " .. pos .. " " .. new .. " " .. tostring(cnt)); if G.drop_ok then for _, it in ipairs(G.use) do if it.position == pos then it.count = it.count - (cnt or 1) end end end end }
+function __bluebox(text) return on_dialog({ kind = "bluebox", type = 0, text = text }) end
+`;
+
+function luaState(file, edits, logs) {
+  const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
+  const http = [];
+  const reg = (name, fn) => { lua.lua_pushjsfunction(L, fn); lua.lua_setglobal(L, to_luastring(name)); };
+  reg('__log', (L) => { logs.push(lua.lua_tojsstring(L, 1)); return 0; });
+  reg('__http_post', (L) => { http.push({ id: http.nextId = (http.nextId || 0) + 1, url: lua.lua_tojsstring(L, 1), body: lua.lua_tojsstring(L, 2), auth: lua.lua_tojsstring(L, 3) }); lua.lua_pushinteger(L, http.nextId); return 1; });
+  const run = (code, name) => { if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring(name)) !== 0 || lua.lua_pcall(L, 0, 0, 0) !== 0) throw new Error(name + ': ' + lua.lua_tojsstring(L, -1)); };
+  run(PRELUDE, 'prelude');
+  let src = fs.readFileSync(file, 'utf8');
+  for (const [a, b] of edits) { if (!src.includes(a)) throw new Error('edit not found: ' + a); src = src.replace(a, b); }
+  run(src, path.basename(file));
+  const call = (fn, args = [], nres = 0) => {
+    lua.lua_getglobal(L, to_luastring(fn));
+    args.forEach((a) => (typeof a === 'number' ? lua.lua_pushnumber(L, a) : lua.lua_pushstring(L, to_luastring(String(a)))));
+    if (lua.lua_pcall(L, args.length, nres, 0) !== 0) { const e = lua.lua_tojsstring(L, -1); lua.lua_pop(L, 1); if (/__terminated__/.test(e)) return 'TERMINATED'; throw new Error(fn + ': ' + e); }
+    if (nres) { const v = lua.lua_isnumber(L, -1) ? lua.lua_tonumber(L, -1) : lua.lua_tojsstring(L, -1); lua.lua_pop(L, nres); return v; }
+    return null;
+  };
+  const doLua = (code) => run(code, 'harness');
+  const get = (expr) => { run('__out = ' + expr, 'get'); lua.lua_getglobal(L, to_luastring('__out')); const v = lua.lua_isnumber(L, -1) ? lua.lua_tonumber(L, -1) : lua.lua_isboolean(L, -1) ? lua.lua_toboolean(L, -1) : lua.lua_tojsstring(L, -1); lua.lua_pop(L, 1); return v; };
+  const sent = [];
+  const pump = async () => {
+    while (http.length) {
+      const r = http.shift(); sent.push(r);
+      const res = await fetch(r.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: r.auth }, body: r.body });
+      call('__deliver', [r.id, res.status, await res.text()]);
+    }
+    call('__flush');
+  };
+  const tick = async (stage = 2, ms = 1000) => { doLua('__clock = __clock + ' + ms); const t = call('on_tick', [stage]); await pump(); return t; };
+  return { call, doLua, get, tick, pump, sent };
+}
+
+const cfg = (pc) => [['local TOKEN    = ""', 'local TOKEN    = "' + TOK + '"'], ['"https://vcw.up.railway.app"', '"' + BASE + '"'], ...(pc ? [['local PC       = 0', 'local PC       = ' + pc]] : [])];
+const cfgW = () => [['local TOKEN    = ""', 'local TOKEN    = "' + TOK + '"'], ['"https://vcw.up.railway.app"', '"' + BASE + '"']];
+const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'], ['"https://vcw.up.railway.app"', '"' + BASE + '"']];
+
+(async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'vcw-lua-'));
+  const srv = spawn(process.execPath, [path.join(REPO, 'server.js')], { env: { ...process.env, PORT, DATA_DIR: data, OPEN_ACCESS: '1', LUA_TOKEN: TOK }, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 60; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch { } await sleep(100); }
+    const api = async (p, b) => { const r = await fetch(BASE + '/api/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return r.json(); };
+    const all = async () => (await fetch(BASE + '/api/all')).json();
+    await api('pcs/upsert', { rows: [{ no: 1 }] });
+    await api('cars/upsert', { rows: ['c1:p1', 'c2:p2', 'c3:p3', 'c4:p4', 'c5:p5'].map((line) => ({ line })) });
+    await api('components/upsert', { rows: [{ line: '10.1.1.1:9000:u:pw' }] });
+    await api('tracks/build', { pc: 1, count: 1 });
+
+    console.log('--- 타워');
+    const tlogs = [], T = luaState(path.join(REPO, 'lua/vcw_tower.lua'), cfg(1), tlogs);
+    for (let i = 0; i < 40; i++) await T.tick(2, 1000);
+    let v = await all();
+    ok(T.get('#G.profiles') === 5, '게임 프로필 4개를 만들었어요 (타워 포함 5)');
+    ok(T.get('#G.proxies') === 1 && T.get('G.proxies[1].auth') === true && T.get('G.proxies[1].user') === 'u', '프록시는 socks5 하나, 아이디 · 비번 붙음');
+    ok(['1-1-A', '1-1-B', '1-1-C', '1-1-D'].every((n, i) => T.get('G.profiles[' + (i + 2) + '].name') === n), '프로필 이름 = 자리 코드 (이메일 아님)');
+    ok(T.get('G.profiles[2].proxy_id') === 51 && T.get('G.profiles[2].settings_profile_id') === 1, '프록시 · 육성 설정 프로필이 붙음');
+
+    ok(T.get('#G.launched') === 1, '차례인 CAR 하나만 켬');
+    const runnerId = T.get('G.launched[1].id');
+    const runner = v.cars.find((c) => c.violet_id === runnerId);
+    ok(runner && runner.launch && runner.launch.ok === true, 'VCW에 켜기 결과 ok가 남음 (' + (runner && runner.name) + ')');
+    ok(v.cars.filter((c) => c.violet_id).length === 4, 'VCW CAR 4개에 프로필 id가 붙음');
+    ok(!tlogs.some((l) => /p[1-5]\b|c[1-5]@|pw/.test(l)), '타워 로그에 비번이 안 나옴');
+    ok(!tlogs.some((l) => l.startsWith('E ')), '타워 오류 없음: ' + (tlogs.filter((l) => l.startsWith('E ')).join(' | ') || '-'));
+    ok(T.sent.every((r) => r.auth === 'Bearer ' + TOK), '타워는 루아 토큰으로 보냄');
+
+    console.log('--- 워커');
+    const wlogs = [], W = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), wlogs);
+    W.doLua('G.current = { id = ' + runnerId + ', name = "1-1-x" }; G.player.level = 7; G.player.meso = 4321');
+    for (let i = 0; i < 20; i++) await W.tick(2, 1000);
+    v = await all();
+    let rc = v.cars.find((c) => c.name === runner.name);
+    ok(rc.level === 7 && rc.meso === 4321 && rc.map === 100000000 && rc.ch === 5 && rc.char === 'Me', '워커 보고가 VCW에 들어감 (레벨 7, 메소, 맵, 채널)');
+    ok(!W.get('__terminated'), '차례인 동안은 안 꺼요');
+    W.doLua('G.player.level = 15');
+    let term = false;
+    for (let i = 0; i < 60 && !term; i++) { await W.tick(2, 1000); term = W.get('__terminated') === true; }
+    v = await all();
+    rc = v.cars.find((c) => c.name === runner.name);
+    ok(rc.state === 'WAIT', 'NEW가 15를 찍어 WAIT');
+    ok(term, '멈추라는 답 두 번 뒤 게임을 끔 (core.terminate)');
+    ok(v.tracks[0].cars.includes('c5'), '그 자리는 c5가 이어받음');
+
+    console.log('--- 타워 (15 뒤)');
+    for (let i = 0; i < 30; i++) await T.tick(2, 1000);
+    v = await all();
+    ok(T.get('#G.profiles') === 6, 'c5 프로필을 만듦');
+    const c5 = v.cars.find((c) => c.name === 'c5');
+    ok(c5.violet_id != null, 'c5에 프로필 id');
+
+    console.log('--- 체크 (HOLD)');
+    const clogs = [], C = luaState(path.join(REPO, 'lua/vcw_check.lua'), cfgC(), clogs);
+    C.doLua('G.current = { id = ' + runnerId + ' }; G.use = { { id = 2010000, position = 3, count = 2, name = "Lemon" } }');
+    for (let i = 0; i < 7; i++) await C.tick(2, 1000);
+    ok(C.get('G.dropped and table.concat(G.dropped, ",") or ""') === '2,3,0,1', '레몬 하나를 버림: change_slot_position(2, 3, 0, 1)');
+    ok(C.call('__bluebox', ['The trade restriction period for your account has been extended. Time remaining: 167:48:04'], 1) === 6, '파란 창에 OK (6)');
+    await C.tick(2, 1000);
+    v = await all();
+    rc = v.cars.find((c) => c.name === runner.name);
+    ok(rc.state === 'HOLD' && rc.hold_until && rc.check.result === 'HOLD', 'VCW: HOLD + 남은 시간 (' + rc.hold_until + ')');
+    let ct = false; for (let i = 0; i < 6 && !ct; i++) ct = (await C.tick(2, 1000)) === 'TERMINATED';
+    ok(ct, '결과를 보낸 뒤 게임을 끔');
+
+    console.log('--- 체크 (RUN, NO_LEMON)');
+    const C2 = luaState(path.join(REPO, 'lua/vcw_check.lua'), cfgC(), []);
+    C2.doLua('G.current = { id = ' + runnerId + ' }; G.drop_ok = true; G.use = { { id = 2010000, position = 5, count = 1, name = "Lemon" } }');
+    for (let i = 0; i < 9; i++) await C2.tick(2, 1000);
+    v = await all();
+    ok(v.cars.find((c) => c.name === runner.name).state === 'RUN', '버려지고 파란 창이 없으면 RUN');
+    const C3 = luaState(path.join(REPO, 'lua/vcw_check.lua'), cfgC(), []);
+    C3.doLua('G.current = { id = ' + runnerId + ' }; G.use = {}');
+    for (let i = 0; i < 8; i++) await C3.tick(2, 1000);
+    v = await all();
+    ok(v.cars.find((c) => c.name === runner.name).check.result === 'NO_LEMON', '레몬이 없으면 NO_LEMON (사러 가기는 [미처리])');
+  } catch (e) { console.log('FAIL exception', e); fails++; }
+  finally { srv.kill(); }
+  console.log(fails ? fails + ' FAILED' : 'ALL OK');
+  process.exitCode = fails ? 1 : 0;
+})();
