@@ -259,9 +259,15 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   assert.strictEqual(car(v, runner).meso, 50);
   r = (await lua('tower', { ...withPx, profiles: prof({ [runner]: true }).map((p) => (p.id === ids.c5 ? { ...p, proxy_id: 0 } : p)) })).body;
   assert.ok(r.ops.some((o) => o.op === 'terminate' && o.car === runner), '자리를 떠난 CAR는 꺼요');
+  assert.ok(!r.ops.some((o) => o.op === 'launch'), '떠난 CAR가 꺼지기 전에는 이어받은 CAR를 안 켜요 (심장은 한 번에 하나)');
   assert.ok(!r.ops.some((o) => o.op === 'create' && o.car === 'c5'), '이어받은 CAR는 이미 프로필이 있어 다시 안 만들어요');
   assert.ok(r.ops.some((o) => o.op === 'update' && o.car === 'c5' && o.ip === '10.1.1.1' && o.pname === '1-1-E'), '이어받은 CAR 프로필에 TRACK 프록시 · 이름 1-1-E (그 TRACK에 다섯 번째로 들어옴)');
   assert.strictEqual(car(await all(L), runner).label, lbl[runner], '자리를 떠난 CAR는 이름표 그대로');
+  lbl.c5 = '1-1-E';   // 타워가 c5를 맞춤 (프록시 50 · 설정 1 · 이름)
+  r = (await lua('tower', { ...withPx, profiles: prof({ [runner]: true }) })).body;
+  assert.ok(!r.ops.some((o) => o.op === 'launch'), '맞춰졌어도 떠난 CAR가 아직 켜져 있으면 기다려요');
+  r = (await lua('tower', { ...withPx, profiles: prof() })).body;
+  assert.ok(r.ops.some((o) => o.op === 'launch' && o.car === 'c5'), '떠난 CAR가 꺼지면 이어받은 CAR를 켜요');
   // 체크: 형이 누르면 체크 설정 프로필로 한 번 켜고, 결과 HOLD + 남은 시간
   await post('cars/checkrun', { names: [runner] }, L);
   r = (await lua('tower', { ...withPx, profiles: prof() })).body;

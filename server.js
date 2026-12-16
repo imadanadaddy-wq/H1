@@ -509,6 +509,8 @@ function towerTick(b, now = Date.now()) {
         if (!c.stop || c.stop.key !== key) { c.stop = { key, at: iso(now) }; ops.push({ op: 'terminate', key, car: n, label: code(t), profile_id: c.violet_id }); }
       }
     }
+    // 이 TRACK에서 켰다가 자리를 떠난 CAR(15 → WAIT 등)가 아직 켜져 있어도 심장을 쓰는 중 → 꺼질 때까지 다음 CAR를 안 켜요 (끄기는 아래에서)
+    for (const c of db.cars) if (c.launch && c.launch.track === t.name && !t.cars.includes(c.name) && hasProfile(c) && profiles.get(c.violet_id).running) other = true;
     if (cur) {
       const c = find('cars', cur.car), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
       const shift = day + '|' + t.name + '|' + cur.seat + '|' + cur.car;
