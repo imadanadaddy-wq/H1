@@ -1,35 +1,32 @@
-// V1 하루 트랙 스케줄: 서버(server.js, /api/schedule)와 화면(dash.js, PART)이 같은 파일을 써요.
-// 허브(HERV DASH)는 /api/schedule을 읽어서 그 차례대로 RACER를 트랙에 올리고 내려요. 스케줄 규칙은 여기만 고치면 돼요.
+// VCW 하루 TRACK 스케줄: 서버(server.js)와 화면(dash.js)이 같은 파일을 써요. 스케줄 규칙은 여기만 고치면 돼요.
 //
-// 레벨링 모델 (형, 2026-12-12): 경주 구조(단계 · 목표 레벨 · 임무)는 끝. CAR마다 첫 번째 캐릭터 하나를 계속 키우기만 해요.
-// ENTRY의 CAR 3대(3계정)가 하루 24시간을 3교대로 나눠 달려요. 8시간이 기준이지만 날마다 7~9시간 안에서 자유롭게 나누고,
-// 셋의 합은 늘 24시간이에요 (트랙이 비지 않아요). 예전 경주 모델은 archive/race-model/ 에 그대로 보관돼 있어요.
-// 3그룹 (형, 2026-12-12): CAR 600대 · COMPONENTS 200개 = ENTRY 200개. ENTRY의 A 자리 200대가 그룹 A, B가 그룹 B, C가 그룹 C.
-// 그룹 A가 TERMS.start(UTC 시)쯤 시작하고, 그다음 B, C 순서로 이어 달려요. ENTRY마다 교대 길이는 날마다 7~9시간에서 달라서,
-// 교대가 바뀌는 시각이 ENTRY마다 조금씩 흩어져요 (200대가 같은 순간에 한꺼번에 바뀌지 않게).
+// 형 (2026-12-16):
+// - TRACK = CAR 4개 + COMPONENTS 1개(심장). 심장은 한 시간대에 CAR 하나에게만 가요 → CAR 4개가 차례로 달려요.
+// - CAR 하나의 하루 러닝은 5시간 30분~6시간 30분 사이 랜덤, 넷의 합은 늘 24시간 (TRACK은 쉬지 않아요).
+// - TRACK의 하루는 UTC 0시 ~ 다음 날 0시 (TERMS.start, 화면에서 바꿀 수 있음).
+// - NEW가 15를 찍고 빠지면 새 CAR가 그 자리(A~D)를 이어받아 그 칸의 남은 시간을 달려요: 스케줄은 자리 기준이라 따로 할 일이 없어요.
+// 예전 3교대(ENTRY, 7~9시간) 규칙은 archive/hub-era-2026-12-16/public/schedule.js 에 그대로 있어요.
 (function (root) {
   const H = 3600 * 1000;
-  const SKILLS = ['perf', 'speed', 'safety'];
-  /* SHIFT: 한 교대의 기준 · 최소 · 최대 (시간). 셋의 합은 24시간 */
-  const SHIFT = { base: 8, min: 7, max: 9 };
-  /* CAR마다 첫 번째 캐릭터 하나만 키워요 (형 2026-12-13): skill은 늘 perf 칸(데이터 칸 이름), 바꾸지 않아요. RUN · 임무 없음.
-     start = 그룹 A가 시작하는 시각 (UTC 시, terms.json에 저장) */
-  const TERMS = { skill: 'perf', start: 0 };
-  const GROUPS = ['A', 'B', 'C'];
-  /* LEAGUE(PC)마다 동시에 켤 수 있는 RACER는 15개 (형, 2026-12-12; 5개에서 올림): 한 LEAGUE의 교대 시작이 같은 5분 칸에 15개 넘게 몰리지 않게 ENTRY 시작을 5분씩 밀어요 */
+  const SHIFT = { base: 6, min: 5.5, max: 6.5 };          /* 한 자리의 하루 (시간). 넷의 합은 24시간 */
+  const SEATS = ['A', 'B', 'C', 'D'];
+  const TERMS = { start: 0 };                              /* TRACK 하루 시작 (UTC 시) */
+  /* PC 하나에서 같은 5분 칸에 교대 시작이 15개 넘게 몰리지 않게 TRACK 시작을 5분씩 밀어요 (예전 LEAGUE 규칙 그대로) */
   const STARTS = { max: 15, slotMin: 5 };
+  /* CAR 상태 (형 2026-12-16). OUT = 영구 격리 (고장 난 순간 달리던 CAR) */
+  const STATES = ['NEW', 'WAIT', 'SPARE', 'RUN', 'HOLD', 'FINISH', 'R.FINISH', 'KEEP GOING', 'OUT'];
+  const LABEL = { OUT: '영구 격리' };
+  const RUNNING = ['NEW', 'RUN', 'KEEP GOING'];            /* TRACK에서 달리는 상태 */
+  const WAIT_MS = 72 * H;                                  /* 15를 찍고 72시간 */
+
   function setTerms(t) {
     if (!t) return;
-    const st = Number(t.start); if (t.start != null && t.start !== '' && Number.isInteger(st) && st >= 0 && st <= 23) TERMS.start = st;
+    const s = Number(t.start);
+    if (t.start != null && t.start !== '' && Number.isInteger(s) && s >= 0 && s <= 23) TERMS.start = s;
   }
-  function terms() { return { mode: 'leveling', skill: TERMS.skill, start: TERMS.start, groups: GROUPS.slice(), shift: { ...SHIFT } }; }
-  /* 단계는 없어요: ENTRY의 CAR는 모두 LEVELING (SPARE는 없앰, 형 2026-12-13. 예전 규칙은 archive/spare/schedule.js) */
-  function stageOf(c) { return 'LEVELING'; }
-  /* 허브에 보내는 할 일: 첫 번째 캐릭터 하나를 목표 레벨 없이 계속 키워요 */
-  function goalOf(c) { return { stage: 'LEVELING', skill: TERMS.skill, level: null, missions: 0 }; }
-  function compStatus(cond) { return cond < 50 ? '교체 필요' : cond < 65 ? '점검 필요' : '정상'; }
+  function terms() { return { start: TERMS.start, shift: { ...SHIFT }, seats: SEATS.slice() }; }
 
-  /* 하루 랜덤: ENTRY + 날짜로 정해져요 (모두 같은 화면, 날마다 바뀜) */
+  /* 하루 랜덤: TRACK + 날짜로 정해져요 (서버와 화면이 같은 값, 날마다 바뀜) */
   function seeded(str) {
     let h = 1779033703 ^ str.length;
     for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
@@ -37,69 +34,69 @@
   }
   const q = (h) => Math.round(h * 12) / 12; /* 5분 단위 */
 
-  /* 세 교대 길이: 하나하나 SHIFT.min~max, 합 24. 가운데(8시간)가 많이 나오는 랜덤 */
+  /* 네 자리 길이: 하나하나 SHIFT.min~max, 합 24. 가운데(6시간)가 많이 나오는 랜덤 */
   function lengths(R) {
     const bell = () => SHIFT.min + (SHIFT.max - SHIFT.min) * ((R() + R()) / 2);
-    for (let k = 0; k < 40; k++) {
-      const a = q(bell()), b = q(bell()), c = q(24 - a - b);
-      if (c >= SHIFT.min - 1e-9 && c <= SHIFT.max + 1e-9) return [a, b, c];
+    for (let k = 0; k < 60; k++) {
+      const a = q(bell()), b = q(bell()), c = q(bell()), d = q(24 - a - b - c);
+      if (d >= SHIFT.min - 1e-9 && d <= SHIFT.max + 1e-9) return [a, b, c, d];
     }
-    return [SHIFT.base, SHIFT.base, 24 - 2 * SHIFT.base];
+    return [SHIFT.base, SHIFT.base, SHIFT.base, 24 - 3 * SHIFT.base];
   }
 
-  /* 한 ENTRY의 하루: crew = [{c, letter}] 3자리 (c가 없으면 그 교대는 빈자리: 아무도 안 달려요) */
-  function buildEntry(entry, crew, day, used) {
-    const R = seeded(entry + '|' + day);
+  /* 한 TRACK의 하루: crew = 네 자리의 CAR 이름 (null이면 그 자리는 빈자리: 아무도 안 달려요) */
+  function buildTrack(name, crew, day, used) {
+    const R = seeded(name + '|' + day);
     const len = lengths(R);
-    /* 순서는 늘 그룹 A → B → C. 그룹 A는 TERMS.start쯤 (ENTRY마다 ±30분) 시작 */
-    const best = [0, 1, 2];
-    let t = q(((TERMS.start + (R() - 0.5)) % 24 + 24) % 24);
-    if (used) {   /* 이 ENTRY의 교대 시작(달릴 CAR가 있는 자리만)이 들어갈 5분 칸에 이미 15개면, 빈 칸이 나올 때까지 5분씩 앞뒤로 밀어요 */
+    let t = q(((TERMS.start + (R() - 0.5)) % 24 + 24) % 24);   /* A 자리가 TERMS.start쯤 (TRACK마다 ±30분) 시작 */
+    if (used) {   /* 이 TRACK의 교대 시작(CAR가 있는 자리만)이 들어갈 5분 칸에 이미 15개면, 빈 칸이 나올 때까지 5분씩 앞뒤로 밀어요 */
       const per = 60 / STARTS.slotMin, slots = 24 * per;
-      const runs = crew.map((o) => !!o.c);
-      const startsAt = (t0) => { const out = []; let x = t0; best.forEach((i) => { if (runs[i]) out.push(((Math.round(x * per) % slots) + slots) % slots); x += len[i]; }); return out; };
+      const startsAt = (t0) => { const out = []; let x = t0; len.forEach((h, i) => { if (crew[i]) out.push(((Math.round(x * per) % slots) + slots) % slots); x += h; }); return out; };
       for (let k = 0; k <= slots; k++) {
         const d = (k % 2 ? 1 : -1) * Math.ceil(k / 2) / per, at = startsAt(t + d);
         const fits = at.every((a, j) => (used.get(a) || 0) + at.filter((b, m) => m < j && b === a).length < STARTS.max);
         if (fits || k === slots) { t = q((((t + d) % 24) + 24) % 24); at.forEach((a) => used.set(a, (used.get(a) || 0) + 1)); break; }
       }
     }
-    const out = [];
-    best.forEach((i, k) => {
-      const o = crew[i], h = len[i], s0 = q(((t % 24) + 24) % 24) % 24, row = { entry, start: s0, end: q(s0 + h), hours: h, shift: k + 1, slot: o.letter };
-      if (o.c) out.push({ ...row, car: o.c.car, letter: o.letter, kind: '러닝', why: '교대 ' + (k + 1) });
-      else out.push({ ...row, car: null, letter: o.letter, kind: '빈자리', why: o.letter + ' 자리가 비어 있어요' });
+    return len.map((h, i) => {
+      const s0 = q(((t % 24) + 24) % 24) % 24;
       t += h;
+      return { track: name, seat: SEATS[i], shift: i + 1, start: s0, end: q(s0 + h), hours: h, car: crew[i] || null, kind: crew[i] ? '러닝' : '빈자리' };
     });
-    out.forEach((r) => { r.day_total = r.hours; });
+  }
+
+  /* 오늘(UTC) 스케줄 전체. canRun(name) = 지금 달릴 수 있는 CAR인지 (서버 · 화면이 같은 규칙으로 넘겨요) */
+  function build(tracks, canRun, now) {
+    const day = new Date(now).toISOString().slice(0, 10);
+    const out = [], used = new Map();   /* PC마다 5분 칸별 교대 시작 수 */
+    (tracks || []).forEach((tr) => {
+      if (!tr.component) return;          /* 심장 없는 TRACK은 달리지 않아요 */
+      const crew = SEATS.map((_, i) => { const c = (tr.cars || [])[i]; return c && canRun(c) ? c : null; });
+      if (!crew.some(Boolean)) return;
+      const pc = String(tr.pc == null ? '' : tr.pc); if (!used.has(pc)) used.set(pc, new Map());
+      out.push(...buildTrack(tr.name, crew, day, used.get(pc)));
+    });
     return out;
   }
 
-  /* 오늘(UTC) 스케줄 전체. rawCars에는 지금 달릴 수 있는 CAR만 들어와요 (REPAIR 중인 CAR는 서버 · 화면이 빼고 넘겨요) */
-  function build(rawCars, rawEntries, now) {
-    const day = new Date(now).toISOString().slice(0, 10); /* 하루 기준 UTC+0 */
-    const carMap = new Map((rawCars || []).map((c) => [c.name, { car: c.name, preferred_start: c.preferred_start }]));
-    const schedule = [], used = new Map();   /* LEAGUE마다 5분 칸별 교대 시작 수 */
-    (rawEntries || []).forEach((e) => {
-      const crew = (e.cars || []).slice(0, 3).map((n, i) => ({ c: carMap.get(n) || null, letter: 'ABC'[i] }));
-      while (crew.length < 3) crew.push({ c: null, letter: 'ABC'[crew.length] });
-      if (!crew.some((o) => o.c)) return;   /* 달릴 RACER가 하나도 없는 ENTRY: 비워 둠 */
-      const lg = String(e.league == null ? '' : e.league); if (!used.has(lg)) used.set(lg, new Map());
-      schedule.push(...buildEntry(e.name, crew, day, used.get(lg)));
-    });
-    return schedule;
-  }
-  /* 시각으로: 오늘 스케줄을 하루 시각(0~24시, UTC)으로 접어서 ms 구간으로. PART 화면과 같은 읽기 */
+  /* 하루 시각(0~24시, UTC)으로 접어서 ms 구간으로 (자정을 넘는 칸은 둘로 나눠요) */
   function blocks(schedule, now) {
     const day0 = Math.floor(now / (24 * H)) * 24 * H, out = [];
     schedule.forEach((s) => {
       if (!s.car) return;
       const a = ((s.start % 24) + 24) % 24, len = s.end - s.start;
-      const add = (x, y) => { if (y - x >= 1 / 12) out.push({ entry: s.entry, car: s.car, letter: s.letter, kind: s.kind, start: Math.round(day0 + x * H), end: Math.round(day0 + y * H) }); };
+      const add = (x, y) => { if (y - x >= 1 / 12) out.push({ track: s.track, seat: s.seat, car: s.car, start: Math.round(day0 + x * H), end: Math.round(day0 + y * H) }); };
       if (a + len <= 24) add(a, a + len); else { add(a, 24); add(0, a + len - 24); }
     });
     return out.sort((x, y) => x.start - y.start);
   }
-  const api = { stageOf, goalOf, setTerms, terms, compStatus, build, blocks, SHIFT, SKILLS, GROUPS, STARTS };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.V1Schedule = api;
+
+  /* 지금 그 TRACK에서 달리는 칸 (없으면 null) */
+  function current(schedule, track, now) {
+    const h = (now % (24 * H)) / H;
+    return schedule.find((s) => s.track === track && [h, h + 24, h - 24].some((x) => s.start <= x && x < s.end)) || null;
+  }
+
+  const api = { setTerms, terms, build, blocks, current, lengths, seeded, SHIFT, SEATS, STARTS, STATES, LABEL, RUNNING, WAIT_MS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.VCWSchedule = api;
 })(this);

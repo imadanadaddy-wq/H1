@@ -1,94 +1,52 @@
-# V1 League
+# VCW
 
-V1 리그 운영 대시보드 (MAIN / LIVE / SCORE / PART / PIT / REPAIR / SIMULATION). RACER들이 달리는 현황을 보여 주고, CAR · COMPONENTS · ENTRY · LEAGUE · 스케줄을 정하는 기준이에요.
+VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
+**2026-12-16 개편 (형):** 허브(HERV DASH) 없이 VCW 하나로 통일했어요. 허브 시절 서버 · 화면 · 시험 · 문서는 [`archive/hub-era-2026-12-16/`](archive/hub-era-2026-12-16/README.md)에 그대로 있고, 되살리는 법도 거기 있어요.
 
-## 지금 모델: 3교대 레벨링 (형, 2026-12-12)
-- 경주 구조(NEWBIE → READY → CHALLENGE WEEK → FINAL DAY, 목표 레벨 22, 임무)는 끝났어요. 단계도 목표 레벨도 시험도 RUN도 없이, CAR마다 **첫 번째 캐릭터 하나만** 계속 키워요 (형, 2026-12-13). 레벨 = CAR의 `perf` 칸 (칸 이름은 레거시). 2·3번 캐릭터, 기량 고르기는 없어요.
-- ENTRY의 CAR 3대(3계정)가 하루 24시간(UTC)을 **3교대**로 나눠 달려요. 8시간이 기준이고, 날마다 한 교대가 7~9시간 사이에서 정해져요. 셋의 합은 늘 24시간이라 트랙이 비지 않아요. 교대 순서는 CAR마다 정한 선호 시작 시각(UTC)에 가깝게.
-- SPARE는 없어요 (형, 2026-12-13). ENTRY = 같은 COMPONENTS를 쓰는 CAR 3대뿐. CAR가 REPAIR 등으로 빠지면 그 교대는 빈자리로 남아요 (대신 달리는 CAR 없음). 예전 SPARE 코드는 `archive/spare/`.
-- 3그룹 (형, 2026-12-12): CAR 600대 + COMPONENTS 200개 → ENTRY 200개 (PIT ENTRY 자동으로 만들기, 기본은 CAR 3대 + COMPONENTS 1개). ENTRY의 A 자리 200대 = 그룹 A, B = 그룹 B, C = 그룹 C. 그룹 A가 PART의 "그룹 A 시작 (UTC)"쯤(ENTRY마다 ±30분) 시작하고 B, C가 이어 달려요. MAIN의 3그룹 카드에서 그룹마다 지금 교대 · 러닝 · 끊김 · 평균 레벨을 봐요.
-- 설정 API: `POST /api/terms/set` `{ "start": 0~23 }` (그룹 A 시작 시각만)
-- 예전 경주 모델은 `archive/race-model/`에 그대로 보관돼 있어요 (쓰이지 않음, 되돌리는 법은 그 폴더 README). 저장 데이터 모양은 같아서, CAR의 임무 · ready_at 같은 경주 칸도 지우지 않고 그대로 둬요.
+## 모델 (형, 2026-12-16)
+- **CAR** = 레벨을 가진 하나 (캐릭터). 캐릭터가 없으면 스피어맨(DIEUDIGNE) 프로필이 만들어요.
+- **COMPONENTS** = CAR를 달리게 하는 심장. 한 시간대에 CAR 하나에게만 가요.
+- **RACER** = CAR + COMPONENTS.
+- **TRACK** = COMPONENTS 1개 + CAR 4개(자리 A~D)가 UTC 0시부터 24시간을 나눠 달리는 하루. CAR 하나는 5:30~6:30 랜덤, 넷의 합은 늘 24시간. TRACK은 쉬지 않아요.
+- **PC** = TRACK을 여러 개 켜는 단위. 번호는 형이 붙여요. TRACK 이름은 `PC-순번` (예: `1-2`).
+- **CAR 상태:** `NEW` → `WAIT` → `RUN` / `HOLD` → `FINISH` → `R.FINISH`, 또는 `KEEP GOING`. 그리고 `SPARE`, `OUT`(영구 격리).
+  - NEW가 15를 찍으면 시각을 남기고 TRACK에서 빠져요. 그 TRACK에서 먼저 찍은 4개는 `WAIT`, 그 뒤는 `SPARE`. 빈 자리는 쉬고 있는 NEW가 영구히 이어받아 그 자리의 남은 시간을 달려요.
+  - WAIT · SPARE는 15를 찍고 72시간까지 남은 시간을 보여요. WAIT는 72시간 뒤 체크 프로필(레몬 버리기)로 거래 제한을 확인해요 → 풀렸으면 `RUN`(스피어맨으로 21까지), 아니면 `HOLD`(파란 창의 남은 시간을 기억). SPARE는 체크하지 않아요.
+  - RUN이 못 된 자리는 형이 SPARE에서 골라 TRACK에 넣어요 (SPARE를 자리에 넣으면 RUN).
+  - `FINISH` = 21 + 퀘스트 3개, `R.FINISH` = 서로 다른 COMPONENTS의 CAR 4개가 함께 퀘스트 1개, `KEEP GOING` = 36까지. 퀘스트 · 등록할 아이템 · KEEP GOING 고르기는 아직 [미처리]라 화면에서 손으로 바꿔요.
+- **고장:** COMPONENTS는 7일 격리되고 `B-월.일` 표시를 달아요 (대체 순서 맨 뒤). 그 순간 달리던 CAR는 `OUT`(영구 격리), 같은 TRACK의 나머지는 관리자 허가까지 멈춰요. TRACK은 쉬고 있는 NEW 4개와 새 COMPONENTS로 바로 다시 시작해요.
 
-## 구조
-- `server.js` : 의존성 없는 Node 서버. 정적 페이지(`public/`)와 데이터 API(`/api/*`)를 제공
-- `public/` : 대시보드 화면 (`index.html`, `dash.js`, d3)
+## 화면
+MAIN(상태 · PC별 TRACK) · TRACK(24시간 막대, 자리 넣기, 만들기, 고장) · CAR(넣기, 상태, 레벨, RUN 확인 결과, 허가) · COMPONENTS(넣기, 격리, B 표시) · PC(번호, 메모) · 고장(기록, 허가 대기) · DOWNLOAD.
+첫 화면의 로고를 다섯 번 누르면 들어가요. `OPEN_ACCESS=1`이면 토큰 없이, 아니면 `API_TOKEN`을 물어봐요.
 
-## 들어가기
-첫 화면의 V 로고를 다섯 번 누르면 들어가요.
-- 테스트 기간: 환경 변수 `OPEN_ACCESS=1` 이면 토큰 없이 읽기/쓰기가 열려 있어요
-- 테스트가 끝나면 `OPEN_ACCESS`를 지우세요. 그러면 로고 다섯 번 뒤에 토큰(`API_TOKEN`)을 물어보고, API도 토큰이 있어야만 열려요
+## 파일
+- `server.js` : Node 서버. 정적 화면(`public/`)과 API
+- `public/schedule.js` : 하루 TRACK 스케줄 규칙 (서버 · 화면이 같은 파일)
+- `public/index.html`, `public/dash.js` : 화면
+- `test/vcw.test.js` : `npm test`
 
-## 코드
-- 리그는 번호로 관리 (리그 이름은 선택, 예: `3 · Ferrari`)
-- ENTRY는 리그 안 순번이 자동으로 붙어요: `1-3` = 1번 리그 3번째 ENTRY
-- ENTRY 안의 차는 `1-3-A`, `1-3-B`, `1-3-C`
+## 데이터
+`DATA_DIR`(Railway 볼륨 `/data`)에 `pcs.json`, `cars.json`, `components.json`, `tracks.json`, `faults.json`, `settings.json`.
+처음 뜰 때 `_schema`가 3이 아니면 예전 파일을 지우지 않고 `DATA_DIR/legacy-v<옛 번호>-<시각>/`으로 옮긴 뒤 빈 데이터로 시작해요.
+CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/api/all`)으로는 안 나가요.
 
-## 입력 (PIT)
-- CAR: `A:B:C:D:E:F` 줄을 붙여 넣으면 A:B만 저장 (A = 이름, B = 가려서 저장)
-- COMPONENTS: `A:B:C:D` 줄을 붙여 넣으면 네 칸 모두 저장 (화면엔 D를 가림)
-- ENTRY: CAR 3대 + COMPONENTS 1개. 직접 묶기 또는 자동 묶기(남은 CAR 3대씩 + 부품 1개)
-- LEAGUE: 리그 번호 (+ 이름 선택). ENTRY를 리그에 등록
-- 선호 시작(UTC 시): 이 RACER가 교대를 시작하고 싶은 시각. 교대 순서를 정할 때 써요
-
-## 용어
-V1에는 레이싱 용어만 써요 (화면 · 코드 · API · 저장 데이터 모두). 허브 안쪽 용어는 허브(HERV DASH)만 알고, 허브가 V1 용어로 바꿔서 보내요.
-- LEAGUE = RACER들이 달리는 곳. 번호로 관리해요.
-- ENTRY = CAR 3대 + COMPONENTS 1개. `1-3` = 1번 LEAGUE의 3번째 ENTRY.
-- PIT = 입력 · 관리 탭 이름이에요 (달리는 곳이 아니에요).
-- 고장 = ENTRY가 빠지는 단 하나의 이유. 임무 = RACER가 마쳐야 하는 과제.
-
-## 허브(HERV DASH)와 주고받기
-V1은 보내지 않아요. 허브가 읽어 가고, 허브가 보내와요.
-- 허브는 1초마다 `GET /api/all?hub=1`을 읽어요. live 줄을 빼고 gzip으로 보내고, 내용이 그대로면(ETag) 빈 304만 보내요.
-- 허브는 1초마다 바뀐 RACER 줄만 `POST /api/feed`로 보내요 (gzip). `HUB_TOKEN`은 허브 전용이라 `/api/all` · `/api/schedule` 읽기와 `/api/feed` 보내기만 돼요.
-- RACER 줄의 이름 = CAR 이름(A). PIT에 등록된 CAR만 기량이 바뀌고, 없는 이름은 LIVE 아래 "CAR에 없는 이름"으로만 보여요.
-- 줄에 들어오는 칸: `level`(그 CAR의 캐릭터 레벨, 늘 `perf` 칸에 들어감), `state_label`(허브 상태), `activity`(running · idle · resting), `stage_label`, `league_no`, `entry`, `component`(A:B), `points`(점수). RUN · 임무 · 성격 칸은 받지 않아요 (2026-12-13).
-- 허브가 읽는 `/api/all?hub=1`의 CAR마다 `goal = { stage: 'LEVELING', skill: 'perf', level: null, missions: 0 }` (목표 레벨 없음), 그리고 `terms = { mode: 'leveling', skill: 'perf', start, shift }`.
-- 레벨은 오르기만 해요. (SIMULATION "새 슬롯에서 처음부터"는 2026-12-13에 지웠어요: 루아가 캐릭터를 새로 만들지 않아서 눌러도 레벨이 원래대로 돌아왔어요.)
-- CAR · COMPONENTS · ENTRY는 V1에서만 만들어요. 허브가 보낸 줄로는 새로 생기지 않아요.
-- 이름 표와 점수 기준(1만 = 1점)은 허브가 보관해요. V1은 점수 숫자만 받아요.
-
-### 스케줄: 여기가 기준, 허브는 그대로 실행
-PART 트랙의 스케줄 계산(3교대)은 `public/schedule.js` 한 파일이에요. 화면과 서버가 같은 파일을 써요. 서버는 오늘(UTC) 스케줄을 시각(ms) 구간으로 `GET /api/schedule`과 `/api/all`의 `schedule`로 내보내고, 허브는 그 차례대로 RACER를 트랙에 올리고 내려요. 스케줄 규칙을 바꿀 때는 `schedule.js`만 고치면 돼요.
-
-### 고장 → REPAIR (승인 단계는 없음)
-리그에 넣은 ENTRY는 모두 달려요. 빠지는 경우는 고장 하나뿐이에요.
-- 허브가 `POST /api/feed`의 `faults` (`[{car, t, why}]`)로 고장 신호를 보내요.
-- V1은 그 CAR의 ENTRY를 리그에서 빼서 **REPAIR 탭**으로 옮겨요. 어느 LEAGUE 몇 번이었는지, 언제 고장 처리됐는지, 어떤 CAR가 고장인지 남아요.
-- 그 ENTRY의 CAR 3대는 함께 REPAIR에 남고 바로 스케줄에서 빠져요. 허브는 답을 받자마자 스케줄을 다시 읽어요.
-- COMPONENTS는 보고 7일 뒤 다시 쓸 수 있어요. 고장 난 ENTRY의 CAR 3대는 REPAIR에 남아요.
-- REPAIR는 화면에서 고칠 수 없고 고장 신호로만 생겨요.
-
-### SIMULATION
-고른 RACER에 한해 꺼짐 신호를 잠깐 꺼요(교대 차례가 아니어도 안 끔). V1 값을 먼저 바꾸고 허브가 그대로 따라요.
-
-### LIVE · SCORE 탭과 실시간 표시
-- 화면은 1분마다 전체를, 5초마다 `GET /api/now`(RACER 상태 줄 + 점수, gzip)만 새로 읽어요.
-- RACER 상태: 60초 안에 소식이 있으면 러닝 또는 대기 · 휴식, PART 스케줄상 지금 달려야 하는데 60초 넘게 소식이 없으면 끊김, 소식은 있는데 지금 스케줄에 없으면 스케줄 밖이에요.
-- SCORE: CAR마다 그 캐릭터의 마지막으로 본 점수를 `score.json`에 그대로 남기고 CAR 점수로 보여요 (2026-12-13부터 캐릭터 하나, 예전 speed · safety 점수는 합에 안 넣음). 빼거나 나누지 않아요. CAR · ENTRY · LEAGUE 순위를 보여요.
-
-## 데이터 저장
-`DATA_DIR`(Railway 볼륨 `/data`)에 `leagues.json`, `cars.json`, `components.json`, `entries.json`, `repairs.json`, `live.json`, `score.json`으로 저장돼요.
-
-## API (`OPEN_ACCESS`가 꺼져 있으면 `Authorization: Bearer <API_TOKEN>` 필요)
-- `GET /api/all` : 전체 (+ `live`, `schedule`)
-- `POST /api/feed` `{ "rows": [...], "faults": [...] }` : 허브가 보내는 RACER 줄과 고장 신호 · `GET /api/live` · `GET /api/now` · `GET /api/schedule`
-- `POST /api/cars/free` `{ "names", "minutes" }` : SIMULATION (꺼짐 신호 끄기)
-- `GET /api/terms` · `POST /api/terms/set` `{ "start" }` : 그룹 A 시작 시각
-- `GET /api/<컬렉션>` : leagues, cars, components, entries
-- `POST /api/<컬렉션>/upsert` `{ "rows": [...] }` : 이름 기준으로 추가/수정. CAR·COMPONENTS는 `{ "line": "A:B:..." }` 도 가능. 이름 바꾸기는 `"_from": "옛이름"`
-- `POST /api/<컬렉션>/delete` `{ "names": [...] }`
-- `PUT /api/<컬렉션>` : 통째로 교체
+## API (`OPEN_ACCESS`가 아니면 `Authorization: Bearer <API_TOKEN>`)
+- `GET /api/all` : 전체 + 오늘 `schedule` · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health`
+- `POST /api/pcs/upsert` `{rows:[{no, memo, _from?}]}` · `pcs/delete` `{names}`
+- `POST /api/cars/upsert` `{rows:[{line:"이름:비밀값"}]}` · `cars/delete` · `cars/state` `{names, state}` · `cars/level` `{name, level}` · `cars/check` `{name, result:"RUN"|"HOLD", left:"167:48:04"}` · `cars/permit` `{names}`
+- `POST /api/components/upsert` `{rows:[{line:"A:B:C:D"}|{line:"A:B"}|{name, quarantine_until, b_mark, grade}]}` · `components/delete`
+- `POST /api/tracks/build` `{pc, count}` · `tracks/edit` `{name, pc?, component?}` · `tracks/seat` `{track, seat:"A"~"D", car}` · `tracks/delete`
+- `POST /api/faults/report` `{track | component, car?, why?}`
+- `POST /api/terms/set` `{start: 0~23}`
+- `GET /api/agent` : 예전 허브용 에이전트 (레거시, 에이전트 단계에서 VCW용으로 바뀌어요)
 
 ## 환경 변수
-- `PORT` : Railway가 자동으로 넣어줌
-- `DATA_DIR` : 데이터 폴더 (`/data`)
-- `API_TOKEN` : 로그인 겸 API 토큰
-- `HUB_TOKEN` : 허브(HERV DASH) 전용 토큰 (`/api/all`, `/api/schedule`, `/api/feed`만)
-- `OPEN_ACCESS` : `1`이면 토큰 없이 열림 (테스트용)
+`PORT`, `DATA_DIR`, `API_TOKEN`, `OPEN_ACCESS`(1이면 토큰 없이), `HUB_LUA_TOKEN`(레거시 에이전트 받기용).
 
 ## 로컬 실행
 ```bash
+npm ci
 API_TOKEN=아무거나 npm start   # http://localhost:3000
+npm test
 ```
