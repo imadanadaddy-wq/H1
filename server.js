@@ -387,6 +387,17 @@ const CREATE_CAP = 25, HOUR = 3600 * 1000, RETRY_CREATE_MS = 15 * 60 * 1000;
 // 켜기 재시도 (형 2026-12-17: Violet 서버가 안 아픈 선에서): 차례인 CAR가 꺼져 있으면 5분마다, 한 차례에 3번까지. 그래도 안 되면 "확인 필요"
 // 10분 넘게 켜져 있었으면 그 켜기는 잘 된 것 → 나중에 꺼지면 다시 3번
 const RETRY_MS = Number(process.env.VCW_RETRY_MS) || 5 * 60 * 1000, OK_RUN_MS = Number(process.env.VCW_OK_RUN_MS) || 10 * 60 * 1000, MAX_TRIES = 3;
+// 끄기 · 맞추기 · 이름 바꾸기가 아직 필요하면 다시 보내요: 안 됐거나(busy 등) · 타워가 못 받았거나 · 했는데도 그대로일 때.
+// 1분, 2분, … 10분 간격, 타워는 같은 key를 한 번만 하니까 새 key (예전엔 한 번만 보내서 끄기가 안 되면 다음 CAR가 못 켜졌음)
+const OP_RETRY_MS = Number(process.env.VCW_OP_RETRY_MS) || 60 * 1000;
+function opSend(c, slot, base, now) {
+  const o = c[slot];
+  if (!o || (o.base !== base && o.key !== base)) { c[slot] = { key: base, base, n: 1, at: iso(now) }; return c[slot]; }
+  const n = o.n || 1;
+  if (now - ms(o.at) < OP_RETRY_MS * Math.min(n, 10)) return null;
+  c[slot] = { key: base + '#' + (n + 1), base, n: n + 1, at: iso(now) };
+  return c[slot];
+}
 const mask = (n) => { n = String(n || ''); const at = n.indexOf('@'); return (n.slice(0, 3) || '?') + '***' + (at > 0 ? n.slice(at) : ''); };
 const pkey = (n) => String(n || '').trim().toLowerCase();
 function saveSoon() { if (!dirtyTimer) dirtyTimer = setTimeout(() => { dirtyTimer = null; save('cars'); }, 3000); }
@@ -516,7 +527,8 @@ function towerTick(b, now = Date.now()) {
       if (off) unfit.add(n);
       if (wantSet && (off || !nameOk(prof, label)) && !prof.running) {
         const key = 'update|' + n + '|' + (comp ? comp.name : '') + '|' + grow + '|' + label;
-        if (!c.upd || c.upd.key !== key) { c.upd = { key, at: iso(now) }; ops.push({ op: 'update', key, car: n, label, pname: label, profile_id: c.violet_id, settings: grow, ...px }); }
+        const o = opSend(c, 'upd', key, now);
+        if (o) ops.push({ op: 'update', key: o.key, car: n, label, pname: label, profile_id: c.violet_id, settings: grow, ...px });
       }
     });
     // 차례가 아닌데 켜져 있는 이 TRACK의 CAR는 끄고, 다 꺼진 뒤에 차례인 CAR를 켜요 (심장은 한 번에 하나)
@@ -527,7 +539,8 @@ function towerTick(b, now = Date.now()) {
       if (prof && prof.running && !(cur && cur.car === n)) {
         other = true;
         const key = 'stop|' + n + '|' + day + '|' + (cur ? cur.seat + '|' + cur.car : 'none');
-        if (!c.stop || c.stop.key !== key) { c.stop = { key, at: iso(now) }; ops.push({ op: 'terminate', key, car: n, label: code(t), profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기 · 차례 아님 (' + code(t) + ' 지금 ' + (cur ? cur.seat : '없음') + ')', now); }
+        const o = opSend(c, 'stop', key, now);
+        if (o) { ops.push({ op: 'terminate', key: o.key, car: n, label: code(t), profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · 차례 아님 (' + code(t) + ' 지금 ' + (cur ? cur.seat : '없음') + ')', now); }
       }
     }
     // 이 TRACK에서 켰다가 자리를 떠난 CAR(15 → WAIT 등)가 아직 켜져 있어도 심장을 쓰는 중 → 꺼질 때까지 다음 CAR를 안 켜요 (끄기는 아래에서)
@@ -557,7 +570,8 @@ function towerTick(b, now = Date.now()) {
       const c = find('cars', n), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
       if (!prof || !prof.running || !(c.attention || c.state === 'OUT')) continue;
       const key = 'stop|' + n + '|attn|' + (c.attention ? c.attention.at : c.out_at);
-      if (!c.stop || c.stop.key !== key) { c.stop = { key, at: iso(now) }; ops.push({ op: 'terminate', key, car: n, label: labelOf(c) || n, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기 · ' + (c.attention ? '확인 필요' : '격리'), now); }
+      const o = opSend(c, 'stop', key, now);
+      if (o) { ops.push({ op: 'terminate', key: o.key, car: n, label: labelOf(c) || n, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · ' + (c.attention ? '확인 필요' : '격리'), now); }
     }
   }
   // 이 PC에서 켰던 CAR가 TRACK을 떠났는데(15 → WAIT 등) 아직 켜져 있으면 끄기. 체크 중인 CAR는 빼요
@@ -566,7 +580,8 @@ function towerTick(b, now = Date.now()) {
     const prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
     if (prof && prof.running) {
       const key = 'stop|' + c.name + '|left|' + c.state + '|' + (c.at15 || '');
-      if (!c.stop || c.stop.key !== key) { c.stop = { key, at: iso(now) }; ops.push({ op: 'terminate', key, car: c.name, label: c.state, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기 · TRACK을 떠남 (' + c.state + ')', now); }
+      const o = opSend(c, 'stop', key, now);
+      if (o) { ops.push({ op: 'terminate', key: o.key, car: c.name, label: c.state, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · TRACK을 떠남 (' + c.state + ')', now); }
     }
   }
   // 자리를 떠난 CAR(WAIT 등)도 이름표가 바뀌면(TRACK이 PC를 옮김 등) 이름만 고쳐요 (0.3.0부터, 꺼져 있을 때만)
@@ -576,7 +591,8 @@ function towerTick(b, now = Date.now()) {
     const prof = profiles.get(c.violet_id);
     if (nameOk(prof, lb) || prof.running) continue;
     const key = 'rename|' + c.name + '|' + lb;
-    if (!c.ren || c.ren.key !== key) { c.ren = { key, at: iso(now) }; ops.push({ op: 'rename', key, car: c.name, label: lb, pname: lb, profile_id: c.violet_id }); }
+    const o = opSend(c, 'ren', key, now);
+    if (o) ops.push({ op: 'rename', key: o.key, car: c.name, label: lb, pname: lb, profile_id: c.violet_id });
   }
   // 체크 (형이 화면에서 누른 CAR만): 그 CAR 프로필을 체크 설정 프로필로 한 번 켜요. 끝나면 체크 루아가 결과를 보내고 게임을 꺼요
   for (const c of db.cars) {
