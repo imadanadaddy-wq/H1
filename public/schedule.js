@@ -3,7 +3,7 @@
 // 형 (2026-12-16):
 // - TRACK = CAR 4개 + COMPONENTS 1개(심장). 심장은 한 시간대에 CAR 하나에게만 가요 → CAR 4개가 차례로 달려요.
 // - CAR 하나의 하루 러닝은 5시간 30분~6시간 30분 사이 랜덤, 넷의 합은 늘 24시간 (TRACK은 쉬지 않아요).
-// - TRACK의 하루는 UTC 0시 ~ 다음 날 0시 (TERMS.start, 화면에서 바꿀 수 있음).
+// - TRACK의 하루는 UTC 0시 ~ 다음 날 0시 (TERMS.start, 화면에서 바꿀 수 있음). A 시작은 TRACK마다 같은 시각이라 자정에도 끊기지 않아요.
 // - NEW가 15를 찍고 빠지면 새 CAR가 그 자리(A~D)를 이어받아 그 칸의 남은 시간을 달려요: 스케줄은 자리 기준이라 따로 할 일이 없어요.
 // 예전 3교대(ENTRY, 7~9시간) 규칙은 archive/hub-era-2026-12-16/public/schedule.js 에 그대로 있어요.
 (function (root) {
@@ -44,11 +44,16 @@
     return [SHIFT.base, SHIFT.base, SHIFT.base, 24 - 3 * SHIFT.base];
   }
 
+  /* A 자리 시작 시각: TRACK마다 하나로 정해져 날마다 같아요 (TERMS.start쯤, TRACK마다 ±30분). 길이만 날마다 랜덤.
+     2026-12-17 고침: 예전엔 날마다 시작이 달라서 자정에 A → D → A처럼 몇 분씩 바뀌며 껐다 켰다 했어요.
+     2026-12-16에 뽑힌 값 그대로라 그날 스케줄은 그대로예요 */
+  const FIXED_DAY = '2026-12-16';
+  function startOf(name) { const R = seeded(name + '|' + FIXED_DAY); lengths(R); return q(((TERMS.start + (R() - 0.5)) % 24 + 24) % 24); }
+
   /* 한 TRACK의 하루: crew = 네 자리의 CAR 이름 (null이면 그 자리는 빈자리: 아무도 안 달려요) */
   function buildTrack(name, crew, day, used) {
-    const R = seeded(name + '|' + day);
-    const len = lengths(R);
-    let t = q(((TERMS.start + (R() - 0.5)) % 24 + 24) % 24);   /* A 자리가 TERMS.start쯤 (TRACK마다 ±30분) 시작 */
+    const len = lengths(seeded(name + '|' + day));
+    let t = startOf(name);
     if (used) {   /* 이 TRACK의 교대 시작(CAR가 있는 자리만)이 들어갈 5분 칸에 이미 15개면, 빈 칸이 나올 때까지 5분씩 앞뒤로 밀어요 */
       const per = 60 / STARTS.slotMin, slots = 24 * per;
       const startsAt = (t0) => { const out = []; let x = t0; len.forEach((h, i) => { if (crew[i]) out.push(((Math.round(x * per) % slots) + slots) % slots); x += h; }); return out; };

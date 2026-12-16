@@ -41,6 +41,22 @@ test('스케줄: 네 자리 하나하나 5시간 30분~6시간 30분, 합은 늘
   assert.strictEqual(S.build([{ name: 'T2', pc: 1, cars: ['a', 'b', 'c', 'd'], component: '' }], () => true, Date.now()).length, 0, '심장 없는 TRACK은 안 달려요');
 });
 
+test('스케줄: 자정에도 끊기지 않아요 (A → D → A처럼 몇 분씩 바뀌지 않음), 2026-12-16 스케줄은 그대로', () => {
+  const H = 3600e3;
+  const at = (iso, name) => { const now = Date.parse(iso); return (S.current(S.build([{ name, pc: 1, component: 'x', cars: ['a', 'b', 'c', 'd'] }], () => true, now), name, now) || {}).seat; };
+  assert.strictEqual(at('2026-12-16T16:00:00Z', 'T1'), 'C');
+  assert.strictEqual(at('2026-12-16T17:20:00Z', 'T1'), 'D', '그날 C → D는 17:15 그대로');
+  assert.strictEqual(at('2026-12-16T23:50:00Z', 'T1'), 'A');
+  for (const name of ['T1', 'T2', 'T3', 'T7', 'T12', 'T40']) {
+    for (let d = 0; d < 20; d++) {
+      const mid = Date.parse('2026-12-17T00:00:00Z') + d * 24 * H;
+      const seq = [];
+      for (let m = -90; m <= 90; m += 5) { const s = at(new Date(mid + m * 60e3).toISOString(), name); if (seq[seq.length - 1] !== s) seq.push(s); }
+      assert.ok(seq.length <= 2 && (seq.length === 1 || seq.join('') === 'DA'), name + ' ' + new Date(mid).toISOString().slice(0, 10) + ' 자정 앞뒤: ' + seq.join(' → '));
+    }
+  }
+});
+
 test('스케줄: 한 PC에서 같은 5분 칸에 교대 시작은 15개까지', () => {
   const tracks = Array.from({ length: 60 }, (_, i) => ({ name: 'T' + i, pc: 7, cars: ['a' + i, 'b' + i, 'c' + i, 'd' + i], component: 'p' + i }));
   const rows = S.build(tracks, () => true, Date.UTC(2026, 11, 16));
