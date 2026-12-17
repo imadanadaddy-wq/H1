@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python helper_ctl.py status)",
+      "Bash(python helper_ctl.py log:*)",
+      "Bash(python helper_ctl.py restart)",
+      "Bash(tasklist:*)",
+      "Read(./CLAUDE.md)",
+      "Read(./helper.log)"
+    ],
+    "deny": [
+      "Edit",
+      "Write",
+      "NotebookEdit",
+      "WebFetch",
+      "WebSearch",
+      "Read(../agent/vcw_agent.py)",
+      "Read(../agent/vcw_agent.json)",
+      "Read(../agent/firefox-profile/**)",
+      "Bash(python helper_ctl.py report:*)"
+    ]
+  }
+}

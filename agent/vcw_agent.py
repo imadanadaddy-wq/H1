@@ -8,6 +8,8 @@ What it clicks: the computer's Open link and the Launch button of the profile ca
 Login: YOU log in to Violet once in the Firefox window it opens; the login stays in ./firefox-profile. No passwords here.
 Settings: vcw_agent.json next to this file, e.g. {"pc": 1}. Optional: "computer" (Violet computer name, default the PC number),
 "server", "token", "headless". Run: python vcw_agent.py
+Files it keeps here: agent.log (what it did, also when started without a window; 1 MB, then agent.log.1) and agent.pid (so the
+VCW helper on this PC can see it is alive, restart it, and never start a second one).
 """
 import json
 import os
@@ -17,13 +19,26 @@ import urllib.request
 
 import violet_web as w
 
-VER = "0.1.2"
+VER = "0.1.3"
 TOKEN = "__VCW_LUA_TOKEN__"      # the VCW download fills this in (or "token" in vcw_agent.json)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TICK_S = 2                       # ask VCW for work every 2 s
 READ_S = 60                      # look at the computer list again every 60 s
 HOME_S = 90                      # Launch is pressed right on the computer page if we read it less than 90 s ago
 LOG = []                         # lines since the last report (VCW shows them on the PC card)
+LOG_FILE = os.path.join(HERE, "agent.log")
+PID_FILE = os.path.join(HERE, "agent.pid")
+
+
+def to_file(text):
+    """agent.log: kept for the helper (and for a start without a console window, where print shows nothing)."""
+    try:
+        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > 1_000_000:
+            os.replace(LOG_FILE, LOG_FILE + ".1")
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(text + "\n")
+    except OSError:
+        pass
 
 
 def say(msg):
@@ -32,8 +47,49 @@ def say(msg):
         print(line, flush=True)
     except Exception:
         pass
+    to_file(time.strftime("%Y-%m-%d ") + line)
     LOG.append(line[:200])
     del LOG[:-40]
+
+
+def pid_alive(pid):
+    """True if process pid runs and is a Python (a pid number can be reused by another program after a reboot)."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION; os.kill(pid, 0) would END it on Windows
+    if not h:
+        return False
+    try:
+        code = wintypes.DWORD()
+        if not k.GetExitCodeProcess(h, ctypes.byref(code)) or code.value != 259:   # 259 = still running
+            return False
+        buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        if not k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
+            return True
+        return os.path.basename(buf.value).lower().startswith("python")
+    finally:
+        k.CloseHandle(h)
+
+
+def read_pid():
+    try:
+        with open(PID_FILE, encoding="ascii") as f:
+            return int(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return 0
 
 
 def settings():
@@ -138,6 +194,13 @@ def main(s=None, stop=None):
     if not s["token"]:
         print("No token: put \"token\" in vcw_agent.json (or download the agent from VCW).")
         return 2
+    other = read_pid()
+    if other and other != os.getpid() and pid_alive(other) and not stop:
+        say("another agent already runs here (pid %d): not starting a second one" % other)
+        return 3
+    if not stop:
+        with open(PID_FILE, "w", encoding="ascii") as f:
+            f.write(str(os.getpid()))
     say("VCW agent %s - PC %s - Violet computer '%s' - %s" % (VER, s["pc"], s["computer"], s["server"]))
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
@@ -188,6 +251,11 @@ def main(s=None, stop=None):
                 say("stopped")
                 break
         ctx.close()
+    if read_pid() == os.getpid():
+        try:
+            os.remove(PID_FILE)
+        except OSError:
+            pass
     return 0
 
 
@@ -197,7 +265,11 @@ if __name__ == "__main__":
         code = main()
     except BaseException:                        # a crash must stay on screen: print it and wait, never just close the window
         import traceback
-        traceback.print_exc()
+        to_file(time.strftime("%Y-%m-%d %H:%M:%S ") + "CRASH\n" + traceback.format_exc())
+        try:
+            traceback.print_exc()
+        except Exception:
+            pass
         if sys.stdin and sys.stdin.isatty():
             try:
                 input("\nThe agent stopped. Press Enter to close this window...")

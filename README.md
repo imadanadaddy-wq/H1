@@ -37,6 +37,29 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - **답이 없을 때:** 넘긴 켜기에 답이 없으면 안 된 것으로 봐요(받고 90초, 못 받고 30초). 그 뒤는 늘 쓰던 재시도 규칙(5분마다 3번)이에요.
 - **화면과 최근 일:** PC 카드와 PC 탭에 에이전트 상태와 최근 기록 줄이 보여요. 최근 일에는 연락, 로그인 풀림, 오프라인, 끊김(2분)이 남아요.
 
+## 총괄 타워 하나 (형 2026-12-17)
+- **타워는 하나만 둬요 (PC 1).** 1분 안에 연락한 타워 중 번호가 가장 작은 것이 총괄이에요.
+- **총괄이 맡는 PC:** 자기 PC와, 자기 타워가 없는 PC 전부예요. 그 PC의 TRACK도 총괄이 다뤄요. 목록, 만들기·고치기·이름, 끄기, RACER 자동이 다 계정 전체로 되기 때문이에요.
+- **켜기:** 다른 PC의 켜기는 그 PC의 에이전트에게만 가요. SDK 켜기는 타워가 도는 PC에서만 되니까요.
+- **에이전트가 없을 때:** 그 PC는 켜지 않고 기다려요. 켜기 횟수를 세지 않아서 "확인 필요"가 붙지 않아요. 최근 일에 한 번 남고, PC 카드에 "에이전트가 없어서 켜기를 기다려요"가 보여요.
+- **체크 켜기:** 설정 프로필을 바꿔 켜야 해서 타워가 자기 PC에서만 해요.
+
+## 새 PC 설치 · 헬퍼 (형 2026-12-17)
+- **구조:** 형(관리자) → 총괄 Claude Code (형 PC) → PC마다 서포터 Claude Code → 에이전트.
+- **설치 키트:** PC 탭의 「설치 키트 받기」로 `GET /api/kit?pc=N`을 받아요. zip을 풀고 `INSTALL.cmd`를 두 번 누르면 돼요.
+  - 프로그램: VC++ 2013 · 2015-2022, Nexon 런처, FixPing, Discord, 리모트티(창을 띄움)
+  - 파일: Violet 런처 `battlement.zip`, MapleTile, 24122024
+  - 그 밖에: Python 3.12, Playwright Firefox, 에이전트, 헬퍼, Claude Code, 시작 프로그램 등록
+  - 설치 파일은 회사 서명이 맞을 때만 깔아요. 받는 주소는 공식 주소가 먼저이고, 안 되면 VCW `/dl`이나 V1 리포를 써요.
+  - 파일: `kit/` (`setup.ps1`은 UTF-8 BOM)
+- **헬퍼** (`helper/`, Python 표준 라이브러리만):
+  - `helper_watch.py`는 1분마다 `POST /api/helper/tick`을 보내요. 에이전트가 꺼져 있으면 켜요. 에이전트는 pid 파일이 있어서 둘이 뜨지 않아요.
+  - 서포터(`claude -p`)를 깨우는 때: 30분 안에 3번 꺼짐, 켜져 있는데 5분째 연락 없음, 총괄의 「서포터 깨우기」(`POST /api/helpers/wake`). 30분에 한 번까지예요.
+  - 서포터의 답은 `POST /api/helper/report`로 최근 일과 PC 카드에 올라가요. 토큰은 가려요.
+  - Violet 로그인 풀림은 형만 고칠 수 있어서 서포터를 깨우지 않아요.
+  - 서포터 규칙은 `helper/CLAUDE.md`, 허락된 명령은 `helper/claude-settings.json`(키트 안에서는 `.claude/settings.json`)이에요. 허락된 명령: `helper_ctl.py` status · log · restart, tasklist. 파일 고치기는 막혀 있어요.
+  - 시험: `python helper/test_helper.py`
+
 ## 화면
 - **시간은 모두 한국 시간** (형 2026-12-17): 위 시계 · 최근 일 · 24시간 막대 · 러닝 시간 · 하루 시작 · `B-월.일`. 시간표 계산과 사본 폴더 이름(`YYYY-MM-DD`)은 UTC 그대로.
 - **CAR 이름은 Violet 프로필 이름** (형 2026-12-17): 자리 이름표(1-1-A) → Violet 프로필 이름 → 서버 이름(`P<번호>`). 서버 안의 키는 `P<번호>` 그대로고, CAR 찾기는 셋 다 돼요. 최근 일에서는 이메일을 가려요.
@@ -49,6 +72,7 @@ MAIN(상태 · PC별 TRACK) · TRACK(24시간 막대, 자리 넣기, 만들기, 
 - `public/index.html`, `public/dash.js` : 화면
 - `lua/` : 타워 · 워커 · 체크 루아 (토큰 칸은 비워 둠)
 - `agent/` : VCW 에이전트 (켜기 담당, Python + Playwright Firefox). 자세한 것은 `agent/README.md`, 시험은 `python agent/test_agent.py`
+- `helper/` : 헬퍼 (감시 스크립트 + 서포터 Claude Code 규칙), `kit/` : 새 PC 설치 키트 (INSTALL.cmd · setup.ps1 · README.txt)
 - `test/vcw.test.js` : `npm test` · `test/lua-fake.js` : 루아 3개를 가짜 게임으로 `npm run test:lua`
 
 ## 데이터
@@ -76,6 +100,10 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
 - `GET /api/agent?pc=N` : VCW 에이전트 zip. 루아 토큰과 PC 번호가 들어 있어요. 형 결정으로 받을 때 토큰을 묻지 않아요
 - `GET /api/agent/hub` : 예전 허브용 에이전트 (레거시)
+- `GET /api/kit?pc=N` : 새 PC 설치 키트 zip. 에이전트 받기처럼 토큰을 묻지 않아요
+- `POST /api/helper/tick` : 헬퍼 연락 (루아 토큰 필요). 보내는 것: `{pc, v, alive, starts_30m, claude}`(`peek: true`면 보기만). 받는 것: `{agent:{v, ago_s, login, online, ready, lost, note}, wake?}`
+- `POST /api/helper/report` : 서포터 보고 `{pc, why, text}` (루아 토큰 필요)
+- `POST /api/helpers/wake` : 서포터 깨우기 `{pc, why}` (화면에서)
 
 ## 환경 변수
 `PORT`, `DATA_DIR`, `API_TOKEN`, `OPEN_ACCESS`(1이면 토큰 없이), `LUA_TOKEN`(루아용, 없으면 `HUB_LUA_TOKEN`), `HUB_LUA_TOKEN`(레거시 에이전트 받기용). 시험용: `VCW_RETRY_MS`(켜기 재시도 간격, 기본 5분), `VCW_OK_RUN_MS`(잘 켜진 걸로 보는 시간, 기본 10분), `VCW_OP_RETRY_MS`(끄기 · 맞추기 다시 보내기 첫 간격, 기본 1분), `VCW_GONE_WAIT_MS`(스스로 꺼진 뒤 다시 켜기까지, 기본 1분 30초), `VCW_LOG_FLUSH_MS`(행동 기록을 파일에 붙이는 간격, 기본 3초), `VCW_AGENT_OK_MS`(에이전트가 살아 있다고 보는 시간, 기본 30초), `VCW_AGENT_ANSWER_MS`(받은 켜기에 답을 기다리는 시간, 기본 90초).

@@ -661,6 +661,92 @@ test('에이전트 (형 2026-12-17): 살아 있고 로그인 · 온라인이면 
   assert.ok(zip.getEntry('vcw-agent/violet_web.py') && zip.getEntry('vcw-agent/start_agent.cmd'));
 });
 
+test('총괄 타워 (형 2026-12-17): 타워가 없는 PC의 TRACK도 PC 1 타워가 맡고, 켜기는 그 PC 에이전트로만, 에이전트가 없으면 횟수 안 세고 기다려요', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_AGENT_OK_MS: '500' })).base;
+  const lua = (p, body) => post('lua/' + p, body, L, 'luatok');
+  await post('pcs/upsert', { rows: [{ no: 1 }, { no: 2 }] }, L);
+  const settings = [{ id: 1, name: 'VCW 육성' }];
+  let profiles = [{ id: 900, name: 'tower', running: true, current: true, game: 'classic' }, ...[701, 702, 703, 704].map((id) => ({ id, name: 'k' + id + '***@x.com', game: 'classic', proxy_id: 0, settings_profile_id: 0 }))];
+  const proxies = [{ id: 84, ip: '80.0.0.4', port: 8000, managed: false }];
+  const tick = async () => (await lua('tower', { pc: 1, v: '0.3.1', listed: true, settings, proxies, profiles })).body;
+  const agent = async (pc, body) => (await lua('../agent/tick', { pc, v: '0.1.3', computer: String(pc), login: true, online: true, ...body })).body;
+  await tick();
+  await post('racer/import', { what: 'profiles' }, L); await post('racer/import', { what: 'proxies' }, L);
+  await post('auto/set', { pc: 2, max: 1 }, L);
+  let r = await tick();
+  let v = await all(L);
+  const t = tr(v, '2-1');
+  assert.ok(t && t.pc === 2 && !t.forming, 'PC 2 TRACK을 PC 1 타워가 모아요 (PC 2에는 타워가 없음)');
+  assert.ok(r.ops.some((o) => o.op === 'update' && /^2-1-/.test(o.pname)), '이름 · 프록시 맞추기도 총괄 타워가');
+  assert.deepStrictEqual(v.pcs.map((p) => p.driver), [1, 1], 'PC 2를 맡는 타워 = 1');
+  const m = new Map(t.cars.map((n, i) => [Number(n.slice(1)), '2-1-' + 'ABCD'[i]]));
+  profiles = profiles.map((p) => (m.has(p.id) ? { ...p, name: m.get(p.id), proxy_id: 84, settings_profile_id: 1 } : p));
+
+  // 1) PC 2에 에이전트가 없으면: 타워는 켜지 않고(그 PC에서 못 켜니까), 횟수도 안 세고, 최근 일에 한 번만
+  for (let i = 0; i < 3; i++) assert.ok(!(await tick()).ops.some((o) => o.op === 'launch'), '다른 PC는 타워가 안 켜요');
+  v = await all(L);
+  assert.strictEqual(v.events.filter((e) => /PC 2 에이전트가 없어서 켜기를 기다려요/.test(e.text)).length, 1);
+  assert.ok(v.pcs.find((p) => p.name === '2').held);
+  assert.ok(!v.cars.some((c) => c.launch || c.attention), '켜기 기록 · 확인 필요가 안 생겨요');
+
+  // 2) PC 1 에이전트는 PC 2 것을 받지 않고, PC 2 에이전트가 오면 그쪽으로
+  await agent(1, {});
+  await agent(2, {});
+  assert.ok(!(await tick()).ops.some((o) => o.op === 'launch'));
+  assert.deepStrictEqual((await agent(1, {})).ops, [], 'PC 1 에이전트는 PC 2 켜기를 안 받아요');
+  const got = (await agent(2, {})).ops;
+  assert.strictEqual(got.length, 1);
+  assert.ok(/^2-1-[ABCD]$/.test(got[0].profile));
+  v = await all(L);
+  assert.ok(!v.pcs.find((p) => p.name === '2').held);
+  assert.strictEqual(car(v, got[0].car).launch.pc, 2);
+  await agent(2, { results: [{ key: got[0].key, car: got[0].car, ok: true }] });
+  assert.strictEqual(car(await all(L), got[0].car).launch.ok, true);
+});
+
+test('헬퍼 (형 2026-12-17): 1분 연락 · 에이전트 상태를 돌려줌, 총괄이 깨우면 다음 연락 때 한 번, 보고는 최근 일, 설치 키트 zip', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base;
+  const lua = (p, body) => post(p, body, L, 'luatok');
+  await post('pcs/upsert', { rows: [{ no: 1 }, { no: 2 }] }, L);
+  assert.strictEqual((await post('helper/tick', { pc: 2 }, L)).status, 401, '헬퍼도 토큰이 필요해요');
+  let r = (await lua('helper/tick', { pc: 2, v: '0.1.0', alive: true, starts_30m: 1, claude: false })).body;
+  assert.strictEqual(r.agent, null, '에이전트 연락이 아직 없음');
+  assert.ok(!r.wake);
+  await lua('agent/tick', { pc: 2, v: '0.1.3', computer: '2', login: false, online: false, note: 'login' });
+  r = (await lua('helper/tick', { pc: 2, v: '0.1.0', alive: true })).body;
+  assert.deepStrictEqual([r.agent.login, r.agent.ready, r.agent.note], [false, false, 'login']);
+  let v = await all(L);
+  assert.ok(v.events.some((e) => e.kind === 'helper' && /PC 2 헬퍼 연락 · v0\.1\.0 · Claude Code 없음/.test(e.text)));
+  // 깨우기: 다음 연락 때 한 번만
+  assert.strictEqual((await post('helpers/wake', { pc: 2, why: '1-2 켜기가 안 돼요' }, L)).status, 200);
+  assert.ok((await all(L)).helpers.find((h) => h.pc === 2).asked);
+  assert.strictEqual((await lua('helper/tick', { pc: 2, v: '0.1.0', alive: true })).body.wake, '1-2 켜기가 안 돼요');
+  assert.ok(!(await lua('helper/tick', { pc: 2, v: '0.1.0', alive: true })).body.wake);
+  assert.ok((await lua('helper/tick', { pc: 2, peek: true })).body.agent, 'status 보기');
+  await lua('helper/report', { pc: 2, why: '1-2 켜기가 안 돼요', text: '에이전트는 켜져 있음\nViolet 로그인이 풀려서 형이 로그인해야 함' });
+  v = await all(L);
+  const h = v.helpers.find((x) => x.pc === 2);
+  assert.strictEqual(h.reports.length, 1);
+  assert.ok(!h.waking);
+  assert.ok(v.events.some((e) => e.kind === 'helper' && /PC 2 서포터 보고 \(1-2 켜기가 안 돼요\): 에이전트는 켜져 있음/.test(e.text)));
+
+  // 설치 키트: 서버 주소 · PC 번호가 들어가고, 헬퍼에는 토큰이 없음 (에이전트 것을 씀)
+  const k = await fetch(L + '/api/kit?pc=2');
+  assert.strictEqual(k.status, 200);
+  const AdmZip = require('adm-zip');
+  const zip = new AdmZip(Buffer.from(await k.arrayBuffer()));
+  const names = zip.getEntries().map((e) => e.entryName);
+  for (const f of ['INSTALL.cmd', 'setup.ps1', 'README.txt', 'agent/vcw_agent.py', 'agent/violet_web.py', 'agent/vcw_agent.json', 'helper/helper_watch.py', 'helper/helper_ctl.py', 'helper/CLAUDE.md', 'helper/.claude/settings.json', 'helper/helper.json']) assert.ok(names.includes('vcw-kit-pc2/' + f), f);
+  const ps = zip.readAsText('vcw-kit-pc2/setup.ps1');
+  assert.ok(ps.includes("$Server = '" + L + "'") && ps.includes("$Pc = '2'") && !ps.includes('__'));
+  const raw = zip.getEntry('vcw-kit-pc2/INSTALL.cmd').getData().toString('latin1');
+  assert.ok(raw.includes('\r\n') && !/[^\r]\n/.test(raw), 'INSTALL.cmd는 CRLF');
+  assert.strictEqual(zip.getEntry('vcw-kit-pc2/setup.ps1').getData().subarray(0, 3).toString('hex'), 'efbbbf', 'setup.ps1은 BOM (PowerShell 5.1이 한글을 읽게)');
+  assert.ok(zip.readAsText('vcw-kit-pc2/agent/vcw_agent.py').includes('TOKEN = "luatok"'));
+  assert.ok(!names.filter((n) => n.includes('/helper/')).some((n) => zip.readAsText(n).includes('luatok')), '헬퍼 파일에는 토큰이 없어요');
+  assert.deepStrictEqual(JSON.parse(zip.readAsText('vcw-kit-pc2/helper/.claude/settings.json')).permissions.deny.includes('Edit'), true);
+});
+
 test('행동 기록 (워커 0.2.1): 날짜 파일에 쌓고, 회피 동작은 최근 일, 꺼지면 2분을 붙이고, 내려받기 · 끄기', async () => {
   const { base: L, dir } = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_OK_RUN_MS: '100', VCW_LOG_FLUSH_MS: '100' });
   const lua = (p, body) => post('lua/' + p, body, L, 'luatok');

@@ -403,9 +403,27 @@ html, body { margin: 0; background: #0F1318; }
     </div>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>PC</th><th>메모</th><th>TRACK</th><th>지금 달리는 CAR</th><th>타워</th><th>에이전트</th><th></th></tr></thead>
+        <thead><tr><th>PC</th><th>메모</th><th>TRACK</th><th>지금 달리는 CAR</th><th>타워</th><th>에이전트</th><th>헬퍼</th><th></th></tr></thead>
         <tbody id="pc-rows" data-live></tbody>
       </table>
+    </div>
+    <div class="card">
+      <h2>새 PC 설치</h2>
+      <p class="sub">빈 PC에 VCW가 쓰는 것을 한 번에 깔아요. 타워는 PC 1에 하나만 둬요. 다른 PC의 TRACK도 총괄 타워가 맡고, 켜기는 그 PC의 에이전트가 해요.</p>
+      <ol class="sub" style="margin:10px 0 0 18px;line-height:1.7">
+        <li>위에서 PC 번호를 넣고, 그 줄의 「설치 키트 받기」를 눌러요. 키트에는 그 PC 번호와 토큰이 들어 있어요.</li>
+        <li>새 PC에서 zip을 풀고 <b>INSTALL.cmd</b>를 두 번 눌러요. 관리자 권한을 한 번 물어요.<br>
+          깔리는 것: VC++, Nexon 런처, FixPing, Discord, 리모트티(창이 뜨면 직접), Violet 런처(바탕화면 'Violet'), MapleTile, 24122024, Python, 에이전트, 헬퍼, Claude Code. 서명이 맞는 설치 파일만 깔아요.</li>
+        <li>설치가 끝나면 직접 해요.
+          <ul style="margin-left:16px">
+            <li>Nexon 런처 로그인과 게임 설치</li>
+            <li>Violet 로그인. 컴퓨터 이름은 PC 번호로 해요.</li>
+            <li>에이전트 Firefox 창에서 game.violet.cx에 한 번 로그인</li>
+            <li>cmd에서 <code>claude</code>를 한 번 실행해서 로그인 (서포터용)</li>
+          </ul></li>
+        <li>여기 표에서 그 PC의 에이전트와 헬퍼가 초록이면 끝이에요. Windows가 켜지면 헬퍼가 시작하고, 헬퍼가 에이전트를 켜요.</li>
+      </ol>
+      <p class="sub" style="margin-top:8px">헬퍼는 평소에 감시만 해요 (AI 사용 없음). 에이전트가 30분 안에 3번 꺼지거나, 켜져 있는데 5분째 연락이 없거나, 「서포터 깨우기」를 누르면 그때만 그 PC의 Claude Code가 깨어나요. 살펴본 뒤 보고는 최근 일과 PC 카드에 올라와요. Violet 로그인이 풀린 것은 형만 고칠 수 있어서 서포터를 깨우지 않아요.</p>
     </div>
   </section>
 
@@ -468,6 +486,8 @@ html, body { margin: 0; background: #0F1318; }
     <div class="card dl-row"><div><b>FixPing</b><small>핑 최적화 · 공식 설치파일</small></div><a class="btn sm" href="https://fixping.com/download/FixPingSetup.exe" target="_blank" rel="noopener noreferrer">받기</a></div>
     <div class="card dl-row"><div><b>리모트티</b><small>원격 접속 · 직접 받기 · 형이 올린 파일</small></div><a class="btn sm dl-host" href="/dl/RemoteT_install.exe" download>받기</a></div>
     <div class="card dl-row"><div><b>battlement</b><small>직접 받기 · 형이 올린 파일 (battlement.exe)</small></div><a class="btn sm dl-host" href="/dl/battlement.zip" download>받기</a></div>
+    <div class="card dl-row"><div><b>새 PC 설치 키트</b><small>PC 1용 · 프로그램 · Violet 런처 · 에이전트 · 헬퍼 한 번에 (다른 PC는 PC 탭의 "설치 키트 받기") · 토큰이 들어 있어요</small></div><a class="btn sm" href="/api/kit?pc=1" download>받기</a></div>
+    <div class="card dl-row"><div><b>Nexon 런처 설치 파일</b><small>직접 받기 · NEXON 서명 · V1 때 올린 파일</small></div><a class="btn sm dl-host" href="/dl/NexonLauncherSetup.exe" download>받기</a></div>
     <div class="card dl-row"><div><b>VCW 에이전트</b><small>켜기 담당 · PC 1용 (다른 PC는 PC 탭의 "에이전트 받기") · 토큰이 들어 있어요</small></div><a class="btn sm" href="/api/agent?pc=1" download>받기</a></div>
     <div class="card dl-row"><div><b>에이전트 (예전 허브용)</b><small>레거시 · 받을 때 서버 토큰이 들어가요</small></div><a class="btn sm" href="/api/agent/hub" download>받기</a></div>
   </section>
@@ -480,7 +500,7 @@ const root = document.querySelector('.gd');
 const COL = { NEW: '#6EA0FF', WAIT: '#E3A33B', SPARE: '#C9A36B', RUN: '#3FB950', HOLD: '#F0883E', FINISH: '#A371F7', 'R.FINISH': '#D2A8FF', 'KEEP GOING': '#46BFAE', OUT: '#F05252' };
 const NOTE = { NEW: '15까지 달리는 중', WAIT: '15 찍고 72시간 기다림 (TRACK마다 4개)', SPARE: 'WAIT 4자리에 못 든 15', RUN: '거래 제한 풀림 · 21까지', HOLD: '제한이 남음 (파란 창 시간)',
   FINISH: '21 + 퀘스트 3개', 'R.FINISH': '4개가 함께 퀘스트 1개', 'KEEP GOING': '36까지', OUT: '영구 격리' };
-const ui = { tab: 'main', filter: '', search: '', picked: new Set(), cpicked: new Set(), trails: new Set(), agentLog: {} };
+const ui = { tab: 'main', filter: '', search: '', picked: new Set(), cpicked: new Set(), trails: new Set(), agentLog: {}, helperRep: {} };
 
 /* ---------- 작은 도우미 ---------- */
 const $ = (id) => document.getElementById(id);
@@ -571,12 +591,20 @@ function drawMain(v) {
     const card = el('div', 'card'), p = raw.pcs.find((x) => x.name === no), ts = byPc.get(no) || [];
     const h = el('div', 'head'), name = el('div', 'row');
     name.append(no ? el('span', 'pcno', no) : el('span', 'pcno', '?'), el('h3', '', no ? 'PC ' + no : 'PC 없음'), el('span', 'sub', p && p.memo ? p.memo : ''));
-    const tw = p && p.tower_at ? el('span', Date.now() - new Date(p.tower_at).getTime() < 60000 ? 'good' : 'bad', '타워 v' + (p.tower_v || '?') + ' · ' + ago(p.tower_at, Date.now())) : el('span', 'muted', '타워 연락 없음');
+    const tw = towerTag(p, '타워 ');
     const ag = (raw.agents || []).find((x) => String(x.pc) === no);
-    const hr = el('span', 'sub'); hr.append(tw, document.createTextNode(' · '), agentTag(ag), document.createTextNode(' · TRACK ' + ts.length + '개'));
+    const hp = (raw.helpers || []).find((x) => String(x.pc) === no);
+    const hr = el('span', 'sub'); hr.append(tw, document.createTextNode(' · '), agentTag(ag), ...(hp ? [document.createTextNode(' · '), helperTag(hp)] : []), document.createTextNode(' · TRACK ' + ts.length + '개'));
     h.append(name, hr);
     card.append(h);
+    if (p && p.held) card.append(el('p', 'warn', '에이전트가 없어서 켜기를 기다려요. 이 PC에 에이전트를 깔아 주세요 (PC 탭 → 에이전트 받기). 켜기 횟수는 세지 않아요'));
     if (ag && ag.note && !ag.lost) card.append(el('p', 'warn', '에이전트: ' + (ag.note === 'login' ? 'Violet 로그인이 필요해요 (그 PC의 Firefox 창에서)' : ag.note)));
+    const rep = hp && hp.reports && hp.reports.length ? hp.reports[hp.reports.length - 1] : null;
+    if (rep && Date.now() - new Date(rep.at).getTime() < 864e5) {
+      const d = el('details', 'trail'); d.open = !!ui.helperRep[no]; d.ontoggle = () => { ui.helperRep[no] = d.open; };
+      d.append(el('summary', '', '서포터 보고 · ' + when(rep.at) + (rep.why ? ' · ' + rep.why : '')), ...rep.text.split('\n').map((x) => el('div', '', x)));
+      card.append(d);
+    }
     if (ag && ag.log && ag.log.length) {
       const d = el('details', 'trail'); d.open = !!ui.agentLog[no]; d.ontoggle = () => { ui.agentLog[no] = d.open; };
       d.append(el('summary', '', '에이전트 기록 (' + ag.log.length + '줄)'), ...ag.log.map((x) => el('div', '', x)));
@@ -612,7 +640,7 @@ function drawMain(v) {
     return card;
   }));
 
-  const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', gone: 'warn', eva: 'warn', lv15: 'good', launch: '', stop: 'muted', check: 'good', track: 'good', make: 'muted' };
+  const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', eva: 'warn', lv15: 'good', launch: '', stop: 'muted', check: 'good', track: 'good', make: 'muted' };
   const evs = raw.events || [];
   $('main-events').replaceChildren(...(evs.length ? evs.slice(0, 120).map((e) => { const d = el('div'); d.style.marginBottom = '4px'; d.append(el('span', 'sub', when(e.at) + ' '), el('span', EVC[e.kind] || '', e.text));
     if (e.trail && e.trail.length) {   // 워커 0.2.1: 꺼지기 전 2분 (한국 시간)
@@ -823,6 +851,22 @@ function drawComps(v) {
 
 /* ---------- PC ---------- */
 // 에이전트 (형 2026-12-17: 켜기 담당): 켜기를 받을 수 있으면 초록, 연락은 되는데 로그인 · 컴퓨터가 안 되면 주황, 끊겼으면 빨강
+// 타워 (형 2026-12-17: 총괄 타워 하나만): 자기 타워가 1분 안에 연락했으면 그 타워, 아니면 총괄 타워(가장 작은 번호)가 맡아요
+function towerTag(p, pre) {
+  const live = p && p.tower_at && Date.now() - new Date(p.tower_at).getTime() < 60000;
+  if (live) return el('span', 'good', pre + 'v' + (p.tower_v || '?') + ' · ' + ago(p.tower_at, Date.now()));
+  if (p && p.driver) return el('span', 'good', '총괄 타워(PC ' + p.driver + ')가 맡음');
+  return el('span', p && p.tower_at ? 'bad' : 'muted', p && p.tower_at ? pre + '끊김 · ' + ago(p.tower_at, Date.now()) : '타워 연락 없음');
+}
+// 헬퍼 (형 2026-12-17: PC마다 서포터, 정말 문제가 있을 때만 깨어남): 1분마다 연락, 에이전트를 지키고, 서포터가 깨어나 있으면 표시
+function helperTag(h) {
+  if (!h) return el('span', 'muted', '헬퍼 없음');
+  const t = '헬퍼 v' + (h.v || '?') + ' · ' + ago(h.at, Date.now());
+  if (h.lost || Date.now() - new Date(h.at).getTime() > 180000) return el('span', 'bad', t + ' · 끊김');
+  if (h.waking || h.asked) return el('span', 'warn', t + ' · 서포터 ' + (h.waking ? '살펴보는 중' : '깨우는 중'));
+  if (!h.alive) return el('span', 'warn', t + ' · 에이전트 다시 켜는 중');
+  return el('span', 'good', t + (h.claude ? '' : ' · Claude 없음'));
+}
 function agentTag(a) {
   if (!a) return el('span', 'muted', '에이전트 없음');
   const t = '에이전트 v' + (a.v || '?') + ' · ' + ago(a.at, Date.now());
@@ -833,16 +877,20 @@ function agentTag(a) {
 }
 function drawPcs(v) {
   const { raw } = v;
-  if (!raw.pcs.length) return $('pc-rows').replaceChildren(emptyRow(7, 'PC가 아직 없어요'));
+  if (!raw.pcs.length) return $('pc-rows').replaceChildren(emptyRow(8, 'PC가 아직 없어요'));
   $('pc-rows').replaceChildren(...raw.pcs.map((p) => {
     const ts = raw.tracks.filter((t) => String(t.pc) === p.name).sort(trackOrder);
     const running = ts.filter((t) => v.runningNow.get(t.name)).length;
     const acts = el('span');
-    const dl = el('a', 'btn sm', '에이전트 받기'); dl.href = '/api/agent?pc=' + encodeURIComponent(p.name); dl.setAttribute('download', '');
-    acts.append(dl, btn('번호 바꾸기', '', () => { const n = prompt('PC ' + p.name + '의 새 번호'); if (n) act('pcs/upsert', { rows: [{ no: n, _from: p.no, memo: p.memo }] }, 'PC ' + n + '번으로 바꿨어요'); }),
+    const kit = el('a', 'btn sm', '설치 키트 받기'); kit.href = '/api/kit?pc=' + encodeURIComponent(p.name); kit.setAttribute('download', '');
+    const dl = el('a', 'btn sm', '에이전트만'); dl.href = '/api/agent?pc=' + encodeURIComponent(p.name); dl.setAttribute('download', '');
+    const hp = (raw.helpers || []).find((x) => String(x.pc) === p.name);
+    const wake = btn('서포터 깨우기', '', () => { const why = prompt('PC ' + p.name + ' 서포터에게 무엇을 살펴 달라고 할까요?', '상태 확인'); if (why) act('helpers/wake', { pc: Number(p.name), why }, '다음 헬퍼 연락 때(1분 안) 깨어나요'); });
+    if (!hp || hp.lost) wake.disabled = true;
+    acts.append(kit, dl, wake, btn('번호 바꾸기', '', () => { const n = prompt('PC ' + p.name + '의 새 번호'); if (n) act('pcs/upsert', { rows: [{ no: n, _from: p.no, memo: p.memo }] }, 'PC ' + n + '번으로 바꿨어요'); }),
       btn('메모', '', () => { const m = prompt('PC ' + p.name + ' 메모', p.memo || ''); if (m != null) act('pcs/upsert', { rows: [{ no: p.no, memo: m }] }); }),
       btn('지우기', 'danger', () => { if (confirm('PC ' + p.name + '를 지울까요?')) act('pcs/delete', { names: [p.name] }, '지웠어요'); }));
-    return tr([td(el('span', 'pcno', p.name)), td(p.memo || ''), td(ts.length ? ts.map((t) => t.code).join(', ') : el('span', 'muted', '없음')), td(String(running)), td(p.tower_at ? el('span', Date.now() - new Date(p.tower_at).getTime() < 60000 ? 'good' : 'bad', 'v' + (p.tower_v || '?') + ' · ' + ago(p.tower_at, Date.now())) : el('span', 'muted', '연락 없음')), td(agentTag((raw.agents || []).find((x) => String(x.pc) === p.name))), td(acts)]);
+    return tr([td(el('span', 'pcno', p.name)), td(p.memo || ''), td(ts.length ? ts.map((t) => t.code).join(', ') : el('span', 'muted', '없음')), td(String(running)), td(towerTag(p, '')), td(agentTag((raw.agents || []).find((x) => String(x.pc) === p.name))), td(helperTag(hp)), td(acts)]);
   }));
 }
 

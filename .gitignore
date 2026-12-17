@@ -4,3 +4,10 @@ data/
 agent/firefox-profile/
 agent/vcw_agent.json
 agent/__pycache__/
+agent/agent.log*
+agent/agent.pid
+helper/helper.log*
+helper/helper.pid
+helper/helper.json
+helper/__pycache__/
+kit/setup-log.txt
