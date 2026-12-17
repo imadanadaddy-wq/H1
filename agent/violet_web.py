@@ -164,3 +164,73 @@ def settle(page):
     except Exception:
         pass
     time.sleep(1)
+
+
+# 형 (2026-12-17): "켤 때는 정말 정확하게. 11-1-A를 켜야 하는데 1-1-A를 켜면 안 된다. 검색으로 대상을 찾고 그 카드를 켜게."
+# The computer page's List view has a search box ("Find character, account, PC…"). It matches by "contains", so typing 1-1-A also
+# leaves 11-1-A: after the search, a row is the target only if one of its cells IS the name (a profile that is not running shows its
+# name as its own line; a running one shows "Beginner · Lv. 3 · <name>"). Pressed only when exactly ONE row is the target.
+LIST = ["List", "목록"]
+CARDS = ["Cards", "카드"]
+SEARCH = "input[type=search]"
+JS_HAS_SEARCH = "(sel) => { const e = document.querySelector(sel); return !!(e && (e.offsetWidth || e.offsetHeight)); }"
+JS_CLICK_TEXT = """(labels) => { const b = [...document.querySelectorAll('button, [role=button], [role=tab]')].find((x) => labels.includes((x.innerText || '').trim()));
+  if (!b) return false; b.click(); return true; }"""
+JS_ROW_LAUNCH = """([labels, name, press]) => {
+  // Returns "pressed" | "nocard" (no row IS that name) | "many" (two or more) | "nolaunch" (its row has no Launch: running?) | "disabled".
+  const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const rows = [...document.querySelectorAll('tr, [role=row]')].filter(vis).filter((r) => !r.querySelector('th, [role=columnheader]'));
+  const cells = (r) => (r.innerText || '').split(/[\\n\\t]/).map((x) => x.trim()).filter(Boolean);
+  const hit = rows.filter((r) => cells(r).some((x) => x === name || x.endsWith(' · ' + name)));
+  if (!hit.length) return 'nocard';
+  if (hit.length > 1) return 'many';
+  const b = [...hit[0].querySelectorAll('button, a, [role=button]')].find((x) => labels.includes((x.innerText || '').trim()));
+  if (!b) return 'nolaunch';
+  if (b.disabled || b.getAttribute('aria-disabled') === 'true') return 'disabled';
+  if (!press) return 'pressed';
+  // the whole pointer sequence, not only click(): some buttons start on pointerdown/mousedown and ignore a bare click
+  b.scrollIntoView({block: 'center'});
+  const r = b.getBoundingClientRect(), at = {bubbles: true, cancelable: true, view: window, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, button: 0};
+  for (const t of ['pointerover', 'pointerenter', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup'])
+    b.dispatchEvent(t.startsWith('pointer') ? new PointerEvent(t, {...at, pointerId: 1, pointerType: 'mouse', isPrimary: true}) : new MouseEvent(t, at));
+  b.click();
+  return 'pressed';
+}"""
+
+
+def list_view(page):
+    """The List view (it has the search box). True when the search box is there."""
+    if page.evaluate(JS_HAS_SEARCH, SEARCH):
+        return True
+    page.evaluate(JS_CLICK_TEXT, LIST)
+    for _ in range(20):
+        time.sleep(0.25)
+        if page.evaluate(JS_HAS_SEARCH, SEARCH):
+            return True
+    return False
+
+
+def clear_search(page):
+    box = page.locator(SEARCH).first
+    box.click()
+    page.keyboard.press("Control+A")
+    page.keyboard.press("Backspace")
+
+
+def search_launch(page, name, press=True):
+    """Search for `name` (typed key by key, never pasted), then press Launch on the one row that IS that name."""
+    if not list_view(page):
+        return "nosearch"
+    clear_search(page)
+    page.locator(SEARCH).first.press_sequentially(name, delay=40)
+    got = "nocard"
+    for _ in range(12):                     # the list filters as you type: wait until the target row is there (up to ~3 s)
+        time.sleep(0.25)
+        got = page.evaluate(JS_ROW_LAUNCH, [LAUNCH, name, False])
+        if got != "nocard":
+            break
+    if got == "pressed" and press:
+        got = page.evaluate(JS_ROW_LAUNCH, [LAUNCH, name, True])
+    time.sleep(0.5)
+    clear_search(page)                      # leave the list unfiltered
+    return got

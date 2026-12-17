@@ -17,7 +17,7 @@ import urllib.request
 
 import violet_web as w
 
-VER = "0.1.0"
+VER = "0.1.1"
 TOKEN = "__VCW_LUA_TOKEN__"      # the VCW download fills this in (or "token" in vcw_agent.json)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TICK_S = 2                       # ask VCW for work every 2 s
@@ -87,6 +87,8 @@ class Agent:
             say(("computer '%s' online" % self.s["computer"]) if self.online else self.note)
         if self.online:
             w.open_computer(p, base, comps[i], i)
+            if not w.list_view(p):                      # the List view has the search box the Launch is found with
+                say("no search box on the computer page (List view)")
             self.home = p.url
 
     def at_home(self):
@@ -96,24 +98,19 @@ class Agent:
             return False
 
     def launch(self, op):
-        """One Launch press. ok = pressed (the game takes a while to come up: VCW sees it in the tower's list)."""
-        name = op.get("profile") or op.get("label") or ""
+        """One Launch (형 2026-12-17: exactly the right profile): the Violet profile name VCW sends is typed into the computer page's
+        search box, and Launch is pressed only on the ONE row that IS that name (1-1-A never presses 11-1-A). ok = pressed; the game
+        takes a while to come up (VCW sees it in the tower's list)."""
+        name = str(op.get("profile") or "").strip()     # the Violet profile name only: never guessed from a label
         try:
-            got = None
-            if not self.login:
+            if not name:
+                got = "noname"
+            elif not self.login:
                 got = "login"                         # no Violet login: nothing to press (and the page is 형's to type in)
-            elif self.at_home():
-                self.page.evaluate(w.JS_FORGET_INDEX)
-                got = self.page.evaluate(w.JS_CLICK_LAUNCH, [w.LAUNCH, name, True])
-            if got not in ("pressed", "login"):       # not on the page as it stands: open it afresh and look again
-                self.read()
-                if not self.login:
-                    got = "login"
-                elif not self.online:
-                    got = "offline"
-                else:
-                    self.page.evaluate(w.JS_FORGET_INDEX)
-                    got = self.page.evaluate(w.JS_CLICK_LAUNCH, [w.LAUNCH, name, True])
+            else:
+                if not self.at_home():                # open our computer page afresh
+                    self.read()
+                got = "login" if not self.login else "offline" if not self.online else w.search_launch(self.page, name)
         except Exception as exc:
             got = "error: " + str(exc).splitlines()[0][:100]
             self.read_at = 0                          # read the page again next time
@@ -137,7 +134,7 @@ def main(s=None, stop=None):
     if not s["token"]:
         print("No token: put \"token\" in vcw_agent.json (or download the agent from VCW).")
         return 2
-    say("VCW agent %s · PC %s · Violet computer '%s' · %s" % (VER, s["pc"], s["computer"], s["server"]))
+    say("VCW agent %s - PC %s - Violet computer '%s' - %s" % (VER, s["pc"], s["computer"], s["server"]))
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         # background throttling off; a minimized window is "hidden" to the site, so the page always reports itself visible

@@ -1,6 +1,8 @@
 """VCW agent, one round against a fake Violet site and a fake VCW (both on localhost), headless Firefox.
-Checks: it waits for the login without moving the page, finds computer "1" (not "2"), opens it, presses Launch on the named card
-only, reports the result with the key, says "nocard" for a card that is not there, and reports login/online to VCW.
+Checks: it waits for the login without moving the page, finds computer "1" (not "2"), opens it, switches to the List view,
+types the name into the search box, and presses Launch only on the row that IS that name (형 2026-12-17: 1-1-A never 11-1-A),
+says nocard / many / nolaunch when there is no single target, and reports each result with its key.
+The fake search matches by "contains" like the real one, so typing 1-1-A leaves 1-1-A, 11-1-A and 21-1-A.
 Run: python agent/test_agent.py"""
 import json
 import os
@@ -20,14 +22,32 @@ setTimeout(() => { location.href = '/home'; }, 1500);
 HOME = """<body><h1>Computers</h1><h3>Your computers</h3><div class=grid>
 <div class=card><div>2</div><div>Online</div><div>CPU 1%</div><a href="/c?computer=147"><button>Open</button></a></div>
 <div class=card><div>1</div><div>Online</div><div>CPU 1%</div><a href="/c?computer=146"><button>Open</button></a></div></div></body>"""
-CARD = '<div class=card><div><div>{n}</div><div>ab***@x.com</div></div><div>1.2.3.4:80</div><button onclick="{js}">{b}</button></div>'
-COMPUTER = ("<body><h2>1</h2><span>Online</span><div>Profiles 3</div><div class=grid>"
-            + CARD.format(n="1-1-A", b="Launch", js="window.pressed=(window.pressed||[]).concat('1-1-A');fetch('/pressed?n=1-1-A')")
-            + CARD.format(n="1-1-B", b="Stop", js="")
-            + CARD.format(n="1-1-C", b="Launch", js="window.pressed=(window.pressed||[]).concat('1-1-C');fetch('/pressed?n=1-1-C')")
-            + "</div></body>")
+# rows: the two shown lines of the Character cell (a running one shows "Beginner · Lv. 3 · <profile name>" and has no Launch)
+ROWS = [["1-1-A", "ab***@x.com"], ["11-1-A", "cd***@x.com"], ["21-1-A", "ef***@x.com"], ["1-1-C", "gh***@x.com"],
+        ["Galriius", "Beginner · Lv. 3 · 1-1-E"], ["1-2-A", "ij***@x.com"], ["1-2-A", "kl***@x.com"]]
+COMPUTER = """<body><h2>1</h2><div>Online</div><div>Profiles 7</div>
+<div><button id=cards>Cards</button><button id=list>List</button></div><div id=view></div><script>
+const ROWS = %s;
+const running = (r) => r[1].startsWith('Beginner');
+function cardsView() {
+  document.getElementById('view').innerHTML = ROWS.map((r) => '<div class=card><div>' + r[0] + '</div><div>' + r[1] + '</div>' + (running(r) ? '<button>Stop</button>' : '<button>Launch</button>') + '</div>').join('');
+}
+function listView() {
+  document.getElementById('view').innerHTML = '<input type=search placeholder="Find character, account, PC…"><table><tr><th>Character</th><th>Status</th><th>Action</th></tr>'
+    + ROWS.map((r, i) => '<tr data-i=' + i + '><td><div>' + r[0] + '</div><div>' + r[1] + '</div></td><td>' + (running(r) ? 'Playing' : 'Idle') + '</td><td>'
+      + (running(r) ? '' : '<button data-i=' + i + '>Launch</button>') + '</td></tr>').join('') + '</table>';
+  const box = document.querySelector('input');
+  box.addEventListener('input', () => { const q = box.value.toLowerCase();
+    document.querySelectorAll('tr[data-i]').forEach((tr) => { const r = ROWS[tr.dataset.i]; tr.style.display = (r[0] + ' ' + r[1]).toLowerCase().includes(q) ? '' : 'none'; }); });
+  document.querySelectorAll('button[data-i]').forEach((b) => { b.onclick = () => fetch('/pressed?n=' + encodeURIComponent(ROWS[b.dataset.i][0] + '#' + b.dataset.i)); });
+}
+document.getElementById('cards').onclick = cardsView;
+document.getElementById('list').onclick = listView;
+cardsView();
+</script></body>""" % json.dumps(ROWS)
 
 state = {"logged": False, "pressed": [], "ticks": [], "results": [], "given": False}
+OPS = [("k1", "1-1-A"), ("k2", "1-1-Z"), ("k3", "1-1-E"), ("k4", "1-2-A"), ("k5", "11-1-A"), ("k6", "")]
 
 
 class H(BaseHTTPRequestHandler):
@@ -39,8 +59,9 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(html.encode("utf-8"))
 
     def do_GET(self):
+        from urllib.parse import unquote
         if self.path.startswith("/pressed"):
-            state["pressed"].append(self.path.split("n=")[1]); return self.page("ok")
+            state["pressed"].append(unquote(self.path.split("n=")[1])); return self.page("ok")
         if self.path.startswith("/home"):
             state["logged"] = True
         if self.path.startswith("/c?computer=146"):
@@ -52,9 +73,9 @@ class H(BaseHTTPRequestHandler):
         assert self.headers["Authorization"] == "Bearer tok", self.headers["Authorization"]
         state["ticks"].append(body); state["results"] += body["results"]
         ops = []
-        if body["login"] and body["online"] and not state["given"]:      # 형's VCW hands out two Launches once the agent is ready
+        if body["login"] and body["online"] and not state["given"]:      # 형's VCW hands out the Launches once the agent is ready
             state["given"] = True
-            ops = [{"op": "launch", "key": "k1", "car": "P1", "profile": "1-1-A"}, {"op": "launch", "key": "k2", "car": "P2", "profile": "1-1-Z"}]
+            ops = [{"op": "launch", "key": k, "car": "P" + k, "profile": n, "label": "1-1-A"} for k, n in OPS]
         out = json.dumps({"ok": True, "ops": ops}).encode("utf-8")
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(out)
 
@@ -65,17 +86,23 @@ base = "http://127.0.0.1:%d" % srv.server_address[1]
 _sleep = time.sleep
 time.sleep = lambda s: _sleep(min(s, 0.2))                 # the site waits are for the real site (one time module for all)
 A.TICK_S = 0.3
-end = time.time() + 60
+end = time.time() + 90
 with tempfile.TemporaryDirectory() as prof:
     s = {"server": base, "url": base + "/", "pc": 1, "computer": "1", "token": "tok", "headless": True, "profile_dir": prof}
-    A.main(s, stop=lambda: len(state["results"]) >= 2 or time.time() > end)
+    A.main(s, stop=lambda: len(state["results"]) >= len(OPS) or time.time() > end)
+_sleep(0.5)
 srv.shutdown()
 
 assert state["ticks"][0]["login"] is False, state["ticks"][0]                 # reported "no login" while 형 had not logged in yet
 assert any(t["login"] and t["online"] and t["computer"] == "1" for t in state["ticks"])
-assert state["pressed"] == ["1-1-A"], state["pressed"]                         # only the named card, on computer 1
+assert state["pressed"] == ["1-1-A#0", "11-1-A#1"], state["pressed"]           # exactly the named rows: 1-1-A (not 11-1-A, 21-1-A), then 11-1-A
 r = {x["key"]: x for x in state["results"]}
-assert r["k1"]["ok"] is True and r["k1"]["car"] == "P1", r
-assert r["k2"]["ok"] is False and r["k2"]["error"] == "nocard", r             # no such card: not pressed, and VCW is told why
+assert r["k1"]["ok"] is True and r["k1"]["car"] == "Pk1", r
+assert r["k2"]["error"] == "nocard", r                                        # no such profile
+assert r["k3"]["error"] == "nolaunch", r                                      # running: its row has no Launch
+assert r["k4"]["error"] == "many", r                                          # two rows named 1-2-A: never guess
+assert r["k5"]["ok"] is True, r
+assert r["k6"]["error"] == "noname", r                                        # no Violet profile name: never pressed from the label
 assert any("Launch pressed: '1-1-A'" in line for t in state["ticks"] for line in t["log"])
-print("OK: waits for the login, opens computer 1, presses Launch on 1-1-A only, reports k1 ok and k2 nocard")
+print("OK: login wait, computer 1, List view search typed key by key, Launch only on the exact single row "
+      "(1-1-A not 11-1-A/21-1-A), nocard / nolaunch / many / noname reported")
