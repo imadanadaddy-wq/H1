@@ -1016,6 +1016,8 @@ http.createServer((req, res) => {
     if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });
     if (url.pathname === '/api/agent') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
+      // 2026-12-17: 받는 파일에 루아 토큰이 들어가서, OPEN_ACCESS여도 늘 토큰이 있어야 받아요 (예전엔 누구나 받을 수 있었음)
+      if (!luaAuthorized(req)) return new Promise((r) => setTimeout(r, 400)).then(() => send(res, 401, { error: '토큰이 필요해요' }));
       return serveAgent(req, res);
     }
     const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+|\d{4}-\d{2}-\d{2}))?$/);   // 날짜는 행동 기록 받기 (/api/logs/2026-12-17)
