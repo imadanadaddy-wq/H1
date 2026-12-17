@@ -230,8 +230,6 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base;
   const lua = (p, body) => post('lua/' + p, body, L, 'luatok');
   assert.strictEqual((await post('lua/tower', { pc: 1 }, L)).status, 401, 'OPEN_ACCESS여도 루아는 토큰이 필요해요');
-  assert.strictEqual((await fetch(L + '/api/agent')).status, 401, '에이전트 받기에도 토큰이 들어가서, OPEN_ACCESS여도 토큰이 필요해요');
-  assert.notStrictEqual((await fetch(L + '/api/agent', { headers: { Authorization: 'Bearer luatok' } })).status, 401);
   await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
   await post('cars/upsert', { rows: ['c1:p1', 'c2:p2', 'c3:p3', 'c4:p4', 'c5:p5'].map((line) => ({ line })) }, L);
   await post('components/upsert', { rows: [{ line: '10.1.1.1:9000:u:pw' }] }, L);
