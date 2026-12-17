@@ -25,7 +25,7 @@ HOME = """<body><h1>Computers</h1><h3>Your computers</h3><div class=grid>
 # rows: the two shown lines of the Character cell (a running one shows "Beginner · Lv. 3 · <profile name>" and has no Launch)
 ROWS = [["1-1-A", "ab***@x.com"], ["11-1-A", "cd***@x.com"], ["21-1-A", "ef***@x.com"], ["1-1-C", "gh***@x.com"],
         ["Galriius", "Beginner · Lv. 3 · 1-1-E"], ["1-2-A", "ij***@x.com"], ["1-2-A", "kl***@x.com"]]
-COMPUTER = """<body><h2>1</h2><div>Online</div><div>Profiles 7</div>
+COMPUTER_T = """<body><h2>1</h2><div>Online</div><div>Profiles 7</div>
 <div><button id=cards>Cards</button><button id=list>List</button></div><div id=view></div><script>
 const ROWS = %s;
 const running = (r) => r[1].startsWith('Beginner');
@@ -44,10 +44,13 @@ function listView() {
 document.getElementById('cards').onclick = cardsView;
 document.getElementById('list').onclick = listView;
 cardsView();
-</script></body>""" % json.dumps(ROWS)
+</script></body>"""
 
 state = {"logged": False, "pressed": [], "ticks": [], "results": [], "given": False}
-OPS = [("k1", "1-1-A"), ("k2", "1-1-Z"), ("k3", "1-1-E"), ("k4", "1-2-A"), ("k5", "11-1-A"), ("k6", "")]
+OPS = [("k1", "1-1-A"), ("k2", "1-1-Z"), ("k3", "1-1-E"), ("k4", "1-2-A"), ("k5", "11-1-A"), ("k6", ""), ("k7", "1-3-E")]
+# 12-17 12:48: VCW renamed a profile to 1-3-E just before handing out its Launch; the page the agent had open was older.
+# Here 1-3-E is on the page only when it is loaded after the Launches were handed out.
+RENAMED = ["1-3-E", "mn***@x.com"]
 
 
 class H(BaseHTTPRequestHandler):
@@ -65,7 +68,7 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/home"):
             state["logged"] = True
         if self.path.startswith("/c?computer=146"):
-            return self.page(COMPUTER if state["logged"] else LOGIN)
+            return self.page(COMPUTER_T % json.dumps(ROWS + ([RENAMED] if state["given"] else [])) if state["logged"] else LOGIN)
         return self.page(HOME if state["logged"] else LOGIN)
 
     def do_POST(self):
@@ -95,7 +98,7 @@ srv.shutdown()
 
 assert state["ticks"][0]["login"] is False, state["ticks"][0]                 # reported "no login" while 형 had not logged in yet
 assert any(t["login"] and t["online"] and t["computer"] == "1" for t in state["ticks"])
-assert state["pressed"] == ["1-1-A#0", "11-1-A#1"], state["pressed"]           # exactly the named rows: 1-1-A (not 11-1-A, 21-1-A), then 11-1-A
+assert state["pressed"] == ["1-1-A#0", "11-1-A#1", "1-3-E#7"], state["pressed"]  # exactly the named rows: 1-1-A (not 11-1-A, 21-1-A), 11-1-A, 1-3-E
 r = {x["key"]: x for x in state["results"]}
 assert r["k1"]["ok"] is True and r["k1"]["car"] == "Pk1", r
 assert r["k2"]["error"] == "nocard", r                                        # no such profile
@@ -103,6 +106,7 @@ assert r["k3"]["error"] == "nolaunch", r                                      # 
 assert r["k4"]["error"] == "many", r                                          # two rows named 1-2-A: never guess
 assert r["k5"]["ok"] is True, r
 assert r["k6"]["error"] == "noname", r                                        # no Violet profile name: never pressed from the label
+assert r["k7"]["ok"] is True, r                                               # not on the old page: read again once, then found
 assert any("Launch pressed: '1-1-A'" in line for t in state["ticks"] for line in t["log"])
 print("OK: login wait, computer 1, List view search typed key by key, Launch only on the exact single row "
       "(1-1-A not 11-1-A/21-1-A), nocard / nolaunch / many / noname reported")

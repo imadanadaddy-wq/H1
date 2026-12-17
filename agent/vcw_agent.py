@@ -17,7 +17,7 @@ import urllib.request
 
 import violet_web as w
 
-VER = "0.1.1"
+VER = "0.1.2"
 TOKEN = "__VCW_LUA_TOKEN__"      # the VCW download fills this in (or "token" in vcw_agent.json)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TICK_S = 2                       # ask VCW for work every 2 s
@@ -108,9 +108,13 @@ class Agent:
             elif not self.login:
                 got = "login"                         # no Violet login: nothing to press (and the page is 형's to type in)
             else:
-                if not self.at_home():                # open our computer page afresh
+                fresh = not self.at_home()
+                if fresh:                             # open our computer page afresh
                     self.read()
                 got = "login" if not self.login else "offline" if not self.online else w.search_launch(self.page, name)
+                if got == "nocard" and not fresh:     # 12-17 12:48: VCW had just renamed the profile and our page was older: read it again, once
+                    self.read()
+                    got = "login" if not self.login else "offline" if not self.online else w.search_launch(self.page, name)
         except Exception as exc:
             got = "error: " + str(exc).splitlines()[0][:100]
             self.read_at = 0                          # read the page again next time
