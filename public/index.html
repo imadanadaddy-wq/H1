@@ -403,7 +403,7 @@ html, body { margin: 0; background: #0F1318; }
     </div>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>PC</th><th>메모</th><th>TRACK</th><th>지금 달리는 CAR</th><th>타워</th><th></th></tr></thead>
+        <thead><tr><th>PC</th><th>메모</th><th>TRACK</th><th>지금 달리는 CAR</th><th>타워</th><th>에이전트</th><th></th></tr></thead>
         <tbody id="pc-rows" data-live></tbody>
       </table>
     </div>
@@ -468,7 +468,8 @@ html, body { margin: 0; background: #0F1318; }
     <div class="card dl-row"><div><b>FixPing</b><small>핑 최적화 · 공식 설치파일</small></div><a class="btn sm" href="https://fixping.com/download/FixPingSetup.exe" target="_blank" rel="noopener noreferrer">받기</a></div>
     <div class="card dl-row"><div><b>리모트티</b><small>원격 접속 · 직접 받기 · 형이 올린 파일</small></div><a class="btn sm dl-host" href="/dl/RemoteT_install.exe" download>받기</a></div>
     <div class="card dl-row"><div><b>battlement</b><small>직접 받기 · 형이 올린 파일 (battlement.exe)</small></div><a class="btn sm dl-host" href="/dl/battlement.zip" download>받기</a></div>
-    <div class="card dl-row"><div><b>에이전트 (예전 허브용)</b><small>레거시 · 받을 때 서버 토큰이 들어가요 · VCW용은 에이전트 단계에서 바뀌어요</small></div><a class="btn sm" href="/api/agent" download>받기</a></div>
+    <div class="card dl-row"><div><b>VCW 에이전트</b><small>켜기 담당 · PC 1용 (다른 PC는 PC 탭의 "에이전트 받기") · 토큰이 들어 있어요</small></div><a class="btn sm" href="/api/agent?pc=1" download>받기</a></div>
+    <div class="card dl-row"><div><b>에이전트 (예전 허브용)</b><small>레거시 · 받을 때 서버 토큰이 들어가요</small></div><a class="btn sm" href="/api/agent/hub" download>받기</a></div>
   </section>
 </div>
 
@@ -479,7 +480,7 @@ const root = document.querySelector('.gd');
 const COL = { NEW: '#6EA0FF', WAIT: '#E3A33B', SPARE: '#C9A36B', RUN: '#3FB950', HOLD: '#F0883E', FINISH: '#A371F7', 'R.FINISH': '#D2A8FF', 'KEEP GOING': '#46BFAE', OUT: '#F05252' };
 const NOTE = { NEW: '15까지 달리는 중', WAIT: '15 찍고 72시간 기다림 (TRACK마다 4개)', SPARE: 'WAIT 4자리에 못 든 15', RUN: '거래 제한 풀림 · 21까지', HOLD: '제한이 남음 (파란 창 시간)',
   FINISH: '21 + 퀘스트 3개', 'R.FINISH': '4개가 함께 퀘스트 1개', 'KEEP GOING': '36까지', OUT: '영구 격리' };
-const ui = { tab: 'main', filter: '', search: '', picked: new Set(), cpicked: new Set(), trails: new Set() };
+const ui = { tab: 'main', filter: '', search: '', picked: new Set(), cpicked: new Set(), trails: new Set(), agentLog: {} };
 
 /* ---------- 작은 도우미 ---------- */
 const $ = (id) => document.getElementById(id);
@@ -571,9 +572,16 @@ function drawMain(v) {
     const h = el('div', 'head'), name = el('div', 'row');
     name.append(no ? el('span', 'pcno', no) : el('span', 'pcno', '?'), el('h3', '', no ? 'PC ' + no : 'PC 없음'), el('span', 'sub', p && p.memo ? p.memo : ''));
     const tw = p && p.tower_at ? el('span', Date.now() - new Date(p.tower_at).getTime() < 60000 ? 'good' : 'bad', '타워 v' + (p.tower_v || '?') + ' · ' + ago(p.tower_at, Date.now())) : el('span', 'muted', '타워 연락 없음');
-    const hr = el('span', 'sub'); hr.append(tw, document.createTextNode(' · TRACK ' + ts.length + '개'));
+    const ag = (raw.agents || []).find((x) => String(x.pc) === no);
+    const hr = el('span', 'sub'); hr.append(tw, document.createTextNode(' · '), agentTag(ag), document.createTextNode(' · TRACK ' + ts.length + '개'));
     h.append(name, hr);
     card.append(h);
+    if (ag && ag.note && !ag.lost) card.append(el('p', 'warn', '에이전트: ' + (ag.note === 'login' ? 'Violet 로그인이 필요해요 (그 PC의 Firefox 창에서)' : ag.note)));
+    if (ag && ag.log && ag.log.length) {
+      const d = el('details', 'trail'); d.open = !!ui.agentLog[no]; d.ontoggle = () => { ui.agentLog[no] = d.open; };
+      d.append(el('summary', '', '에이전트 기록 (' + ag.log.length + '줄)'), ...ag.log.map((x) => el('div', '', x)));
+      card.append(d);
+    }
     // 리포의 루아와 다른 버전이 이 PC에서 돌면 "다시 올리기" (형 2026-12-17: 낮을 때만이 아니라 다르면. 워커 · 체크는 이 PC TRACK의 CAR가 24시간 안에 보낸 버전)
     const L = raw.lua || {};
     const tn = new Set(ts.map((t) => t.name)), seated = new Set(ts.flatMap((t) => t.cars).filter(Boolean));
@@ -604,7 +612,7 @@ function drawMain(v) {
     return card;
   }));
 
-  const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', gone: 'warn', eva: 'warn', lv15: 'good', launch: '', stop: 'muted', check: 'good', track: 'good', make: 'muted' };
+  const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', gone: 'warn', eva: 'warn', lv15: 'good', launch: '', stop: 'muted', check: 'good', track: 'good', make: 'muted' };
   const evs = raw.events || [];
   $('main-events').replaceChildren(...(evs.length ? evs.slice(0, 120).map((e) => { const d = el('div'); d.style.marginBottom = '4px'; d.append(el('span', 'sub', when(e.at) + ' '), el('span', EVC[e.kind] || '', e.text));
     if (e.trail && e.trail.length) {   // 워커 0.2.1: 꺼지기 전 2분 (한국 시간)
@@ -814,17 +822,27 @@ function drawComps(v) {
 }
 
 /* ---------- PC ---------- */
+// 에이전트 (형 2026-12-17: 켜기 담당): 켜기를 받을 수 있으면 초록, 연락은 되는데 로그인 · 컴퓨터가 안 되면 주황, 끊겼으면 빨강
+function agentTag(a) {
+  if (!a) return el('span', 'muted', '에이전트 없음');
+  const t = '에이전트 v' + (a.v || '?') + ' · ' + ago(a.at, Date.now());
+  if (a.lost || Date.now() - new Date(a.at).getTime() > 60000) return el('span', 'bad', t + ' · 끊김');
+  if (!a.login) return el('span', 'warn', t + ' · Violet 로그인 필요');
+  if (!a.online) return el('span', 'warn', t + ' · 컴퓨터 ' + (a.computer || '?') + ' 오프라인');
+  return el('span', 'good', t + ' · 켜기 담당' + (a.queue ? ' (' + a.queue + '개 처리 중)' : ''));
+}
 function drawPcs(v) {
   const { raw } = v;
-  if (!raw.pcs.length) return $('pc-rows').replaceChildren(emptyRow(6, 'PC가 아직 없어요'));
+  if (!raw.pcs.length) return $('pc-rows').replaceChildren(emptyRow(7, 'PC가 아직 없어요'));
   $('pc-rows').replaceChildren(...raw.pcs.map((p) => {
     const ts = raw.tracks.filter((t) => String(t.pc) === p.name).sort(trackOrder);
     const running = ts.filter((t) => v.runningNow.get(t.name)).length;
     const acts = el('span');
-    acts.append(btn('번호 바꾸기', '', () => { const n = prompt('PC ' + p.name + '의 새 번호'); if (n) act('pcs/upsert', { rows: [{ no: n, _from: p.no, memo: p.memo }] }, 'PC ' + n + '번으로 바꿨어요'); }),
+    const dl = el('a', 'btn sm', '에이전트 받기'); dl.href = '/api/agent?pc=' + encodeURIComponent(p.name); dl.setAttribute('download', '');
+    acts.append(dl, btn('번호 바꾸기', '', () => { const n = prompt('PC ' + p.name + '의 새 번호'); if (n) act('pcs/upsert', { rows: [{ no: n, _from: p.no, memo: p.memo }] }, 'PC ' + n + '번으로 바꿨어요'); }),
       btn('메모', '', () => { const m = prompt('PC ' + p.name + ' 메모', p.memo || ''); if (m != null) act('pcs/upsert', { rows: [{ no: p.no, memo: m }] }); }),
       btn('지우기', 'danger', () => { if (confirm('PC ' + p.name + '를 지울까요?')) act('pcs/delete', { names: [p.name] }, '지웠어요'); }));
-    return tr([td(el('span', 'pcno', p.name)), td(p.memo || ''), td(ts.length ? ts.map((t) => t.code).join(', ') : el('span', 'muted', '없음')), td(String(running)), td(p.tower_at ? el('span', Date.now() - new Date(p.tower_at).getTime() < 60000 ? 'good' : 'bad', 'v' + (p.tower_v || '?') + ' · ' + ago(p.tower_at, Date.now())) : el('span', 'muted', '연락 없음')), td(acts)]);
+    return tr([td(el('span', 'pcno', p.name)), td(p.memo || ''), td(ts.length ? ts.map((t) => t.code).join(', ') : el('span', 'muted', '없음')), td(String(running)), td(p.tower_at ? el('span', Date.now() - new Date(p.tower_at).getTime() < 60000 ? 'good' : 'bad', 'v' + (p.tower_v || '?') + ' · ' + ago(p.tower_at, Date.now())) : el('span', 'muted', '연락 없음')), td(agentTag((raw.agents || []).find((x) => String(x.pc) === p.name))), td(acts)]);
   }));
 }
 

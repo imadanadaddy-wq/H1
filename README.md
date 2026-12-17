@@ -29,6 +29,14 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - **형이 따로 켠 게임:** 자리에 없는 프로필이 켜져 있으면 TRACK에 넣지 않아요.
 - **최근 일:** 켜기 · 끄기 · 15 · 확인 필요 · 격리 · 만들기 · 타워 끊김을 `events`에 남기고 MAIN에 보여요 (최근 1000개 보관 · 화면엔 200개, 계정 이메일은 안 남김).
 
+## 켜기는 에이전트 (형 2026-12-17)
+- **에이전트가 켜요:** PC마다 에이전트가 Violet 웹에서 그 PC 컴퓨터의 프로필 카드 Launch를 눌러요.
+- **조건:** 에이전트가 30초 안에 연락했고, Violet 로그인이 돼 있고, 컴퓨터가 온라인일 때만이에요. 아니면 예전처럼 타워가 켜요.
+- **왜 바꿨나:** 타워의 SDK 켜기는 그 게임이 도는 PC에서만 돼요. 12-17 09:36에는 아무도 안 건드렸는데 그 연결이 끊겨 `no_computer`가 났어요.
+- **타워가 계속 하는 일:** 계정 전체로 되는 일이에요. 목록, 만들기·고치기·이름, 끄기, 그리고 설정 프로필을 바꿔 켜는 체크 켜기.
+- **답이 없을 때:** 넘긴 켜기에 답이 없으면 안 된 것으로 봐요(받고 90초, 못 받고 30초). 그 뒤는 늘 쓰던 재시도 규칙(5분마다 3번)이에요.
+- **화면과 최근 일:** PC 카드와 PC 탭에 에이전트 상태와 최근 기록 줄이 보여요. 최근 일에는 연락, 로그인 풀림, 오프라인, 끊김(2분)이 남아요.
+
 ## 화면
 - **시간은 모두 한국 시간** (형 2026-12-17): 위 시계 · 최근 일 · 24시간 막대 · 러닝 시간 · 하루 시작 · `B-월.일`. 시간표 계산과 사본 폴더 이름(`YYYY-MM-DD`)은 UTC 그대로.
 - **CAR 이름은 Violet 프로필 이름** (형 2026-12-17): 자리 이름표(1-1-A) → Violet 프로필 이름 → 서버 이름(`P<번호>`). 서버 안의 키는 `P<번호>` 그대로고, CAR 찾기는 셋 다 돼요. 최근 일에서는 이메일을 가려요.
@@ -40,6 +48,7 @@ MAIN(상태 · PC별 TRACK) · TRACK(24시간 막대, 자리 넣기, 만들기, 
 - `public/schedule.js` : 하루 TRACK 스케줄 규칙 (서버 · 화면이 같은 파일)
 - `public/index.html`, `public/dash.js` : 화면
 - `lua/` : 타워 · 워커 · 체크 루아 (토큰 칸은 비워 둠)
+- `agent/` : VCW 에이전트 (켜기 담당, Python + Playwright Firefox). 자세한 것은 `agent/README.md`, 시험은 `python agent/test_agent.py`
 - `test/vcw.test.js` : `npm test` · `test/lua-fake.js` : 루아 3개를 가짜 게임으로 `npm run test:lua`
 
 ## 데이터
@@ -64,10 +73,12 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
   - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate · norelaunch)을 받아요. 같은 key는 한 번만 (다시 할 땐 새 key). 만들기 · rename은 타워 0.3.0부터, norelaunch(VCW CAR 프로필의 Violet 자동 다시 켜기 끄기, 켜져 있어도)는 0.3.1부터. 이미 꺼진 게임 끄기(not_running)는 된 것으로
   - `POST /api/lua/worker` : 워커가 레벨 · 맵 · 메소를 보내고 `run` / `stop`을 받아요 (차례 끝 · 15 · 허가 대기 · 확인 필요 · OUT이면 stop, 로그인 파란 창 글은 `box`로)
   - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR / BOX(로그인 파란 창 글)
-- `GET /api/agent` : 예전 허브용 에이전트 (레거시, 에이전트 단계에서 VCW용으로 바뀌어요)
+- `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
+- `GET /api/agent?pc=N` : VCW 에이전트 zip. 루아 토큰과 PC 번호가 들어 있어요. 형 결정으로 받을 때 토큰을 묻지 않아요
+- `GET /api/agent/hub` : 예전 허브용 에이전트 (레거시)
 
 ## 환경 변수
-`PORT`, `DATA_DIR`, `API_TOKEN`, `OPEN_ACCESS`(1이면 토큰 없이), `LUA_TOKEN`(루아용, 없으면 `HUB_LUA_TOKEN`), `HUB_LUA_TOKEN`(레거시 에이전트 받기용). 시험용: `VCW_RETRY_MS`(켜기 재시도 간격, 기본 5분), `VCW_OK_RUN_MS`(잘 켜진 걸로 보는 시간, 기본 10분), `VCW_OP_RETRY_MS`(끄기 · 맞추기 다시 보내기 첫 간격, 기본 1분), `VCW_GONE_WAIT_MS`(스스로 꺼진 뒤 다시 켜기까지, 기본 1분 30초), `VCW_LOG_FLUSH_MS`(행동 기록을 파일에 붙이는 간격, 기본 3초).
+`PORT`, `DATA_DIR`, `API_TOKEN`, `OPEN_ACCESS`(1이면 토큰 없이), `LUA_TOKEN`(루아용, 없으면 `HUB_LUA_TOKEN`), `HUB_LUA_TOKEN`(레거시 에이전트 받기용). 시험용: `VCW_RETRY_MS`(켜기 재시도 간격, 기본 5분), `VCW_OK_RUN_MS`(잘 켜진 걸로 보는 시간, 기본 10분), `VCW_OP_RETRY_MS`(끄기 · 맞추기 다시 보내기 첫 간격, 기본 1분), `VCW_GONE_WAIT_MS`(스스로 꺼진 뒤 다시 켜기까지, 기본 1분 30초), `VCW_LOG_FLUSH_MS`(행동 기록을 파일에 붙이는 간격, 기본 3초), `VCW_AGENT_OK_MS`(에이전트가 살아 있다고 보는 시간, 기본 30초), `VCW_AGENT_ANSWER_MS`(받은 켜기에 답을 기다리는 시간, 기본 90초).
 
 ## 로컬 실행
 ```bash

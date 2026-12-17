@@ -504,6 +504,12 @@ const RETRY_MS = Number(process.env.VCW_RETRY_MS) || 5 * 60 * 1000, OK_RUN_MS = 
 const OP_RETRY_MS = Number(process.env.VCW_OP_RETRY_MS) || 60 * 1000;
 // 켜져 있던 게임이 VCW가 끄지 않았는데 꺼지면 1분 30초 쉬었다 다시 켜요 (형 2026-12-17: "그게 내 인계 한계")
 const GONE_WAIT_MS = Number(process.env.VCW_GONE_WAIT_MS) || 90 * 1000;
+// 에이전트 (형 2026-12-17): 켜기는 PC마다 에이전트가 Violet 웹에서 Launch를 눌러요. 타워의 SDK 켜기는 그 게임이 도는 PC에서만 되고,
+// 그 연결이 끊기면 no_computer (12-17 09:36, 아무도 안 건드렸는데). 에이전트가 살아 있고 Violet 로그인 · 컴퓨터 온라인이면 켜기는 에이전트로,
+// 아니면 예전처럼 타워로. 끄기 · 목록 · 만들기 · 고치기는 계정 전체로 되니까 그대로 타워. 체크 켜기는 설정 프로필을 바꿔 켜야 해서 타워
+const AGENT_OK_MS = Number(process.env.VCW_AGENT_OK_MS) || 30 * 1000, AGENT_ANSWER_MS = Number(process.env.VCW_AGENT_ANSWER_MS) || 90 * 1000;
+const agents = new Map(), agentQ = new Map();   // PC 번호 → 에이전트 상태 / 아직 결과가 안 온 켜기
+const agentReady = (pc, now) => { const a = agents.get(pc); return !!(a && now - a.at < AGENT_OK_MS && a.login && a.online); };
 const secs = (t) => { const s = Math.round(t / 1000), m = Math.floor(s / 60); return ((m ? m + '분 ' : '') + (s % 60 ? (s % 60) + '초' : '')).trim() || '0초'; };
 function opSend(c, slot, base, now) {
   const o = c[slot];
@@ -536,6 +542,43 @@ function runnersOf(tracks, now) {
   const out = new Map();
   tracks.forEach((t) => { const cur = S.current(sched, t.name, now); if (cur && cur.car) out.set(t.name, cur); });
   return out;
+}
+// 에이전트에게 넘긴 켜기가 답이 없으면(받고 90초 · 못 받고 30초) 안 된 것으로: 다음 켜기는 늘 쓰던 재시도 규칙대로
+function agentSweep(pc, now) {
+  const keep = [];
+  for (const x of agentQ.get(pc) || []) {
+    const late = x.given_at ? now - x.given_at > AGENT_ANSWER_MS : now - x.at > AGENT_OK_MS && !agentReady(pc, now);
+    if (late) towerResult({ op: 'launch', key: x.op.key, car: x.op.car, ok: false, error: x.given_at ? '에이전트 답 없음' : '에이전트 연락 없음' }, now);
+    else keep.push(x);
+  }
+  agentQ.set(pc, keep);
+}
+function agentTick(b, now = Date.now()) {
+  const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요');
+  if (!find('pcs', String(pc))) return { ok: true, ops: [], note: 'VCW에 PC ' + pc + '번이 없어요 (PC 탭에서 넣어 주세요)' };
+  const prev = agents.get(pc);
+  const a = { at: now, v: str(b.v, 12), login: !!b.login, online: !!b.online, computer: str(b.computer, 40), note: str(b.note, 160),
+    log: [...(prev ? prev.log : []), ...arr(b.log).slice(-40).map((x) => str(x, 200))].slice(-40) };
+  const tag = 'PC ' + pc + ' 에이전트';
+  if (!prev || prev.lost) ev('agent', tag + ' 연락' + (prev ? ' (다시)' : '') + ' · v' + a.v, now);
+  else {
+    if (prev.login && !a.login) ev('agent', tag + ': Violet 로그인 풀림 → 켜기는 타워로 (Firefox 창에서 다시 로그인)', now);
+    if (!prev.login && a.login) ev('agent', tag + ': Violet 로그인 됨', now);
+    if (a.login && prev.login && prev.online !== a.online) ev('agent', tag + ': Violet 컴퓨터 ' + a.computer + (a.online ? ' 온라인' : ' 오프라인 → 켜기는 타워로'), now);
+  }
+  agents.set(pc, a);
+  const q = agentQ.get(pc) || [];
+  for (const r of arr(b.results)) {
+    const key = str(r.key, 300), i = q.findIndex((x) => x.op.key === key);
+    if (i >= 0) q.splice(i, 1);
+    towerResult({ op: 'launch', key, car: str(r.car, 200), ok: !!r.ok, error: r.ok ? null : '에이전트: ' + str(r.error, 80) }, now);
+  }
+  agentQ.set(pc, q);
+  agentSweep(pc, now);
+  const give = agentReady(pc, now) ? agentQ.get(pc).filter((x) => !x.given_at) : [];
+  give.forEach((x) => { x.given_at = now; });
+  if (arr(b.results).length) save('cars');
+  return { ok: true, ops: give.map((x) => x.op) };
 }
 function towerResult(r, now) {
   const c = r && r.car ? find('cars', str(r.car, 200)) : null;
@@ -578,6 +621,7 @@ function towerTick(b, now = Date.now()) {
   if (p.tower_lost) { ev('tower', 'PC ' + pc + ' 타워 다시 연락 (' + Math.round((now - ms(p.tower_at)) / 60000) + '분 끊겼음)', now); delete p.tower_lost; }
   p.tower_at = iso(now); p.tower_v = str(b.v, 12);
   arr(b.results).forEach((r) => towerResult(r, now));
+  agentSweep(pc, now);
   for (const s of arr(b.sessions)) { const c = carByVid(s.profile_id); if (c) seen(c, { ...s, stage: s.in_game ? 'field' : 'login' }, now); }
   const ops = [];
   if (!b.listed) { save('cars'); save('pcs'); return { ok: true, ops, note: 'Violet 프로필 목록을 기다려요' }; }
@@ -685,9 +729,11 @@ function towerTick(b, now = Date.now()) {
         else {
           T.n++; T.total = (T.total || 0) + 1; T.last_at = iso(now);
           const key = 'launch|' + shift + '|' + T.since + '|' + T.total;   // 타워는 같은 key를 한 번만 하니까, 켤 때마다 새 key
-          c.launch = { key, at: iso(now), pc, track: t.name, n: T.n };
-          ops.push({ op: 'launch', key, car: cur.car, label: labelOf(c) || code(t) + '-' + cur.seat, profile_id: c.violet_id });
-          ev('launch', who(c) + ' 켜기' + (T.n > 1 ? ' (다시 ' + T.n + '/' + MAX_TRIES + ')' : '') + ' · ' + code(t) + '-' + cur.seat + ' 차례', now);
+          const byAgent = agentReady(pc, now);
+          c.launch = { key, at: iso(now), pc, track: t.name, n: T.n, ...(byAgent ? { by: 'agent' } : {}) };
+          const op = { op: 'launch', key, car: cur.car, label: labelOf(c) || code(t) + '-' + cur.seat, profile_id: c.violet_id, profile: prof.name };
+          if (byAgent) { if (!agentQ.has(pc)) agentQ.set(pc, []); agentQ.get(pc).push({ op, at: now }); } else ops.push(op);
+          ev('launch', who(c) + ' 켜기' + (T.n > 1 ? ' (다시 ' + T.n + '/' + MAX_TRIES + ')' : '') + ' · ' + code(t) + '-' + cur.seat + ' 차례' + (byAgent ? ' · 에이전트' : ''), now);
         }
       }
     }
@@ -854,6 +900,7 @@ function view() {
     faults: db.faults.slice(0, 300),
     events: db.events.slice(0, 200),
     schedule: sched,
+    agents: [...agents].map(([pc, a]) => ({ pc, at: iso(a.at), v: a.v, login: a.login, online: a.online, computer: a.computer, note: a.note, lost: !!a.lost, ready: agentReady(pc, now), queue: (agentQ.get(pc) || []).length, log: a.log.slice(-20) })),
     lua: LUA_LATEST, backups: backups(), logs: { rec: settings.rec !== false, days: logDaysCached() }, violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
     creates: { hour: (settings.creates || []).filter((t) => now - t < HOUR).length, cap: CREATE_CAP, next_at: (settings.creates || []).length ? iso(Math.min(...settings.creates) + HOUR) : null },
   };
@@ -948,6 +995,11 @@ async function api(req, res, col, action) {
     if (!LUA[action] || req.method !== 'POST') return send(res, 404, { error: 'unknown api' });
     return send(res, 200, LUA[action](await readJson(req)));
   }
+  if (col === 'agent') {   // 에이전트 연락: 루아와 같은 토큰 (OPEN_ACCESS와 상관없이)
+    if (!luaAuthorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '토큰이 맞지 않아요' }); }
+    if (action !== 'tick' || req.method !== 'POST') return send(res, 404, { error: 'unknown api' });
+    return send(res, 200, agentTick(await readJson(req)));
+  }
   if (!authorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') return sendGz(req, res, view());
@@ -960,7 +1012,26 @@ async function api(req, res, col, action) {
   return send(res, 200, fn(await readJson(req)));
 }
 
-// 에이전트 받기 (허브 시절 그대로, 4단계에서 VCW용으로 바꿔요): 토큰 자리 __HUB_LUA_TOKEN__에 서버 변수 값을 끼워 보내요
+// VCW 에이전트 받기 (형 2026-12-17: 켜기는 에이전트로, 받을 때 토큰을 묻지 않게 열어 둠): 리포 agent/ 파일에 루아 토큰과 PC 번호를 넣어 zip으로
+const AGENT_DIR = path.join(__dirname, 'agent'), AGENT_FILES = ['vcw_agent.py', 'violet_web.py', 'start_agent.cmd', 'README.md'];
+function serveVcwAgent(req, res, url) {
+  if (!LUA_TOKEN) return send(res, 503, { error: '서버에 루아 토큰(LUA_TOKEN)이 없어요' });
+  const pc = int(url.searchParams.get('pc'), 1, 9999, 1);
+  let buf;
+  try {
+    const zip = new AdmZip();
+    for (const f of AGENT_FILES) {
+      let b = fs.readFileSync(path.join(AGENT_DIR, f));
+      if (f === 'vcw_agent.py') b = Buffer.from(b.toString('utf8').split('__VCW_LUA_TOKEN__').join(LUA_TOKEN), 'utf8');
+      zip.addFile('vcw-agent/' + f, b);
+    }
+    zip.addFile('vcw-agent/vcw_agent.json', Buffer.from(JSON.stringify({ pc }, null, 1) + '\n', 'utf8'));
+    buf = zip.toBuffer();
+  } catch (e) { return fail(res, e); }
+  res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="vcw-agent-pc' + pc + '.zip"', 'Cache-Control': 'no-store' });
+  res.end(buf);
+}
+// 예전 허브용 에이전트 받기 (레거시, /api/agent/hub): 토큰 자리 __HUB_LUA_TOKEN__에 서버 변수 값을 끼워 보내요
 const AGENT_BASE = path.join(__dirname, 'agent-dist', 'agent.base.zip');
 function serveAgent(req, res) {
   const tok = process.env.HUB_LUA_TOKEN || '';
@@ -1008,15 +1079,17 @@ setInterval(() => backupDaily(), 3600 * 1000).unref();
 logHousekeep();
 setInterval(() => logHousekeep(), 3600 * 1000).unref();
 // 타워가 2분 넘게 연락이 없으면 최근 일에 한 번 남겨요 (다시 오면 "다시 연락")
+// 에이전트도 2분 넘게 연락이 없으면 한 번 (다시 오면 "연락 (다시)")
+setInterval(() => { const now = Date.now(); for (const [pc, a] of agents) if (!a.lost && now - a.at > 120000) { a.lost = true; ev('agent', 'PC ' + pc + ' 에이전트 연락 끊김 → 켜기는 타워로 (마지막 ' + kst(a.at).toISOString().slice(11, 16) + ')', now); } }, 60000).unref();
 setInterval(() => { const now = Date.now(); for (const p of db.pcs) if (p.tower_at && !p.tower_lost && now - ms(p.tower_at) > 120000) { p.tower_lost = true; ev('tower', 'PC ' + p.no + ' 타워 연락 끊김 (마지막 ' + kst(p.tower_at).toISOString().slice(11, 16) + ')', now); save('pcs'); } }, 60000).unref();
 http.createServer((req, res) => {
   try {
     let url;
     try { url = new URL(req.url, 'http://localhost'); } catch { return send(res, 400, 'bad request', 'text/plain'); }
     if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });
-    if (url.pathname === '/api/agent') {
+    if (url.pathname === '/api/agent' || url.pathname === '/api/agent/hub') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
-      return serveAgent(req, res);
+      return url.pathname === '/api/agent' ? serveVcwAgent(req, res, url) : serveAgent(req, res);
     }
     const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+|\d{4}-\d{2}-\d{2}))?$/);   // 날짜는 행동 기록 받기 (/api/logs/2026-12-17)
     if (m) return api(req, res, m[1], m[2]).catch((e) => fail(res, e));

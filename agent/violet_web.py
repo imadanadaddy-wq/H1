@@ -1,0 +1,166 @@
+"""violet_web.py - the Violet web panel (game.violet.cx) as the VCW agent uses it: the computer list and the Launch button of a
+named profile card. Taken from the V1 agent (CW agent/violet_read.py, 2026-12-13), which pressed Launch on the real site.
+It only clicks the computer's Open link and the Launch button of a named card. It never types and never touches logins.
+"""
+import re
+import time
+
+# The site is English by default and can be switched to Korean: every word we look for is listed in both.
+SLOTS_EN = re.compile(r"(\d+)\s+of\s+(\d+)\s+session slots", re.I)
+SLOTS_KO = re.compile(r"세션 슬롯\s*(\d+)개\s*중\s*(\d+)개")
+OPEN = ["Open", "열기"]
+LAUNCH = ["Launch", "실행"]
+ONLINE, OFFLINE = ["Online", "온라인"], ["Offline", "오프라인"]
+LAST_SEEN = ("Last seen", "마지막 접속")
+BAN_START = ("Reported suspension", "보고된 정지")
+BAN_END = ("Reported:", "보고 시각")
+HOME_MARKS = ["Your computers", "Running now", "Your games", "My computers", "My Computers", "내 컴퓨터"]
+ACTION_WORDS = {"Launch", "실행", "Edit", "수정", "Delete", "삭제"}
+
+
+# Find the "card" of every button/link whose text is one of `labels`: climb to the biggest ancestor that still contains
+# exactly one such button. Text-based on purpose: layouts may differ per computer, the words do not.
+# Also returns the card's link to a computer page (…/?computer=ID) when it has one.
+JS_CARDS = """(labels) => {
+  const sel = 'button, a, [role=button]';
+  // a profile card holds one masked e-mail: never climb into a parent that holds two (running neighbours show no Launch)
+  const mails = (x) => ((x.innerText || '').match(/[^\\s]*\\*{2,}@[^\\s]*/g) || []).length;
+  // a link wrapping a button counts once: only the innermost element carrying the label is a "button"
+  const isBtn = (x) => labels.includes((x.innerText || '').trim()) && ![...x.querySelectorAll(sel)].some((y) => labels.includes((y.innerText || '').trim()));
+  return [...document.querySelectorAll(sel)].filter(isBtn).map((b) => {
+    let el = b;
+    while (el.parentElement && [...el.parentElement.querySelectorAll(sel)].filter(isBtn).length === 1 && mails(el.parentElement) <= 1) el = el.parentElement;
+    const a = b.closest('a[href*="computer="]') || el.querySelector('a[href*="computer="]');
+    return { text: el.innerText, href: a ? a.href : '' };
+  });
+}"""
+JS_HAS_COMPUTER_LINK = "() => document.querySelectorAll('a[href*=\"computer=\"]').length"
+
+
+def goto(page, url, tries=4):
+    """page.goto that survives 'NS_BINDING_ABORTED': the site redirects/loads by itself right after login and aborts our navigation."""
+    for i in range(tries):
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            return
+        except Exception as exc:
+            if i == tries - 1 or not any(w in str(exc) for w in ("ABORTED", "detached", "interrupted", "Timeout")):
+                raise
+            time.sleep(2 + 2 * i)
+
+
+def lines(text):
+    return [l.strip() for l in (text or "").splitlines() if l.strip()]
+
+
+def parse_computer(text):
+    ls = lines(text)
+    name = ls[0] if ls else ""
+    online = any(l in ONLINE for l in ls) and not any(l in OFFLINE for l in ls)
+    last = next((l for l in ls if l.startswith(LAST_SEEN)), "")
+    return {"name": name, "online": online, "lastSeen": last}
+
+
+def read_computers(page):
+    out = []
+    for c in page.evaluate(JS_CARDS, OPEN):
+        item = parse_computer(c["text"]); item["href"] = c["href"]
+        out.append(item)
+    return out
+
+def logged_in(page):
+    try:
+        if page.evaluate(JS_HAS_COMPUTER_LINK) > 0:
+            return True
+        body = page.inner_text("body")
+        return any(mark in body for mark in HOME_MARKS)
+    except Exception:
+        return False
+
+
+def seen(page):
+    """What the page shows right now, short: its address and its first words (to tell a login page from an empty or error page)."""
+    try:
+        words = " ".join((page.inner_text("body") or "").split())[:80]
+    except Exception as exc:
+        words = "(못 읽음: " + str(exc).splitlines()[0][:60] + ")"
+    try:
+        url = page.url.split("?")[0][:80]
+    except Exception:
+        url = "?"
+    return f"{url} · {words or '(빈 화면)'}"
+
+
+ALWAYS_VISIBLE = """(() => {
+  try {
+    Object.defineProperty(document, 'hidden', { get: () => false });
+    Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+    document.addEventListener('visibilitychange', (e) => e.stopImmediatePropagation(), true);
+  } catch (e) {}
+})()"""
+
+def open_computer(page, base, comp, index):
+    if comp.get("href"):
+        goto(page, comp["href"])
+    else:
+        goto(page, base); time.sleep(2)
+        # a DOM click, not Playwright's mouse click: a minimized window draws nothing, so the mouse click waits forever for the page to "settle"
+        page.locator(", ".join(f"button:text-is('{w}'), a:text-is('{w}')" for w in OPEN)).nth(index).evaluate("e => e.click()")
+    # the profile cards are there: a Launch button, or a card's masked e-mail (when every RACER on the page runs, none shows Launch)
+    page.wait_for_function("""(labels) => [...document.querySelectorAll('button, a, [role=button]')].some((x) => labels.includes((x.innerText || '').trim()))
+                              || /\\*{2,}@/.test(document.body.innerText || '')""", arg=LAUNCH, timeout=25000)
+    settle(page)
+    time.sleep(1)
+
+
+LAUNCH_GAP_S = 0.3   # between two Launch presses on one computer page (형 2026-12-12: 파바박, was 1.5)
+JS_CLICK_LAUNCH = """([labels, name, press]) => {
+  // the Launch button on the card of profile `name` (its first line, or the line before its e-mail). press=false only looks.
+  // Returns "pressed" | "disabled" | "nocard".
+  // 형 (2026-12-12, 600+ cards): the page is indexed ONCE (name -> button) and kept on window; a press looks its card up there instead of
+  // walking every card again. The index is built again when a looked-up button is gone, or when a name is missing and the index is
+  // older than 1 s (one rebuild covers a whole batch of presses or checks).
+  const sel = 'button, a, [role=button]';
+  // a profile card holds one masked e-mail: never climb into a parent that holds two (running neighbours show no Launch)
+  const mails = (x) => ((x.innerText || '').match(/[^\\s]*\\*{2,}@[^\\s]*/g) || []).length;
+  const isBtn = (x) => labels.includes((x.innerText || '').trim()) && ![...x.querySelectorAll(sel)].some((y) => labels.includes((y.innerText || '').trim()));
+  const build = () => {
+    const idx = new Map();
+    for (const b of [...document.querySelectorAll(sel)].filter(isBtn)) {
+      let el = b;
+      while (el.parentElement && [...el.parentElement.querySelectorAll(sel)].filter(isBtn).length === 1 && mails(el.parentElement) <= 1) el = el.parentElement;
+      const ls = (el.innerText || '').split('\\n').map((x) => x.trim()).filter(Boolean), ix = ls.findIndex((x) => /\\*{2,}@/.test(x));
+      for (const n of [ls[0], ix > 0 ? ls[ix - 1] : null]) if (n && !idx.has(n)) idx.set(n, b);
+    }
+    window.__hvIdx = idx; window.__hvAt = Date.now(); window.__hvUrl = location.href;
+    return idx;
+  };
+  const live = (b) => b && b.isConnected && labels.includes((b.innerText || '').trim());
+  let idx = window.__hvIdx && window.__hvUrl === location.href ? window.__hvIdx : build();
+  let b = idx.get(name);
+  if ((b && !live(b)) || (!b && Date.now() - (window.__hvAt || 0) > 1000)) { idx = build(); b = idx.get(name); }
+  if (!live(b)) return 'nocard';
+  if (b.disabled || b.getAttribute('aria-disabled') === 'true') return 'disabled';
+  if (!press) return 'pressed';
+  // the whole pointer sequence, not only click(): some buttons start on pointerdown/mousedown and ignore a bare click
+  b.scrollIntoView({block: 'center'});
+  const r = b.getBoundingClientRect(), at = {bubbles: true, cancelable: true, view: window, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, button: 0};
+  for (const t of ['pointerover', 'pointerenter', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup'])
+    b.dispatchEvent(t.startsWith('pointer') ? new PointerEvent(t, {...at, pointerId: 1, pointerType: 'mouse', isPrimary: true}) : new MouseEvent(t, at));
+  b.click();
+  return 'pressed';
+}"""
+JS_FORGET_INDEX = "() => { window.__hvIdx = null; }"   # before each batch of presses / checks: index the page as it is now
+
+def same_pc(name, pc):
+    """Violet computer name "07" is LEAGUE 7."""
+    name, pc = str(name or "").strip(), str(pc).strip()
+    return name == pc or (name.isdigit() and pc.isdigit() and int(name) == int(pc))
+
+
+def settle(page):
+    try:
+        page.wait_for_load_state("networkidle", timeout=15000)
+    except Exception:
+        pass
+    time.sleep(1)

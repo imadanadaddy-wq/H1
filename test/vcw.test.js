@@ -581,6 +581,86 @@ test('스스로 꺼지면 기다렸다(형: 1분 30초) 다시 켜요', async ()
   assert.ok(l2 && l2.car === l.car && l2.key !== l.key, '기다린 뒤 새 key로 다시 켜요');
 });
 
+test('에이전트 (형 2026-12-17): 살아 있고 로그인 · 온라인이면 켜기는 에이전트로, 아니면 타워로, 답이 없으면 안 된 것, 받기 zip에 토큰 · PC 번호', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_RETRY_MS: '200', VCW_AGENT_OK_MS: '500', VCW_AGENT_ANSWER_MS: '300' })).base;
+  const lua = (p, body) => post('lua/' + p, body, L, 'luatok');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
+  const settings = [{ id: 1, name: 'VCW 육성' }];
+  let profiles = [{ id: 900, name: 'tower', running: true, current: true, game: 'classic' }, ...[501, 502, 503, 504].map((id) => ({ id, name: 'g' + id + '***@x.com', game: 'classic', proxy_id: 0, settings_profile_id: 0 }))];
+  const proxies = [{ id: 82, ip: '80.0.0.2', port: 8000, managed: false }];
+  const tick = async () => (await lua('tower', { pc: 1, v: '0.3.1', listed: true, settings, proxies, profiles })).body;
+  const agent = async (body) => (await lua('../agent/tick', { pc: 1, v: '0.1.0', computer: '1', login: true, online: true, ...body }));
+  await tick();
+  await post('racer/import', { what: 'profiles' }, L); await post('racer/import', { what: 'proxies' }, L);
+  await post('auto/set', { pc: 1, max: 1 }, L);
+  await tick();
+  const t = (await all(L)).tracks[0];
+  const m = new Map(t.cars.map((n, i) => [Number(n.slice(1)), '1-1-' + 'ABCD'[i]]));
+  profiles = profiles.map((p) => (m.has(p.id) ? { ...p, name: m.get(p.id), proxy_id: 82, settings_profile_id: 1 } : p));
+
+  assert.strictEqual((await post('agent/tick', { pc: 1 }, L)).status, 401, '에이전트 연락도 루아 토큰이 필요해요 (OPEN_ACCESS여도)');
+  assert.match((await agent({ pc: 9 })).body.note, /PC 9번이 없어요/);
+  assert.deepStrictEqual((await agent({})).body.ops, []);
+  let v = await all(L);
+  assert.ok(v.events.some((e) => e.kind === 'agent' && /PC 1 에이전트 연락 · v0\.1\.0/.test(e.text)));
+  assert.ok(v.agents[0].ready && v.agents[0].computer === '1');
+
+  // 1) 에이전트가 살아 있으면 타워는 켜기를 안 받고, 에이전트가 프로필 이름으로 받아요
+  assert.ok(!(await tick()).ops.some((o) => o.op === 'launch'), '켜기는 타워로 안 가요');
+  v = await all(L);
+  const runner = v.cars.find((c) => c.launch && c.launch.by === 'agent');
+  assert.ok(runner, '에이전트가 켜는 CAR');
+  assert.ok(v.events.some((e) => e.kind === 'launch' && / · 에이전트$/.test(e.text)));
+  const got = (await agent({})).body.ops;
+  assert.strictEqual(got.length, 1);
+  assert.strictEqual(got[0].car, runner.name);
+  assert.strictEqual(got[0].profile, m.get(Number(runner.name.slice(1))), 'Violet 프로필 이름 (카드 이름)');
+  assert.deepStrictEqual((await agent({})).body.ops, [], '한 번 준 켜기는 다시 안 줘요');
+  await agent({ results: [{ key: got[0].key, car: got[0].car, ok: true }] });
+  assert.strictEqual(car(await all(L), runner.name).launch.ok, true);
+
+  // 2) Violet 로그인이 풀리면 최근 일에 남기고, 다음 켜기는 타워로
+  await agent({ login: false });
+  assert.ok((await all(L)).events.some((e) => e.kind === 'agent' && /로그인 풀림/.test(e.text)));
+  await wait(250);
+  assert.ok((await tick()).ops.some((o) => o.op === 'launch' && o.car === runner.name), '로그인이 없으면 타워가 켜요');
+
+  // 3) 못 누르면 안 된 것 (이유가 최근 일에), 4) 받고 답이 없으면 안 된 것
+  await post('cars/retry', { names: [runner.name], what: 'launch' }, L);
+  await agent({});
+  await tick();
+  const g2 = (await agent({})).body.ops[0];
+  assert.ok(g2);
+  await agent({ results: [{ key: g2.key, car: g2.car, ok: false, error: 'nocard' }] });
+  v = await all(L);
+  assert.strictEqual(car(v, runner.name).launch.error, '에이전트: nocard');
+  assert.ok(v.events.some((e) => e.kind === 'bad' && /켜기 안 됨: 에이전트: nocard/.test(e.text)));
+  await wait(250);
+  await agent({});
+  await tick();
+  const g3 = (await agent({})).body.ops[0];
+  assert.ok(g3 && g3.key !== g2.key, '새 key');
+  await wait(350);
+  await agent({});
+  assert.strictEqual(car(await all(L), runner.name).launch.error, '에이전트 답 없음');
+
+  // 5) 연락이 끊기면(30초, 시험은 0.5초) 타워로
+  await wait(600);
+  await tick();
+  assert.ok(!(await all(L)).agents[0].ready);
+
+  // 받기: zip 안 vcw_agent.py에 루아 토큰, vcw_agent.json에 PC 번호 (형: 받을 때 묻지 않게, 토큰 없이 받음)
+  const r = await fetch(L + '/api/agent?pc=3');
+  assert.strictEqual(r.status, 200);
+  const AdmZip = require('adm-zip');
+  const zip = new AdmZip(Buffer.from(await r.arrayBuffer()));
+  assert.deepStrictEqual(JSON.parse(zip.readAsText('vcw-agent/vcw_agent.json')), { pc: 3 });
+  const py = zip.readAsText('vcw-agent/vcw_agent.py');
+  assert.ok(py.includes('TOKEN = "luatok"') && !py.includes('__VCW_LUA_TOKEN__'));
+  assert.ok(zip.getEntry('vcw-agent/violet_web.py') && zip.getEntry('vcw-agent/start_agent.cmd'));
+});
+
 test('행동 기록 (워커 0.2.1): 날짜 파일에 쌓고, 회피 동작은 최근 일, 꺼지면 2분을 붙이고, 내려받기 · 끄기', async () => {
   const { base: L, dir } = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_OK_RUN_MS: '100', VCW_LOG_FLUSH_MS: '100' });
   const lua = (p, body) => post('lua/' + p, body, L, 'luatok');

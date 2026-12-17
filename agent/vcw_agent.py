@@ -1,0 +1,205 @@
+"""vcw_agent.py - VCW agent: presses Launch on the Violet web (game.violet.cx) for this PC's Violet computer when VCW asks.
+
+Why (형 2026-12-17): the tower Lua launches with core.game_profiles.launch, which only works on the computer its own game runs on,
+and on 12-17 09:36 Violet lost that link ("no_computer") while nobody had touched the tower or Violet. The web panel launches on
+the computer you pick, so this agent does the launching. The tower keeps the account-wide jobs (list, create, edit, close).
+
+What it clicks: the computer's Open link and the Launch button of the profile card VCW names. Nothing else, and it never types.
+Login: YOU log in to Violet once in the Firefox window it opens; the login stays in ./firefox-profile. No passwords here.
+Settings: vcw_agent.json next to this file, e.g. {"pc": 1}. Optional: "computer" (Violet computer name, default the PC number),
+"server", "token", "headless". Run: python vcw_agent.py
+"""
+import json
+import os
+import sys
+import time
+import urllib.request
+
+import violet_web as w
+
+VER = "0.1.0"
+TOKEN = "__VCW_LUA_TOKEN__"      # the VCW download fills this in (or "token" in vcw_agent.json)
+HERE = os.path.dirname(os.path.abspath(__file__))
+TICK_S = 2                       # ask VCW for work every 2 s
+READ_S = 60                      # look at the computer list again every 60 s
+HOME_S = 90                      # Launch is pressed right on the computer page if we read it less than 90 s ago
+LOG = []                         # lines since the last report (VCW shows them on the PC card)
+
+
+def say(msg):
+    line = time.strftime("%H:%M:%S ") + str(msg)
+    try:
+        print(line, flush=True)
+    except Exception:
+        pass
+    LOG.append(line[:200])
+    del LOG[:-40]
+
+
+def settings():
+    path = os.path.join(HERE, "vcw_agent.json")
+    s = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            s = json.load(f)
+    s.setdefault("server", "https://vcw.up.railway.app")
+    s.setdefault("url", "https://game.violet.cx")
+    s.setdefault("pc", 1)
+    s.setdefault("computer", str(s["pc"]))
+    tok = s.get("token") or (TOKEN if not TOKEN.startswith("__") else "") or os.environ.get("VCW_TOKEN", "")
+    s["token"] = tok
+    return s
+
+
+def call(s, body):
+    req = urllib.request.Request(s["server"].rstrip("/") + "/api/agent/tick", data=json.dumps(body).encode("utf-8"),
+                                 headers={"Content-Type": "application/json", "Authorization": "Bearer " + s["token"]})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+class Agent:
+    def __init__(self, s, page):
+        self.s, self.page = s, page
+        self.login, self.online, self.read_at, self.home = False, False, 0.0, None   # home: our computer page's url when last read
+        self.results, self.note = [], ""
+
+    def read(self):
+        """Home page -> our computer (online?) -> open it and stay there, so a Launch can be pressed at once."""
+        p, base = self.page, self.s["url"]
+        self.read_at, self.home = time.time(), None
+        w.goto(p, base); w.settle(p); time.sleep(1)
+        comps = w.read_computers(p)
+        if not comps and not w.logged_in(p):
+            if self.login:
+                say("Violet login is gone. Log in again in the Firefox window. Page: " + w.seen(p))
+            self.login, self.online, self.note = False, False, "login"
+            return
+        self.login = True
+        i = next((k for k, c in enumerate(comps) if w.same_pc(c["name"], self.s["computer"])), None)
+        if i is None:
+            self.online, self.note = False, "no computer named '%s' (have: %s)" % (self.s["computer"], ", ".join(c["name"] for c in comps)[:120])
+            say(self.note)
+            return
+        was, self.online = self.online, bool(comps[i]["online"])
+        self.note = "" if self.online else "computer '%s' is offline" % self.s["computer"]
+        if was != self.online:
+            say(("computer '%s' online" % self.s["computer"]) if self.online else self.note)
+        if self.online:
+            w.open_computer(p, base, comps[i], i)
+            self.home = p.url
+
+    def at_home(self):
+        try:
+            return bool(self.home and self.online and time.time() - self.read_at < HOME_S and self.page.url == self.home)
+        except Exception:
+            return False
+
+    def launch(self, op):
+        """One Launch press. ok = pressed (the game takes a while to come up: VCW sees it in the tower's list)."""
+        name = op.get("profile") or op.get("label") or ""
+        try:
+            got = None
+            if not self.login:
+                got = "login"                         # no Violet login: nothing to press (and the page is 형's to type in)
+            elif self.at_home():
+                self.page.evaluate(w.JS_FORGET_INDEX)
+                got = self.page.evaluate(w.JS_CLICK_LAUNCH, [w.LAUNCH, name, True])
+            if got not in ("pressed", "login"):       # not on the page as it stands: open it afresh and look again
+                self.read()
+                if not self.login:
+                    got = "login"
+                elif not self.online:
+                    got = "offline"
+                else:
+                    self.page.evaluate(w.JS_FORGET_INDEX)
+                    got = self.page.evaluate(w.JS_CLICK_LAUNCH, [w.LAUNCH, name, True])
+        except Exception as exc:
+            got = "error: " + str(exc).splitlines()[0][:100]
+            self.read_at = 0                          # read the page again next time
+        ok = got == "pressed"
+        say(("Launch pressed: '%s'" % name) if ok else ("Launch NOT pressed: '%s' (%s)" % (name, got)))
+        self.results.append({"key": op.get("key"), "car": op.get("car"), "ok": ok, "error": None if ok else got})
+        time.sleep(w.LAUNCH_GAP_S)
+
+    def report(self):
+        body = {"pc": self.s["pc"], "v": VER, "computer": self.s["computer"], "login": self.login, "online": self.online,
+                "note": self.note, "results": list(self.results), "log": list(LOG)}
+        res = call(self.s, body)
+        del self.results[:len(body["results"])]        # sent: not again
+        del LOG[:len(body["log"])]
+        return res
+
+
+def main(s=None, stop=None):
+    """stop: for the test, a function that says when to end (the real agent runs until Ctrl+C or the window closes)."""
+    s = s or settings()
+    if not s["token"]:
+        print("No token: put \"token\" in vcw_agent.json (or download the agent from VCW).")
+        return 2
+    say("VCW agent %s · PC %s · Violet computer '%s' · %s" % (VER, s["pc"], s["computer"], s["server"]))
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        # background throttling off; a minimized window is "hidden" to the site, so the page always reports itself visible
+        prefs = {"dom.min_background_timeout_value": 0, "dom.timeout.enable_budget_timer_throttling": False,
+                 "dom.timeout.background_throttling_max_budget": -1, "widget.windows.window_occlusion_tracking.enabled": False}
+        ctx = pw.firefox.launch_persistent_context(s.get("profile_dir") or os.path.join(HERE, "firefox-profile"), headless=bool(s.get("headless")),
+                                                   viewport={"width": 1400, "height": 900}, firefox_user_prefs=prefs)
+        ctx.add_init_script(w.ALWAYS_VISIBLE)
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        a = Agent(s, page)
+        w.goto(page, s["url"]); w.settle(page)
+        if not w.logged_in(page):
+            say("Log in to Violet in the Firefox window (this program never handles passwords).")
+            a.note = "login"
+        fails = 0
+        while not (stop and stop()):
+            try:
+                if not a.login:                       # waiting for 형's login: only look, never move the page while someone types
+                    if w.logged_in(page):
+                        a.login, a.read_at = True, 0
+                        say("Violet login OK")
+                if a.login and time.time() - a.read_at > READ_S:
+                    try:
+                        a.read()
+                    except Exception as exc:
+                        a.read_at, a.home = time.time(), None
+                        say("reading the Violet page failed: " + str(exc).splitlines()[0][:150])
+                try:
+                    res = a.report()
+                    if fails >= 3:
+                        say("VCW answers again")
+                    fails = 0
+                except Exception as exc:
+                    fails += 1
+                    if fails == 3:
+                        say("VCW does not answer: " + str(exc)[:120])
+                    time.sleep(5)
+                    continue
+                ops = [o for o in res.get("ops") or [] if o.get("op") == "launch"]
+                for op in ops:
+                    a.launch(op)
+                if res.get("read"):
+                    a.read_at = 0
+                if not ops:
+                    time.sleep(TICK_S)
+            except KeyboardInterrupt:
+                say("stopped")
+                break
+        ctx.close()
+    return 0
+
+
+if __name__ == "__main__":
+    code = 1
+    try:
+        code = main()
+    except BaseException:                        # a crash must stay on screen: print it and wait, never just close the window
+        import traceback
+        traceback.print_exc()
+        if sys.stdin and sys.stdin.isatty():
+            try:
+                input("\nThe agent stopped. Press Enter to close this window...")
+            except (EOFError, KeyboardInterrupt):
+                pass
+    sys.exit(code)

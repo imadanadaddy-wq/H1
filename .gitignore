@@ -1,3 +1,6 @@
 node_modules/
 data/
 .env
+agent/firefox-profile/
+agent/vcw_agent.json
+agent/__pycache__/
