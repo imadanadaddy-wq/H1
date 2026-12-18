@@ -60,22 +60,27 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
   - 서포터 규칙은 `helper/CLAUDE.md`, 허락된 명령은 `helper/claude-settings.json`(키트 안에서는 `.claude/settings.json`)이에요. 허락된 명령: `helper_ctl.py` status · log · restart, tasklist. 파일 고치기는 막혀 있어요.
   - 시험: `python helper/test_helper.py`
 
-## 사냥터 15 구간 (형 2026-12-17 규칙 · 12-18 번호 · 채널 나눠 주기, 워커 0.6.2)
+## 사냥터 15 구간 (형 2026-12-17 규칙 · 12-18 번호 · 채널 나눠 주기 · MAP 탭, 워커 0.6.6)
+- **MAP 탭** (형 12-18 "이제 앞으로는 서버가 맵을 정하게 하고, 제가 관리할 수 있게 맵 탭을"): 사냥터 표를 형이 화면에서 넣고 · 고치고 · 빼고 · 쉬게 해요. 맵은 이름 · 몹 · 번호로 찾고, 누르면 모양, 몹(레벨 · HP · 경험치 · 메소 · 드롭), 이어진 맵이 나와요. 바꾼 표는 서버 `settings.hunt.maps`에 남고 다음 답(15초)부터 써요. 아무것도 안 바꿨으면 `hunt.js`의 `FIRST` 8곳이에요. "봇마다 맵"에서 봇 하나를 원하는 맵에 바로 보낼 수도 있어요. 화면과 최근 일에는 번호 말고 맵 이름으로 나와요 (형 12-18).
+  - 맵 자료: `public/data/maps.json`(이름 · 길 · 몹) · `public/data/geo.json`(모양). `node tools/build-maps.js`로 만들어요. GCW가 모은 실제 자료와 공개 저장소 `Bromelda/maplestory-classic-database`에서 왔어요 (meowdb는 자동 도구를 막아서 긁지 않아요).
 - **자기 설정 프로필** (워커 0.6.0, 형 12-18 "하나가 바뀌면 모두가 바뀐다" · "서버가 프로필을 만들고 부여하세요"): 같은 설정 프로필을 쓰는 게임은 설정이 같이 바뀌어서, TRACK마다 자기 프로필 `육성 <자리>`(예: 육성 1-1)을 하나씩 써요. TRACK에는 게임이 한 번에 하나라 계정 4개가 같이 써도 돼요.
   - 만들기: VCW 육성으로 켜진 그 TRACK 봇의 워커에게 서버가 `mk`로 이름을 주면, 워커가 지금 설정을 그 이름으로 복사해요(`core.profiles.save_as`, Violet 안에서만). 5분마다 3번까지, 그래도 안 생기면 알림.
   - 붙이기: 타워 목록에 보이면 그 TRACK CAR의 설정 프로필을 타워가 바꿔요(꺼져 있을 때). 켜져 있는 사냥터 대상은 서버가 `sw`로 이름을 주면 워커 0.6.2가 게임을 안 끄고 `core.profiles.switch`로 바꿔요 (형 12-18 "껐다 켜지 않아도 붙일 수 있잖아요"). 디유가 한 번 다시 켜져서 마을에서 바꾸고, 10분 동안 마을에 안 가면 그 자리에서 바꿔요. 처음 한 번만이에요.
   - Violet에서 워커 파일을 바꾸면 켜진 게임에도 바로 적용돼요 (12-18 13:25 실제 확인, 디유는 안 꺼짐).
   - 워커 0.6.1이 10초마다 디유 파티(`lua.classic_farm.own_party`)와 Violet Evasion(`autos.evasion.type` = 1 Disable)도 꺼요 (형 12-18 "육성에서 그걸 끄는 것도 너가"). Evasion의 GM 칸(`evade_gm`)은 안 건드려요.
-  - 대상 TRACK은 MAIN "사냥터"의 "자기 프로필 TRACK" (기본 1-1만, `*` = 전부). 자기 프로필로 켜진 봇에만 맵 · 채널을 지시해요.
+  - 대상 TRACK은 MAP 탭 "대상 봇 · 채널 수"의 "자기 프로필을 만들 TRACK" (`*` = 전부). 자기 프로필로 켜진 봇에만 맵 · 채널을 지시해요.
   - 형이 VCW 육성을 나중에 고쳐도 이미 만든 복사본은 안 바뀌어요. SDK에 설정 프로필을 지우는 함수가 없어서 아직 손으로 맞춰야 해요.
 - 워커 0.5.0 (형 12-18 "CC 프로필은 싫다, 디유가 무거워서 껐다 켜다가 죽는다"): **사냥 중에 설정 프로필을 바꾸지 않아요.** 디유를 켜 둔 채 CC하고, 맵은 디유 경로 칸(`lua.classic_farm.farm_custom_route`) 하나만 `core.set_setting`으로 `10-17: 맵번호`로 바꿔요. 원래 경로는 프로필 저장소(`core.settings.storage`)에 적어 뒀다가 사냥터가 끝나면 되돌려요.
   - 바뀐 경로가 프로필에 남아 다음 캐릭터가 물려받아도 워커가 원래대로 돌려요. 10레벨 전 봇에서 2분 넘게 안 돌아오면 서버가 최근 일에 알려요.
   - 디유가 켜진 채로 바뀐 경로를 바로 따르는지는 시범 봇으로 확인해요 (최근 일 "15-N 도착"). 안 따르면 디유를 다시 켜지 않는 다른 방법을 찾아야 해요 (형 원칙: 사냥 중에도 서버가 맵을 바꿔요).
+- 워커 0.6.4: 디유 `auto_quest`는 **사냥까지 같이 켜는 스위치**예요. 12-18에 0.6.3이 이걸 껐다가 봇 9개의 사냥이 멈췄어요. 끄지 말아요. 0.6.4는 꺼져 있으면 켜진 뒤 2분 동안 다시 켜요.
+- 워커 0.6.5 (형 12-18 "이걸 껐어야 했어"): 전직 뒤 퀘스트를 안 하게 하는 스위치는 디유 메뉴의 "첫 전직 후 내가 고르지 않은 퀘스트도 하기"(`lua.classic_farm.quests_after_island`)예요. 10초마다 보고 켜져 있으면 꺼요. 전직 전 섬 퀘스트, 이벤트 퀘스트, 사냥은 그대로예요.
+- 워커 0.6.6 (형 12-18 "걔네들 퀘스트와 사냥실행이 꺼져 있었어"): 설정 프로필을 바꿔도 워커는 다시 켜지지 않아요 (실제 기록). 그래서 0.6.4의 2분 살피기를 프로필이 바뀔 때마다 다시 해요. 14:06에 복사한 육성 1-2 · 1-6~1-10에 꺼진 값이 저장돼 있었어요.
 - 워커 0.4.1 (형 12-18 "워커를 켜면 디유의 저걸 강제로 끄게"): 워커가 켜져 있으면 10초마다 디유의 `lua.classic_farm.channel_hop_crowded` · `lua.classic_farm.channel_spread_own`을 보고 켜져 있으면 `core.set_setting`으로 꺼요. 프로필에 저장은 안 해서 켤 때마다 다시 꺼요. 서버에는 껐다는 기록(`dieu`)만 보내요.
-- 판단은 서버(`hunt.js`), 워커는 답(`hunt`)대로만. 전직(직업 100 이상) 뒤, 표의 레벨이 맞는 맵만. MAIN 탭 "사냥터"에서 켜기/끄기 · 시범 CAR · 채널 수(기본 40).
+- 판단은 서버(`hunt.js`), 워커는 답(`hunt`)대로만. 전직(직업 100 이상) 뒤, 표의 레벨이 맞는 맵만. 전직 전 봇에는 자기 프로필도 붙이지 않아요. MAP 탭에서 켜기/끄기 · 대상 TRACK · 채널 수(기본 40).
 - **레벨은 최소 입장 조건일 뿐** (형 12-18, 앞으로도): 레벨이 맞는 맵은 모두 같은 후보. 범위 끝을 넘으면 그 맵은 빠지고(16이면 15-6~15-8만), 맞는 맵이 없으면(18부터) 디유 원래 경로로 돌아가요.
-- 맵 8곳 (번호는 meowdb로 확인): 15-1 Mushroom Garden · 15-2 Dungeon, Southern Forest I · 15-3 A Hill West of Henesys (최대 5) · 15-4 Kerning City Middle Forest I · 15-5 The Field Up North of Ellinia (최대 4) — 모두 10~15 · 15-6 An Empty House (CC 3번, 누가 오면 10분) · 15-7/15-8 Middle Forest II/III (서로 먼저) — 모두 13~17. 나머지 최대 2, CC 2번.
-- 15 이후 구간은 `hunt.js`의 `MAPS`에 줄(key, lo/hi, max, cc)과 `HOPS`에 칸 수를 더하면 같은 규칙으로 돌아요.
+- 처음 맵 8곳 (번호는 meowdb로 확인): 15-1 Mushroom Garden · 15-2 Dungeon, Southern Forest I · 15-3 A Hill West of Henesys (최대 5) · 15-4 Kerning City Middle Forest I · 15-5 The Field Up North of Ellinia (최대 4) — 모두 10~15 · 15-6 An Empty House (CC 3번, 누가 오면 10분) · 15-7/15-8 Middle Forest II/III (서로 먼저) — 모두 13~17. 나머지 최대 2, CC 2번.
+- 15 이후 구간도 MAP 탭에서 레벨만 다르게 넣으면 같은 규칙으로 돌아요. 맵 사이 칸 수는 `maps.json`의 실제 포탈 연결로 서버가 세요.
 - 형이 손보는 설정 프로필은 "VCW 육성" 하나: 디유와 **vcw_worker.lua를 켬** (Evasion · 디유 파티 · 디유 채널 옮기기는 워커가 꺼요). 자기 프로필은 이걸 복사해서 만들어요.
 - 서버가 보는 것: 봇마다 붐빔(그 맵 · 채널의 다른 사람 수), 모든 봇이 본 (맵, 채널) 붐빔 30분(서버 메모리, 켜기와 상관없이 모음), 우리 봇이 있거나 가기로 한 채널. 맵마다 붐빔률 = 본 채널 중 넘친(남 + 우리 봇 하나 > 최대) 비율.
 - 맵 고르기: 레벨이 맞고 포화가 아닌 맵 중 붐빔률 → 우리 봇 수 / 최대 → 지금 맵에서 가까운 곳 → 표 순서. 맵을 정할 때 채널도 정해요: 지금 채널에 자리가 있으면 그대로, 아니면 우리 봇이 없는 채널 중 최근에 빈 곳 → 안 본 곳(무작위) → 남이 있어도 자리가 있는 곳 (최근에 넘친 곳은 빼요). 없으면 우리 봇이 있고 들어가도 최대를 안 넘는 채널로 → 파티(먼저 온 봇이 파티장).
@@ -87,14 +92,15 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 ## 화면
 - **시간은 모두 한국 시간** (형 2026-12-17): 위 시계 · 최근 일 · 24시간 막대 · 러닝 시간 · 하루 시작 · `B-월.일`. 시간표 계산과 사본 폴더 이름(`YYYY-MM-DD`)은 UTC 그대로.
 - **CAR 이름은 Violet 프로필 이름** (형 2026-12-17): 자리 이름표(1-1-A) → Violet 프로필 이름 → 서버 이름(`P<번호>`). 서버 안의 키는 `P<번호>` 그대로고, CAR 찾기는 셋 다 돼요. 최근 일에서는 이메일을 가려요.
-MAIN(상태 · PC별 TRACK) · TRACK(24시간 막대, 자리 넣기, 만들기, 고장) · RACER(자동 TRACK, Violet에서 가져오기, 이름표) · CAR(넣기, 상태, 레벨, RUN 확인 결과, 허가) · COMPONENTS(넣기, 격리, B 표시) · PC(번호, 메모) · 고장(기록, 허가 대기) · DOWNLOAD.
+MAIN(상태 · PC별 TRACK) · MAP(사냥터 관리 · 맵 찾기) · TRACK(24시간 막대, 자리 넣기, 만들기, 고장) · RACER(자동 TRACK, Violet에서 가져오기, 이름표) · CAR(넣기, 상태, 레벨, RUN 확인 결과, 허가) · COMPONENTS(넣기, 격리, B 표시) · PC(번호, 메모) · 고장(기록, 허가 대기) · DOWNLOAD.
 첫 화면의 로고를 다섯 번 누르면 들어가요. `OPEN_ACCESS=1`이면 토큰 없이, 아니면 `API_TOKEN`을 물어봐요.
 
 ## 파일
 - `server.js` : Node 서버. 정적 화면(`public/`)과 API
 - `hunt.js` : 사냥터 맵 · 채널 나눠 주기 · CC 판단 (서버가 씀)
 - `public/schedule.js` : 하루 TRACK 스케줄 규칙 (서버 · 화면이 같은 파일)
-- `public/index.html`, `public/dash.js` : 화면
+- `public/index.html`, `public/dash.js`, `public/map.js`(MAP 탭) : 화면
+- `public/data/` : 맵 자료 (`tools/build-maps.js`로 만듦)
 - `lua/` : 타워 · 워커 · 체크 루아 (토큰 칸은 비워 둠)
 - `agent/` : VCW 에이전트 (켜기 담당, Python + Playwright Firefox). 자세한 것은 `agent/README.md`, 시험은 `python agent/test_agent.py`
 - `helper/` : 헬퍼 (감시 스크립트 + 서포터 Claude Code 규칙), `kit/` : 새 PC 설치 키트 (INSTALL.cmd · setup.ps1 · README.txt)
@@ -129,7 +135,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/helper/tick` : 헬퍼 연락 (루아 토큰 필요). 보내는 것: `{pc, v, alive, starts_30m, claude}`(`peek: true`면 보기만). 받는 것: `{agent:{v, ago_s, login, online, ready, lost, note}, wake?}`
 - `POST /api/helper/report` : 서포터 보고 `{pc, why, text}` (루아 토큰 필요)
 - `POST /api/helpers/wake` : 서포터 깨우기 `{pc, why}` (화면에서)
-- `POST /api/hunt/set` `{on?, cars?:"1-1-B, c3", chs?, own?:"1-1, 1-2" | "*"}` : 사냥터 · `POST /api/worker/nostop` `{on}` : 끄기 멈춤 (워커 · 타워가 게임을 안 끔, 프로필 작업용)
+- `POST /api/hunt/set` `{on?, cars?:"1-1-B, c3", chs?, own?:"1-1, 1-2" | "*"}` : 사냥터 · `POST /api/hunt/map` `{map:{id, key, lo, hi, max, cc, wait?, next?, memo?, off?}, old?}` : 사냥터 넣기 · 고치기, `{old}`만이면 빼기 · `POST /api/hunt/pin` `{car:"1-7", key:"15-4" | ""}` : 그 TRACK 봇은 이 맵으로 (비우면 서버가 고름) · `POST /api/worker/nostop` `{on}` : 끄기 멈춤 (워커 · 타워가 게임을 안 끔, 프로필 작업용)
 
 ## 환경 변수
 `PORT`, `DATA_DIR`, `API_TOKEN`, `OPEN_ACCESS`(1이면 토큰 없이), `LUA_TOKEN`(루아용, 없으면 `HUB_LUA_TOKEN`), `HUB_LUA_TOKEN`(레거시 에이전트 받기용). 시험용: `VCW_RETRY_MS`(켜기 재시도 간격, 기본 5분), `VCW_OK_RUN_MS`(잘 켜진 걸로 보는 시간, 기본 10분), `VCW_OP_RETRY_MS`(끄기 · 맞추기 다시 보내기 첫 간격, 기본 1분), `VCW_GONE_WAIT_MS`(스스로 꺼진 뒤 다시 켜기까지, 기본 1분 30초), `VCW_LOG_FLUSH_MS`(행동 기록을 파일에 붙이는 간격, 기본 3초), `VCW_AGENT_OK_MS`(에이전트가 살아 있다고 보는 시간, 기본 30초), `VCW_AGENT_ANSWER_MS`(받은 켜기에 답을 기다리는 시간, 기본 90초), `VCW_HUNT_MIN_MS`(사냥터 규칙의 1분, 기본 60초).

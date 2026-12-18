@@ -49,7 +49,7 @@ core.profiles = { list = function() local out = {}; for i, n in ipairs(__pfs) do
   switch = function(n) for i, x in ipairs(__pfs) do if x == n then G_pf = { id = i, name = n }; G_switch[#G_switch + 1] = n; return true end end; return false end }
 core.change_channel = function(ch) G_cc[#G_cc + 1] = ch; if G_cc_block then return false end; G_ch = ch; return true end
 -- 설정 (형 15-7 JSON: settings.lua.classic_farm.*): 디유가 켜져 있을 때만 값이 있어요 (G_dieu_off = 꺼짐). G_set_log = set_setting 부른 경로
-G_set = { ["lua.classic_farm.channel_hop_crowded"] = true, ["lua.classic_farm.channel_spread_own"] = true, ["lua.classic_farm.party_spread"] = true, ["lua.classic_farm.own_party"] = true, ["autos.evasion.type"] = 0, ["autos.evasion.evade_gm"] = true, ["lua.classic_farm.farm_custom_route"] = "1-9: 10000, 20000" }; G_set_log = {}
+G_set = { ["lua.classic_farm.channel_hop_crowded"] = true, ["lua.classic_farm.channel_spread_own"] = true, ["lua.classic_farm.party_spread"] = true, ["lua.classic_farm.own_party"] = true, ["lua.classic_farm.auto_quest"] = true, ["lua.classic_farm.quest_stops"] = true, ["lua.classic_farm.event_quests"] = true, ["lua.classic_farm.guide_quests"] = true, ["lua.classic_farm.quests_after_island"] = true, ["autos.evasion.type"] = 0, ["autos.evasion.evade_gm"] = true, ["lua.classic_farm.farm_custom_route"] = "1-9: 10000, 20000" }; G_set_log = {}
 core.get_setting = function(p) if G_dieu_off and string.find(p, "classic_farm", 1, true) then return nil end; return G_set[p] end
 core.set_setting = function(p, v) G_set_log[#G_set_log + 1] = p; if G_set[p] == nil or (G_dieu_off and string.find(p, "classic_farm", 1, true)) then return false end; assert(type(G_set[p]) == type(v), "type mismatch"); G_set[p] = v; return true end
 core.settings = { storage = { get = function(k) return G_store[k] end, set = function(k, v) assert(type(k) == "string" and v ~= nil); G_store[k] = v; return true end, delete = function(k) G_store[k] = nil; return true end } }
@@ -287,7 +287,7 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); let recs = [];
     for (let i = 0; i < 40 && !recs.some((x) => x.k === 'cc'); i++) { await sleep(50); recs = (await (await fetch(BASE + '/api/logs/' + day)).text()).split('\n').filter(Boolean).map((l) => JSON.parse(l)); }   // 파일에 붙을 때까지
     ok(recs.some((x) => x.k === 'cc' && x.ok === true && x.ch > 0) && recs.some((x) => x.k === 'route' && x.ok === true && x.m === 10001021) && recs.some((x) => x.k === 'mk' && x.ok === true && x.p === '육성 1-1'), '행동 기록에 CC · 경로 · 프로필 만들기가 됐는지 남아요');
-    ok(v.events.some((e) => /15-1 도착 ch5/.test(e.text)), '최근 일: 15-1 도착');
+    ok(v.events.some((e) => /머쉬룸 가든 도착 ch5/.test(e.text)), '최근 일: 머쉬룸 가든 도착');
     await api('hunt/set', { on: false }); await H.tick(2, 15000); await H.tick(2, 15000);
     ok(H.get(RT) === OLD, '사냥터를 끄면 디유 원래 경로로 되돌려요');
     await api('hunt/set', { on: true }); await H.tick(2, 15000); await H.tick(2, 15000);
@@ -301,7 +301,7 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     ok(N.get(RT) === OLD, '앞 캐릭터가 남긴 경로도 원래대로');
     N.doLua('G_set["lua.classic_farm.farm_custom_route"] = "13-17: 10003051"'); await N.tick(2, 15000); await N.tick(2, 12000);
     ok(N.get(RT) === '13-17: 10003051', '형이 직접 넣은 경로는 안 건드려요');
-    ok(new Set(H.get('table.concat(G_set_log, ",")').split(',')).size === 5, '바꾼 설정은 채널 두 개 · 디유 파티 · Evasion · 경로 칸뿐');
+    ok(new Set(H.get('table.concat(G_set_log, ",")').split(',')).size === 6, '바꾼 설정은 채널 두 개 · 디유 파티 · Evasion · 전직 뒤 퀘스트 · 경로 칸뿐');
     ok(!hlogs.some((l) => l.startsWith('E ')), '사냥터 워커 오류 없음: ' + (hlogs.filter((l) => l.startsWith('E ')).join(' | ') || '-'));
 
     console.log('--- 워커 파티 (서버 답을 손으로)');
@@ -351,18 +351,37 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     D.doLua('G.current = { id = 1, name = "x" }; G_pf = { id = 1, name = "VCW 육성" }; G_set_log = {}; G_set["lua.classic_farm.channel_hop_crowded"] = true; G_set["lua.classic_farm.channel_spread_own"] = true');
     await D.tick(2, 1000);
     ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === false && D.get('G_set["lua.classic_farm.channel_spread_own"]') === false, '워커가 켜지면 디유 channel_hop_crowded · channel_spread_own을 꺼요');
-    ok(D.get('G_set["lua.classic_farm.party_spread"]') === true && D.get('G_set["autos.evasion.evade_gm"]') === true && D.get('#G_set_log') === 4, '다른 설정(디유 party_spread, Evasion의 GM 칸)은 안 건드려요');
+    ok(D.get('G_set["lua.classic_farm.party_spread"]') === true && D.get('G_set["autos.evasion.evade_gm"]') === true && D.get('#G_set_log') === 5, '다른 설정(디유 party_spread, Evasion의 GM 칸)은 안 건드려요');
     ok(D.get('G_set["lua.classic_farm.own_party"]') === false && D.get('G_set["autos.evasion.type"]') === 1, '디유 파티를 끄고 Evasion을 Disable(1)로');
+    ok(D.get('G_set["lua.classic_farm.quests_after_island"]') === false && ['auto_quest', 'quest_stops', 'event_quests', 'guide_quests'].every((k) => D.get('G_set["lua.classic_farm.' + k + '"]') === true), '"첫 전직 후 고르지 않은 퀘스트도 하기"만 끄고, 사냥 스위치(auto_quest)와 다른 퀘스트 칸은 그대로 (0.6.5)');
     D.doLua('G_set["lua.classic_farm.channel_hop_crowded"] = true');   // 디유가 다시 켬
     await D.tick(2, 3000);
     ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === true, '10초 안에는 다시 안 봐요');
     await D.tick(2, 8000);
-    ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === false && D.get('#G_set_log') === 5, '다시 켜지면 10초 안에 또 꺼요');
+    ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === false && D.get('#G_set_log') === 6, '다시 켜지면 10초 안에 또 꺼요');
     D.doLua('G_dieu_off = true; G_set_log = {}');   // 디유가 꺼져서 값이 없음
     await D.tick(2, 11000);
     ok(D.get('#G_set_log') === 0, '디유가 꺼져 있으면 아무것도 안 해요');
     const dsent = D.sent.filter((r) => /lua\/worker/.test(r.url)).map((r) => r.body).join(' ');
     ok(/"k":"dieu"/.test(dsent) && !/party_spread/.test(dsent), '서버에는 껐다는 기록만 (다른 디유 설정은 안 보냄)');
+
+    console.log('--- 워커 디유 auto_quest 되돌리기 (0.6.4: 끄면 사냥도 멈춰요)');
+    const mkQ = (x) => { const Q = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), [], () => ({ body: JSON.stringify({ ok: true, cmd: 'run' }) })); Q.doLua('G.current = { id = 1, name = "x" }; G.player.level = 12; G.player.job = 100; ' + x); return Q; };
+    const AQ = 'G_set["lua.classic_farm.auto_quest"]', QS = 'G_set["lua.classic_farm.quest_stops"]';
+    const Q1 = mkQ(AQ + ' = false; ' + QS + ' = false; G_store["vcw_worker.off_auto_quest"] = true; G_store["vcw_worker.off_quest_stops"] = true');
+    await Q1.tick(2, 1000);
+    ok(Q1.get(AQ) === true && Q1.get(QS) === true && Q1.get('G_store["vcw_worker.off_auto_quest"]') == null, '0.6.3이 꺼 둔 둘을 바로 다시 켜요');
+    Q1.doLua(AQ + ' = false'); await Q1.tick(2, 11000);
+    ok(Q1.get(AQ) === true, '디유가 늦게 켜지며 꺼진 값을 다시 넣어도 2분 안에는 또 켜요');
+    await Q1.tick(2, 130000); Q1.doLua(AQ + ' = false'); await Q1.tick(2, 60000);
+    ok(Q1.get(AQ) === false, '2분 뒤에 형이 손으로 끈 것은 그대로');
+    Q1.doLua(AQ + ' = true; G_pf = { id = 7, name = "육성 1-7" }'); await Q1.tick(2, 1000); Q1.doLua(AQ + ' = false'); await Q1.tick(2, 11000);
+    ok(Q1.get(AQ) === true, '자기 프로필로 바뀌면 (워커는 안 꺼짐) 저장돼 있던 꺼진 값을 다시 켜요 (0.6.6)');
+    await Q1.tick(2, 130000); Q1.doLua(AQ + ' = false'); await Q1.tick(2, 60000); ok(Q1.get(AQ) === false, '바뀐 뒤 2분이 지나면 형이 끈 것은 그대로');
+    const Q2 = mkQ(''); await Q2.tick(2, 60000);
+    ok(Q2.get(AQ) === true && Q2.get(QS) === true, '켜져 있는 것은 절대 안 꺼요 (전직 뒤 12레벨)');
+    const Q3 = mkQ(QS + ' = false'); await Q3.tick(2, 30000);
+    ok(Q3.get(QS) === false, 'quest_stops는 우리가 끈 표시가 있을 때만');
   } catch (e) { console.log('FAIL exception', e); fails++; }
   finally { srv.kill(); }
   console.log(fails ? fails + ' FAILED' : 'ALL OK');

@@ -160,6 +160,46 @@ html, body { margin: 0; background: #0F1318; }
 .gd .subpage[hidden] { display: none; }
 .gd .kpi.static { cursor: default; }
 
+/* MAP */
+html { color-scheme: dark; }
+.gd .mapcols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; align-items: start; }
+@media (max-width: 1100px) { .gd .mapcols { grid-template-columns: minmax(0, 1fr); } }
+.gd tr.pick { cursor: pointer; }
+.gd tr.pick.on td { background: var(--accent-soft); }
+.gd tr.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.gd td.wrap { white-space: normal; min-width: 130px; }
+.gd .find th, .gd .find td { padding-left: 9px; padding-right: 9px; }
+.gd .find td:first-child { white-space: normal; }
+.gd #map-one { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 80px; }
+.gd #map-one > .sub { margin: 0; }
+.gd .mapsvg { display: block; width: 100%; max-height: 560px; background: #0A0E14; border: 1px solid var(--line); border-radius: 12px; }
+.gd .hcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 12px; }
+.gd .hcard { display: flex; flex-direction: column; gap: 9px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); cursor: pointer; }
+.gd .hcard:hover { border-color: var(--accent); }
+.gd .hcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gd .hcard.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.gd .hcard.off { opacity: .6; }
+.gd .hcard .ht { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.gd .hcard .ht b { display: block; font-size: 19px; line-height: 1.25; }
+.gd .hcard .mapsvg { height: 160px; max-height: none; border-radius: 10px; }
+.gd .hcard .info { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+.gd .hcard .info b { color: var(--fg); font-size: 14px; }
+.gd .mobs { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
+.gd .mobs .mobdot { margin-right: 6px; }
+.gd .st { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; background: rgba(139,149,165,.16); color: #B8C1CF; }
+.gd .st.go { background: rgba(63,185,80,.18); color: #6FDD80; }
+.gd .st.way { background: rgba(227,163,59,.18); color: #F2BE62; }
+.gd .hbots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.gd .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.gd .facts span { display: block; font-size: 12px; color: var(--muted); }
+.gd .facts b { font-size: 16px; }
+.gd .mobdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
+.gd .mapform { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
+.gd .mapform .fields { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
+.gd .mapform label { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.gd .mapform label > span:first-child { font-size: 12px; color: var(--muted); }
+.gd .chip:disabled { opacity: .55; cursor: default; }
+
 .gd details.trail { margin: 2px 0 6px 14px; }
 .gd details.trail summary { cursor: pointer; }
 .gd details.trail div { font-variant-numeric: tabular-nums; padding-left: 12px; }
@@ -179,6 +219,7 @@ html, body { margin: 0; background: #0F1318; }
     <div class="brand"><img src="/img/logo.png" alt="VCW 로고"><span><b>VCW</b><small>TRACK</small></span></div>
     <nav class="tabs" role="tablist" aria-label="페이지">
       <button class="tab" role="tab" data-tab="main" aria-selected="true">MAIN<small>총괄</small></button>
+      <button class="tab" role="tab" data-tab="map" aria-selected="false">MAP<small>사냥터</small></button>
       <button class="tab" role="tab" data-tab="track" aria-selected="false">TRACK<small>하루 교대</small></button>
       <button class="tab" role="tab" data-tab="racer" aria-selected="false">RACER<small>자동</small></button>
       <button class="tab" role="tab" data-tab="car" aria-selected="false">CAR<small>캐릭터</small></button>
@@ -220,20 +261,7 @@ html, body { margin: 0; background: #0F1318; }
       <div class="kpis" id="main-kpis" style="margin-top:12px"></div>
     </div>
     <div class="card row" style="justify-content:space-between"><div><b>게임 끄기</b> <span class="sub" id="nostop-line"></span></div><button type="button" class="btn" id="nostop-toggle">끄기 멈춤</button></div>
-    <div class="card">
-      <div class="head"><div><h2>사냥터 (15 구간)</h2><p class="sub">형 2026-12-17 규칙 · 12-18 번호 · 채널 나눠 주기 · 워커 0.6.2. 레벨은 최소 입장 조건 (맞는 맵은 모두 같은 후보). 서버가 VCW 육성을 복사해 TRACK마다 자기 프로필(육성 1-1)을 만들고, 워커가 처음 한 번 마을에서 그 프로필로 바꿔요 (게임은 안 꺼요). Evasion · 디유 파티 · 디유 채널 옮기기는 워커가 꺼요. 맵은 워커가 자기 프로필의 디유 경로 칸만 바꿔서 디유가 다시 켜지지 않아요. 맵은 붐빔률 → 우리 봇 수 → 가까운 곳, 채널은 우리 봇 없는 곳(최근 빈 곳 → 안 본 곳), 없으면 우리 봇 채널로 가서 파티. CC는 디유가 켜진 채로 (싸우는 중이면 20초마다 다시). 최대를 넘으면 나중에 온 봇이 2분(빈 집 10분) 기다렸다 CC, 다 쓰면 가장 가까운 맵(15-7 ↔ 15-8 먼저), 떠난 맵은 30분 포화.</p></div><button type="button" class="btn" id="hunt-toggle">켜기</button></div>
-      <div class="row" style="margin-top:8px;gap:10px;flex-wrap:wrap">
-        <label class="sub">시범 TRACK · CAR (비우면 전부) <input class="input" id="hunt-cars" style="width:200px" placeholder="예: 1-1"></label>
-        <label class="sub">자기 프로필 TRACK (* = 전부) <input class="input" id="hunt-own" style="width:140px" placeholder="예: 1-1, 1-2"></label>
-        <label class="sub">채널 수 <input class="input" type="number" id="hunt-chs" min="1" max="60" style="width:70px"></label>
-        <button type="button" class="btn sm" id="hunt-save">저장</button>
-      </div>
-      <p class="sub" id="hunt-line" style="margin-top:6px"></p>
-      <div class="tablewrap" style="margin-top:8px"><table>
-        <thead><tr><th>이름</th><th>맵</th><th>번호</th><th>레벨</th><th>최대</th><th>CC</th><th>붐빔 (30분)</th><th>지금 우리 봇 (채널 · 남/전체 · 상태)</th></tr></thead>
-        <tbody id="hunt-rows" data-live></tbody>
-      </table></div>
-    </div>
+    <div class="card row" style="justify-content:space-between"><div><b>사냥터</b> <span class="sub" id="main-hunt"></span></div><button type="button" class="btn" id="main-map">MAP 탭에서 보기</button></div>
     <div class="head"><h2>PC · TRACK</h2><span class="sub">초록 테두리 = 지금 그 자리 CAR가 달리는 차례 (시간은 모두 한국 시간)</span></div>
     <div class="pcs" id="main-pcs" data-live></div>
     <div class="card">
@@ -243,6 +271,47 @@ html, body { margin: 0; background: #0F1318; }
     <div class="card">
       <div class="head"><h2>SPARE 묶음</h2><span class="sub">15를 찍었지만 TRACK의 WAIT 4자리에 못 든 CAR, 15 찍은 순서로 4개씩</span></div>
       <div id="main-spares" style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <!-- MAP (형 2026-12-18): 사냥터 관리. 그리기는 /map.js -->
+  <section id="map" class="page" hidden>
+    <div class="card">
+      <div class="head"><div><h2>지금 사냥터</h2><p class="sub" id="hunt-line"></p></div><button type="button" class="btn" id="hunt-toggle">켜기</button></div>
+      <p class="sub">서버가 봇마다 덜 붐비는 사냥터와 채널을 골라 줘요. 설정을 바꾸면 봇들이 15초쯤 뒤부터 따라요.</p>
+      <div class="row" style="margin-top:10px;gap:8px"><span class="st go">사냥 중</span><span class="st way">가는 중</span><span class="sub">카드를 누르면 아래에 큰 지도와 설정이 나와요</span></div>
+      <div class="hcards" id="hunt-rows"></div>
+      <h3 style="margin:16px 0 8px">봇마다 맵</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>봇</th><th>레벨</th><th>지금 있는 곳</th><th>상태</th><th>맵 정하기</th></tr></thead>
+        <tbody id="hunt-bots"></tbody>
+      </table></div>
+      <details style="margin-top:10px"><summary class="sub" style="cursor:pointer">대상 봇 · 채널 수</summary>
+        <div class="row" style="margin-top:8px;gap:10px">
+          <label class="sub">서버가 맵을 정할 TRACK (비우면 전부) <input class="input" id="hunt-cars" style="width:260px" placeholder="예: 1-1, 1-3"></label>
+          <label class="sub">자기 프로필을 만들 TRACK (* = 전부) <input class="input" id="hunt-own" style="width:140px" placeholder="예: 1-1, 1-2"></label>
+          <label class="sub">채널 수 <input class="input" type="number" id="hunt-chs" min="1" max="60"></label>
+          <button type="button" class="btn sm" id="hunt-save">저장</button>
+        </div>
+      </details>
+    </div>
+    <div class="mapcols">
+      <div class="card">
+        <div class="head"><h2>맵 찾기</h2><span class="sub" id="map-count"></span></div>
+        <div class="row" style="margin:10px 0">
+          <input class="input" id="map-q" type="search" placeholder="맵, 몹, 번호 (예: 돼지)" aria-label="맵 찾기" style="flex:1;min-width:170px">
+          <select class="input" id="map-area" aria-label="지역"><option value="">섬 빼고 전부</option></select>
+          <select class="input" id="map-sort" aria-label="순서"><option value="lv">몹 레벨 낮은 순</option><option value="exp">경험치 많은 순</option><option value="meso">메소 많은 순</option><option value="cnt">몹 많은 순</option></select>
+          <label class="sub">몹 평균 레벨 <input class="input" type="number" id="map-lo" min="1" max="99" aria-label="몹 평균 레벨 최소"> ~ <input class="input" type="number" id="map-hi" min="1" max="99" aria-label="몹 평균 레벨 최대"></label>
+          <label class="sub"><input type="checkbox" id="map-only"> 사냥터만</label>
+        </div>
+        <p class="sub" style="margin:0 0 10px">경험치 · 메소는 몹 자리마다 한 마리씩 다 잡았을 때, 남은 우리 봇이 최근 30분에 지나가며 본 채널 평균이에요.</p>
+        <div class="tablewrap find" style="max-height:860px"><table>
+          <thead><tr><th>맵</th><th>몹</th><th>레벨</th><th>수</th><th>경험치</th><th>메소</th><th>남</th></tr></thead>
+          <tbody id="map-rows"></tbody>
+        </table></div>
+      </div>
+      <div class="card" id="map-one"></div>
     </div>
   </section>
 
@@ -909,31 +978,14 @@ function drawPcs(v) {
   }));
 }
 
-/* ---------- 사냥터 (MAIN) ---------- */
+/* ---------- 사냥터: 한 줄 요약 (관리는 MAP 탭, /map.js) ---------- */
 function drawHunt(v) {
   const H = v.raw.hunt; if (!H) return;
-  $('hunt-toggle').textContent = H.on ? '끄기' : '켜기';
-  $('hunt-toggle').classList.toggle('danger', H.on);
-  const fill = (id, val) => { if (document.activeElement !== $(id)) $(id).value = val; };
-  fill('hunt-cars', H.cars.join(', ')); fill('hunt-chs', H.chs); fill('hunt-own', H.own.join(', '));
-  $('hunt-line').textContent = (H.on ? '켜짐' + (H.cars.length ? ' · 시범 ' + H.cars.join(', ') + '만' : ' · 모든 CAR') : '꺼짐 (맵 · 채널을 안 정해요, 바꿨던 봇은 디유 원래 경로로)')
-    + ' · 자기 프로필 ' + H.ownp.filter((x) => x.made).length + '/' + H.ownp.length + (H.ownp.some((x) => !x.made) ? ' (아직: ' + H.ownp.filter((x) => !x.made).slice(0, 5).map((x) => x.name).join(', ') + ')' : '')
-    + (H.on ? v.raw.cars.filter((c) => c.hunt_why && !c.hunt && !/TRACK이 아니에요/.test(c.hunt_why) && c.seen_at && v.now - new Date(c.seen_at).getTime() < 120000).slice(0, 3).map((c) => ' · 기다림 ' + (c.label || c.name) + ': ' + c.hunt_why).join('') : '');
-  const fresh = v.raw.cars.filter((c) => c.hunt && c.seen_at && v.now - new Date(c.seen_at).getTime() < 120000);
-  $('hunt-rows').replaceChildren(...H.maps.map((m) => {
-    const tr = el('tr'), full = H.full[m.key] != null ? Math.ceil((H.full[m.key] + 30 * 60000 - v.now) / 60000) : 0;
-    const cr = (H.crowd || {})[m.key];
-    const crowd = cr && cr.seen ? Math.round(cr.rate * 100) + '% · ' + cr.seen + '채널 (넘침 ' + cr.over + ')' : '아직 못 봄';
-    const bots = fresh.filter((c) => c.hunt.key === m.key).map((c) => (c.label || c.name) + (c.map === m.id ? ' ch' + c.ch : ' (가는 중' + (c.hunt.ch != null ? ', ch' + c.hunt.ch : '') + ')')
-      + (c.map === m.id && c.pl != null ? ' · 남 ' + (c.sx ?? '?') + '/' + c.pl : '') + (c.hunt_why ? ' · ' + c.hunt_why : ''));
-    [m.key, m.name + (full > 0 ? ' · 포화 ' + full + '분' : ''), m.id, m.lo + '-' + m.hi, m.max, m.cc + (m.wait ? ' (' + m.wait + '분)' : '') + (m.next ? ' → ' + m.next : ''), crowd, bots.join(' / ') || '-']
-      .forEach((x) => tr.append(el('td', '', String(x))));
-    if (cr && cr.chs.length) tr.title = '채널마다 최근 남 수: ' + cr.chs.map((x) => 'ch' + x.ch + ' ' + x.sx + (x.over ? '(넘침)' : '')).join(', ');
-    return tr;
-  }));
+  const bots = v.raw.cars.filter((c) => c.hunt && c.seen_at && v.now - new Date(c.seen_at).getTime() < 120000), there = bots.filter((c) => (H.maps.find((m) => m.key === c.hunt.key) || {}).id === c.map);
+  $('main-hunt').textContent = H.on ? '켜짐 · 사냥터 ' + H.maps.filter((m) => !m.off).length + '곳 · 봇 ' + bots.length + '개에 맵을 정해 줌 (도착 ' + there.length + ')' : '꺼짐 (디유가 고른 맵으로 가요)';
+  if (window.drawMap) drawMap();
 }
-$('hunt-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).hunt?.on; if (!on || confirm('사냥터를 켤까요?\n워커 0.6.2가 처음 한 번 자기 프로필로 바꾸고 (게임은 안 꺼요), 자기 프로필로 켜진 봇에서 서버 답대로 디유 경로 바꾸기 · 채널 나눠 받기 · 파티를 해요' + ($('hunt-cars').value.trim() ? ' (시범: ' + $('hunt-cars').value.trim() + ')' : ' (모든 CAR)'))) act('hunt/set', { on, cars: $('hunt-cars').value }, on ? '사냥터 켬' : '사냥터 끔'); });
-$('hunt-save').addEventListener('click', () => act('hunt/set', { cars: $('hunt-cars').value, chs: Number($('hunt-chs').value) || 40, own: $('hunt-own').value }, '사냥터 설정 저장'));
+$('main-map').addEventListener('click', () => go('map'));
 
 /* ---------- 행동 기록 (DOWNLOAD) ---------- */
 const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
@@ -999,6 +1051,7 @@ function go(tab) {
   document.querySelectorAll('.page').forEach((p) => { p.hidden = p.id !== tab; });
   history.replaceState(null, '', '#' + tab);
   if (tab === 'car') { const v = V.view(); if (v) drawCars(v); }
+  if (tab === 'map' && window.drawMap) drawMap();
 }
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
 V.onData(render);
@@ -1078,8 +1131,9 @@ $('dl-all').addEventListener('click', () => {
   toast('받기 시작했어요');
 });
 const hash = (location.hash || '').slice(1);
-go(['main', 'track', 'car', 'comp', 'pc', 'fault', 'dl'].includes(hash) ? hash : 'main');
+go(['main', 'map', 'track', 'car', 'comp', 'pc', 'fault', 'dl'].includes(hash) ? hash : 'main');
 render();
 </script>
+<script src="/map.js"></script>
 </body>
 </html>

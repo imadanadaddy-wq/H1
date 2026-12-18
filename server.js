@@ -164,7 +164,7 @@ function init() {
     for (const c of COLLECTIONS) { try { db[c] = JSON.parse(fs.readFileSync(file(c), 'utf8')); } catch { db[c] = []; } }
     try { const f = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'settings.json'), 'utf8')); settings = { ...settings, ...f, profiles: { ...settings.profiles, ...(f.profiles || {}) } }; } catch { /* 기본값 */ }
   }
-  S.setTerms(settings);
+  S.setTerms(settings); Hunt.use(settings.hunt && settings.hunt.maps);
   // 이름표(1-1-A)가 없던 TRACK: 지금 앉은 CAR에 자리 글자를 그대로 붙여요
   let moved = false;
   for (const t of db.tracks) {
@@ -866,7 +866,7 @@ const ownMade = (name) => !!violetSnap && violetSnap.settings.some((x) => x.name
 // 켜진 채로 붙일 자기 프로필 이름 | null (사냥터가 켜져 있고 대상이고, 프로필이 만들어져 있고, 아직 육성 프로필일 때만)
 function ownAttach(c, b) {
   const s = seatOf(c.name);
-  if (!s || !(settings.hunt && settings.hunt.on) || !ownOn(s.track) || !huntPilot(c) || b.stage !== 'field' || !towerAtLeast(b.v, ATTACH_V)) return null;
+  if (!s || !(settings.hunt && settings.hunt.on) || !ownOn(s.track) || !huntPilot(c) || b.stage !== 'field' || !(b.job >= 100) || !towerAtLeast(b.v, ATTACH_V)) return null;   // 전직 전(섬)에는 안 붙여요
   return b.pf === settings.profiles.grow && ownMade(ownName(s.track)) ? ownName(s.track) : null;
 }
 function ownMake(c, b, now) {
@@ -902,11 +902,12 @@ function huntAnswer(c, b, now) {
   const H = settings.hunt || {};
   const back = (why, say = null) => { if (c.hunt || c.hunt_why !== say) { delete c.hunt; c.hunt_why = say; saveSoon(); } return c.rt != null && towerAtLeast(b.v, HUNT_V) ? { back: true, why } : null; };
   if (!H.on || c.job == null || !huntPilot(c)) return back('사냥터 꺼짐');
+  if (!(c.job >= 100)) return back('전직 전', '1차 전직 뒤에 시작해요');
   if (!towerAtLeast(b.v, HUNT_V)) return back('', '워커 ' + HUNT_V + '이 필요해요 (지금 ' + (b.v || '?') + ')');
   const s = seatOf(c.name), own = s && ownOn(s.track) ? ownName(s.track) : null;   // 같이 쓰는 프로필이면 다른 봇 경로까지 바뀌니까 안 보내요
   if (!own || c.pf !== own) return back('자기 프로필 아님', own ? '자기 프로필 "' + own + '"로 바뀌면 시작해요 (마을에 가면 바꿔요, 지금 ' + (c.pf || '?') + ')' : '자기 프로필을 쓰는 TRACK이 아니에요');
   const bots = db.cars.filter((x) => x !== c && now - ms(x.seen_at) < HUNT_FRESH_MS && ((x.stage === 'field' && x.map != null) || x.hunt));
-  const out = Hunt.plan(c, bots, { chs: H.chs || 40, full: huntFull, obs: huntObs, unit: HUNT_UNIT }, now);
+  const out = Hunt.plan(c, bots, { chs: H.chs || 40, full: huntFull, obs: huntObs, unit: HUNT_UNIT, pin: (H.pin || {})[code(s.track)] }, now);
   if (out.hunt) c.hunt = out.hunt; else delete c.hunt;
   if (out.full) huntFull[out.full] = now;
   if (out.ev) ev('hunt', who(c) + ' ' + out.ev, now);
@@ -1012,7 +1013,7 @@ function view() {
   const sched = S.build(db.tracks.filter((t) => !t.forming), (n) => canRun(find('cars', n)), now);
   return {
     now, terms: S.terms(), profiles: settings.profiles, nostop: !!settings.nostop,
-    hunt: { on: !!(settings.hunt && settings.hunt.on), cars: (settings.hunt && settings.hunt.cars) || [], chs: (settings.hunt && settings.hunt.chs) || 40, maps: Hunt.MAPS, full: huntFull, crowd: Hunt.crowd(huntObs, now, HUNT_UNIT),
+    hunt: { on: !!(settings.hunt && settings.hunt.on), cars: (settings.hunt && settings.hunt.cars) || [], chs: (settings.hunt && settings.hunt.chs) || 40, maps: Hunt.MAPS, pin: (settings.hunt && settings.hunt.pin) || {}, people: Hunt.people(huntObs, now, HUNT_UNIT), full: huntFull, crowd: Hunt.crowd(huntObs, now, HUNT_UNIT),
       own: ownList(), ownp: db.tracks.filter((t) => ownOn(t)).map((t) => ({ name: ownName(t), made: ownMade(ownName(t)) })) },
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림
     cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret, label: labelOf(c) })),           // 비밀값은 화면에 안 보내요
@@ -1093,7 +1094,7 @@ const ACTIONS = {
   // 다시: 프로필 만들기 · 켜기가 안 됐을 때 형이 눌러서 한 번 더 (한 번만 규칙은 그대로, 사람이 다시 허락하는 것)
   // 사냥터 (형 2026-12-17 · 12-18): 켜기/끄기, 시범(CAR 이름 · 자리 코드 · TRACK, 비우면 전부), 채널 수, 자기 설정 프로필을 쓸 TRACK("1-1, 1-2", "*" = 전부)
   'hunt/set': (b) => {
-    const { on, cars, chs, own } = settings.hunt || {}, H = { on, cars, chs, own };
+    const H = { ...settings.hunt };
     if (b.on != null) H.on = !!b.on;
     if (b.cars != null) H.cars = names(String(b.cars).split(/[\s,]+/)).slice(0, 50);
     if (b.chs != null) H.chs = int(b.chs, 1, 60, 40);
@@ -1101,6 +1102,51 @@ const ACTIONS = {
     settings.hunt = H; saveSettings();
     ev('hunt', '사냥터 ' + (H.on ? '켬' : '끔') + (H.cars && H.cars.length ? ' (시범: ' + H.cars.join(', ') + ')' : ''), Date.now());
     return { ok: true, hunt: H };
+  },
+  // MAP 탭 (형 2026-12-18): 사냥터 하나 넣기 · 고치기 { map: {...}, old? } / 빼기 { old }. 바꾸면 봇들은 다음 보고(15초) 때 따라가요
+  'hunt/map': (b) => {
+    const pin = { ...(settings.hunt || {}).pin }, rePin = (from, to) => { for (const k of Object.keys(pin)) if (pin[k] === from) { if (to) pin[k] = to; else delete pin[k]; } };
+    const list = Hunt.MAPS.map((m) => ({ ...m })), old = b.old ? str(b.old, 12) : null, i = old ? list.findIndex((m) => m.key === old) : -1;
+    if (old && i < 0) throw new Bad('사냥터 ' + old + '가 없어요. 화면을 새로 고쳐 주세요', 404);
+    let text;
+    if (!b.map) {
+      if (!old) throw new Bad('뺄 사냥터 이름이 필요해요');
+      list.splice(i, 1); list.forEach((m) => { if (m.next === old) delete m.next; });
+      rePin(old);
+      text = '사냥터 ' + old + ' 뺌';
+    } else {
+      const x = b.map, id = int(x.id, 1, 999999999, null), d = Hunt.DATA.maps[id], key = str(x.key, 12);
+      if (!d || !d.m) throw new Bad('몹이 있는 맵 번호가 아니에요 (' + id + ')');
+      if (!/^[\w가-힣-]+$/.test(key)) throw new Bad('이름은 글자 · 숫자 · - 로 12자까지예요 (예: 15-9)');
+      if (list.some((m, k) => k !== i && m.key === key)) throw new Bad('이름 ' + key + '는 이미 써요', 409);
+      const same = list.find((m, k) => k !== i && m.id === id); if (same) throw new Bad('이 맵은 이미 ' + same.key + '로 들어 있어요', 409);
+      if (old && list[i].id !== id) throw new Bad('맵을 바꾸려면 빼고 새로 넣어 주세요');
+      const lo = int(x.lo, 1, 200, null), hi = int(x.hi, 1, 200, null);
+      if (!lo || !hi || lo > hi) throw new Bad('레벨을 확인해 주세요 (낮은 쪽부터)');
+      const next = str(x.next, 12); if (next && (next === key || !list.some((m, k) => k !== i && m.key === next))) throw new Bad('다음 맵 ' + next + '가 사냥터에 없어요');
+      const m = { key, id, name: d.n, lo, hi, max: int(x.max, 1, 20, 2), cc: int(x.cc, 0, 10, 2) };
+      const wait = int(x.wait, 1, 60, Hunt.WAIT_MIN); if (wait !== Hunt.WAIT_MIN) m.wait = wait;
+      if (next) m.next = next;
+      if (str(x.memo, 40)) m.memo = str(x.memo, 40);
+      if (x.off) m.off = true;
+      if (i < 0) list.push(m); else list[i] = m;
+      if (old && old !== key) { rePin(old, key); list.forEach((y) => { if (y.next === old) y.next = key; }); db.cars.forEach((c) => { if (c.hunt && c.hunt.key === old) c.hunt.key = key; }); if (huntFull[old] != null) { huntFull[key] = huntFull[old]; delete huntFull[old]; } saveSoon(); }
+      text = '사냥터 ' + (i < 0 ? '넣음 ' : '고침 ') + (old && old !== key ? old + ' → ' : '') + key + ' ' + d.n + ' (' + lo + '~' + hi + '레벨, 최대 ' + m.max + ', CC ' + m.cc + (m.off ? ', 쉼' : '') + ')';
+    }
+    settings.hunt = { ...settings.hunt, maps: list, pin }; saveSettings(); Hunt.use(list);
+    ev('hunt', text, Date.now());
+    return { ok: true, maps: list };
+  },
+  // 이 봇은 이 맵으로 (형 2026-12-18 "커닝중간숲1로 가보라고 해봐"): { car: TRACK 번호, key: 사냥터 | '' = 서버가 고름 }
+  'hunt/pin': (b) => {
+    const car = str(b.car, 12), key = str(b.key, 12), m = key ? Hunt.MAPS.find((x) => x.key === key) : null, pin = { ...(settings.hunt || {}).pin };
+    if (!db.tracks.some((t) => code(t) === car)) throw new Bad('TRACK ' + car + '가 없어요', 404);
+    if (key && !m) throw new Bad('그 맵은 사냥터에 없어요', 404);
+    if (m && m.off) throw new Bad((m.memo || m.name) + '은(는) 쉬는 중이에요. 먼저 쉼을 풀어 주세요');
+    if (m) pin[car] = key; else delete pin[car];
+    settings.hunt = { ...settings.hunt, pin }; saveSettings();
+    ev('hunt', car + ' 맵: ' + (m ? (m.memo || m.name) + ' (형이 정함)' : '서버가 고름'), Date.now());
+    return { ok: true, pin };
   },
   'worker/nostop': (b) => { settings.nostop = !!b.on; saveSettings(); ev('track', '워커 끄기 ' + (settings.nostop ? '멈춤 (워커가 게임을 끄지 않아요)' : '다시 켬'), Date.now()); return { ok: true, nostop: settings.nostop }; },
   'logs/set': (b) => { settings.rec = !!b.on; saveSettings(); ev('track', '행동 기록 ' + (settings.rec ? '켬' : '끔'), Date.now()); return { ok: true, rec: settings.rec }; },
@@ -1118,7 +1164,7 @@ const ACTIONS = {
     const keep = 'before-restore-' + iso(Date.now()).replace(/[:.]/g, '-');
     copyData(path.join(DATA_DIR, 'backups', keep));
     for (const c of COLLECTIONS) { const p = path.join(dir, c + '.json'); try { db[c] = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : []; } catch { db[c] = []; } save(c); }
-    try { const f = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); settings = { ...settings, ...f, profiles: { ...settings.profiles, ...(f.profiles || {}) } }; saveSettings(); S.setTerms(settings); } catch { /* 설정은 그대로 */ }
+    try { const f = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); settings = { ...settings, ...f, profiles: { ...settings.profiles, ...(f.profiles || {}) } }; saveSettings(); S.setTerms(settings); Hunt.use(settings.hunt && settings.hunt.maps); } catch { /* 설정은 그대로 */ }
     ev('track', '데이터를 ' + day + ' 사본으로 되돌림 (그 전 것은 ' + keep + ')');
     return { ok: true, day, kept: keep };
   },
@@ -1215,8 +1261,10 @@ function serveStatic(req, res, urlPath) {
     const head = { ...SECURITY, 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': path.extname(f) === '.html' ? 'no-store' : 'no-cache' };
     // public/dl/ = PC에 받을 파일: 열지 않고 바로 저장되게
     if (f.startsWith(path.join(PUBLIC_DIR, 'dl') + path.sep)) head['Content-Disposition'] = 'attachment; filename="' + path.basename(f).replace(/[^\w.-]/g, '_') + '"';
+    const gz = path.extname(f) === '.json' && /gzip/i.test(req.headers['accept-encoding'] || '');   // 맵 자료
+    if (gz) { head['Content-Encoding'] = 'gzip'; head.Vary = 'Accept-Encoding'; }
     res.writeHead(200, head);
-    res.end(buf);
+    res.end(gz ? zlib.gzipSync(buf) : buf);
   });
 }
 

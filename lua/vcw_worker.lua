@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Worker",
-    version = "0.6.2",
+    version = "0.6.6",
     author = "VCW",
     description = "VCW 워커 (VCW 육성 · 육성 1-1 같은 자기 프로필에 디유와 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구와 행동 기록을 VCW에 보내고, 서버가 멈추라고 하면 게임을 꺼요. 전직 뒤 사냥터 레벨에는 서버 답대로 디유 경로 칸 바꾸기 · CC · 우리 봇끼리 파티를 해요 (걷기 · 사냥은 디유). 서버가 시키면 지금 설정을 새 프로필로 복사하고, 처음 한 번 자기 프로필로 바꿔요(사냥 중 맵 · CC 때는 안 바꿈). 디유의 채널 옮기기 두 개 · 디유 파티 · Violet Evasion을 강제로 꺼요(채널 · 파티는 서버가 나눠 줌). 로그인 · 생성 · 파란 창 누르기는 안 해요.",
     load = true,
@@ -40,6 +40,12 @@ local LOG_MAX  = 120           -- 행동 기록: 못 보낸 줄은 이만큼까�
 --   Evasion의 GM 칸(evade_gm)은 형이 말한 적이 없어서 안 건드려요.
 -- 형 (2026-12-18) 0.6.2 "껐다 켜지 않아도 프로필을 붙일 수 있잖아요": 서버가 sw = "육성 1-1"이라고 답하면 게임을 안 끄고 그 프로필로 바꿔요 (처음 한 번).
 --   바꾸면 디유와 이 루아가 한 번 다시 켜져서, 마을에 있을 때 바꾸고 10분 동안 마을에 안 가면 그 자리에서 바꿔요.
+-- 형 (2026-12-18) 0.6.4 "퀘스트를 껐더니 사냥도 꺼져요": 디유 auto_quest는 사냥까지 같이 켜는 스위치였어요. 0.6.3이 끈 뒤 봇 9개의 경험치가 멈췄어요.
+--   그래서 이제 안 끄고, 0.6.3이 꺼 둔 값(auto_quest · quest_stops)이 남아 있으면 다시 켜요. auto_quest를 끄는 코드는 다시 넣지 말 것.
+-- 형 (2026-12-18) 0.6.5 "이걸 껐어야 했어, 첫 전직 후 내가 고르지 않은 퀘스트도 하기": 그 스위치(quests_after_island) 하나만 꺼요.
+--   디유 설명: 끄면 첫 전직 후에는 고른 퀘스트 체인과 이벤트 퀘스트만 진행. 전직 전 섬 퀘스트와 사냥은 그대로예요.
+-- 형 (2026-12-18) 0.6.6 "걔네들 퀘스트와 사냥실행이 꺼져 있었어": 0.6.3이 끈 때(14:06) 복사한 자기 프로필에 꺼진 값이 저장돼 있었어요.
+--   설정 프로필을 바꿔도 이 루아는 다시 켜지지 않아서(실제 기록) 2분 살피기가 이미 끝나 있었고, 봇 네 개가 서 있었어요. 이제 프로필이 바뀔 때마다 다시 2분 살펴요.
 
 local json = {}
 do
@@ -134,11 +140,15 @@ local KEEP_OLD, KEEP_OUR = "vcw_worker.route_old", "vcw_worker.route_our"   -- 0
 local FORCE    = {             -- 형이 강제로 맞추라고 한 설정 (0.4.1 채널 옮기기 · 0.6.1 디유 파티 · Evasion). 이것만 보고 이것만 바꿔요
     { "lua.classic_farm.channel_hop_crowded", false }, { "lua.classic_farm.channel_spread_own", false },
     { "lua.classic_farm.own_party", false }, { "autos.evasion.type", 1 },   -- 1 = Disable
+    { "lua.classic_farm.quests_after_island", false },   -- 0.6.5: 첫 전직 후 내가 고르지 않은 퀘스트도 하기
 }
+local QUEST = { "lua.classic_farm.auto_quest", "lua.classic_farm.quest_stops" }   -- 0.6.4: 0.6.3이 꺼 둔 것 되돌리기
+local QUEST_MS = 120000                                     -- 0.6.4: 켜진 뒤(0.6.6: 프로필이 바뀐 뒤에도) 이만큼만 봐요 (디유가 늦게 켜져도). 그 뒤 형이 손으로 끈 것은 그대로
+local KEEP_QUEST = "vcw_worker.off_"                        -- 0.6.3이 껐다는 표시 (프로필 저장소)
 local TOWN_WAIT_MS = 600000   -- 0.6.2: 자기 프로필로 바꾸려고 마을을 기다리는 시간
 local SWITCH_MS = 30000        -- 0.6.2: 프로필 바꾸기가 거절되면(바꾸는 중 등) 다시 해 보는 간격
 local FORCE_MS = 10000         -- 다시 켜졌는지 보는 간격
-local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0, act_at = 0, cc_at = 0, inv_at = 0, force_at = 0, rt_at = 0, rt_to = nil, made = {}, sw = nil, sw_since = 0, sw_at = 0 }
+local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0, act_at = 0, cc_at = 0, inv_at = 0, force_at = 0, quest_at = 0, rt_at = 0, rt_to = nil, made = {}, sw = nil, sw_since = 0, sw_at = 0 }
 local function now() return core.get_system_time().epoch end
 local function log(m) core.log("[VCW 워커] " .. m) end
 local function warn_once(k, m) if not st.warned[k] then st.warned[k] = true; core.log_warning("[VCW 워커] " .. m) end end
@@ -363,11 +373,31 @@ local function force(t)
     end
 end
 
+-- 0.6.3이 꺼 둔 디유 auto_quest(= 사냥도 멈춤) · quest_stops를 다시 켜요 (0.6.4). 끄는 일은 안 해요
+local function quest(t)
+    local pf = core.profiles.get_active()
+    local name = pf and pf.name or ""
+    if name ~= st.quest_pf then st.quest_pf, st.quest_end, st.quest_at = name, t + QUEST_MS, 0 end   -- 처음 켜질 때와 프로필이 바뀔 때마다
+    if t < st.quest_at or t > st.quest_end then return end
+    st.quest_at = t + FORCE_MS
+    local store = core.settings.storage
+    for i, path in ipairs(QUEST) do
+        local key = string.match(path, "[^.]+$")
+        local got, v = pcall(core.get_setting, path)
+        if got and v == false and (i == 1 or store.get(KEEP_QUEST .. key)) then
+            local ran, ok = pcall(core.set_setting, path, true)
+            ok = ran and ok == true
+            rec("dieu", { s = key, a = "on", ok = ok })
+            if ok then store.delete(KEEP_QUEST .. key); log(key .. " 다시 켬") else warn_once("quest" .. key, key .. "를 못 켰어요") end
+        end
+    end
+end
+
 function on_tick(stage)
     local t = now()
     force(t)
     look(stage, t)
-    if stage == core.stage.FIELD then attach(t); hunt(t) end
+    if stage == core.stage.FIELD then quest(t); attach(t); hunt(t) end
     st.stage = stage
     if st.busy or t < st.next_at then return end
     st.next_at = t + EVERY_MS
