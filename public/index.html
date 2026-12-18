@@ -458,6 +458,13 @@ html { color-scheme: dark; }
         </form>
       </div>
       <div class="card">
+        <div class="head"><h2>TRACK 설정 프로필</h2><button type="button" class="btn sm" id="own-all">전부 다시 복사</button></div>
+        <p class="sub">형은 Violet에서 <b id="own-grow">VCW 육성</b>만 고치면 돼요. TRACK마다 쓰는 프로필은 그걸 복사한 거예요. 「다시 복사」를 누르면 그 TRACK을 다음에 켤 때 새로 복사해요 (켜져 있는 게임은 안 꺼요). 워커 버전이 올라가거나 루아가 두 번 안 켜지면 저절로 해요.</p>
+        <p class="sub" id="own-line" style="margin-top:8px"></p>
+        <div class="row" id="own-rows" data-live style="margin-top:10px;flex-wrap:wrap;gap:6px"></div>
+        <p class="sub" id="own-unused" style="margin-top:10px"></p>
+      </div>
+      <div class="card">
         <h2>하루 시작</h2>
         <p class="sub">육성 · 체크 프로필 = Violet 설정 프로필 이름 (타워가 게임 프로필에 붙이고, 체크 때 바꿔 켜요). TRACK의 하루는 이 시각(한국 시간)부터 24시간. CAR 넷의 러닝은 각각 5:30~6:30 랜덤, 합은 늘 24시간. TRACK마다 시작이 ±30분 흔들리고, 한 PC에서 같은 5분에 교대 시작이 15개 넘게 몰리지 않게 밀어요 (예전 규칙 그대로).</p>
         <form id="terms-form" class="row" style="margin-top:12px">
@@ -616,7 +623,7 @@ html { color-scheme: dark; }
     </div>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>PC</th><th>메모</th><th>TRACK</th><th>지금 달리는 CAR</th><th>타워</th><th>에이전트</th><th>헬퍼</th><th></th></tr></thead>
+        <thead><tr><th>PC</th><th>메모</th><th>TRACK</th><th>지금 달리는 CAR</th><th>메모리 · CPU</th><th>타워</th><th>에이전트</th><th>헬퍼</th><th></th></tr></thead>
         <tbody id="pc-rows" data-live></tbody>
       </table>
     </div>
@@ -821,6 +828,7 @@ function drawMain(v) {
     h.append(name, hr);
     card.append(h);
     if (p && p.held) card.append(el('p', 'warn', '에이전트가 없어서 켜기를 기다려요. 이 PC에 에이전트를 깔아 주세요 (PC 탭 → 이 PC 줄의 설치 키트 받기). 켜기 횟수는 세지 않아요'));
+    if (ag && ag.care && ag.care.low && !ag.lost) card.append(el('p', 'warn', '메모리가 거의 찼어요 (' + ag.care.used + '/' + ag.care.limit + 'GB). 이 PC에서 안 쓰는 프로그램을 꺼 주세요'));
     if (ag && ag.dup) card.append(el('p', 'warn', 'PC ' + no + '번으로 연락하는 에이전트가 둘이에요. 다른 PC에 PC ' + no + '번 키트가 깔린 거예요. 그 PC에 맞는 번호의 키트를 PC 탭에서 받아 다시 깔고 재부팅해 주세요. 켜기는 먼저 연락하던 쪽에만 맡겨요'));
     if (ag && ag.note && !ag.lost) card.append(el('p', 'warn', '에이전트: ' + (/^login/.test(ag.note) ? 'Violet 로그인이 필요해요 (그 PC의 Firefox 창에서)' + (ag.note.length > 7 ? '. 자동 로그인: ' + ag.note.slice(7) : '') : ag.note === 'firefox' ? 'Firefox 창이 닫혀서 다시 여는 중이에요' : ag.note)));
     // 리포의 루아와 다른 버전이 이 PC에서 돌면 "다시 올리기" (형 2026-12-17: 낮을 때만이 아니라 다르면. 워커 · 체크는 이 PC TRACK에서 지금 도는 것만: 꺼진 CAR의 옛 버전은 올릴 것이 아니에요)
@@ -1139,9 +1147,16 @@ function agentTag(a, h) {
   if (a.old) return el('span', 'warn', t + (h && h.bad ? ' · 새 버전 ' + a.old + '은 안 됨, 예전 것으로 도는 중' : h && h.auto ? ' · 새 버전 ' + a.old + ': 저절로 바뀌어요' : ' · 새 버전 ' + a.old + '으로 바꿔 주세요 (PC 탭)'));
   return el('span', 'good', t + ' · 켜기 담당' + (a.queue ? ' (' + a.queue + '개 처리 중)' : ''));
 }
+// PC 돌보기 (에이전트 0.1.9, 형 2026-12-19): 메모리 · CPU. 메모리는 예약된 것 / 쓸 수 있는 전부 (램 + 가상 메모리)
+function careTag(a) {
+  const c = a && a.care; if (!c || c.limit == null) return el('span', 'muted', '—');
+  const s = el('span', c.low ? 'bad' : c.used / c.limit > .9 ? 'warn' : '', '메모리 ' + Math.round(c.used) + '/' + Math.round(c.limit) + 'GB' + (c.cpu != null ? ' · CPU ' + Math.round(c.cpu) + '%' : '') + (c.note === 'admin' ? ' · 창 최소화 안 됨 (관리자 권한 없음)' : ''));
+  s.title = '남은 램 ' + c.free + '/' + c.ram + 'GB · 메이플 ' + c.games + '개 · 에이전트가 켜진 뒤 최소화한 창 ' + c.min + '개, 끈 시험 브라우저 ' + c.closed + '개 · ' + ago(c.at, Date.now());
+  return s;
+}
 function drawPcs(v) {
   const { raw } = v;
-  if (!raw.pcs.length) return $('pc-rows').replaceChildren(emptyRow(8, 'PC가 아직 없어요'));
+  if (!raw.pcs.length) return $('pc-rows').replaceChildren(emptyRow(9, 'PC가 아직 없어요'));
   $('pc-rows').replaceChildren(...raw.pcs.map((p) => {
     const ts = raw.tracks.filter((t) => String(t.pc) === p.name).sort(trackOrder);
     const running = ts.filter((t) => v.runningNow.get(t.name)).length;
@@ -1158,8 +1173,21 @@ function drawPcs(v) {
     acts.append(kit, ...[dl, re, up].filter(Boolean), wake, btn('번호 바꾸기', '', () => { const n = prompt('PC ' + p.name + '의 새 번호'); if (n) act('pcs/upsert', { rows: [{ no: n, _from: p.no, memo: p.memo }] }, 'PC ' + n + '번으로 바꿨어요'); }),
       btn('메모', '', () => { const m = prompt('PC ' + p.name + ' 메모', p.memo || ''); if (m != null) act('pcs/upsert', { rows: [{ no: p.no, memo: m }] }); }),
       btn('지우기', 'danger', () => { if (confirm('PC ' + p.name + '를 지울까요?')) act('pcs/delete', { names: [p.name] }, '지웠어요'); }));
-    return tr([td(el('span', 'pcno', p.name)), td(p.memo || ''), td(ts.length ? ts.map((t) => t.code).join(', ') : el('span', 'muted', '없음')), td(String(running)), td(towerTag(p, '')), td(agentTag(ag, hp)), td(helperTag(hp)), td(acts)]);
+    return tr([td(el('span', 'pcno', p.name)), td(p.memo || ''), td(ts.length ? ts.map((t) => t.code).join(', ') : el('span', 'muted', '없음')), td(String(running)), td(careTag(ag)), td(towerTag(p, '')), td(agentTag(ag, hp)), td(helperTag(hp)), td(acts)]);
   }));
+}
+
+/* ---------- TRACK 설정 프로필 (형 2026-12-19 "VCW 육성에만 등록하면 자동화를 해 줄 수 없나요?") ---------- */
+function drawOwn(v) {
+  const h = v.raw.hunt || {}, L = (v.raw.lua || {}).worker, list = h.ownp || [], grow = (v.raw.profiles || {}).grow || 'VCW 육성', old = (x) => x.v && L && x.v !== L;
+  $('own-grow').textContent = grow; $('own-all').disabled = !list.some((x) => x.made && !x.again);
+  $('own-line').replaceChildren(grow + '에 켜진 워커: ', h.grow_v ? el('b', h.grow_v.v === L ? 'good' : 'warn', h.grow_v.v) : el('span', 'muted', '아직 몰라요'), ...(h.grow_v && h.grow_v.v !== L ? [' → Violet에서 ' + grow + '의 VCW WORKER만 ' + L + '로 바꿔 주세요'] : []), h.grow_v ? el('span', 'muted', ' (' + ago(new Date(h.grow_v.at).toISOString(), v.now) + ')') : '');
+  $('own-rows').replaceChildren(...list.map((x) => {
+    const b = btn(x.code + ' · ' + (!x.made ? '복사 기다림' : x.again ? '다음에 켤 때 복사' : x.v || '워커 ?'), '', () => { if (confirm('"' + x.name + '"을 ' + grow + '에서 다시 복사할까요? 다음에 켤 때 해요. 켜진 게임은 안 꺼져요.')) act('hunt/recopy', { names: [x.code] }, x.code + ': 다음에 켤 때 복사해요'); });
+    b.title = x.name; b.disabled = !x.made || x.again; if (old(x) && x.made && !x.again) b.classList.add('warn');
+    return b;
+  }));
+  const un = h.unused || []; $('own-unused').textContent = un.length ? '안 쓰는 프로필 (Violet에서 지워도 돼요): ' + un.join(', ') : '';
 }
 
 /* ---------- 사냥터: 레벨 구간 (관리는 MAP 탭, /map.js) ---------- */
@@ -1300,7 +1328,7 @@ function render() {
   root.classList.toggle('need-login', V.status() === 'login');
   root.classList.toggle('need-gate', V.status() === 'gate');
   const v = V.view(); if (!v) { if (V.status() === 'error') toast('서버에서 자료를 못 읽었어요', true); return; }
-  [drawMain, drawHunt, drawTrack, drawRacer, drawCars, drawViolet, drawComps, drawPcs, drawFaults, drawLogs].forEach((f) => { try { f(v); } catch (e) { console.error(f.name, e); } });
+  [drawMain, drawHunt, drawTrack, drawOwn, drawRacer, drawCars, drawViolet, drawComps, drawPcs, drawFaults, drawLogs].forEach((f) => { try { f(v); } catch (e) { console.error(f.name, e); } });
 }
 function go(tab) {
   ui.tab = tab;
@@ -1347,6 +1375,7 @@ function carSub(k) {
   $('car-main').hidden = k !== 'main'; $('car-sub').hidden = k !== 'sub';
 }
 document.querySelectorAll('#car .subtab').forEach((b) => b.addEventListener('click', () => carSub(b.dataset.sub)));
+$('own-all').addEventListener('click', () => { if (confirm('모든 TRACK의 설정 프로필을 다시 복사할까요? TRACK마다 다음에 켤 때 하나씩 해요. 켜진 게임은 안 꺼져요.')) act('hunt/recopy', { all: true }, (j) => j.count + '개: 다음에 켤 때 복사해요'); });
 $('vi-search').addEventListener('input', () => { const v = V.view(); if (v) drawViolet(v); });
 /* 리스트 비교: 보여 주기만 (형 2026-12-16) */
 $('cmp-go').addEventListener('click', () => {

@@ -729,7 +729,10 @@ function fixSick(c, no, canLaunch, now) {
     // 12-19 1-8-H: 설정 프로필 "육성 1-8"에서 루아 둘이 꺼져 있었음 (켤 때마다 똑같이 로그인 화면에서 멈춤)
     c.attention = { at: iso(now), why: FIX_MAX + '번 껐다 켜도 ' + why + (/루아/.test(s.why) ? '. Violet 설정 프로필' + (q ? ' "' + q.name + '"' : '') + '에서 루아가 켜져 있는지 봐 주세요' : '') }; return ev('attn', who(c) + ' 확인 필요 · ' + c.attention.why, now); }
   fixedAt.set(no, now); c.fix = { n: n + 1, at: iso(now), why }; c.kill = { at: iso(now), why }; delete c.tries; delete c.gone_at;
-  ev('fix', who(c) + ' ' + why + ' → 저절로 껐다 켜요 (' + (n + 1) + '/' + FIX_MAX + ')', now, takeTrail(c.name));
+  // 두 번째에도 루아가 안 켜지면 설정 프로필에서 루아가 꺼진 것일 수 있어요 → VCW 육성에서 다시 복사 (형 2026-12-19)
+  const t = n >= 1 && /루아/.test(s.why) ? trackOf(c, now) : null, re = !!(t && ownOn(t) && ownMade(ownName(t)));
+  if (re) ownAgain([t], '루아가 안 켜짐', now);
+  ev('fix', who(c) + ' ' + why + ' → 저절로 껐다 켜요 (' + (n + 1) + '/' + FIX_MAX + ')' + (re ? ' · 설정 프로필도 다시 복사해요' : ''), now, takeTrail(c.name));
 }
 // 타워 연락 때마다: 꺼 둔 것 · 껐다 켤 것을 끄고, 꺼졌으면 다시 켤 준비
 function powerTick(x, now) {
@@ -831,6 +834,18 @@ function agentSweep(pc, now) {
   }
   agentQ.set(pc, keep);
 }
+// PC 돌보기 (형 2026-12-19 "브라우저 이런 거 좀 제때 주기적으로 정리하는 역할을 에이전트가"): 에이전트 0.1.9부터 1분마다 메모리 · CPU, 숫자만 (프로그램 이름은 안 보내요).
+// 메모리가 거의 찬 채로 3번 이어지면 알림 (6시간에 한 번)
+const careLow = new Map(), CARE_LOW = 3;
+function careOf(pc, x, now) {
+  if (!x || typeof x !== 'object') return null;
+  const n = (v, max) => { const y = num(v); return y == null ? null : Math.max(0, Math.min(max, Math.round(y * 10) / 10)); };
+  const c = { at: iso(now), free: n(x.free, 9999), ram: n(x.ram, 9999), used: n(x.used, 9999), limit: n(x.limit, 9999), cpu: n(x.cpu, 100), games: n(x.games, 999), min: n(x.min, 1e6), closed: n(x.closed, 1e6), ...(x.note ? { note: str(x.note, 80) } : {}) };
+  c.low = !!((c.free != null && c.free < 1.5) || (c.limit && c.used / c.limit > 0.96));
+  const l = careLow.get(pc) || { n: 0, at: 0 }; l.n = c.low ? l.n + 1 : 0; careLow.set(pc, l);
+  if (l.n >= CARE_LOW && now - l.at > 6 * 3600 * 1000) { l.at = now; ev('attn', 'PC ' + pc + ' 메모리가 거의 찼어요 (' + c.used + '/' + c.limit + 'GB, 남은 램 ' + c.free + 'GB) → 안 쓰는 프로그램을 꺼 주세요', now); }
+  return c;
+}
 function agentTick(b, now = Date.now()) {
   const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요');
   if (!find('pcs', String(pc))) return { ok: true, ops: [], note: 'VCW에 PC ' + pc + '번이 없어요 (PC 탭에서 넣어 주세요)' };
@@ -839,7 +854,7 @@ function agentTick(b, now = Date.now()) {
   // 둘이면 켜기 담당은 하나만: 먼저 연락하던 쪽 (30초 조용하거나, 그쪽은 못 켜는데 이쪽은 켤 수 있으면 이쪽으로)
   const mine = !prev || prev.id === id || now - prev.at >= AGENT_OK_MS || (b.login && b.online && !(prev.login && prev.online)), dup = agentDup(pc, now);
   const log = [...(prev ? prev.log : []), ...arr(b.log).slice(-40).map((x) => str((mine || !dup ? '' : '(다른 에이전트) ') + x, 200))].slice(-40);
-  const a = mine ? { id, at: now, v: str(b.v, 12), login: !!b.login, online: !!b.online, computer: str(b.computer, 40), note: str(b.note, 160), rows: num(b.rows), log } : { ...prev, log };
+  const a = mine ? { id, at: now, v: str(b.v, 12), login: !!b.login, online: !!b.online, computer: str(b.computer, 40), note: str(b.note, 160), rows: num(b.rows), log, care: careOf(pc, b.care, now) || (prev && prev.care) } : { ...prev, log };
   const tag = 'PC ' + pc + ' 에이전트';
   if (!mine) { /* 상태는 담당 에이전트 것만 */ } else if (!prev || prev.lost) ev('agent', tag + ' 연락' + (prev ? ' (다시)' : '') + ' · v' + a.v, now);
   else {
@@ -1056,8 +1071,9 @@ function towerTick(b, now = Date.now()) {
   for (const t of tracks) {
     const comp = t.component ? find('components', t.component) : null;
     const px = comp ? { ip: comp.a, port: Number(comp.b), user: comp.c || '', pass: comp.d || '' } : {};
-    const setName = ownOn(t) && settingsId(ownName(t)) ? ownName(t) : grow;   // 자기 설정 프로필이 만들어졌으면 그걸로, 아니면 육성
     const crew = [...t.cars.filter(Boolean), ...extrasOf(t, now)];   // 자리 + 하루 추가 플레이를 하는 15레벨 CAR
+    ownRefresh(t, crew.some((n) => { const c = find('cars', n); return !!c && ((hasProfile(c) && profiles.get(c.violet_id).running) || (c.launch && c.launch.ok !== false && now - ms(c.launch.at) < OWN_BOOT_MS)); }), now);
+    const setName = ownOn(t) && settingsId(ownName(t)) ? ownName(t) : grow;   // 자기 설정 프로필이 만들어졌으면 그걸로, 아니면 육성
     const unfit = new Set();   // 프록시 · 설정 프로필이 아직 TRACK과 다른 CAR는 켜지 않아요 (다른 심장으로 켜지지 않게)
     crew.forEach((n) => {
       const c = find('cars', n); if (!c) return;
@@ -1186,6 +1202,7 @@ function workerTick(b, now = Date.now()) {
   if (c.launch && c.launch.pc) pcHear(c.launch.pc, now);
   seen(c, b, now);
   if (b.v) c.worker_v = str(b.v, 12);
+  ownLearn(c, b, now);
   if (b.box && b.stage !== 'field') loginBox(c, b.box, now);
   if (Array.isArray(b.log) && settings.rec !== false) takeLog(c, b, now);
   const rec = settings.rec !== false;
@@ -1204,10 +1221,59 @@ function workerTick(b, now = Date.now()) {
 const OWN_RETRY_MS = 5 * 60 * 1000, OWN_TRIES = 3, ownAsk = new Map();
 const ownList = () => (settings.hunt && Array.isArray(settings.hunt.own) ? settings.hunt.own : ['1-1']);
 const ownOn = (t) => ownList().includes('*') || ownList().includes(code(t));
-const ownName = (t) => '육성 ' + code(t);
+const ownGen = (t) => num((settings.own_gen || {})[code(t)]) || 1, ownNameAt = (t, g) => '육성 ' + code(t) + (g > 1 ? ' v' + g : '');
+const ownName = (t) => ownNameAt(t, ownGen(t)), OWN_PAT = /^육성 \d+-\d+( v\d+)?( \(\d+\))?$/;
 const HUNT_V = '0.6.1', ATTACH_V = '0.6.2';   // 사냥터를 하는 워커 (Evasion · 디유 파티를 스스로 끄는 것부터) / 자기 프로필을 켜진 채로 붙이는 워커
 const huntPilot = (c) => { const p = arr((settings.hunt || {}).cars), t = p.length ? trackOf(c) : null; return !p.length || p.includes(c.name) || p.includes(labelOf(c)) || !!(t && p.includes(code(t))); };
 const ownMade = (name) => !!violetSnap && violetSnap.settings.some((x) => x.name === name);
+// 다시 복사 (형 2026-12-19 "육성마다 VCW WORKER를 새로 켜는 건 너무 힘든 일 같은데요, VCW 육성에만 등록하면 자동화해 줄 수 없나요?"):
+// 형은 "VCW 육성"만 고치고, TRACK 프로필은 다음에 켤 때 VCW 육성으로 시작해 새 이름("육성 1-8 v2")으로 복사해서 붙여요 (만들기 · 붙이기는 원래 있던 길 그대로).
+// 이름은 그 TRACK의 게임이 꺼져 있을 때만 바꿔요 (켜진 게임은 자기 프로필 이름으로 사냥터 답을 받으니까). 옛 프로필은 SDK로 못 지워서 Violet에 남아요 → 화면에 이름만.
+// 언제: 형이 「다시 복사」 · 루아가 두 번 안 켜짐 · 워커가 옛 버전인데 VCW 육성의 워커가 더 새것일 때.
+// VCW 육성의 버전(settings.grow_v)은 그 프로필로 켜진 게임이 알려 줘요. 3시간 넘게 모르면 TRACK 하나만 먼저 켜 보고, 새것이 아니면 예전 이름으로 돌려놔요 (own_try)
+const GROW_OLD_MS = Number(process.env.VCW_GROW_OLD_MS) || 3 * 3600 * 1000, OWN_BOOT_MS = Number(process.env.VCW_OWN_BOOT_MS) || 3 * 60 * 1000, TRY_MS = 30 * 60 * 1000, DAY_MS = 24 * 3600 * 1000;
+const pairV = new Map(), saidAt = new Map();   // CAR → 워커 버전이 왔다 갔다 하는지 / 같은 알림은 하루 한 번
+const sayDaily = (id, kind, text, now) => { if (now - (saidAt.get(id) || 0) < DAY_MS) return; saidAt.set(id, now); ev(kind, text, now); };
+function ownAgain(list, why, now) {
+  const re = { ...settings.own_re };
+  for (const t of list) if (ownOn(t) && ownMade(ownName(t))) re[code(t)] = { at: now, why };   // 아직 안 만들어진 것은 이미 VCW 육성으로 시작해요
+  settings.own_re = re; saveSettings();
+}
+function ownStale(name, now) {   // 이 프로필의 워커보다 VCW 육성의 워커가 새것인지
+  const v = (settings.own_v || {})[name], g = settings.grow_v;
+  if (!v || !LUA_LATEST.worker || vnum(v) >= vnum(LUA_LATEST.worker)) return false;
+  if (g && now - g.at < GROW_OLD_MS) return vnum(g.v) > vnum(v);
+  return !Object.values(settings.own_try || {}).some((x) => now - x.at < TRY_MS);
+}
+function ownRefresh(t, busy, now) {
+  if (busy || !ownOn(t)) return;
+  const k = code(t), cur = ownName(t), asked = (settings.own_re || {})[k];
+  if (!ownMade(cur)) { if (asked) { delete settings.own_re[k]; saveSettings(); } return; }
+  const stale = !asked && ownStale(cur, now); if (!asked && !stale) return;
+  const from = ownGen(t); let g = from + 1; while (ownMade(ownNameAt(t, g))) g++;
+  settings.own_gen = { ...settings.own_gen, [k]: g };
+  if (asked) delete settings.own_re[k]; else settings.own_try = { ...settings.own_try, [k]: { from, v: settings.own_v[cur], at: now } };
+  saveSettings();
+  ev('make', k + ' 설정 프로필을 다시 복사해요: "' + settings.profiles.grow + '"로 켠 뒤 "' + ownName(t) + '"로 (' + (asked ? asked.why : '워커 ' + settings.own_v[cur] + ' → ' + LUA_LATEST.worker) + ')', now);
+}
+function ownLearn(c, b, now) {
+  const pf = str(b.pf, 60), v = str(b.v, 12); if (b.stage !== 'field' || !pf || !v) return;
+  // 한 게임에서 버전이 A → B → A로 돌아오면 워커 두 개가 함께 켜진 것 (옛것을 안 끔)
+  const p = pairV.get(c.name);
+  if (!p || p.pf !== pf) pairV.set(c.name, { pf, v, at: now }); else if (p.v !== v) { if (p.was === v && now - p.at < 2 * 60000) { p.two = now; sayDaily('two|' + pf, 'attn', who(c) + '에서 VCW WORKER 두 개가 함께 돌아요 (' + p.v + ' · ' + v + ') → Violet 설정 프로필 "' + pf + '"에서 옛것을 꺼 주세요', now); } p.was = p.v; p.v = v; p.at = now; }
+  if (pf === settings.profiles.grow) { const g = settings.grow_v; if (!g || g.v !== v || now - g.at > 10 * 60000) { settings.grow_v = { v, at: now }; saveSettings(); } }
+  else if (OWN_PAT.test(pf) && (settings.own_v || {})[pf] !== v) { settings.own_v = { ...Object.fromEntries(Object.entries(settings.own_v || {}).filter(([n]) => !violetSnap || ownMade(n))), [pf]: v }; saveSettings(); }
+}
+const ownTwo = (c, now) => { const p = pairV.get(c.name); return !!(p && p.two && now - p.two < 5 * 60000); };
+// 켜 봤더니 VCW 육성의 워커도 새것이 아님 → 예전 이름으로 (켜진 채로 예전 자기 프로필로 돌아가요)
+function ownGiveUp(t, v, now) {
+  const k = code(t), x = (settings.own_try || {})[k]; if (!x || vnum(v) > vnum(x.v)) return false;
+  settings.own_gen = { ...settings.own_gen, [k]: x.from }; delete settings.own_try[k]; saveSettings();
+  sayDaily('grow', 'attn', '"' + settings.profiles.grow + '"에 켜진 워커가 아직 ' + v + '예요 → Violet에서 그 프로필의 VCW WORKER만 ' + LUA_LATEST.worker + '로 바꿔 주세요. 나머지는 저절로 따라와요', now);
+  return true;
+}
+const ownUnused = () => { const on = new Set(db.tracks.filter(ownOn).map(ownName)), used = new Set(violetSnap ? violetSnap.profiles.filter((p) => p.running).map((p) => p.settings_profile_id) : []);
+  return violetSnap ? violetSnap.settings.filter((x) => OWN_PAT.test(x.name) && !on.has(x.name) && !used.has(x.id)).map((x) => x.name) : []; };
 // 켜진 채로 붙일 자기 프로필 이름 | null (사냥터가 켜져 있고 대상이고, 프로필이 만들어져 있고, 아직 육성 프로필일 때만)
 function ownAttach(c, b) {
   const t = trackOf(c);
@@ -1218,8 +1284,9 @@ function ownMake(c, b, now) {
   const t = trackOf(c), grow = settings.profiles.grow;
   if (!t || !ownOn(t) || b.stage !== 'field' || !towerAtLeast(b.v, HUNT_V)) return null;
   if (!violetSnap || now - ms(violetSnap.at) > 2 * 60 * 1000 || !ownMade(grow)) return null;   // 목록이 오래됐거나 비었으면 안 만들어요 (같은 이름이 둘 생기지 않게)
+  if (b.pf === grow && (ownTwo(c, now) || ownGiveUp(t, str(b.v, 12), now))) return null;
   const name = ownName(t), q = ownAsk.get(name);
-  if (ownMade(name)) { if (q) { ownAsk.delete(name); ev('make', '설정 프로필 "' + name + '" 만들어짐 → ' + code(t) + '에 붙여요', now); } return null; }
+  if (ownMade(name)) { if ((settings.own_try || {})[code(t)]) { delete settings.own_try[code(t)]; saveSettings(); } if (q) { ownAsk.delete(name); ev('make', '설정 프로필 "' + name + '" 만들어짐 → ' + code(t) + '에 붙여요', now); } return null; }
   if (b.pf !== grow || (q && now - q.at < OWN_RETRY_MS)) return null;
   if (q && q.n >= OWN_TRIES) { if (!q.gave) { q.gave = true; ev('attn', '설정 프로필 "' + name + '"을 ' + OWN_TRIES + '번 만들어도 안 생겨요 → 행동 기록의 mk를 봐 주세요', now); } return null; }
   ownAsk.set(name, { at: now, n: (q ? q.n : 0) + 1 });
@@ -1365,7 +1432,7 @@ function view() {
     now, terms: S.terms(), profiles: settings.profiles, nostop: !!settings.nostop, tips: tips(now).list.length,
     fresh_at: Object.fromEntries(Object.entries(freshNext()).map(([no, t]) => [no, iso(t)])),   // PC마다 다음 새 캐릭터를 켤 수 있는 때
     hunt: { on: !!(settings.hunt && settings.hunt.on), cars: (settings.hunt && settings.hunt.cars) || [], chs: (settings.hunt && settings.hunt.chs) || 40, maps: Hunt.MAPS, pin: (settings.hunt && settings.hunt.pin) || {}, people: Hunt.people(huntObs, now, HUNT_UNIT), full: huntFull, crowd: Hunt.crowd(huntObs, now, HUNT_UNIT), perf: tips(now).perf,
-      own: ownList(), ownp: db.tracks.filter((t) => ownOn(t)).map((t) => ({ name: ownName(t), made: ownMade(ownName(t)) })) },
+      own: ownList(), ownp: db.tracks.filter((t) => ownOn(t)).map((t) => ({ code: code(t), name: ownName(t), made: ownMade(ownName(t)), v: (settings.own_v || {})[ownName(t)], again: !!(settings.own_re || {})[code(t)] })), grow_v: settings.grow_v || null, unused: ownUnused() },
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림
     cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret, label: labelOf(c), lost_at: lostAt(c, now) })),           // 비밀값은 화면에 안 보내요
     components: db.components.map(({ c, d, ...p }) => ({ ...p, has_login: !!(c && d), ...(held.has(p.name) ? { held: true } : {}) })), // 프록시 아이디 · 비번도
@@ -1375,7 +1442,7 @@ function view() {
     schedule: sched,
     helpers: [...helpers].map(([pc, h]) => ({ pc, at: iso(h.at), v: h.v, alive: h.alive, starts: h.starts, claude: h.claude, lost: !!h.lost, waking: h.waking || null, asked: helperWake.has(pc), reports: h.reports || [],
       auto: helperAuto(h), old: vnum(h.v) < vnum(HELPER_V) ? HELPER_V : undefined, updating: roll && roll.pc === pc ? roll.to : undefined, bad: rollBad.get(pc), restarting: helperCmd.get(pc) === 'restart' || undefined })),
-    agents: [...agents].map(([pc, a]) => ({ pc, at: iso(a.at), v: a.v, old: vnum(a.v) < vnum(AGENT_V) ? AGENT_V : undefined, rows: a.rows, login: a.login, online: a.online, computer: a.computer, note: a.note, lost: !!a.lost, ready: agentReady(pc, now), dup: agentDup(pc, now), queue: (agentQ.get(pc) || []).length, log: a.log.slice(-20) })),
+    agents: [...agents].map(([pc, a]) => ({ pc, at: iso(a.at), v: a.v, old: vnum(a.v) < vnum(AGENT_V) ? AGENT_V : undefined, rows: a.rows, login: a.login, online: a.online, computer: a.computer, note: a.note, lost: !!a.lost, ready: agentReady(pc, now), dup: agentDup(pc, now), queue: (agentQ.get(pc) || []).length, log: a.log.slice(-20), care: a.care })),
     lua: LUA_LATEST, backups: backups(), logs: { rec: settings.rec !== false, days: logDaysCached() }, violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
     creates: { hour: (settings.creates || []).filter((t) => now - t < HOUR).length, cap: CREATE_CAP, next_at: (settings.creates || []).length ? iso(Math.min(...settings.creates) + HOUR) : null },
   };
@@ -1503,6 +1570,14 @@ const ACTIONS = {
     ev('hunt', car + ' 맵: ' + (m ? m.name + ' (형이 정함)' : '서버가 고름'), Date.now());
     return { ok: true, pin };
   },
+  // TRACK 설정 프로필을 VCW 육성에서 다시 복사 (형 2026-12-19): { names: ["1-8"] } 또는 { all: true }. 그 TRACK을 다음에 켤 때
+  'hunt/recopy': (b) => {
+    const want = new Set(names(b.names || [])), list = db.tracks.filter((t) => ownOn(t) && (b.all || want.has(code(t)))), made = list.filter((t) => ownMade(ownName(t)));
+    if (!list.length) throw new Bad('다시 복사할 TRACK이 없어요', 404);
+    ownAgain(made, '형이 누름', Date.now());
+    ev('make', '설정 프로필 다시 복사: ' + (made.length ? made.map(code).join(', ') + ' (다음에 켤 때)' : '이미 VCW 육성으로 시작해요'), Date.now());
+    return { ok: true, count: made.length };
+  },
   // REPORT 탭: 제안 하나를 7일 동안 안 보이게 / 숨긴 것 모두 다시 보이게
   'report/hide': (b) => {
     const now = Date.now(), id = str(b.id, 200), hid = Object.fromEntries(Object.entries(settings.tips_hidden || {}).filter(([, t]) => now - t < TIP_HIDE_MS));
@@ -1560,7 +1635,7 @@ async function api(req, res, col, action) {
 }
 
 // VCW 에이전트 받기 (형 2026-12-17: 켜기는 에이전트로, 받을 때 토큰을 묻지 않게 열어 둠): 리포 agent/ 파일에 루아 토큰과 PC 번호를 넣어 zip으로
-const AGENT_DIR = path.join(__dirname, 'agent'), AGENT_FILES = ['vcw_agent.py', 'violet_web.py', 'discord_approve.ps1', 'start_agent.cmd', 'README.md'];
+const AGENT_DIR = path.join(__dirname, 'agent'), AGENT_FILES = ['vcw_agent.py', 'violet_web.py', 'pc_care.py', 'discord_approve.ps1', 'minimize.ps1', 'start_agent.cmd', 'README.md'];
 const crlf = (b) => Buffer.from(b.toString('utf8').replace(/\r?\n/g, '\r\n'), 'utf8');   // .cmd · .ps1 · .txt는 Windows 줄바꿈으로 (git은 LF로 저장)
 const KIT_DIR = path.join(__dirname, 'kit'), HELPER_DIR = path.join(__dirname, 'helper');
 const verOf = (f) => (/^VER = "([\d.]+)"/m.exec(fs.readFileSync(f, 'utf8')) || [])[1] || '0';

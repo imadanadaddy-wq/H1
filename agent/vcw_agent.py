@@ -8,8 +8,9 @@ Stopped accounts (0.1.6): the list says which accounts are stopped and until whe
 What it clicks: the computer's Open link and the Launch button of the profile card VCW names.
 Login: kept in ./firefox-profile. When it is gone (0.1.7) it presses "Connect with Discord" and the approval in this PC's Discord app
 (discord_approve.ps1), once per loss and at most 3 times a day; if that does not work, YOU log in in the Firefox window. No passwords here.
+Keeps the PC tidy (0.1.9, pc_care.py): memory and CPU for the PC tab, new game windows minimized once, our forgotten test browsers closed.
 Settings: vcw_agent.json next to this file, e.g. {"pc": 1}. Optional: "computer" (Violet computer name, default the PC number),
-"server", "token", "headless", "discord_login": false (never log in by itself). Run: python vcw_agent.py
+"server", "token", "headless", "discord_login": false (never log in by itself), "care": false, "minimize": false. Run: python vcw_agent.py
 Files it keeps here: agent.log (what it did, also when started without a window; 1 MB, then agent.log.1) and agent.pid (so the
 VCW helper on this PC can see it is alive, restart it, and never start a second one).
 """
@@ -24,7 +25,7 @@ import uuid
 
 import violet_web as w
 
-VER = "0.1.8"
+VER = "0.1.9"
 TOKEN = "__VCW_LUA_TOKEN__"      # the VCW download fills this in (or "token" in vcw_agent.json)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TICK_S = 2                       # ask VCW for work every 2 s
@@ -134,6 +135,7 @@ class Agent:
         self.login, self.online, self.read_at, self.home = False, False, 0.0, None   # home: our computer page's url when last read
         self.href = None                                 # our computer page's address (…?computer=146), learned when first opened
         self.results, self.note = [], ""
+        self.care = None                                 # pc_care.Care while the real agent runs (0.1.9)
         self.words, self.rows, self.stopped = [], None, None   # words: from VCW. rows/stopped: the list as last read (None = sent)
 
     def read(self):
@@ -247,6 +249,9 @@ class Agent:
                 "note": self.note, "results": list(self.results), "log": list(LOG), "rows": self.rows}
         if self.stopped is not None:
             body["stopped"] = self.stopped[:500]
+        care = self.care.take() if self.care else None
+        if care:
+            body["care"] = care
         self.sent = time.time()
         res = call(self.s, body)
         self.stopped = None
@@ -332,6 +337,12 @@ def main(s=None, stop=None):
     with sync_playwright() as pw:
         ctx, page = open_browser(pw, s)
         a = Agent(s, page)
+        if not stop and os.name == "nt" and s.get("care", True):
+            try:                                      # never a reason not to launch games
+                import pc_care
+                a.care = pc_care.Care(say, windows=bool(s.get("minimize", True))).start()
+            except Exception as exc:
+                say("PC care does not run: " + str(exc).splitlines()[0][:120])
         first_page(a)
         fails, dup = 0, False
         while not (stop and stop()):

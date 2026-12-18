@@ -980,7 +980,7 @@ test('헬퍼 (형 2026-12-17): 1분 연락 · 에이전트 상태를 돌려줌, 
   const AdmZip = require('adm-zip');
   const zip = new AdmZip(Buffer.from(await k.arrayBuffer()));
   const names = zip.getEntries().map((e) => e.entryName);
-  for (const f of ['INSTALL.cmd', 'setup.ps1', 'README.txt', 'agent/vcw_agent.py', 'agent/violet_web.py', 'agent/vcw_agent.json', 'agent/discord_approve.ps1', 'helper/helper_watch.py', 'helper/helper_ctl.py', 'helper/CLAUDE.md', 'helper/.claude/settings.json', 'helper/helper.json']) assert.ok(names.includes('vcw-kit-pc2/' + f), f);
+  for (const f of ['INSTALL.cmd', 'setup.ps1', 'README.txt', 'agent/vcw_agent.py', 'agent/violet_web.py', 'agent/vcw_agent.json', 'agent/discord_approve.ps1', 'agent/pc_care.py', 'agent/minimize.ps1', 'helper/helper_watch.py', 'helper/helper_ctl.py', 'helper/CLAUDE.md', 'helper/.claude/settings.json', 'helper/helper.json']) assert.ok(names.includes('vcw-kit-pc2/' + f), f);
   const ps = zip.readAsText('vcw-kit-pc2/setup.ps1');
   assert.ok(ps.includes("$Server = '" + L + "'") && ps.includes("$Pc = '2'") && !ps.includes('__'));
   const raw = zip.getEntry('vcw-kit-pc2/INSTALL.cmd').getData().toString('latin1');
@@ -1263,7 +1263,7 @@ test('사냥터 서버: 서버가 TRACK마다 자기 설정 프로필을 만들�
   await post('worker/nostop', { on: true }, L);   // 차례가 아닌 CAR도 "계속"
   const v0 = await all(L), a = v0.tracks[0].cars[0], z = v0.tracks[1].cars[0], lab = car(v0, a).label;
   assert.ok(v0.hunt.on === false && v0.hunt.maps.length === 8 && v0.hunt.own.join() === '1-1', '화면: 사냥터 꺼짐, 맵 8개, 자기 프로필은 1-1부터');
-  assert.deepStrictEqual(v0.hunt.ownp, [{ name: '육성 1-1', made: false }]);
+  assert.deepStrictEqual(v0.hunt.ownp, [{ code: '1-1', name: '육성 1-1', made: false, again: false }]);
   const P = { [a]: '육성 1-1', [z]: '육성 1-2' };
   const rep = (n, x) => lua({ profile_id: ids[n], stage: 'field', level: 12, job: 130, map: 100000000, ch: 5, pl: 0, sx: 0, char: n.toUpperCase(), pf: P[n], v: '0.6.2', ...x }).then((r) => r.body);
   // 1) 만들기: 육성으로 켜진 1-1 봇에게 복사하라고. 같은 이름은 다시 안 시킴, 1-2는 대상이 아님, 옛 워커 · 로그인 화면은 안 시킴
@@ -1342,6 +1342,63 @@ test('사냥터 서버: 서버가 TRACK마다 자기 설정 프로필을 만들�
   assert.ok(lab === '1-1-A');
 });
 
+test('설정 프로필 다시 복사 (형 2026-12-19): VCW 육성만 고치면 TRACK 프로필은 다음에 켤 때 새로 복사, 켜진 게임은 그대로, 새것이 아니면 되돌림', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_HUNT_MIN_MS: '20', VCW_OWN_BOOT_MS: '1', VCW_GONE_WAIT_MS: '1', VCW_RETRY_MS: '50', VCW_OP_RETRY_MS: '1', VCW_GROW_OLD_MS: '400', VCW_FRESH_MS: '1,2' })).base, wait = (t) => new Promise((r) => setTimeout(r, t));
+  const NEW = (await all(L)).lua.worker, OLD = '0.6.2', lua = async (p, body) => (await post('lua/' + p, body, L, 'luatok')).body;
+  const ids = Array.from({ length: 12 }, (_, i) => i + 1), proxies = [1, 2, 3].map((i) => ({ id: 70 + i, ip: '10.1.1.' + i, port: 9000 }));
+  let sets = ['VCW 육성', '육성 1-1', '육성 1-2', '육성 1-3'].map((name, i) => ({ id: i + 1, name })), profiles = ids.map((id) => ({ id, name: 'g' + id + '***@x.com', running: false, game: 'classic', proxy_id: 0, settings_profile_id: 1 }));
+  // 타워: 맞추기(update)는 바로 된 것으로
+  const tick = async () => {
+    const ops = (await lua('tower', { pc: 1, v: '0.4.0', listed: true, settings: sets, proxies, profiles })).ops;
+    for (const o of ops) if (o.op === 'update') profiles = profiles.map((p) => (p.id === o.profile_id ? { ...p, name: o.pname, proxy_id: proxies.find((x) => x.ip === o.ip).id, settings_profile_id: sets.find((x) => x.name === o.settings).id } : p));
+    return ops;
+  };
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L); await post('components/upsert', { rows: [1, 2, 3].map((i) => ({ line: '10.1.1.' + i + ':9000:u:pw' })) }, L);
+  await tick(); await post('racer/import', { what: 'profiles' }, L); await post('tracks/build', { pc: 1, count: 3 }, L); await post('hunt/set', { on: true, own: '*' }, L);
+  const v = await all(L), cur = Object.fromEntries(v.tracks.map((t) => [t.code, S.current(v.schedule, t.name, Date.now()).car])), idOf = (k) => Number(cur[k].slice(1));
+  const setOf = (k) => sets.find((x) => x.id === profiles.find((p) => p.id === idOf(k)).settings_profile_id).name, on = (k, running) => { profiles = profiles.map((p) => (p.id === idOf(k) ? { ...p, running } : p)); };
+  const own = async (k) => (await all(L)).hunt.ownp.find((x) => x.code === k), ev = async (re) => (await all(L)).events.filter((e) => re.test(e.text)).length;
+  const rep = (k, pf, ver, x) => lua('worker', { profile_id: idOf(k), v: ver, stage: 'field', level: 12, job: 100, map: 100000000, ch: 5, pl: 0, sx: 0, pf, ...x });
+  await tick(); await tick(); for (const k of ['1-1', '1-2', '1-3']) { assert.strictEqual(setOf(k), '육성 ' + k); on(k, true); } await tick();
+  // 1) 1-1 · 1-2의 워커가 옛것, VCW 육성도 옛것인 걸 알면(그걸로 켜진 게임이 알려 줌) 그대로
+  await rep('1-1', '육성 1-1', OLD); await rep('1-2', '육성 1-2', OLD); await rep('1-3', '육성 1-3', NEW); await rep('1-3', 'VCW 육성', OLD);
+  on('1-1', false); await tick(); assert.ok((await own('1-1')).name === '육성 1-1' && (await all(L)).hunt.grow_v.v === OLD, 'VCW 육성도 옛것이면 안 바꿔요');
+  on('1-1', true); await tick();
+  // 2) 모르게 되면(시험 0.4초, 실제 3시간) 한 TRACK만 먼저: VCW 육성으로 켜 보고, 아직 옛것이면 예전 이름으로 돌아가고 한 번 알림
+  await wait(450); on('1-1', false); on('1-2', false); await tick(); await tick();
+  let a = await own('1-1'), b = await own('1-2'); assert.ok(a.name === '육성 1-1 v2' && !a.made && setOf('1-1') === 'VCW 육성' && b.name === '육성 1-2' && setOf('1-2') === '육성 1-2', JSON.stringify([a, b]));
+  on('1-1', true); await tick(); let r = await rep('1-1', 'VCW 육성', OLD);
+  assert.strictEqual(r.mk, undefined, '옛것은 복사 안 해요'); assert.strictEqual((await own('1-1')).name, '육성 1-1'); assert.strictEqual(r.sw, '육성 1-1', '켜진 채로 예전 자기 프로필로');
+  assert.strictEqual(await ev(/"VCW 육성"에 켜진 워커가 아직 0\.6\.2예요/), 1);
+  // 3) 형이 VCW 육성만 새것으로 → 그걸로 켜진 게임이 알려 주면 옛 TRACK 둘 다. 켜져 있는 동안은 이름도 사냥터 지시도 그대로
+  on('1-2', true); await tick(); await rep('1-3', 'VCW 육성', NEW); await tick();
+  assert.strictEqual((await own('1-2')).name, '육성 1-2'); assert.ok((await rep('1-2', '육성 1-2', OLD)).hunt, '켜진 게임은 계속 사냥터로');
+  on('1-1', false); on('1-2', false); await tick(); await tick();
+  for (const k of ['1-1', '1-2']) { assert.strictEqual((await own(k)).name, '육성 ' + k + ' v2'); assert.strictEqual(setOf(k), 'VCW 육성'); on(k, true); }
+  await tick(); r = await rep('1-1', 'VCW 육성', NEW); assert.strictEqual(r.mk, '육성 1-1 v2'); assert.strictEqual(r.hunt, undefined, '복사되기 전에는 사냥터를 안 보내요');
+  sets = [...sets, { id: 9, name: '육성 1-1 v2' }]; await tick(); r = await rep('1-1', 'VCW 육성', NEW); assert.strictEqual(r.sw, '육성 1-1 v2'); r = await rep('1-1', '육성 1-1 v2', NEW); assert.ok(r.hunt && r.hunt.pf === '육성 1-1 v2' && !r.sw && !r.mk);
+  a = await own('1-1'); assert.ok(a.made && a.v === NEW && !a.again); assert.ok((await all(L)).hunt.unused.includes('육성 1-1'), '옛 이름은 안 쓰는 프로필로 보여요');
+  assert.strictEqual((await own('1-3')).name, '육성 1-3', '새것인 TRACK은 그대로');
+  // 4) 형이 누름: 꺼져 있을 때만 시작, 없는 TRACK은 404
+  assert.strictEqual((await post('hunt/recopy', { names: ['9-9'] }, L)).status, 404);
+  assert.strictEqual((await post('hunt/recopy', { names: ['1-3'] }, L)).body.count, 1); await tick(); b = await own('1-3'); assert.ok(b.again && b.name === '육성 1-3');
+  on('1-3', false); await tick(); b = await own('1-3'); assert.ok(!b.again && b.name === '육성 1-3 v2' && !b.made);
+  // 5) 워커 두 개가 함께 켜짐: 버전이 왔다 갔다 하면 하루 한 번 알림, 그동안은 복사 안 해요
+  on('1-3', true); await tick(); for (const x of [NEW, OLD, NEW, OLD]) r = await rep('1-3', 'VCW 육성', x);
+  assert.strictEqual(r.mk, undefined); assert.strictEqual(await ev(/VCW WORKER 두 개가 함께/), 1);
+});
+
+test('PC 돌보기 (형 2026-12-19): 에이전트가 보낸 메모리 · CPU를 보여 주고, 거의 찬 채로 세 번 이어지면 한 번 알림', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base; await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
+  const say = (care) => post('agent/tick', { pc: 1, v: '0.1.9', id: 'a', login: true, online: true, ...(care ? { care } : {}) }, L, 'luatok'), low = { free: 1, ram: 31.8, used: 39.9, limit: 40.1, cpu: 50.04, games: 10, min: 3, closed: 2, note: '' };
+  const care = async () => (await all(L)).agents[0].care, warned = async () => (await all(L)).events.filter((e) => /메모리가 거의 찼어요/.test(e.text)).length;
+  await say(); assert.strictEqual(await care(), undefined, '옛 에이전트는 없음');
+  await say({ ...low, free: 9, used: 30 }); let c = await care(); assert.ok(c.low === false && c.used === 30 && c.cpu === 50 && c.games === 10 && c.closed === 2, JSON.stringify(c));
+  await say(); assert.strictEqual((await care()).used, 30, '안 보낸 연락에서는 마지막 것');
+  await say(low); await say(low); assert.strictEqual(await warned(), 0); await say(low); await say(low); assert.strictEqual(await warned(), 1); assert.ok((await care()).low);
+  await say({ free: 'x', used: null, note: 'admin' }); c = await care(); assert.ok(c.free === null && c.note === 'admin' && !c.low);
+});
+
 test('굳은 게임 (2026-12-18 2-8-B): 타워 목록에는 켜져 있어도 워커가 캐릭터 정보를 10분 넘게 안 보내면 멈춤', async () => {
   const first = await start({ OPEN_ACCESS: '1' }), { dir } = first; first.srv.kill();   // 빈 자료를 먼저 만들게 하고 그 위에
   const ago = (min) => new Date(Date.now() - min * 60000).toISOString(), car = (n, x) => ({ name: 'P' + n, violet_id: n, secret: '', state: 'NEW', level: 10, stage: 'field', map: 10000000, seen_at: ago(0), run_since: ago(200), ...x });
@@ -1417,6 +1474,7 @@ test('문제가 있는 게임은 저절로 껐다 켜기 (형 2026-12-18, 1-8-H)
   await pass(200, [ok1, ok2, ok3]); assert.ok(!(await me(bad)).kill, '아직은 기다려요');
   await pass(250, [ok1, ok2, ok3]); let c = await me(bad); assert.ok(c.kill && /루아가 안 켜짐/.test(c.kill.why) && c.fix.n === 1, JSON.stringify(c.kill));
   for (const n of [ok1, ok2, ok3]) assert.ok(!(await me(n)).kill);
+  assert.ok(!(await all(L)).hunt.ownp.some((x) => x.again), '자기 프로필이 아직 없으면 다시 복사할 것도 없음');
   on(bad, false); await tick(); assert.deepStrictEqual((await tick())('launch'), [bad], '꺼지면 다시 켜요'); on(bad, true); await tick();
   // 2. 들어갔다가 응답 없음 → 두 번째
   await talk(bad); await pass(620, [ok1, ok2, ok3]); c = await me(bad); assert.ok(c.kill && /응답 없음/.test(c.kill.why) && c.fix.n === 2, JSON.stringify(c.fix));
