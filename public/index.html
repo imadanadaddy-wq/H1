@@ -6,323 +6,29 @@
 <title>VCW</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
-<style>
-/* 2026-12-16 VCW 개편: 허브 시절 화면은 archive/hub-era-2026-12-16/public/ 에 그대로 있어요. 색 · 접속 화면 · 로그인은 그때 것을 가져왔어요 */
-:root { --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
-html, body { margin: 0; background: #0F1318; }
-.gd { --bg: #0F1318; --panel: #161B23; --panel2: #1D242E; --line: #2A323E; --fg: #EEF2F7; --muted: #A4AEBD;
-  --accent: #4C8DFF; --accent-soft: rgba(76,141,255,.16); --ok: #3FB950; --warn: #E3A33B; --bad: #F05252;
-  display: flex; flex-direction: column; gap: 24px; font-family: var(--font); color: var(--fg); background: var(--bg);
-  padding: 0 clamp(14px, 3vw, 40px) 40px; min-height: 100vh; font-size: 14px; }
-.gd h2 { font-size: 18px; font-weight: 600; margin: 0; }
-.gd h3 { font-size: 14px; font-weight: 600; margin: 0; }
-.gd .page { display: flex; flex-direction: column; gap: 18px; }
-.gd .page[hidden] { display: none; }
-.gd .sub { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
-/* 짧은 설명 한 줄 (형 12-18 "애매한 말에는 설명 주석을") */
-.gd .tip { color: var(--muted); font-size: 12.5px; line-height: 1.6; margin: 10px 0 0; }
-.gd .tip b { color: var(--fg); font-weight: 600; }
-.gd b.go, .gd .tip b.go { color: var(--ok); } .gd b.way, .gd .tip b.way { color: var(--warn); } .gd b.idle, .gd .tip b.idle { color: var(--muted); }
-.gd .tab .bub { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 700; line-height: 18px; text-align: center; }
-.gd .tab .bub:empty { display: none; }
-.gd .muted { color: var(--muted); }
-.gd .top { display: flex; align-items: center; gap: 18px; padding: 12px 0; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(15,19,24,.92); backdrop-filter: blur(8px); z-index: 5; flex-wrap: wrap; }
-.gd .brand { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 7px; border-radius: 14px; line-height: 1;
-  border: 1px solid rgba(150,186,255,.32); background: linear-gradient(135deg, rgba(76,141,255,.20), rgba(76,141,255,.04) 60%), rgba(13,15,20,.35);
-  box-shadow: 0 0 0 3px rgba(76,141,255,.06), 0 0 18px rgba(76,141,255,.28), inset 0 0 12px rgba(150,186,255,.10); }
-.gd .brand img { width: 34px; height: 34px; display: block; filter: drop-shadow(0 0 8px rgba(76,141,255,.55)); }
-.gd .brand span { display: flex; flex-direction: column; gap: 3px; }
-.gd .brand b { font-size: 1.25rem; font-weight: 800; letter-spacing: .04em; background: linear-gradient(180deg, #fff, #A9C6FF); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.gd .brand small { font-size: .56rem; font-weight: 700; letter-spacing: .32em; color: rgba(150,186,255,.7); }
-.gd .tabs { display: flex; gap: 2px; flex: 1; justify-content: center; flex-wrap: wrap; }
-.gd .tab { appearance: none; background: none; border: 1px solid transparent; border-radius: 10px; padding: 7px 9px; font: inherit; color: var(--muted); cursor: pointer; white-space: nowrap; }
-.gd .tab small { margin-left: 5px; font-size: 11.5px; opacity: .85; }
-@media (max-width: 1440px) { .gd .tab small { display: none; } }
-.gd .tab:hover { color: var(--fg); }
-.gd .tab[aria-selected="true"] { color: var(--fg); background: var(--accent-soft); border-color: rgba(76,141,255,.6); }
-@media (max-width: 640px) { .gd .tabs { order: 3; flex-basis: 100%; justify-content: flex-start; } .gd .tab small { display: none; } }
-.gd .utc { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muted); letter-spacing: .04em; white-space: nowrap; }
-.gd .toast { position: fixed; top: 64px; right: 24px; z-index: 50; padding: 8px 14px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; font-size: .9rem; opacity: 0; transform: translateY(-6px); transition: opacity .2s, transform .2s; pointer-events: none; max-width: 70vw; }
-.gd .toast.on { opacity: 1; transform: none; }
-.gd .toast.bad { background: var(--bad); }
-
-.gd .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.gd .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.gd .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.gd .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
-.gd .input { box-sizing: border-box; font: inherit; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px 11px; }
-.gd .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.gd textarea.input { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; resize: vertical; min-height: 90px; }
-.gd input.input[type="number"] { width: 76px; }
-.gd input.lv { width: 62px; padding: 3px 6px; font-size: 13px; }
-.gd select.input { appearance: none; padding-right: 30px; cursor: pointer;
-  background: var(--panel2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238B95A5' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; }
-.gd select.sm { padding: 3px 26px 3px 8px; font-size: 12.5px; border-radius: 8px; }
-.gd .btn { appearance: none; font: inherit; font-size: 13.5px; font-weight: 600; padding: 7px 15px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); color: var(--fg); cursor: pointer; white-space: nowrap; }
-.gd .btn:hover { border-color: var(--accent); }
-.gd .btn.sm { padding: 3px 10px; font-size: 12px; }
-.gd .btn.primary { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 18px rgba(76,141,255,.35); }
-.gd .btn.danger { color: var(--bad); }
-.gd .btn:disabled { opacity: .45; cursor: default; }
-.gd .note { font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--accent); padding-left: 8px; margin: 0; }
-.gd .empty { padding: 24px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 14px; }
-.gd .warn { color: var(--warn); font-weight: 600; }
-.gd .bad { color: var(--bad); font-weight: 600; }
-.gd .good { color: var(--ok); font-weight: 600; }
-
-.gd .tablewrap { overflow: auto; max-height: 640px; border: 1px solid var(--line); border-radius: 12px; }
-.gd table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.gd th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12.5px; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--panel); position: sticky; top: 0; z-index: 1; }
-.gd td { padding: 7px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.gd tbody tr:last-child td { border-bottom: 0; }
-.gd tbody tr:hover td { background: var(--panel2); }
-
-/* CAR 상태 색 */
-.gd .st { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;
-  color: var(--t); background: color-mix(in srgb, var(--t) 14%, transparent); border: 1px solid color-mix(in srgb, var(--t) 45%, transparent); }
-.gd .flag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--warn); border: 1px solid rgba(227,163,59,.4); background: rgba(227,163,59,.08); }
-.gd .flag.bad { color: var(--bad); border-color: rgba(240,82,82,.4); background: rgba(240,82,82,.08); }
-.gd .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(63,185,80,.18); margin-right: 6px; }
-
-/* MAIN */
-.gd .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
-.gd .kpi { appearance: none; font: inherit; text-align: left; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; cursor: pointer; position: relative; overflow: hidden; }
-.gd .kpi::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--k, var(--line)); }
-.gd .kpi:hover { border-color: var(--accent); }
-.gd .kpi span { font-size: 12px; color: var(--muted); }
-.gd .kpi b { display: block; font-size: 1.8rem; font-weight: 800; line-height: 1.1; margin-top: 4px; }
-.gd .kpi small { font-size: 11.5px; color: var(--muted); }
-.gd .pcs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 14px; }
-.gd .pcs .card { padding: 14px 16px; }
-.gd .pcs .card .head { margin-bottom: 6px; }
-.gd .pcno { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 7px; box-sizing: border-box; border-radius: 8px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 800; }
-.gd .trow { display: grid; grid-template-columns: 38px repeat(4, 50px) minmax(0, 1fr) auto auto; gap: 5px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
-.gd .pwrbox { width: min(430px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); font-family: var(--font); font-size: 14px; }
-.gd .pwrbox::backdrop { background: rgba(0,0,0,.55); }
-.gd .pwrbox .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.gd .pwrbox p { margin: 8px 0 0; }
-.gd .pwrbox #power-acts { margin-top: 12px; }
-.gd .pline { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
-.gd .pline .sub { margin: 0; }
-.gd .tcode { font-weight: 800; font-size: 13px; }
-.gd button.seat { appearance: none; font: inherit; color: inherit; cursor: pointer; }
-.gd button.seat:hover { border-color: var(--accent); }
-.gd .pwr { appearance: none; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--muted); width: 24px; height: 22px; padding: 0; display: inline-grid; place-items: center; cursor: pointer; }
-.gd .pwr:hover { color: var(--fg); border-color: var(--accent); }
-.gd .pwr svg { width: 13px; height: 13px; }
-.gd .seat { border: 1px solid var(--line); border-left: 3px solid var(--t, var(--line)); border-radius: 6px; padding: 2px 6px; background: var(--bg); display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
-.gd .seat small { color: var(--muted); font-size: 11px; }
-.gd .seat.empty { border-style: dashed; color: var(--muted); }
-.gd .seat.now { box-shadow: 0 0 0 1.5px var(--ok), 0 0 9px rgba(63,185,80,.5); }
-.gd .tnow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 5px; }
-.gd .tend { color: var(--muted); font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) { .gd .trow { grid-template-columns: 34px repeat(4, 40px) minmax(0, 1fr) auto; gap: 4px; } .gd .tend { display: none; } .gd .seat { padding: 2px 4px; } }
-.gd .kline { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-top: 10px; }
-.gd .kline > b { min-width: 52px; font-size: 13px; }
-.gd .kchip { appearance: none; font: inherit; font-size: 13px; color: var(--fg); background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--k, var(--line)); border-radius: 8px; padding: 4px 11px; cursor: pointer; }
-.gd .kchip:hover { border-color: var(--accent); }
-.gd .kchip b { font-size: 16px; margin-left: 7px; font-variant-numeric: tabular-nums; }
-.gd .kchip small { color: var(--muted); margin-left: 6px; font-size: 12px; }
-
-/* TRACK 24시간 막대 */
-.gd .bar { position: relative; height: 30px; border-radius: 8px; background: #11151f; border: 1px solid var(--line); overflow: hidden; margin: 10px 0 2px; }
-.gd .bar .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.06); }
-.gd .bar .seg { position: absolute; top: 0; bottom: 0; background: var(--t); display: flex; align-items: center; padding: 0 6px; font-size: 11px; font-weight: 700; color: #11151f; white-space: nowrap; overflow: hidden; box-shadow: inset -1px 0 0 rgba(0,0,0,.35); box-sizing: border-box; }
-.gd .bar .seg.gap { background: repeating-linear-gradient(135deg, rgba(139,149,165,.18) 0 5px, transparent 5px 10px); color: var(--muted); }
-.gd .bar .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.6); z-index: 2; }
-.gd .bar .off { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12px; }
-.gd .axis { position: relative; height: 14px; font-size: 10.5px; color: var(--muted); }
-.gd .axis span { position: absolute; transform: translateX(-50%); }
-.gd .tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 14px; }
-@media (max-width: 600px) { .gd .tracks { grid-template-columns: 1fr; } }
-.gd .seatgrid { display: grid; grid-template-columns: 26px 92px minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; margin-top: 10px; font-size: 13px; }
-.gd .seatgrid .when { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
-.gd .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.gd .chip { appearance: none; font: inherit; font-size: 12.5px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
-.gd .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
-.gd .chip em { font-style: normal; color: var(--muted); margin-left: 4px; }
-
-/* 로그인 · 접속 화면 (허브 시절 그대로) */
-.gd .login { display: none; justify-content: center; padding: 60px 0; }
-.gd.need-login .login { display: flex; }
-.gd.need-login > :not(.top):not(.login) { display: none !important; }
-.gd.need-login .tabs, .gd.need-login #logout-btn { visibility: hidden; }
-.gd .login form { display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; width: min(380px, 100%); box-sizing: border-box; }
-.gd .login .input { width: 100%; }
-.gd .gate { display: none; position: fixed; inset: 0; z-index: 100; place-items: center; overflow: hidden;
-  background: radial-gradient(42vmax 30vmax at 50% 50%, rgba(76,141,255,.24), transparent 70%),
-    radial-gradient(60vmax 42vmax at 0% 0%, rgba(76,141,255,.13), transparent 70%), radial-gradient(60vmax 42vmax at 100% 100%, rgba(150,186,255,.11), transparent 70%), #07080b; }
-.gd .gate::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(16vmax 16vmax at 50% 50%, rgba(150,186,255,.24), transparent 70%); animation: breathe 6s ease-in-out infinite; }
-.gd .gate::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.55) 100%); }
-.gd .gate-core { position: relative; z-index: 1; width: 128px; height: 128px; }
-.gd .gate-ring { position: absolute; left: 50%; top: 50%; width: 230px; height: 230px; margin: -115px 0 0 -115px; border-radius: 50%; pointer-events: none;
-  border: 1px solid rgba(150,186,255,.16); border-top-color: rgba(150,186,255,.55); animation: spin 14s linear infinite; }
-.gd .gate-ring.r2 { width: 300px; height: 300px; margin: -150px 0 0 -150px; border-color: rgba(150,186,255,.07); border-bottom-color: rgba(150,186,255,.35); animation-duration: 26s; animation-direction: reverse; }
-.gd .gate-name { position: absolute; left: 50%; top: calc(100% + 108px); transform: translateX(-50%); white-space: nowrap; font-weight: 800; font-size: 13px; letter-spacing: .6em; padding-left: .6em;
-  color: rgba(150,186,255,.75); text-shadow: 0 0 18px rgba(76,141,255,.8); animation: fade 2.4s ease-out both; }
-.gd .gate-line { position: absolute; left: 50%; top: calc(100% + 136px); width: 180px; height: 1px; margin-left: -90px; overflow: hidden; background: rgba(150,186,255,.14); }
-.gd .gate-line i { position: absolute; top: 0; left: -40%; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, rgba(150,186,255,.9), transparent); animation: sweep 3.2s ease-in-out infinite; }
-.gd .gate-dust { position: absolute; inset: 0; pointer-events: none; }
-.gd .gate-dust i { position: absolute; bottom: -10px; border-radius: 50%; background: rgba(150,186,255,.8); box-shadow: 0 0 6px rgba(150,186,255,.9); opacity: 0; animation: rise linear infinite; }
-.gd .gate-logo { position: relative; z-index: 1; appearance: none; border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.gd .gate-logo img { display: block; width: 128px; height: 128px; filter: drop-shadow(0 0 28px rgba(76,141,255,.55)); user-select: none; -webkit-user-drag: none; }
-@media (prefers-reduced-motion: no-preference) { .gd .gate-logo.is-tap img { animation: tap .18s ease-out; } }
-@keyframes tap { 50% { transform: scale(.94); } }
-@keyframes spin { to { transform: rotate(360deg); } }
-@keyframes sweep { 0% { left: -40%; } 100% { left: 100%; } }
-@keyframes fade { from { opacity: 0; letter-spacing: 1.2em; } to { opacity: 1; } }
-@keyframes rise { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: var(--o, .5); } 85% { opacity: var(--o, .5); } 100% { transform: translate(var(--dx, 0), -105vh); opacity: 0; } }
-@keyframes breathe { 0%, 100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.06); } }
-@media (prefers-reduced-motion: reduce) { .gd .gate::before, .gd .gate-ring, .gd .gate-line i { animation: none; } .gd .gate-dust { display: none; } }
-.gd.need-gate .gate { display: grid; }
-.gd.need-gate > :not(.gate) { display: none !important; }
-
-/* CAR 탭 MAIN / SUB */
-.gd .subtabs { display: flex; gap: 6px; }
-.gd .subtab { appearance: none; font: inherit; font-size: 12.5px; letter-spacing: .04em; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; }
-.gd .subtab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-.gd .subpage { display: flex; flex-direction: column; gap: 18px; }
-.gd .subpage[hidden] { display: none; }
-.gd .kpi.static { cursor: default; }
-
-/* #map 같은 주소로 열면 브라우저가 그 칸까지 내려가서 제목이 가려졌어요 → 늘 맨 위에서 시작 */
-.gd .page { scroll-margin-top: 100vh; }
-/* MAP */
-html { color-scheme: dark; }
-.gd .mapcols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
-.gd .mapcols.sel { grid-template-columns: minmax(0, 1fr) 430px; }
-.gd .mapcols > .card { padding: 14px 16px; }
-.gd .mapcols:not(.sel) #map-one { display: none; }
-@media (min-width: 1101px) { .gd #map-one { position: sticky; top: 78px; max-height: calc(100vh - 96px); overflow: auto; } }
-@media (max-width: 1100px) { .gd .mapcols.sel { grid-template-columns: minmax(0, 1fr); } }
-.gd .band { border: 1px solid var(--line); border-left: 4px solid var(--k); border-radius: 12px; margin-top: 10px; }
-.gd .band summary { display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; cursor: pointer; list-style: none; white-space: nowrap; overflow: hidden; }
-.gd .band summary::-webkit-details-marker { display: none; }
-.gd .band summary::before { content: "▸"; color: var(--muted); }
-.gd .band[open] summary::before { content: "▾"; }
-.gd .band summary > b { font-size: 20px; font-weight: 800; color: var(--k); font-variant-numeric: tabular-nums; }
-.gd .band summary .nums b { font-size: 16px; margin-right: 7px; font-variant-numeric: tabular-nums; }
-.gd .band summary .names { color: var(--muted); overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
-.gd .band[open] summary .names { display: none; }
-.gd tr.pick { cursor: pointer; }
-.gd tr.pick.on td { background: var(--accent-soft); }
-.gd tr.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.gd td.wrap { white-space: normal; min-width: 130px; }
-.gd .find th, .gd .find td { padding-left: 9px; padding-right: 9px; }
-.gd .find td:first-child { white-space: normal; }
-.gd #map-one { display: flex; flex-direction: column; gap: 11px; scroll-margin-top: 80px; }
-.gd #map-one > * { flex: none; }
-.gd #map-one h2 { font-size: 17px; }
-.gd #map-one .mapsvg { max-height: 215px; }
-.gd #map-one > .sub { margin: 0; }
-.gd .mapsvg { display: block; width: 100%; max-height: 560px; background: #0A0E14; border: 1px solid var(--line); border-radius: 12px; }
-.gd .hcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr)); gap: 8px; padding: 0 10px 10px; }
-.gd .hcard { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 2px 10px; align-content: start; padding: 7px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); cursor: pointer; }
-.gd .hcard:hover { border-color: var(--accent); }
-.gd .hcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.gd .hcard.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.gd .hcard.off { opacity: .6; }
-.gd .hcard .mapsvg, .gd .hcard .nomap { width: 70px; height: 46px; max-height: none; border-radius: 6px; }
-.gd .hcard .nomap { display: grid; place-items: center; font-size: 10.5px; color: var(--muted); background: #0A0E14; border: 1px solid var(--line); }
-.gd .hcard .nm { display: flex; gap: 6px; align-items: baseline; }
-.gd .hcard .nm b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gd .hcard .nm span { font-size: 11px; white-space: nowrap; color: var(--warn); }
-.gd .hcard small b { color: var(--fg); font-weight: 700; }
-.gd .hcard small { display: block; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gd .hcard .hbots { grid-column: 1 / -1; margin-top: 3px; }
-.gd .hbots .st { font-size: 11.5px; padding: 1px 8px; }
-.gd .mobs { display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: 13px; }
-.gd .mobs .mobdot { margin-right: 6px; }
-.gd .st { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; background: rgba(139,149,165,.16); color: #B8C1CF; }
-.gd .st.go { background: rgba(63,185,80,.18); color: #6FDD80; }
-.gd .st.way { background: rgba(227,163,59,.18); color: #F2BE62; }
-.gd .hbots { display: flex; flex-wrap: wrap; gap: 4px; }
-.gd .facts { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 8px 12px; }
-.gd .facts span { display: block; font-size: 12px; color: var(--muted); }
-.gd .facts b { font-size: 14px; }
-.gd .mobdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
-.gd .mapform { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
-.gd .mapform .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 12px; align-items: end; }
-.gd .mapform .fields .input { width: 100%; padding: 5px 9px; }
-.gd .mapform .fields .wide, .gd .mapform .fields .full { grid-column: 1 / -1; }
-.gd .mapform .fields .memo { grid-column: span 2; }
-.gd .mapform .fields .wide .input { width: 54px; padding: 5px 6px; }
-.gd .mapform .fields .wide .chip { padding: 4px 9px; }
-.gd .mapform .fields .wide .row { gap: 5px; margin-top: 4px; }
-.gd .mapform label { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
-.gd .mapform label > span:first-child { font-size: 12px; color: var(--muted); }
-.gd .chip:disabled { opacity: .55; cursor: default; }
-
-/* 제안 · 하루 통계 (/report.js) */
-.gd .tips { display: flex; flex-direction: column; margin-top: 8px; }
-.gd .tiprow { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
-.gd .tiprow:first-child { border-top: 0; }
-.gd .tiprow .k { justify-self: start; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: var(--fg); background: color-mix(in srgb, var(--k) 18%, transparent); border: 1px solid color-mix(in srgb, var(--k) 60%, transparent); }
-.gd .tiprow b { font-size: 14.5px; }
-.gd .tiprow b + span { color: var(--muted); font-size: 12.5px; margin-left: 8px; }
-.gd .tiprow p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
-@media (max-width: 760px) { .gd .tiprow { grid-template-columns: minmax(0, 1fr); } }
-.gd .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 12px; }
-.gd .stat { border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); padding: 10px 14px; }
-.gd .stat span { display: block; font-size: 12.5px; color: var(--muted); }
-.gd .stat b { display: block; font-size: 24px; font-weight: 700; line-height: 1.3; }
-.gd .stat small { font-size: 12px; color: var(--muted); }
-.gd .repcols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-.gd .repcols > div { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-@media (max-width: 1100px) { .gd .repcols { grid-template-columns: minmax(0, 1fr); } }
-.gd .rep td, .gd .rep th { padding: 7px 9px; }
-.gd .rep td:first-child, .gd .rep th:first-child { padding-left: 2px; }
-.gd .rep th { background: none; position: static; }
-.gd .rep .n { text-align: right; }
-.gd .rep td.name { white-space: normal; min-width: 150px; }
-.gd .rep td.name b { font-weight: 600; } .gd .rep td.name small { display: block; color: var(--muted); font-size: 12px; }
-.gd .meter { display: flex; align-items: center; gap: 9px; min-width: 170px; }
-.gd .meter i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--accent); min-width: 2px; }
-.gd .meter i.low { background: #56657C; }
-.gd .meter span { font-size: 13px; }
-.gd .crowd { white-space: nowrap; } .gd .crowd::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--c, var(--line)); }
-.gd .rc { padding: 8px 0; border-top: 1px solid var(--line); }
-.gd .rc:first-child { border-top: 0; }
-.gd .rc .box { margin: 6px 0; padding: 8px 10px; border-left: 3px solid #F05252; white-space: pre-wrap; overflow-wrap: anywhere; }
-.gd details.trail { margin: 2px 0 6px 14px; }
-.gd details.trail summary { cursor: pointer; }
-.gd details.trail div { font-variant-numeric: tabular-nums; padding-left: 12px; }
-/* DOWNLOAD */
-.gd .dl-row { display: flex; align-items: center; gap: 14px; padding: 13px 16px; }
-.gd .dl-row div { flex: 1; min-width: 0; }
-.gd .dl-row b { display: block; }
-.gd .dl-row small { color: var(--muted); font-size: 12.5px; }
-.gd a.btn { text-decoration: none; display: inline-block; }
-</style>
+<link rel="stylesheet" href="/style.css">
 <script src="/schedule.js"></script>
 <script src="/dash.js"></script>
 </head>
 <body>
+<!-- 2026-12-19 통폐합: 탭 10개 → 7개. 모양은 style.css, 공통 부품은 ui.js, 화면마다 main · track · racer · fault · pc · map · report.js, 탭 이동과 찾기는 app.js -->
 <div class="gd">
   <div class="top">
-    <div class="brand"><img src="/img/logo.png" alt="VCW 로고"><span><b>VCW</b><small>TRACK</small></span></div>
+    <button type="button" class="brand" data-go="main" aria-label="VCW, MAIN으로"><img src="/img/logo.png" alt=""><b>VCW</b></button>
     <nav class="tabs" role="tablist" aria-label="페이지">
-      <button class="tab" role="tab" data-tab="main" aria-selected="true">MAIN<small>총괄</small></button>
-      <button class="tab" role="tab" data-tab="map" aria-selected="false">MAP<small>사냥터</small></button>
-      <button class="tab" role="tab" data-tab="report" aria-selected="false">제안<small>하루 통계</small><span class="bub" id="tip-n"></span></button>
-      <button class="tab" role="tab" data-tab="track" aria-selected="false">TRACK<small>하루 교대</small></button>
-      <button class="tab" role="tab" data-tab="racer" aria-selected="false">RACER<small>자동</small></button>
-      <button class="tab" role="tab" data-tab="car" aria-selected="false">CAR<small>캐릭터</small></button>
-      <button class="tab" role="tab" data-tab="comp" aria-selected="false">COMPONENTS<small>심장</small></button>
-      <button class="tab" role="tab" data-tab="pc" aria-selected="false">PC<small>번호</small></button>
-      <button class="tab" role="tab" data-tab="fault" aria-selected="false">고장<small>허가</small></button>
-      <button class="tab" role="tab" data-tab="dl" aria-selected="false">DOWNLOAD<small>받기</small></button>
+      <button type="button" class="tab" role="tab" data-go="main" title="지금 상태 · 할 일 · PC · 최근 일">MAIN</button>
+      <button type="button" class="tab" role="tab" data-go="track" title="하루 교대 시간표 · 만들기 · 설정">TRACK</button>
+      <button type="button" class="tab" role="tab" data-go="racer" title="CAR(캐릭터) · COMPONENTS · Violet 프로필">RACER</button>
+      <button type="button" class="tab" role="tab" data-go="map" title="사냥터">MAP</button>
+      <button type="button" class="tab" role="tab" data-go="report" title="하루 통계 · 제안">통계<span class="bub" id="tip-n"></span></button>
+      <button type="button" class="tab" role="tab" data-go="fault" title="할 일 · 격리 · 고장 기록">고장<span class="bub red" id="todo-n"></span></button>
+      <button type="button" class="tab" role="tab" data-go="pc" title="PC · 새 PC 설치 · 받기">PC</button>
     </nav>
-    <span class="utc" id="utc-clock" title="한국 시간 (TRACK 하루 계산은 UTC 0시 = 한국 9시)">한국 --:--</span>
-    <button class="btn sm" id="logout-btn" type="button">나가기</button>
-    <dialog class="pwrbox" id="power" aria-labelledby="power-name">
-      <form method="dialog" class="head"><h2 id="power-name"></h2><button class="btn sm" aria-label="닫기">닫기</button></form>
-      <p id="power-now"></p>
-      <p class="sub" id="power-why"></p>
-      <div id="power-acts"></div>
-    </dialog>
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <button type="button" class="btn sm" id="find-open" title="캐릭터 · TRACK · 맵 · 화면 찾기">찾기<kbd>/</kbd></button>
+    <span class="utc" id="clock" title="한국 시간 (TRACK 하루 계산은 UTC 0시 = 한국 9시)">한국 --:--</span>
+    <button type="button" class="btn sm" id="logout-btn">나가기</button>
   </div>
+  <div class="toast" id="toast" role="status" aria-live="polite" popover="manual"></div>
 
   <div class="gate">
     <div class="gate-dust" id="gate-dust" aria-hidden="true"></div>
@@ -338,70 +44,168 @@ html { color-scheme: dark; }
     <form id="login-form" class="card">
       <h2>VCW 로그인</h2>
       <p class="sub">관리자 토큰을 넣어 주세요. 토큰은 Railway H1 서비스의 API_TOKEN 변수에 있어요.</p>
-      <input class="input" name="token" type="password" autocomplete="current-password" placeholder="토큰" required>
+      <input class="input" name="token" type="password" autocomplete="current-password" placeholder="토큰" aria-label="토큰" required>
       <button class="btn primary" type="submit">들어가기</button>
       <span class="sub" id="login-msg"></span>
     </form>
   </div>
 
   <!-- MAIN -->
-  <section id="main" class="page">
+  <section id="p-main" class="page" hidden>
+    <div class="halt" id="halt" hidden></div>
+    <div class="stats" id="main-stats"></div>
+    <div class="card" id="main-todo" hidden>
+      <div class="head"><h2>할 일</h2><button type="button" class="btn sm" id="todo-more" data-go="fault/todo">모두 보기</button></div>
+      <div id="main-todos" style="margin-top:6px"></div>
+    </div>
     <div class="card">
-      <div class="head"><h2>지금</h2><span class="sub" id="main-line"></span></div>
-      <div class="kline" id="main-kpis"></div>
+      <div class="kline" id="main-path"></div>
       <div class="kline" id="main-hunt"></div>
-      <div class="kline"><b>교대</b><span class="sub" id="nostop-line" style="margin:0"></span><button type="button" class="btn sm" id="nostop-toggle">자동 끄기 멈춤</button></div>
-      <p class="tip">사냥터 숫자는 봇 수: <b class="go">초록</b> 사냥 중 · <b class="way">주황</b> 가는 중 · <b class="idle">회색</b> 아직 사냥터 전. 아래 PC 줄: A~D = 교대 순서, 옆 숫자 = 레벨, 초록 테두리 = 지금 게임 중, 점선 = 캐릭터가 없는 자리, 오른쪽 시각 = 다음 캐릭터로 바뀌는 시각.</p>
+      <div class="row" style="justify-content:space-between;margin-top:8px">
+        <details class="help" style="margin:0"><summary>숫자와 색 읽는 법</summary>
+          <p><b>CAR</b>: 캐릭터가 왼쪽에서 오른쪽으로 지나가는 길이에요. 누르면 그 캐릭터만 보여요.</p>
+          <p><b>사냥터</b>: 레벨 구간마다 봇 수. <b class="go">초록</b> 사냥 중, <b class="way">주황</b> 가는 중, <b class="idle">회색</b> 아직 사냥터 전.</p>
+          <p><b>PC 줄</b>: A~D는 교대 순서, 옆 숫자는 레벨, 초록 테두리는 지금 게임 중, 점선은 캐릭터가 없는 자리, 오른쪽 시각은 다음 캐릭터로 바뀌는 때. 칸을 누르면 끄기 · 켜기 · 고치기가 나와요.</p>
+        </details>
+        <div class="row"><span class="sub" id="nostop-line"></span><button type="button" class="btn sm" id="nostop-toggle">자동 끄기 멈춤</button></div>
+      </div>
     </div>
     <div class="pcs" id="main-pcs" data-live></div>
     <div class="card">
-      <div class="head"><h2>최근 일</h2></div>
-      <div id="main-events" data-live style="margin-top:8px;max-height:230px;overflow:auto"></div>
-    </div>
-    <div class="card" id="main-spare-card">
-      <div class="head"><h2>SPARE 묶음</h2><span class="sub">15를 찍었지만 TRACK의 WAIT 4자리에 못 든 CAR, 15 찍은 순서로 4개씩</span></div>
-      <div id="main-spares" style="margin-top:10px"></div>
+      <div class="head"><h2>최근 일</h2><div class="row"><div class="chips" id="ev-chips"></div><input class="input q" id="ev-q" type="search" placeholder="글 찾기 (예: 1-3-A)" aria-label="최근 일에서 찾기"></div></div>
+      <div class="evs" id="main-events" data-live></div>
     </div>
   </section>
 
-  <!-- MAP (형 2026-12-18): 사냥터 관리. 그리기는 /map.js -->
-  <section id="map" class="page" hidden>
+  <!-- TRACK -->
+  <section id="p-track" class="page" hidden>
+    <div class="seg" role="tablist" aria-label="TRACK 화면"><button type="button" role="tab" data-go="track/time">시간표</button><button type="button" role="tab" data-go="track/set">만들기 · 설정</button></div>
+    <div class="panel" data-sub="time">
+      <div class="card">
+        <div class="head"><div class="chips" id="track-pcs"></div><span class="sub" id="lv-legend"></span></div>
+        <p class="tip">한 줄이 TRACK 하나의 24시간이에요 (한국 시간). 줄을 누르면 자리 · PC · COMPONENTS를 고칠 수 있어요. 흰 선이 지금이에요.</p>
+        <div id="track-list" class="tall" data-live></div>
+      </div>
+    </div>
+    <div class="panel" data-sub="set" hidden>
+      <div class="cols">
+        <div class="card">
+          <h2>저절로 만들기</h2>
+          <p class="tip">PC마다 최대 수까지 서버가 TRACK을 채워요. 0이면 꺼짐.</p>
+          <div id="auto-list" data-live></div>
+          <details class="help"><summary>어떻게 채우나요</summary><p>쉬는 COMPONENTS 하나에 남는 CAR를 A → B → C → D로 넣어요. 4개가 다 앉고 모두 Violet 프로필이 있으면 그때 TRACK으로 달려요. 그 뒤에 들어오는 CAR는 E, F … (15를 찍어 떠난 자리를 이어받고, 앞의 4개가 이미 15를 찍었으면 15에서 SPARE).</p></details>
+        </div>
+        <div class="card">
+          <h2>직접 만들기</h2>
+          <p class="tip">TRACK 하나 = 쉬는 NEW 4개 + 쉬는 COMPONENTS 1개. <span id="build-free"></span></p>
+          <form id="build-form" class="row" style="margin-top:10px">
+            <label class="sub">PC <select class="input sm" name="pc" id="build-pc"></select></label>
+            <label class="sub">개수 <input class="input lv" type="number" name="count" min="1" max="200" value="1"></label>
+            <button class="btn primary" type="submit">만들기</button>
+          </form>
+          <h2 style="margin-top:22px">하루 시작 · 프로필 이름</h2>
+          <form id="terms-form" class="row" style="margin-top:10px">
+            <label class="sub">한국 <select class="input sm" name="start" id="terms-start"></select> 시</label>
+            <label class="sub">육성 <input class="input" name="grow" id="terms-grow" style="width:110px"></label>
+            <label class="sub">체크 <input class="input" name="check" id="terms-check" style="width:110px"></label>
+            <button class="btn" type="submit">저장</button>
+          </form>
+          <details class="help"><summary>무슨 뜻인가요</summary><p>TRACK의 하루는 이 시각부터 24시간이에요. CAR 넷의 러닝은 각각 5:30~6:30 랜덤, 합은 늘 24시간. TRACK마다 시작이 ±30분 흔들리고, 한 PC에서 같은 5분에 교대가 15개 넘게 몰리지 않게 밀어요.</p><p>육성 · 체크는 Violet 설정 프로필 이름이에요. 타워가 게임 프로필에 붙이고, 체크 때 바꿔 켜요.</p></details>
+        </div>
+      </div>
+      <div class="card">
+        <div class="head"><h2>TRACK마다의 설정 프로필</h2><button type="button" class="btn sm" id="own-all">전부 다시 복사</button></div>
+        <p class="tip">Violet에서 <b id="own-grow">VCW 육성</b>만 고치면 돼요. TRACK마다 쓰는 것은 그걸 복사한 거예요. <span id="own-line"></span></p>
+        <details class="fold" style="margin-top:10px"><summary id="own-sum"></summary><div id="own-rows" data-live></div></details>
+        <p class="sub" id="own-unused" style="margin-top:8px"></p>
+        <details class="help"><summary>「다시 복사」는 언제 하나요</summary><p>누르면 그 TRACK을 다음에 켤 때 새로 복사해요. 켜져 있는 게임은 안 꺼요. 워커 버전이 올라가거나 루아가 두 번 안 켜지면 저절로 해요.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- RACER = CAR + COMPONENTS -->
+  <section id="p-racer" class="page" hidden>
+    <div class="seg" role="tablist" aria-label="RACER 화면"><button type="button" role="tab" data-go="racer/car">CAR</button><button type="button" role="tab" data-go="racer/comp">COMPONENTS</button><button type="button" role="tab" data-go="racer/violet">Violet 프로필</button><button type="button" role="tab" data-go="racer/tool">도구</button></div>
+    <div class="card" data-sub="car">
+      <div class="head"><div class="chips" id="car-chips"></div><div class="row"><input class="input q" id="car-search" type="search" placeholder="이름 · 자리 찾기" aria-label="CAR 찾기"><button type="button" class="btn" data-open="dlg-car-add">+ CAR 넣기</button></div></div>
+      <div class="pbar" id="car-bulk" hidden>
+        <b id="car-picked"></b><select class="input sm" id="car-to" aria-label="바꿀 상태"></select><button type="button" class="btn sm" id="car-set">상태 바꾸기</button><button type="button" class="btn sm" id="car-permit">허가</button><button type="button" class="btn sm danger" id="car-del">지우기</button><button type="button" class="btn sm" id="car-clear">고르기 풀기</button>
+      </div>
+      <div id="car-rows" data-live></div>
+      <p class="tip">줄을 누르면 끄기 · 켜기 · 레벨 · 상태를 고치는 창이 나와요. 제목을 누르면 그 순서로 정렬돼요.</p>
+    </div>
+    <div class="card" data-sub="comp" hidden>
+      <div class="head"><div class="chips" id="comp-chips"></div><div class="row"><input class="input q" id="comp-search" type="search" placeholder="주소 · TRACK 찾기" aria-label="COMPONENTS 찾기"><button type="button" class="btn" data-open="dlg-comp-add">+ COMPONENTS 넣기</button></div></div>
+      <div class="pbar" id="comp-bulk" hidden><b id="comp-picked"></b><button type="button" class="btn sm danger" id="comp-del">지우기</button><button type="button" class="btn sm" id="comp-clear">고르기 풀기</button></div>
+      <div id="comp-rows" data-live></div>
+      <p class="tip">한 번 고장 나면 7일 격리. 돌아오면 B-월.일 표시를 달고 대체 순서 맨 뒤로 가요.</p>
+    </div>
+    <div class="panel" data-sub="violet" hidden>
+      <div class="card">
+        <div class="head"><h2>Violet 현황</h2><span class="sub" id="vi-line"></span></div>
+        <div class="stats" id="vi-kpis" style="margin-top:10px"></div>
+        <div class="row" style="margin-top:12px"><b>가져오기</b><button type="button" class="btn sm" id="imp-prof"></button><button type="button" class="btn sm" id="imp-px"></button><span class="sub" id="imp-why"></span></div>
+        <div id="mk-errs" data-live style="margin-top:6px"></div>
+        <details class="help"><summary>가져오기와 프로필 만들기</summary>
+          <p>타워가 10초마다 보내는 Violet 게임 프로필 · 프록시예요. Account Bank는 SDK로 읽을 수 없어요.</p>
+          <p>이름 없는 프로필(가린 이메일로 보이는 것)은 계정을 읽을 수 없어서 프로필 번호로 CAR가 돼요 (P + 번호, 상태 NEW). 타워 자기 프로필 · 다른 게임 프로필은 빼요. 프록시는 다른 계정에 붙일 수 있는 것만 COMPONENTS로 넣어요.</p>
+          <p>VCW CAR에 프로필이 없으면 타워가 만들어요 (이름 = 계정 ID). Violet 한도 안에서 1시간 25개씩, 지금 차례 · 자리에 앉은 CAR 먼저. 안 된 것은 15분 뒤 다시 해요.</p>
+        </details>
+      </div>
+      <div class="card">
+        <div class="head"><h2>게임 프로필</h2><input class="input q" id="vi-search" type="search" placeholder="이름 · 프록시 찾기" aria-label="프로필 찾기"></div>
+        <div id="vi-rows" data-live></div>
+      </div>
+    </div>
+    <div class="cols" data-sub="tool" hidden>
+      <div class="card">
+        <h2>리스트 비교</h2>
+        <p class="tip">형 리스트(한 줄에 ID 또는 ID:PW, | 뒤는 무시)와 Violet 프로필 이름을 맞춰 봐요. 보여 주기만 하고 아무것도 안 바꿔요.</p>
+        <textarea class="input" id="cmp-in" placeholder="id1@yahoo.com:pw|..." aria-label="비교할 리스트"></textarea>
+        <div class="row" style="margin-top:8px"><button type="button" class="btn primary" id="cmp-go">비교</button><span class="sub" id="cmp-line"></span></div>
+        <div id="cmp-out"></div>
+      </div>
+      <div class="card">
+        <h2>ID:PW만 남기기</h2>
+        <p class="tip">ID:PW|~~~ 줄에서 | 뒤를 지워요. 이 화면 안에서만 바뀌고 서버로 보내지 않아요.</p>
+        <textarea class="input" id="cut-in" placeholder="id@yahoo.com:pw|..." aria-label="정리할 리스트"></textarea>
+        <div class="row" style="margin-top:8px"><button type="button" class="btn primary" id="cut-go">정리</button><button type="button" class="btn" id="cut-copy">복사</button><button type="button" class="btn" id="cut-tocar">CAR 넣기로</button><span class="sub" id="cut-line"></span></div>
+        <textarea class="input" id="cut-out" readonly aria-label="정리한 리스트"></textarea>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAP (형 2026-12-18): 사냥터 관리 -->
+  <section id="p-map" class="page" hidden>
+    <div class="head">
+      <div class="seg" role="tablist" aria-label="MAP 화면"><button type="button" role="tab" data-go="map/now">내 사냥터<em id="map-n"></em></button><button type="button" role="tab" data-go="map/find">맵 찾기 · 넣기</button><button type="button" role="tab" data-go="map/bots">봇마다 정하기</button></div>
+      <div class="row"><span class="sub" id="hunt-line"></span><button type="button" class="btn sm" id="hunt-toggle">켜기</button></div>
+    </div>
     <div class="mapcols" id="map-cols">
       <div class="card">
-        <div class="head">
-          <div class="chips" role="tablist" id="map-seg">
-            <button type="button" class="chip" role="tab" data-p="now" aria-pressed="true">내 사냥터<em id="map-n"></em></button>
-            <button type="button" class="chip" role="tab" data-p="find" aria-pressed="false">맵 찾기 · 넣기</button>
-            <button type="button" class="chip" role="tab" data-p="bots" aria-pressed="false">봇마다 맵 정하기</button>
-          </div>
-          <div class="row"><span class="sub" id="hunt-line" style="margin:0"></span><button type="button" class="btn sm" id="hunt-toggle">켜기</button></div>
+        <div data-sub="now">
+          <div class="head"><p class="tip" style="margin:0">숫자는 봇 수: <b class="go">초록</b> 사냥 중, <b class="way">주황</b> 가는 중. 맵을 누르면 지도와 설정이 나와요.</p><div class="chips" id="map-view"></div></div>
+          <div id="hunt-rows"></div><div id="hunt-table"></div>
+          <details class="help"><summary>경험치/시간, 혼잡도</summary><p><b>경험치/시간</b> = 우리 봇이 그 맵에서 한 시간에 번 양 (최근 7일). <b>혼잡도</b> = 같은 채널에서 본 다른 사람 수. 기록이 30분보다 짧으면 막대가 회색이에요.</p></details>
         </div>
-        <div id="map-p-now"><p class="tip">숫자는 봇 수: <b class="go">초록</b> 사냥 중 · <b class="way">주황</b> 가는 중. <b>경험치/시간</b> = 우리 봇이 그 맵에서 한 시간에 번 양 (최근 7일). <b>혼잡도</b> = 같은 채널에서 본 다른 사람 수. 맵을 누르면 지도와 설정이 나와요.</p><div id="hunt-rows"></div></div>
-        <div id="map-p-find" hidden>
-          <div class="kline"><b>몹 레벨</b><span class="chips" id="map-lv"></span></div>
-          <div class="row" style="margin:10px 0">
+        <div data-sub="find" hidden>
+          <div class="row"><span class="sub">몹 레벨</span><span class="chips" id="map-lv"></span></div>
+          <div class="row" style="margin-top:10px">
             <input class="input" id="map-q" type="search" placeholder="맵, 몹, 번호 (예: 돼지)" aria-label="맵 찾기" style="flex:1;min-width:150px">
             <select class="input" id="map-area" aria-label="지역"><option value="">섬 빼고 전부</option></select>
-            <select class="input" id="map-sort" aria-label="순서"><option value="lv">몹 레벨 낮은 순</option><option value="exp">경험치 많은 순</option><option value="meso">메소 많은 순</option><option value="cnt">몹 많은 순</option></select>
-            <span class="sub" id="map-count" style="margin:0"></span>
+            <span class="sub" id="map-count"></span>
           </div>
-          <div class="tablewrap find" style="max-height:min(560px, 62vh)"><table>
-            <thead><tr><th>맵</th><th>몹</th><th>레벨</th><th>수</th><th>경험치</th><th>메소</th><th>다른 사람</th></tr></thead>
-            <tbody id="map-rows"></tbody>
-          </table></div>
-          <p class="tip"><b>경험치 · 메소</b> = 맵의 몹을 한 번씩 다 잡았을 때. <b>다른 사람</b> = 우리 봇이 최근 30분에 지나가며 본 채널 평균. 초록 글씨는 지금 사냥터로 쓰는 맵이에요.</p>
+          <div id="map-rows"></div>
+          <p class="tip"><b>경험치 · 메소</b> = 맵의 몹을 한 번씩 다 잡았을 때. 초록 글씨는 지금 사냥터로 쓰는 맵이에요.</p>
         </div>
-        <div id="map-p-bots" hidden>
-          <p class="sub" id="bots-line" style="margin:10px 0 8px"></p>
-          <div class="tablewrap" style="max-height:min(560px, 62vh)"><table>
-            <thead><tr><th>봇</th><th>레벨</th><th>지금</th><th>맵 정하기</th></tr></thead>
-            <tbody id="hunt-bots"></tbody>
-          </table></div>
-          <details style="margin-top:10px"><summary class="sub" style="cursor:pointer">대상 TRACK · 채널 수</summary>
-            <div class="row" style="margin-top:8px;gap:10px">
-              <label class="sub">서버가 맵을 정할 TRACK (비우면 전부) <input class="input" id="hunt-cars" style="width:220px" placeholder="예: 1-1, 1-3"></label>
-              <label class="sub">자기 프로필을 만들 TRACK (* = 전부) <input class="input" id="hunt-own" style="width:130px" placeholder="예: 1-1, 1-2"></label>
-              <label class="sub">채널 수 <input class="input" type="number" id="hunt-chs" min="1" max="60"></label>
+        <div data-sub="bots" hidden>
+          <p class="tip" id="bots-line" style="margin:0"></p>
+          <div id="hunt-bots"></div>
+          <details class="help"><summary>대상 TRACK · 채널 수</summary>
+            <div class="row" style="margin-top:8px;gap:12px">
+              <label>서버가 맵을 정할 TRACK (비우면 전부) <input class="input" id="hunt-cars" style="width:200px" placeholder="예: 1-1, 1-3"></label>
+              <label>자기 프로필을 만들 TRACK (* = 전부) <input class="input" id="hunt-own" style="width:130px" placeholder="예: 1-1, 1-2"></label>
+              <label>채널 수 <input class="input" type="number" id="hunt-chs" min="1" max="60"></label>
               <button type="button" class="btn sm" id="hunt-save">저장</button>
             </div>
           </details>
@@ -411,1018 +215,155 @@ html { color-scheme: dark; }
     </div>
   </section>
 
-  <!-- 제안 · 하루 통계 (형 2026-12-18). 그리기는 /report.js, 계산은 서버의 stats.js -->
-  <section id="report" class="page" hidden>
-    <div class="card">
-      <div class="head"><h2>제안</h2><div class="row"><span class="sub" id="tip-line" style="margin:0"></span><button type="button" class="btn sm" id="tip-all" hidden>숨긴 것 다시 보기</button></div></div>
-      <p class="tip" style="margin-top:4px">서버가 봇 기록을 보고 1분마다 다시 생각해요. 저절로 바꾸는 것은 없고, 형이 누른 것만 바뀌어요.</p>
-      <div class="tips" id="tip-rows"></div>
-    </div>
-    <div class="card">
-      <div class="head"><h2>하루 통계</h2><div class="chips" id="rep-days"></div></div>
-      <div class="stats" id="rep-total"></div>
-      <p class="tip" id="rep-note"></p>
-    </div>
-    <div class="repcols">
-      <div>
-        <div class="card"><h2>맵 순위</h2>
-          <p class="tip" style="margin-top:4px"><b>경험치/시간</b> = 10레벨 넘은 봇이 그 맵에서 한 시간에 번 경험치 (걷거나 멈춘 시간은 뺌). <b>혼잡도</b> = 같은 채널에서 본 다른 사람 평균. 기록이 30분보다 짧으면 흐리게 보여요.</p>
-          <div style="overflow-x:auto"><table class="rep" id="rep-maps"></table></div>
-        </div>
+  <!-- 통계 · 제안 -->
+  <section id="p-report" class="page" hidden>
+    <div class="seg" role="tablist" aria-label="통계 화면"><button type="button" role="tab" data-go="report/day">하루 통계</button><button type="button" role="tab" data-go="report/tips">제안<em data-tips></em></button></div>
+    <div class="panel" data-sub="day">
+      <div class="card">
+        <div class="head"><h2>하루 통계</h2><div class="chips" id="rep-days"></div></div>
+        <div class="stats" id="rep-total" style="margin-top:10px"></div>
+        <p class="tip" id="rep-note"></p>
       </div>
-      <div>
-        <div class="card"><h2>15레벨 최단 기록</h2>
-          <p class="tip" style="margin-top:4px">1레벨에서 15레벨까지 걸린 게임 시간이에요 (꺼져 있던 시간은 뺌). 모든 날짜를 합친 순위예요.</p>
-          <div style="overflow-x:auto"><table class="rep" id="rep-race"></table></div>
-          <p class="sub" id="rep-next"></p>
+      <div class="repcols">
+        <div class="panel">
+          <div class="card"><h2>맵 순위</h2><p class="tip" style="margin-top:2px">10레벨 넘은 봇이 번 것. 기록이 30분보다 짧으면 막대가 회색이에요. 누르면 그 맵이 열려요.</p><div id="rep-maps"></div></div>
+          <div class="card"><h2>캐릭터 순위</h2><p class="tip" style="margin-top:2px">고른 날짜에 번 것이에요.</p><div id="rep-cars"></div></div>
         </div>
-        <div class="card"><h2>캐릭터 순위</h2>
-          <p class="tip" style="margin-top:4px">고른 날짜에 번 경험치 순서예요.</p>
-          <div style="overflow-x:auto"><table class="rep" id="rep-cars"></table></div>
-        </div>
+        <div class="card"><h2>15레벨 최단 기록</h2><p class="tip" style="margin-top:2px">게임한 시간만 세요 (꺼져 있던 시간은 뺌). 모든 날짜를 합친 순위예요.</p><div id="rep-race"></div><p class="sub" id="rep-next" style="margin-top:8px"></p></div>
       </div>
+    </div>
+    <div class="card" data-sub="tips" hidden>
+      <div class="head"><div class="chips" id="tip-chips"></div><div class="row"><span class="sub" id="tip-line"></span><button type="button" class="btn sm" id="tip-all" hidden>숨긴 것 다시 보기</button></div></div>
+      <p class="tip">서버가 봇 기록을 보고 다시 생각해요. 저절로 바꾸는 것은 없고, 형이 누른 것만 바뀌어요.</p>
+      <div id="tip-rows" style="margin-top:8px"></div>
     </div>
   </section>
 
-  <!-- TRACK -->
-  <section id="track" class="page" hidden>
-    <div class="two">
-      <div class="card">
-        <h2>TRACK 만들기</h2>
-        <p class="sub">TRACK 하나 = 쉬고 있는 NEW 4개 + 쉬는 COMPONENTS 1개. COMPONENTS는 깨끗한 것부터, B 표시는 맨 뒤.</p>
-        <form id="build-form" class="row" style="margin-top:12px">
-          <label class="sub">PC <select class="input sm" name="pc" id="build-pc"></select></label>
-          <label class="sub">개수 <input class="input" type="number" name="count" min="1" max="200" value="1"></label>
-          <button class="btn primary" type="submit">만들기</button>
-          <span class="sub" id="build-free"></span>
-        </form>
-      </div>
-      <div class="card">
-        <div class="head"><h2>TRACK 설정 프로필</h2><button type="button" class="btn sm" id="own-all">전부 다시 복사</button></div>
-        <p class="sub">형은 Violet에서 <b id="own-grow">VCW 육성</b>만 고치면 돼요. TRACK마다 쓰는 프로필은 그걸 복사한 거예요. 「다시 복사」를 누르면 그 TRACK을 다음에 켤 때 새로 복사해요 (켜져 있는 게임은 안 꺼요). 워커 버전이 올라가거나 루아가 두 번 안 켜지면 저절로 해요.</p>
-        <p class="sub" id="own-line" style="margin-top:8px"></p>
-        <div class="row" id="own-rows" data-live style="margin-top:10px;flex-wrap:wrap;gap:6px"></div>
-        <p class="sub" id="own-unused" style="margin-top:10px"></p>
-      </div>
-      <div class="card">
-        <h2>하루 시작</h2>
-        <p class="sub">육성 · 체크 프로필 = Violet 설정 프로필 이름 (타워가 게임 프로필에 붙이고, 체크 때 바꿔 켜요). TRACK의 하루는 이 시각(한국 시간)부터 24시간. CAR 넷의 러닝은 각각 5:30~6:30 랜덤, 합은 늘 24시간. TRACK마다 시작이 ±30분 흔들리고, 한 PC에서 같은 5분에 교대 시작이 15개 넘게 몰리지 않게 밀어요 (예전 규칙 그대로).</p>
-        <form id="terms-form" class="row" style="margin-top:12px">
-          <label class="sub">한국 <select class="input sm" name="start" id="terms-start"></select> 시</label>
-          <label class="sub">육성 프로필 <input class="input" name="grow" id="terms-grow" style="width:120px"></label>
-          <label class="sub">체크 프로필 <input class="input" name="check" id="terms-check" style="width:120px"></label>
-          <button class="btn" type="submit">저장</button>
-        </form>
-      </div>
+  <!-- 고장 -->
+  <section id="p-fault" class="page" hidden>
+    <div class="head">
+      <div class="seg" role="tablist" aria-label="고장 화면"><button type="button" role="tab" data-go="fault/todo">할 일</button><button type="button" role="tab" data-go="fault/out">격리된 계정</button><button type="button" role="tab" data-go="fault/log">고장 기록</button><button type="button" role="tab" data-go="fault/word">격리 문구</button></div>
+      <button type="button" class="btn danger" data-open="dlg-fault">고장 기록하기</button>
     </div>
-    <div class="tracks" id="track-list" data-live></div>
-  </section>
-
-  <!-- RACER 자동 (형 2026-12-16) -->
-  <section id="racer" class="page" hidden>
-    <div class="two">
-      <div class="card">
-        <h2>자동 TRACK</h2>
-        <p class="sub">형이 TRACK을 만들지 않아도, 서버가 PC마다 최대 수까지 쉬는 COMPONENTS 하나에 남는 CAR를 A → B → C → D로 넣어요. 4개가 다 앉고 모두 Violet 프로필이 있으면 그때 TRACK으로 달려요. 그 뒤에 들어오는 CAR는 E, F … (15를 찍어 떠난 자리를 이어받음, 앞의 4개가 이미 15를 찍었으면 15에서 SPARE). 0 = 끔.</p>
-        <form id="auto-form" class="row" style="margin-top:12px">
-          <label class="sub">PC <select class="input sm" name="pc" id="auto-pc"></select></label>
-          <label class="sub">최대 TRACK <input class="input" type="number" name="max" min="0" max="200" value="1" style="width:80px"></label>
-          <button class="btn primary" type="submit">저장</button>
-        </form>
-        <div id="auto-list" style="margin-top:12px"></div>
-      </div>
-      <div class="card">
-        <h2>Violet에서 가져오기</h2>
-        <p class="sub">이름 없는 게임 프로필(가린 이메일로 보이는 것)은 계정을 읽을 수 없어서 프로필 번호로 CAR가 돼요 (P + 번호, 상태 NEW). 타워 자기 프로필 · 다른 게임 프로필은 빼요. 프록시는 다른 계정에 붙일 수 있는 것만 COMPONENTS로 (Violet이 준 프록시는 그 계정 전용이라 빼요). 타워 0.3.0이 필요해요.</p>
-        <div class="row" style="margin-top:12px"><button class="btn primary" id="imp-prof" type="button">프로필 → CAR</button><span class="sub" id="imp-prof-n"></span></div>
-        <div class="row" style="margin-top:8px"><button class="btn primary" id="imp-px" type="button">프록시 → COMPONENTS</button><span class="sub" id="imp-px-n"></span></div>
-        <p class="sub" id="imp-why" style="margin-top:8px"></p>
-      </div>
+    <div class="card" data-sub="todo">
+      <div class="head"><div class="chips" id="todo-chips"></div><button type="button" class="btn sm" id="permit-all" hidden>전부 허가</button></div>
+      <div id="todo-list" data-live style="margin-top:6px"></div>
+      <details class="help"><summary>확인 필요 · 허가 대기 · 격리 확인이 뭔가요</summary>
+        <p><b>확인 필요</b>: 켜기를 5분 간격으로 3번 해도 안 됐거나(켜졌다 바로 꺼짐 포함), 로그인 화면에 파란 창이 뜬 CAR. 서버는 더 켜지 않아요. 정지된 계정이면 「격리」, 아니면 「다시」.</p>
+        <p><b>허가 대기</b>: 고장 난 TRACK에서 멈춘 나머지 CAR. 허가하면 쉬는 CAR로 돌아가요 (NEW면 다음 TRACK에 들어갈 수 있어요).</p>
+        <p><b>격리 확인</b>: COMPONENTS 격리가 풀리는 날 한 번 로그인해 본 결과를 형이 정해 줘야 하는 계정.</p>
+      </details>
     </div>
-    <div class="card">
-      <div class="head"><h2>이름표</h2><span class="sub" id="tag-line"></span></div>
-      <p class="sub">Violet 게임 프로필 이름 = 자리 코드. 서버가 기억하고, 다르면 타워가 꺼져 있을 때 맞춰요 (TRACK이 PC를 옮기면 이름도 따라 바뀜).</p>
-      <div class="tablewrap" style="margin-top:10px">
-        <table>
-          <thead><tr><th>이름표</th><th>상태</th><th>지금 자리</th><th>프로필</th><th>Violet 이름</th><th>맞춤</th></tr></thead>
-          <tbody id="tag-rows" data-live></tbody>
-        </table>
-      </div>
+    <div class="card" data-sub="out" hidden>
+      <div id="out-list" data-live></div>
+      <p class="tip">COMPONENTS 격리가 풀리는 날, 그 COMPONENTS로 한 번만 로그인해 봐요. 영구정지면 VCW와 Violet에서 지우고, 로그인되면 바로 끄고 허가 대기로 옮겨요. 처음 보는 안내 글이면 지우지 않고 「할 일」에서 물어봐요.</p>
     </div>
-  </section>
-
-  <!-- CAR -->
-  <section id="car" class="page" hidden>
-    <div class="subtabs" role="tablist" aria-label="CAR 화면">
-      <button class="subtab" type="button" data-sub="main" aria-selected="true">MAIN</button>
-      <button class="subtab" type="button" data-sub="sub" aria-selected="false">SUB · Violet 현황 · 리스트 비교 · 정리 도구</button>
+    <div class="card" data-sub="log" hidden>
+      <div id="fault-rows"></div>
+      <p class="tip">고장 나면 COMPONENTS는 7일 격리 + B-월.일 표시, 그 순간 달리던 CAR는 영구 격리, 나머지는 허가 대기. TRACK은 쉬는 NEW와 새 COMPONENTS로 바로 새로 시작해요.</p>
     </div>
-    <div id="car-main" class="subpage">
-    <div class="two">
-      <div class="card">
-        <h2>CAR 넣기</h2>
-        <p class="sub">한 줄에 하나: <code>이름:비밀값</code>. 새 CAR는 NEW로 시작해요. 비밀값은 서버에만 있고 화면에는 안 나와요. 이미 있는 이름이면 비밀값만 바꿔요.</p>
-        <textarea class="input" id="car-paste" style="margin-top:10px" placeholder="car01:비밀값"></textarea>
-        <div class="row" style="margin-top:8px"><button class="btn primary" id="car-add" type="button">넣기</button></div>
-      </div>
-      <div class="card">
-        <h2>고른 CAR</h2>
-        <p class="sub">표에서 체크한 CAR를 한꺼번에. FINISH · R.FINISH · KEEP GOING은 퀘스트가 아직 [미처리]라 손으로 바꿔요. 달리지 않는 상태로 바꾸면 TRACK 자리는 비워요.</p>
-        <div class="row" style="margin-top:10px">
-          <span class="sub" id="car-picked">0개</span>
-          <select class="input sm" id="car-to"></select><button class="btn" id="car-set" type="button">상태 바꾸기</button>
-          <button class="btn" id="car-permit" type="button">허가</button>
-          <button class="btn danger" id="car-del" type="button">지우기</button>
-          <button class="btn danger" id="car-del-all" type="button">전체 지우기</button>
-        </div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="head"><div class="chips" id="car-chips"></div><input class="input" id="car-search" placeholder="CAR · TRACK 찾기" style="max-width:220px"></div>
-      <p class="sub" style="margin-top:8px">레벨을 15 이상으로 넣으면 NEW는 WAIT(그 TRACK의 먼저 찍은 4개) 또는 SPARE가 되고, 그 자리는 쉬고 있는 NEW가 이어받아요. RUN · HOLD는 체크 프로필이 보낼 결과를 손으로 넣는 자리예요.</p>
-      <div class="tablewrap" style="margin-top:10px">
-        <table>
-          <thead><tr><th><input type="checkbox" id="car-all"></th><th>CAR</th><th>상태</th><th>레벨</th><th>TRACK</th><th>오늘 러닝 (한국)</th><th>72시간</th><th>HOLD</th><th>RUN 확인</th><th>Violet</th><th>메모</th></tr></thead>
-          <tbody id="car-rows" data-live></tbody>
-        </table>
-      </div>
-    </div>
-    </div>
-
-    <div id="car-sub" class="subpage" hidden>
-      <div class="card">
-        <div class="head"><h2>Violet 현황</h2><span class="sub" id="vi-line"></span></div>
-        <p class="sub">타워가 10초마다 보내는 Violet 게임 프로필 · 프록시예요. Account Bank는 SDK로 읽을 수 없어요. 이름이 계정 ID와 같은 프로필은 새로 만들지 않고 VCW CAR에 이어요. 이름이 비어 있으면 Violet이 kin***@… 처럼 가려서 보여 줘 맞출 수 없어요.</p>
-        <div class="kpis" id="vi-kpis" style="margin-top:12px"></div>
-      </div>
-      <div class="card">
-        <div class="head"><h2>프로필 만들기</h2><span class="sub" id="mk-line"></span></div>
-        <p class="sub">VCW CAR마다 Violet 게임 프로필(이름 = 계정 ID, TRACK의 COMPONENTS 프록시, 육성 설정 프로필)을 타워가 만들어요. Violet 한도(계정당 1시간 30개) 안에서 1시간 25개씩, 지금 차례 · 자리에 앉은 CAR 먼저. 한도 · 시간 초과로 안 된 것은 15분 뒤 다시 해요.</p>
-        <div id="mk-errs" data-live style="margin-top:10px"></div>
-      </div>
-      <div class="two">
-        <div class="card">
-          <h2>리스트 비교</h2>
-          <p class="sub">형 리스트(한 줄에 ID 또는 ID:PW, | 뒤는 무시)와 Violet 게임 프로필 이름을 맞춰 봐요. 보여 주기만 하고 아무것도 바꾸지 않아요.</p>
-          <textarea class="input" id="cmp-in" style="margin-top:10px" placeholder="id1@yahoo.com:pw|..."></textarea>
-          <div class="row" style="margin-top:8px"><button class="btn primary" id="cmp-go" type="button">비교</button><span class="sub" id="cmp-line"></span></div>
-          <div id="cmp-out"></div>
-        </div>
-        <div class="card">
-          <h2>정리 도구</h2>
-          <p class="sub">ID:PW|~~~ 줄에서 | 뒤를 지워 ID:PW만 남겨요. 이 화면 안에서만 바뀌고 서버로 보내지 않아요.</p>
-          <textarea class="input" id="cut-in" style="margin-top:10px" placeholder="id@yahoo.com:pw|..."></textarea>
-          <div class="row" style="margin-top:8px"><button class="btn primary" id="cut-go" type="button">정리</button><button class="btn" id="cut-copy" type="button">복사</button><button class="btn" id="cut-tocar" type="button">CAR 넣기 칸으로</button><span class="sub" id="cut-line"></span></div>
-          <textarea class="input" id="cut-out" style="margin-top:8px" readonly></textarea>
-        </div>
-      </div>
-      <div class="card">
-        <div class="head"><h2>Violet 게임 프로필</h2><input class="input" id="vi-search" placeholder="이름 · 프록시 찾기" style="max-width:220px"></div>
-        <div class="tablewrap" style="margin-top:10px">
-          <table>
-            <thead><tr><th>id</th><th>이름</th><th>프록시</th><th>설정 프로필</th><th>켜짐</th><th>VCW CAR</th></tr></thead>
-            <tbody id="vi-rows" data-live></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- COMPONENTS -->
-  <section id="comp" class="page" hidden>
-    <div class="card">
-      <h2>COMPONENTS 넣기</h2>
-      <p class="sub">한 줄에 하나: <code>주소:포트:아이디:비번</code> 또는 <code>주소:포트</code>. 화면에는 주소:포트만 보여요. 한 번 고장 나면 7일 격리, 돌아오면 B-월.일 표시를 달고 대체 순서 맨 뒤로 가요.</p>
-      <textarea class="input" id="comp-paste" style="margin-top:10px" placeholder="1.2.3.4:8000:id:pw"></textarea>
-      <div class="row" style="margin-top:8px"><button class="btn primary" id="comp-add" type="button">넣기</button></div>
-    </div>
-    <div class="row" style="margin:12px 0">
-      <span class="sub" id="comp-picked">0개 고름</span>
-      <button class="btn danger" id="comp-del" type="button">고른 것 지우기</button>
-      <button class="btn danger" id="comp-del-all" type="button">전체 지우기</button>
-      <span class="sub">TRACK에서 쓰는 COMPONENTS는 남겨요</span>
-    </div>
-    <div class="tablewrap">
-      <table>
-        <thead><tr><th><input type="checkbox" id="comp-all"></th><th>COMPONENTS</th><th>지금</th><th>B 표시</th><th>격리 남음</th><th>등급</th><th>로그인 값</th><th>넣은 때 (한국)</th><th></th></tr></thead>
-        <tbody id="comp-rows" data-live></tbody>
-      </table>
+    <div class="cols" data-sub="word" hidden>
+      <div class="card"><h2>격리 문구</h2><p class="tip">로그인 화면 파란 창에 이 말이 들어 있으면 확인 없이 바로 격리해요. 한 줄에 하나, 3글자 이상. 서버에만 있어요.</p>
+        <textarea class="input" id="qwords" data-live aria-label="격리 문구"></textarea>
+        <div class="row" style="margin-top:8px"><button type="button" class="btn" id="qwords-save">저장</button><span class="sub" id="qwords-line"></span></div></div>
+      <div class="card"><h2>최근 파란 창</h2><p class="tip">여기서 정지 문구를 골라 왼쪽에 넣어 주세요.</p><div id="box-list" data-live></div></div>
     </div>
   </section>
 
   <!-- PC -->
-  <section id="pc" class="page" hidden>
-    <div class="card">
-      <h2>PC 넣기</h2>
-      <p class="sub">TRACK을 여러 개 켜는 단위예요. 번호는 형이 정해요. 번호를 바꾸면 그 PC의 TRACK도 따라가요.</p>
-      <form id="pc-form" class="row" style="margin-top:12px">
-        <label class="sub">번호 <input class="input" type="number" name="no" min="1" max="9999" required></label>
-        <label class="sub">메모 <input class="input" name="memo" maxlength="60" placeholder="예: 빌린 PC 3"></label>
-        <button class="btn primary" type="submit">넣기</button>
-      </form>
+  <section id="p-pc" class="page" hidden>
+    <div class="head">
+      <div class="seg" role="tablist" aria-label="PC 화면"><button type="button" role="tab" data-go="pc/list">PC</button><button type="button" role="tab" data-go="pc/kit">새 PC 설치</button><button type="button" role="tab" data-go="pc/dl">받기</button></div>
+      <button type="button" class="btn" data-open="dlg-pc">+ PC 넣기</button>
     </div>
-    <div class="tablewrap">
-      <table>
-        <thead><tr><th>PC</th><th>메모</th><th>TRACK</th><th>지금 달리는 CAR</th><th>메모리 · CPU</th><th>타워</th><th>에이전트</th><th>헬퍼</th><th></th></tr></thead>
-        <tbody id="pc-rows" data-live></tbody>
-      </table>
+    <div class="card" data-sub="list">
+      <div id="pc-rows" class="tall" data-live></div>
+      <p class="tip">줄을 누르면 설치 키트 · 에이전트 다시 켜기 · 서포터 깨우기 · 기록이 나와요.</p>
     </div>
-    <div class="card">
+    <div class="card" data-sub="kit" hidden>
       <h2>새 PC 설치</h2>
-      <p class="sub">빈 PC에 VCW가 쓰는 것을 한 번에 깔아요. 타워는 PC 1에 하나만 둬요. 다른 PC의 TRACK도 총괄 타워가 맡고, 켜기는 그 PC의 에이전트가 해요.</p>
-      <ol class="sub" style="margin:10px 0 0 18px;line-height:1.7">
-        <li>위에서 PC 번호를 넣고, 그 줄의 「설치 키트 받기」를 눌러요. 키트에는 그 PC 번호와 토큰이 들어 있어요.</li>
+      <p class="tip">빈 PC에 VCW가 쓰는 것을 한 번에 깔아요. 타워는 PC 1에 하나만 둬요. 다른 PC의 TRACK도 총괄 타워가 맡고, 켜기는 그 PC의 에이전트가 해요.</p>
+      <ol style="margin:12px 0 0;padding-left:20px;line-height:1.75">
+        <li>「+ PC 넣기」로 번호를 넣고, PC 표에서 그 줄을 눌러 「설치 키트 받기」를 눌러요. 키트에는 그 PC 번호와 토큰이 들어 있어요. 다른 번호의 키트를 깔면 그 PC를 못 켜요.</li>
         <li>새 PC에서 zip을 풀고 <b>INSTALL.cmd</b>를 두 번 눌러요. 관리자 권한을 한 번 물어요.<br>
-          깔리는 것: VC++, Nexon 런처, FixPing, Discord, 리모트티(창이 뜨면 직접), Violet 런처(바탕화면 'Violet'), MapleTile, 24122024, Python, 에이전트, 헬퍼, Claude Code. 서명이 맞는 설치 파일만 깔아요.</li>
+          <span class="sub">깔리는 것: VC++, Nexon 런처, FixPing, Discord, 리모트티(창이 뜨면 직접), Violet 런처(바탕화면 'Violet'), MapleTile, 24122024, Python, 에이전트, 헬퍼, Claude Code. 서명이 맞는 설치 파일만 깔아요.</span></li>
         <li>설치가 끝나면 직접 해요.
-          <ul style="margin-left:16px">
+          <ul style="padding-left:18px">
             <li>Nexon 런처 로그인과 게임 설치</li>
             <li>Violet 로그인. 컴퓨터 이름은 PC 번호로 해요.</li>
             <li>Discord 앱에 로그인. Violet 웹 로그인은 에이전트가 Discord로 해요. 안 되면 에이전트 Firefox 창에서 직접 한 번</li>
             <li>cmd에서 <code>claude</code>를 한 번 실행해서 로그인 (서포터용)</li>
           </ul></li>
-        <li>여기 표에서 그 PC의 에이전트와 헬퍼가 초록이면 끝이에요. Windows가 켜지면 헬퍼가 시작하고, 헬퍼가 에이전트를 켜요. 그 뒤로 에이전트와 헬퍼의 새 버전은 한 PC씩 저절로 들어가요.</li>
+        <li>PC 표에서 그 PC의 에이전트와 헬퍼가 초록이면 끝이에요. Windows가 켜지면 헬퍼가 시작하고, 헬퍼가 에이전트를 켜요. 그 뒤로 새 버전은 한 PC씩 저절로 들어가요.</li>
       </ol>
-      <p class="sub" style="margin-top:8px">헬퍼는 평소에 감시만 해요 (AI 사용 없음). 에이전트가 30분 안에 3번 꺼지거나, 켜져 있는데 5분째 연락이 없거나, 「서포터 깨우기」를 누르면 그때만 그 PC의 Claude Code가 깨어나요. 살펴본 뒤 보고는 최근 일과 PC 카드에 올라와요. Violet 로그인이 풀린 것은 형만 고칠 수 있어서 서포터를 깨우지 않아요.</p>
+      <details class="help"><summary>헬퍼와 서포터는 무엇을 하나요</summary><p>헬퍼는 평소에 감시만 해요 (AI 사용 없음). 에이전트가 30분 안에 3번 꺼지거나, 켜져 있는데 5분째 연락이 없거나, 「서포터 깨우기」를 누르면 그때만 그 PC의 Claude Code가 깨어나요. 보고는 최근 일과 그 PC 줄에 올라와요. Violet 로그인이 풀린 것은 형만 고칠 수 있어서 서포터를 깨우지 않아요.</p></details>
+    </div>
+    <div class="panel" data-sub="dl" hidden>
+      <div class="card">
+        <div class="head"><h2>프로그램 받기</h2><button type="button" class="btn sm" id="dl-all">여기 있는 파일 전체 받기</button></div>
+        <div id="dl-rows"></div>
+      </div>
+      <div class="card">
+        <div class="head"><h2>행동 기록</h2><button type="button" class="btn sm" id="log-toggle">끄기</button></div>
+        <p class="tip">사냥 · 메소 · 성장 통계에 쓰는 기록이에요. 한국 날짜별 파일, 30일 보관. 다른 사람 이름 · 채팅은 안 적어요.</p>
+        <div id="log-days" data-live></div>
+      </div>
     </div>
   </section>
 
-  <!-- 고장 -->
-  <section id="fault" class="page" hidden>
-    <div class="two">
-      <div class="card">
-        <h2>고장 기록</h2>
-        <p class="sub">COMPONENTS는 7일 격리 + B-월.일 표시. 그 순간 달리던 CAR는 영구 격리, 같은 TRACK의 나머지 CAR는 허가가 날 때까지 멈춰요. TRACK은 쉬고 있는 NEW와 새 COMPONENTS로 다시 짜서 바로 새로 시작해요.</p>
-        <form id="fault-form" class="row" style="margin-top:12px">
-          <label class="sub">TRACK <select class="input sm" name="track" id="fault-track"></select></label>
-          <label class="sub">달리던 CAR <select class="input sm" name="car" id="fault-car"></select></label>
-          <input class="input" name="why" maxlength="120" placeholder="이유 (없으면 '고장')" style="min-width:180px">
-          <button class="btn danger" type="submit">고장 기록</button>
-        </form>
-      </div>
-      <div class="card">
-        <div class="head"><h2>허가 대기</h2><button class="btn sm" id="permit-all" type="button">전부 허가</button></div>
-        <p class="sub">고장 난 TRACK에서 멈춘 CAR. 허가하면 다시 쉬는 CAR로 돌아가요 (NEW면 다음 TRACK에 들어갈 수 있어요).</p>
-        <div id="stopped-list" data-live style="margin-top:10px"></div>
-      </div>
-    </div>
-    <div class="two">
-      <div class="card">
-        <div class="head"><h2>확인 필요</h2><span class="sub" id="attn-line"></span></div>
-        <p class="sub">켜기를 5분 간격으로 3번 해도 안 됐거나(켜졌다 바로 꺼짐 포함), 로그인 화면에 파란 창이 뜬 CAR. 서버는 더 켜지 않고, 켜져 있으면 꺼요. 정지된 계정이면 <b>격리</b>(CAR OUT · COMPONENTS 7일 격리 · 같은 TRACK 허가 대기 · TRACK은 새로 채움), 아니면 <b>다시</b>.</p>
-        <div id="attn-list" data-live style="margin-top:10px"></div>
-      </div>
-      <div class="card">
-        <h2>격리 문구</h2>
-        <p class="sub">로그인 화면 파란 창에 이 말이 들어 있으면 확인 없이 바로 격리해요 (한 줄에 하나, 3글자 이상, 대소문자 무시). 아래 최근 파란 창에서 정지 문구를 골라 넣어 주세요. 리포에는 안 들어가고 서버에만 있어요.</p>
-        <textarea class="input" id="qwords" data-live style="margin-top:10px;min-height:70px"></textarea>
-        <div class="row" style="margin-top:8px"><button class="btn" id="qwords-save" type="button">저장</button><span class="sub" id="qwords-line"></span></div>
-        <div id="box-list" data-live style="margin-top:10px;max-height:220px;overflow:auto"></div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="head"><h2>격리된 계정</h2><span class="sub" id="out-line"></span></div>
-      <p class="sub">COMPONENTS 격리가 풀리는 날, 그 COMPONENTS로 한 번만 로그인해 봐요. 영구정지면 VCW와 Violet에서 지우고, 로그인되면 바로 끄고 허가 대기로 옮겨요. 처음 보는 안내 글이면 지우지 않고 여기서 물어봐요.</p>
-      <div id="out-list" data-live style="margin-top:10px"></div>
-    </div>
-    <div class="tablewrap">
-      <table>
-        <thead><tr><th>때 (한국)</th><th>TRACK</th><th>COMPONENTS</th><th>B 표시</th><th>영구 격리</th><th>허가 대기</th><th>새 CAR</th><th>새 COMPONENTS</th><th>이유</th></tr></thead>
-        <tbody id="fault-rows"></tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- DOWNLOAD -->
-  <section id="dl" class="page" hidden>
-    <div class="head">
-      <div><h2>DOWNLOAD</h2><p class="sub">PC에 깔 프로그램을 여기서 받아요. 버튼을 누르면 파일이 열리지 않고 바로 저장돼요. 설치·실행은 직접 하세요. 공식 사이트 항목은 새 창으로 열려요. 「전체 받기」는 직접 받기 항목만 한 번에 내려받아요.</p></div>
-      <button type="button" class="btn" id="dl-all">전체 받기</button>
-    </div>
-    <div class="card">
-      <div class="head"><div><h2>행동 기록</h2><p class="sub">워커 0.2.1이 15초 보고에 붙여 보내는 맵 · 게임 단계 · NPC 대화 · 알림창 · 창 · 레벨 · 죽음 · 큰 피해 · 회피 동작 · 1분 기록(레벨 · 경험치 · 메소 · HP/MP). 한국 날짜별 파일, 30일 보관, 지난 날짜는 압축(.gz). 다른 사람 이름 · 채팅은 안 적어요. 사냥 · 메소 · 성장 통계용.</p></div><button type="button" class="btn" id="log-toggle">끄기</button></div>
-      <div id="log-days" data-live style="margin-top:10px"></div>
-    </div>
-    <div class="card dl-row"><div><b>VCW WORKER 루아 <span id="dl-worker-v" data-live></span></b><small>vcw_worker.lua · 받을 때 서버 토큰이 들어가요 · Violet에 올리고, 옛 VCW WORKER가 따로 있으면 그건 꺼 주세요</small></div><a class="btn sm" href="/api/worker" download>받기</a></div>
-    <div class="card dl-row"><div><b>WinRAR</b><small>압축 프로그램 · 공식 사이트</small></div><a class="btn sm" href="https://www.win-rar.com/download.html" target="_blank" rel="noopener noreferrer">공식 사이트</a></div>
-    <div class="card dl-row"><div><b>MapleTile</b><small>창 자동 배치 · 직접 받기</small></div><a class="btn sm dl-host" href="/dl/MapleTile.zip" download>받기</a></div>
-    <div class="card dl-row"><div><b>24122024</b><small>보안 프로그램 · 직접 받기 · 형이 올린 파일</small></div><a class="btn sm dl-host" href="/dl/24122024.rar" download>받기</a></div>
-    <div class="card dl-row"><div><b>Nexon 런처</b><small>게임 런처 · 공식 사이트</small></div><a class="btn sm" href="https://www.nexon.com/mscw/landing" target="_blank" rel="noopener noreferrer">공식 사이트</a></div>
-    <div class="card dl-row"><div><b>Discord</b><small>음성 채팅 · 공식 설치파일</small></div><a class="btn sm" href="https://discord.com/api/download?platform=win" target="_blank" rel="noopener noreferrer">받기</a></div>
-    <div class="card dl-row"><div><b>FixPing</b><small>핑 최적화 · 공식 설치파일</small></div><a class="btn sm" href="https://fixping.com/download/FixPingSetup.exe" target="_blank" rel="noopener noreferrer">받기</a></div>
-    <div class="card dl-row"><div><b>리모트티</b><small>원격 접속 · 직접 받기 · 형이 올린 파일</small></div><a class="btn sm dl-host" href="/dl/RemoteT_install.exe" download>받기</a></div>
-    <div class="card dl-row"><div><b>battlement</b><small>직접 받기 · 형이 올린 파일 (battlement.exe)</small></div><a class="btn sm dl-host" href="/dl/battlement.zip" download>받기</a></div>
-    <div class="card dl-row"><div><b>새 PC 설치 키트 · 에이전트</b><small>PC마다 번호가 달라요 · PC 탭의 그 PC 줄에서 받아요 (다른 번호의 키트를 깔면 그 PC를 못 켜요)</small></div><button type="button" class="btn sm" id="dl-to-pc">PC 탭으로</button></div>
-    <div class="card dl-row"><div><b>Nexon 런처 설치 파일</b><small>직접 받기 · NEXON 서명 · V1 때 올린 파일</small></div><a class="btn sm dl-host" href="/dl/NexonLauncherSetup.exe" download>받기</a></div>
-    <div class="card dl-row"><div><b>에이전트 (예전 허브용)</b><small>레거시 · 받을 때 서버 토큰이 들어가요</small></div><a class="btn sm" href="/api/agent/hub" download>받기</a></div>
-  </section>
+  <!-- 창 -->
+  <dialog id="dlg-car" aria-label="캐릭터"><div class="dlg">
+    <div class="head"><div class="row" id="car-head"></div><button type="button" class="btn sm" data-close>닫기</button></div>
+    <div id="car-now"></div>
+    <div id="car-acts"></div>
+    <div class="facts" id="car-facts"></div>
+    <details class="fold"><summary>고치기 (레벨 · 상태)</summary><div id="car-edit" data-live></div></details>
+  </div></dialog>
+  <dialog id="dlg-car-add" aria-label="CAR 넣기"><div class="dlg">
+    <div class="head"><h2>CAR 넣기</h2><button type="button" class="btn sm" data-close>닫기</button></div>
+    <p class="tip">한 줄에 하나: <code>이름:비밀값</code>. 새 CAR는 NEW로 시작해요. 비밀값은 서버에만 있고 화면에는 안 나와요. 이미 있는 이름이면 비밀값만 바꿔요.</p>
+    <textarea class="input" id="car-paste" rows="8" placeholder="car01:비밀값" aria-label="CAR 목록"></textarea>
+    <button type="button" class="btn primary" id="car-add">넣기</button>
+  </div></dialog>
+  <dialog id="dlg-comp-add" aria-label="COMPONENTS 넣기"><div class="dlg">
+    <div class="head"><h2>COMPONENTS 넣기</h2><button type="button" class="btn sm" data-close>닫기</button></div>
+    <p class="tip">한 줄에 하나: <code>주소:포트:아이디:비번</code> 또는 <code>주소:포트</code>. 화면에는 주소:포트만 보여요.</p>
+    <textarea class="input" id="comp-paste" rows="8" placeholder="1.2.3.4:8000:id:pw" aria-label="COMPONENTS 목록"></textarea>
+    <button type="button" class="btn primary" id="comp-add">넣기</button>
+  </div></dialog>
+  <dialog id="dlg-fault" aria-label="고장 기록하기"><div class="dlg">
+    <div class="head"><h2>고장 기록하기</h2><button type="button" class="btn sm" data-close>닫기</button></div>
+    <p class="tip">달리던 CAR는 영구 격리, 같은 TRACK의 나머지는 허가 대기, COMPONENTS는 7일 격리돼요.</p>
+    <form id="fault-form" class="row">
+      <label class="sub">TRACK <select class="input sm" name="track" id="fault-track"></select></label>
+      <label class="sub">달리던 CAR <select class="input sm" name="car" id="fault-car"></select></label>
+      <input class="input" name="why" maxlength="120" placeholder="이유 (없으면 '고장')" aria-label="이유" style="flex:1;min-width:180px">
+      <button class="btn danger" type="submit">기록</button>
+    </form>
+  </div></dialog>
+  <dialog id="dlg-pc" aria-label="PC 넣기"><div class="dlg">
+    <div class="head"><h2>PC 넣기</h2><button type="button" class="btn sm" data-close>닫기</button></div>
+    <p class="tip">TRACK을 여러 개 켜는 단위예요. 번호는 형이 정해요.</p>
+    <form id="pc-form" class="row">
+      <label class="sub">번호 <input class="input" type="number" name="no" min="1" max="9999" required></label>
+      <label class="sub">메모 <input class="input" name="memo" maxlength="60" placeholder="예: 빌린 PC 3"></label>
+      <button class="btn primary" type="submit">넣기</button>
+    </form>
+  </div></dialog>
+  <dialog id="dlg-find" aria-label="찾기"><div class="dlg">
+    <input class="input" id="find-q" type="search" placeholder="캐릭터 · TRACK · 맵 · 화면 (예: 1-3-A)" aria-label="찾기" autocomplete="off">
+    <div id="find-list"></div>
+  </div></dialog>
 </div>
 
-<script>
-const V = window.vcw, A = V.admin, S = window.VCWSchedule;
-const root = document.querySelector('.gd');
-/* CAR 상태 색 · 뜻 (형 2026-12-16) */
-const COL = { NEW: '#6EA0FF', WAIT: '#E3A33B', SPARE: '#C9A36B', RUN: '#3FB950', HOLD: '#F0883E', FINISH: '#A371F7', 'R.FINISH': '#D2A8FF', 'KEEP GOING': '#46BFAE', OUT: '#F05252' };
-const NOTE = { NEW: '15까지 달리는 중', WAIT: '15 찍고 72시간 기다림 (TRACK마다 4개)', SPARE: 'WAIT 4자리에 못 든 15', RUN: '거래 제한 풀림 · 21까지', HOLD: '제한이 남음 (파란 창 시간)',
-  FINISH: '21 + 퀘스트 3개', 'R.FINISH': '4개가 함께 퀘스트 1개', 'KEEP GOING': '36까지', OUT: '영구 격리' };
-const SHORT = { NEW: '15까지 키우는 중', WAIT: '15 찍음, 72시간까지 하루 10~60분', SPARE: '15 찍고 자리 기다림', RUN: '21까지 키우는 중', HOLD: '거래 제한 남음' };   // MAIN 칸 옆에 붙는 짧은 뜻
-const ui = { tab: 'main', filter: '', search: '', picked: new Set(), cpicked: new Set(), trails: new Set(), agentLog: {}, helperRep: {} };
-
-/* ---------- 작은 도우미 ---------- */
-const $ = (id) => document.getElementById(id);
-function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-function td(x, cls) { const c = el('td', cls); if (x instanceof Node) c.append(x); else if (Array.isArray(x)) c.append(...x); else c.textContent = x == null ? '' : String(x); return c; }
-function tr(cells, cls) { const r = el('tr', cls); r.append(...cells); return r; }
-function emptyRow(n, text) { const c = td(text, 'muted'); c.colSpan = n; return tr([c]); }
-function pill(state) { const p = el('span', 'st', S.LABEL[state] || state); p.style.setProperty('--t', COL[state] || '#8B95A5'); p.title = NOTE[state] || ''; return p; }
-function btn(text, cls, on) { const b = el('button', 'btn sm' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.addEventListener('click', on); return b; }
-function fill(sel, opts) { const was = sel.value; sel.replaceChildren(...opts.map(([v, t]) => new Option(t, v))); if (opts.some(([v]) => String(v) === was)) sel.value = was; }
-const left = (ms) => { if (ms == null) return ''; const m = Math.max(0, Math.floor(ms / 60000)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
-// 형 2026-12-17: 화면의 시간은 한국 시간. 시간표는 UTC 하루로 계산하고 보일 때만 +9시간
-const KST_H = 9, KST = KST_H * 3600e3;
-const hhmm = (h) => { const m = Math.round(((((h + KST_H) % 24) + 24) % 24) * 60); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
-const dur = (h) => { const m = Math.round(h * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
-const when = (t) => { if (!t) return ''; const d = new Date(new Date(t).getTime() + KST); return (d.getUTCMonth() + 1) + '.' + d.getUTCDate() + ' ' + d.toISOString().slice(11, 16); };
-function toast(t, bad) { const e = $('toast'); e.textContent = t; e.classList.toggle('bad', !!bad); e.classList.add('on'); clearTimeout(e._h); e._h = setTimeout(() => e.classList.remove('on'), bad ? 4000 : 2200); }
-async function act(path, body, ok) {
-  try { const j = await A.call(path, body); toast(typeof ok === 'function' ? ok(j) : ok || '저장했어요'); return j; }
-  catch (e) { toast(e.message, true); return null; }
-}
-const nm = (c) => (c ? c.label || c.pname || c.name : '');   // 화면에 보이는 CAR 이름 (형 2026-12-17): 자리 이름표(1-1-A) → Violet 프로필 이름 → P번호
-const cn = (n) => { const v = V.view(); return (v && nm(v.carBy.get(n))) || n; };   // 서버가 돌려준 CAR 이름(P번호)을 보이는 이름으로
-const lines = (id) => $(id).value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-const trackOrder = (a, b) => (a.pc == null) - (b.pc == null) || (a.pc || 0) - (b.pc || 0) || (a.slot || 0) - (b.slot || 0);
-
-/* 자리에 넣을 수 있는 CAR: 쉬고 있는 NEW · SPARE · RUN · KEEP GOING (허가 대기 · 다른 자리 제외) */
-function seatable(v, cur) {
-  const list = v.cars.filter((c) => ['NEW', 'SPARE', 'RUN', 'KEEP GOING'].includes(c.state) && !c.stopped_at && !c.track);
-  const order = { NEW: 0, RUN: 1, 'KEEP GOING': 2, SPARE: 3 };
-  list.sort((a, b) => order[a.state] - order[b.state] || String(a.made_at).localeCompare(String(b.made_at)));
-  const opts = [['', '— 비우기']];
-  if (cur) opts.push([cur, nm(v.carBy.get(cur)) + ' (이 자리)']);
-  return opts.concat(list.slice(0, 300).map((c) => [c.name, nm(c) + ' · ' + c.state + (c.level ? ' ' + c.level : '')]));
-}
-/* 쉬는 COMPONENTS (서버와 같은 순서: 깨끗한 것 먼저, B 표시는 맨 뒤) */
-function freeComps(v) {
-  return v.comps.filter((p) => !p.track && p.quarLeft <= 0 && !p.held)
-    .sort((a, b) => (a.b_mark ? 1 : 0) - (b.b_mark ? 1 : 0) || String(a.made_at).localeCompare(String(b.made_at)) || a.name.localeCompare(b.name));
-}
-const freeNew = (v) => v.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !c.track);
-
-/* 24시간 막대: 오늘 시간표에서 그 TRACK의 네 자리 */
-function bar(v, t) {
-  const b = el('div', 'bar');
-  for (let h = 3; h < 24; h += 3) { const g = el('i', 'grid'); g.style.left = (h / 24 * 100) + '%'; b.append(g); }
-  const rows = v.sched.filter((s) => s.track === t.name);
-  if (!rows.length) { b.append(el('div', 'off', !t.component ? 'COMPONENTS가 없어서 쉬어요' : '달릴 수 있는 CAR가 없어서 쉬어요')); return b; }
-  rows.forEach((s) => {
-    const c = s.car ? v.carBy.get(s.car) : null;
-    const a = (((s.start + KST_H) % 24) + 24) % 24;   // 한국 시간 자리
-    const parts = a + s.hours <= 24 ? [[a, s.hours]] : [[a, 24 - a], [0, a + s.hours - 24]];
-    parts.forEach(([x, w]) => {
-      const seat = s.min ? '추가' : s.seat, seg = el('div', 'seg' + (c ? '' : ' gap'), seat + ' ' + (c ? nm(c) : '빈자리'));   // 추가 = 15레벨 캐릭터의 하루 추가 플레이
-      seg.style.left = (x / 24 * 100) + '%'; seg.style.width = (w / 24 * 100) + '%';
-      if (c) seg.style.setProperty('--t', COL[c.state]);
-      seg.title = seat + ' ' + (c ? nm(c) + ' (' + c.state + ')' : '빈자리') + ' · ' + hhmm(s.start) + '~' + hhmm(s.end) + ' · ' + dur(s.hours);
-      b.append(seg);
-    });
-  });
-  const now = el('i', 'now'); now.style.left = (((v.now + KST) % 86400000) / 86400000 * 100) + '%'; b.append(now);
-  return b;
-}
-function axis() { const a = el('div', 'axis'); [0, 6, 12, 18, 24].forEach((h) => { const s = el('span', '', String(h)); s.style.left = (h / 24 * 100) + '%'; if (h === 0) s.style.transform = 'none'; if (h === 24) s.style.transform = 'translateX(-100%)'; a.append(s); }); return a; }
-
-/* ---------- MAIN ---------- */
-function drawMain(v) {
-  const { raw, count } = v;
-  const quar = v.comps.filter((p) => p.quarLeft > 0).length;
-  $('main-line').textContent = 'PC ' + raw.pcs.length + '대 · TRACK ' + raw.tracks.length + '개 · CAR ' + raw.cars.length + ' · COMPONENTS ' + raw.components.length + ' (쉬는 ' + freeComps(v).length + ' · 격리 ' + quar + ')';
-  // 0인 칸은 숨겨요 (형 12-18 "간략하게"). 설명은 마우스를 올리면
-  const kpi = (key, label, n, note, color) => {
-    if (!n) return null;
-    const b = el('button', 'kchip', label); b.type = 'button'; b.style.setProperty('--k', color); b.title = note + ' · 누르면 CAR 탭에서 보여요'; b.append(el('small', '', SHORT[key] || ''), el('b', '', String(n)));
-    b.addEventListener('click', () => { ui.filter = key; go('car'); });
-    return b;
-  };
-  $('main-kpis').replaceChildren(el('b', '', 'CAR'), ...[
-    ...S.STATES.map((s) => kpi(s, S.LABEL[s] ? s + ' · ' + S.LABEL[s] : s, count[s] || 0, NOTE[s], COL[s])),
-    kpi('due', 'RUN 확인 차례', count.due, '72시간 지난 WAIT', '#E3A33B'),
-    kpi('stopped', '허가 대기', count.stopped, '고장 TRACK에서 멈춤', '#F05252'),
-    kpi('attn', '확인 필요', count.attn, '켜기 3번 실패 · 로그인 파란 창', '#F05252')].filter(Boolean));
-
-  const byPc = new Map();
-  [...raw.tracks].sort(trackOrder).forEach((t) => { const k = t.pc == null ? '' : String(t.pc); if (!byPc.has(k)) byPc.set(k, []); byPc.get(k).push(t); });
-  const pcs = raw.pcs.map((p) => p.name); if (byPc.has('') ) pcs.push('');
-  if (!pcs.length) { $('main-pcs').replaceChildren(el('div', 'empty', 'PC가 아직 없어요. PC 탭에서 번호를 넣고, CAR · COMPONENTS를 넣은 뒤 TRACK을 만들어 주세요.')); }
-  else $('main-pcs').replaceChildren(...pcs.map((no) => {
-    const card = el('div', 'card'), p = raw.pcs.find((x) => x.name === no), ts = byPc.get(no) || [];
-    const h = el('div', 'head'), name = el('div', 'row');
-    name.append(no ? el('span', 'pcno', no) : el('span', 'pcno', '?'), el('h3', '', no ? 'PC ' + no : 'PC 없음'), el('span', 'sub', p && p.memo ? p.memo : ''));
-    const ag = (raw.agents || []).find((x) => String(x.pc) === no), hp = (raw.helpers || []).find((x) => String(x.pc) === no);
-    // 다 괜찮으면 한 마디, 문제가 있는 것만 자세히
-    const tags = [towerTag(p, '타워 '), agentTag(ag, hp), ...(hp ? [helperTag(hp)] : [])], bad = tags.filter((x) => x.className !== 'good'), hr = el('span', 'sub');
-    if (bad.length) bad.forEach((x, i) => { if (i) hr.append(' · '); hr.append(x); }); else hr.append(el('span', 'good', hp ? '타워 · 에이전트 · 헬퍼 정상' : '타워 · 에이전트 정상'));
-    hr.title = tags.map((x) => x.textContent).join(' · ');
-    const going = ts.filter((t) => { const r = v.runningNow.get(t.name), c = r && v.carBy.get(r.car); return c && botFresh(c, v.now); }).length;
-    const gn = el('span', 'sub', '켜진 게임 '); gn.append(el('b', going === ts.length ? 'good' : going ? 'warn' : 'idle', String(going)), ' / ' + ts.length); gn.title = 'TRACK ' + ts.length + '개 중 지금 게임이 켜진 수'; name.append(gn);
-    h.append(name, hr);
-    card.append(h);
-    if (p && p.held) card.append(el('p', 'warn', '에이전트가 없어서 켜기를 기다려요. 이 PC에 에이전트를 깔아 주세요 (PC 탭 → 이 PC 줄의 설치 키트 받기). 켜기 횟수는 세지 않아요'));
-    if (ag && ag.care && ag.care.low && !ag.lost) card.append(el('p', 'warn', '메모리가 거의 찼어요 (' + ag.care.used + '/' + ag.care.limit + 'GB). 이 PC에서 안 쓰는 프로그램을 꺼 주세요'));
-    if (ag && ag.dup) card.append(el('p', 'warn', 'PC ' + no + '번으로 연락하는 에이전트가 둘이에요. 다른 PC에 PC ' + no + '번 키트가 깔린 거예요. 그 PC에 맞는 번호의 키트를 PC 탭에서 받아 다시 깔고 재부팅해 주세요. 켜기는 먼저 연락하던 쪽에만 맡겨요'));
-    if (ag && ag.note && !ag.lost) card.append(el('p', 'warn', '에이전트: ' + (/^login/.test(ag.note) ? 'Violet 로그인이 필요해요 (그 PC의 Firefox 창에서)' + (ag.note.length > 7 ? '. 자동 로그인: ' + ag.note.slice(7) : '') : ag.note === 'firefox' ? 'Firefox 창이 닫혀서 다시 여는 중이에요' : ag.note)));
-    // 리포의 루아와 다른 버전이 이 PC에서 돌면 "다시 올리기" (형 2026-12-17: 낮을 때만이 아니라 다르면. 워커 · 체크는 이 PC TRACK에서 지금 도는 것만: 꺼진 CAR의 옛 버전은 올릴 것이 아니에요)
-    const L = raw.lua || {};
-    const tn = new Set(ts.map((t) => t.name)), seated = new Set(ts.flatMap((t) => t.cars).filter(Boolean));
-    const mine = raw.cars.filter((c) => (tn.has(c.home) || seated.has(c.name)) && botFresh(c, v.now));
-    const old = [];
-    if (L.tower && p && p.tower_v && p.tower_v !== L.tower) old.push('타워 ' + p.tower_v + ' → ' + L.tower);
-    for (const [k, f, nmK] of [['worker', 'worker_v', '워커 (VCW 육성)'], ['check', 'check_v', '체크 (VCW 체크)']]) {
-      const lo = [...new Set(mine.map((c) => c[f]).filter((x) => x && L[k] && x !== L[k]))];
-      if (lo.length) old.push(nmK + ' ' + lo.join(', ') + ' → ' + L[k]);
-    }
-    if (old.length) card.append(el('p', 'warn', '루아 다시 올리기: ' + old.join(' · ')));
-    if (!ts.length) card.append(el('p', 'sub', 'TRACK이 없어요'));
-    ts.forEach((t) => {
-      const row = el('div', 'trow'), code = el('div', 'tcode', t.code), run = v.runningNow.get(t.name), comp = v.comps.find((x) => x.name === t.component), rc = run && run.car ? v.carBy.get(run.car) : null;
-      code.title = t.name + ' · COMPONENTS ' + (t.component || '없음') + (comp && comp.b_mark ? ' (' + comp.b_mark + ')' : '') + ' · WAIT ' + t.waits.length + '/4';
-      row.append(code);
-      t.cars.forEach((n, i) => {
-        const c = n ? v.carBy.get(n) : null, s = el(c ? 'button' : 'div', 'seat' + (c ? '' : ' empty') + (rc && rc === c ? ' now' : ''));
-        if (c) { s.type = 'button'; s.addEventListener('click', () => power(c.name)); }
-        s.append(el('small', '', S.SEATS[i]), el('span', '', c ? String(c.level || 0) : '-'));
-        s.title = c ? nm(c) + ' · ' + c.state + ' · 레벨 ' + (c.level || 0) + (c.stopped_at ? ' · 허가 대기' : '') + (c.off ? ' · 꺼 둠' : '') + (c.attention ? ' · 확인 필요: ' + c.attention.why : '') + ' (누르면 끄기 · 켜기)' : S.SEATS[i] + ': 이 자리에 앉힐 캐릭터가 없어요';
-        if (c) s.style.setProperty('--t', S.asks(c) && c.state !== 'OUT' ? '#F05252' : c.off ? '#8B95A5' : COL[c.state]);
-        row.append(s);
-      });
-      // 캐릭터 4개가 다 모여야 TRACK이 돌아요. 일부만 비면 빈자리 시간에만 쉬어요 (형 12-18 "지금 자리 비었음은 먼 소린지 모르겠음")
-      const nowH = new Date(v.now).getUTCHours() + new Date(v.now).getUTCMinutes() / 60, next = (v.raw.schedule || []).filter((x) => x.track === t.name && x.car).map((x) => [(x.start - nowH + 48) % 24, x.start]).sort((a, b) => a[0] - b[0])[0];
-      const lack = t.cars.filter((n) => !n).length, [txt, cls, why] = t.forming ? ['캐릭터 ' + lack + '개 부족', 'warn', '4개가 모이면 시작해요'] : rc ? botPlace(v, rc) : ['여분 캐릭터 없음' + (next ? ', 다음 차례 ' + hhmm(next[1]) : ''), 'warn', '15를 찍고 빠진 자리를 이어받을 새 캐릭터(NEW)가 없어서 다음 차례까지 게임을 안 켜요. RACER 탭에서 새 캐릭터를 가져올 수 있어요'], more = rc && run.min, w = el('div', 'tnow ' + cls, (more ? nm(rc) + ' 추가 · ' : '') + txt); w.title = (more ? '15레벨을 찍은 ' + nm(rc) + '의 하루 추가 플레이 ' + run.min + '분 · ' : '') + txt + (why ? ': ' + why : '');
-      row.append(w, el('div', 'tend', run && run.car ? '~' + hhmm(run.end) : ''), rc ? pwrBtn(rc) : el('span')); card.append(row);
-    });
-    const rep = hp && hp.reports && hp.reports.length ? hp.reports[hp.reports.length - 1] : null;
-    if (rep && Date.now() - new Date(rep.at).getTime() < 864e5) {
-      const d = el('details', 'trail'); d.open = !!ui.helperRep[no]; d.ontoggle = () => { ui.helperRep[no] = d.open; };
-      d.append(el('summary', 'sub', '서포터 보고 · ' + when(rep.at) + (rep.why ? ' · ' + rep.why : '')), ...rep.text.split('\n').map((x) => el('div', '', x)));
-      card.append(d);
-    }
-    if (ag && ag.log && ag.log.length) {
-      const d = el('details', 'trail'); d.open = !!ui.agentLog[no]; d.ontoggle = () => { ui.agentLog[no] = d.open; };
-      d.append(el('summary', 'sub', '에이전트 기록 (' + ag.log.length + '줄)'), ...ag.log.map((x) => el('div', '', x)));
-      card.append(d);
-    }
-    return card;
-  }));
-
-  const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', fix: 'warn', eva: 'warn', lv15: 'good', launch: '', stop: 'muted', check: '', track: '', make: 'muted', hunt: '' };   // 색은 문제(빨강 · 주황)와 15레벨(초록)에만
-  const evs = raw.events || [];
-  $('main-events').replaceChildren(...(evs.length ? evs.slice(0, 120).map((e) => { const d = el('div'); d.style.marginBottom = '4px'; d.append(el('span', 'sub', when(e.at) + ' '), el('span', EVC[e.kind] || '', e.text));
-    if (e.trail && e.trail.length) {   // 워커 0.2.1: 꺼지기 전 2분 (한국 시간)
-      const det = el('details', 'trail'), k = e.at + e.text; det.open = ui.trails.has(k);
-      det.addEventListener('toggle', () => { if (det.open) ui.trails.add(k); else ui.trails.delete(k); });
-      det.append(el('summary', 'sub', '꺼지기 전 2분 (' + e.trail.length + '줄)'), ...e.trail.map((t) => el('div', 'sub', t)));
-      d.append(det);
-    }
-    return d; }) : [el('p', 'sub', '아직 기록이 없어요')]));
-  const spares = v.cars.filter((c) => c.state === 'SPARE').sort((a, b) => String(a.at15).localeCompare(String(b.at15)));
-  $('main-spare-card').hidden = !spares.length;
-  if (spares.length) {
-    const groups = []; for (let i = 0; i < spares.length; i += 4) groups.push(spares.slice(i, i + 4));
-    $('main-spares').replaceChildren(...groups.map((g, k) => {
-      const r = el('div', 'row'); r.style.marginBottom = '6px';
-      r.append(el('b', '', '묶음 ' + (k + 1)), ...g.map((c) => { const s = el('span', 'sub', nm(c) + ' (' + (c.left72 > 0 ? left(c.left72) + ' 남음' : '72시간 지남') + ')'); return s; }), el('span', 'sub', g.length < 4 ? '· ' + (4 - g.length) + '개 모자람' : ''));
-      return r;
-    }));
-  }
-}
-
-/* ---------- TRACK ---------- */
-function drawTrack(v) {
-  const { raw } = v;
-  fill($('build-pc'), raw.pcs.length ? raw.pcs.map((p) => [p.name, 'PC ' + p.name + (p.memo ? ' · ' + p.memo : '')]) : [['', 'PC 없음 (PC 탭에서 넣기)']]);
-  $('build-free').textContent = '쉬는 NEW ' + freeNew(v).length + '개 · 쉬는 COMPONENTS ' + freeComps(v).length + '개';
-  fill($('terms-start'), Array.from({ length: 24 }, (_, k) => [String((k - KST_H + 24) % 24), String(k)]));
-  if (document.activeElement !== $('terms-start')) $('terms-start').value = String(raw.terms.start);
-  if (document.activeElement !== $('terms-grow')) $('terms-grow').value = raw.profiles.grow;
-  if (document.activeElement !== $('terms-check')) $('terms-check').value = raw.profiles.check;
-  const ts = [...raw.tracks].sort(trackOrder);
-  if (!ts.length) return $('track-list').replaceChildren(el('div', 'empty', 'TRACK이 아직 없어요. 위에서 PC를 고르고 만들어 주세요.'));
-  const frees = freeComps(v);
-  $('track-list').replaceChildren(...ts.map((t) => {
-    const card = el('div', 'card'), h = el('div', 'head'), name = el('div', 'row');
-    name.append(el('h2', '', t.code), el('span', 'sub', t.name + (t.forming ? ' · 모이는 중 (4개가 모이고 프로필이 다 있으면 달려요)' : '') + (t.restarted_at ? ' · 새로 시작 ' + when(t.restarted_at) : '')));
-    const pcSel = el('select', 'input sm'); fill(pcSel, [['', 'PC 없음'], ...raw.pcs.map((p) => [p.name, 'PC ' + p.name])]); pcSel.value = t.pc == null ? '' : String(t.pc);
-    pcSel.addEventListener('change', () => act('tracks/edit', { name: t.name, pc: pcSel.value }, (j) => 'TRACK → ' + j.track));
-    const comp = v.comps.find((x) => x.name === t.component);
-    const cSel = el('select', 'input sm'); fill(cSel, [['', 'COMPONENTS 없음'], ...(t.component ? [[t.component, t.component + (comp && comp.quarLeft > 0 ? ' (격리)' : comp && comp.b_mark ? ' (' + comp.b_mark + ')' : '')]] : []), ...frees.map((p) => [p.name, p.name + (p.b_mark ? ' (' + p.b_mark + ')' : '')])]);
-    cSel.value = t.component || '';
-    cSel.addEventListener('change', () => act('tracks/edit', { name: t.name, component: cSel.value }, 'COMPONENTS를 바꿨어요'));
-    const tools = el('div', 'row');
-    tools.append(pcSel, cSel,
-      btn('고장', 'danger', () => { if (confirm(t.code + ' 고장으로 기록할까요?\n지금 달리던 CAR는 영구 격리, 나머지는 허가 대기, COMPONENTS는 7일 격리돼요.')) act('faults/report', { track: t.name }, faultMsg); }),
-      btn('지우기', '', () => { if (confirm(t.code + ' TRACK을 지울까요? 안의 CAR는 쉬는 CAR로 돌아가요.')) act('tracks/delete', { names: [t.name] }, '지웠어요'); }));
-    h.append(name, tools);
-    card.append(h, bar(v, t), axis());
-    const g = el('div', 'seatgrid');
-    t.cars.forEach((n, i) => {
-      const c = n ? v.carBy.get(n) : null, s = v.sched.find((x) => x.track === t.name && x.seat === S.SEATS[i]);
-      const sel = el('select', 'input sm'); fill(sel, seatable(v, n)); sel.value = n || '';
-      sel.addEventListener('change', () => act('tracks/seat', { track: t.name, seat: S.SEATS[i], car: sel.value }, (j) => t.code + '-' + j.seat + ' ← ' + (j.car ? cn(j.car) : '빈자리')));
-      const info = el('span');
-      if (c) { info.append(pill(c.state), el('span', 'sub', ' ' + (c.level || 0))); if (c.stopped_at) info.append(el('span', 'flag bad', '허가 대기')); if (c.attention && c.state !== 'OUT') info.append(el('span', 'flag bad', '확인 필요')); if (c.off) info.append(el('span', 'flag', '꺼 둠')); info.append(' ', btn('끄기 · 켜기', '', () => power(c.name))); }
-      g.append(el('b', '', S.SEATS[i]), el('span', 'when', s ? hhmm(s.start) + '~' + hhmm(s.end) : '—'), sel, info);
-    });
-    card.append(g);
-    if (t.waits.length) card.append(el('p', 'sub', 'WAIT ' + t.waits.length + '/4: ' + t.waits.map((n) => nm(v.carBy.get(n)) || n).join(', ')));
-    const more = v.sched.filter((s) => s.track === t.name && s.min);
-    if (more.length) card.append(el('p', 'sub', '오늘 추가 플레이 (15레벨): ' + more.map((s) => nm(v.carBy.get(s.car)) + ' ' + hhmm(s.start) + '부터 ' + s.min + '분').join(', ')));
-    return card;
-  }));
-}
-const faultMsg = (j) => { const f = j.fault; return '고장 기록: ' + (f.out ? f.out + ' 영구 격리 · ' : '') + (f.stopped.length ? '허가 대기 ' + f.stopped.length + ' · ' : '') + (f.track ? f.track + ' 새로 시작 (' + (f.new_component || 'COMPONENTS 없음') + ')' : ''); };
-
-/* ---------- CAR ---------- */
-const CHECKABLE = ['WAIT', 'HOLD'];
-function drawCars(v) {
-  const names = new Set(v.cars.map((c) => c.name)); [...ui.picked].forEach((n) => { if (!names.has(n)) ui.picked.delete(n); });
-  const chip = (key, label, n) => { const b = el('button', 'chip', label); b.type = 'button'; b.append(el('em', '', String(n))); b.setAttribute('aria-pressed', String(ui.filter === key)); b.addEventListener('click', () => { ui.filter = ui.filter === key ? '' : key; drawCars(V.view()); }); return b; };
-  $('car-chips').replaceChildren(chip('', '전체', v.cars.length), ...S.STATES.map((s) => chip(s, s, v.count[s] || 0)), chip('due', 'RUN 확인 차례', v.count.due), chip('stopped', '허가 대기', v.count.stopped), chip('attn', '확인 필요', v.count.attn));
-  fill($('car-to'), S.STATES.map((s) => [s, s + (S.LABEL[s] ? ' · ' + S.LABEL[s] : '')]));
-  const f = ui.filter, q = ui.search.toLowerCase();
-  let rows = v.cars.filter((c) => !f || (f === 'attn' ? S.asks(c) : f === 'stopped' ? !!c.stopped_at : f === 'due' ? c.state === 'WAIT' && c.left72 != null && c.left72 <= 0 : c.state === f));
-  if (q) rows = rows.filter((c) => c.name.toLowerCase().includes(q) || (c.label || '').toLowerCase().includes(q) || (c.pname || '').toLowerCase().includes(q) || (c.track && (c.track.code + '-' + c.seat).toLowerCase().includes(q)));
-  rows.sort((a, b) => S.STATES.indexOf(a.state) - S.STATES.indexOf(b.state) || String(a.made_at).localeCompare(String(b.made_at)) || a.name.localeCompare(b.name));
-  $('car-picked').textContent = ui.picked.size + '개 고름';
-  if (!rows.length) return $('car-rows').replaceChildren(emptyRow(11, v.cars.length ? '조건에 맞는 CAR가 없어요' : 'CAR가 아직 없어요. 위에 붙여 넣어 주세요.'));
-  $('car-rows').replaceChildren(...rows.slice(0, 1500).map((c) => {
-    const cb = el('input'); cb.type = 'checkbox'; cb.checked = ui.picked.has(c.name);
-    cb.addEventListener('change', () => { if (cb.checked) ui.picked.add(c.name); else ui.picked.delete(c.name); $('car-picked').textContent = ui.picked.size + '개 고름'; });
-    const lv = el('input', 'input lv'); lv.type = 'number'; lv.min = 0; lv.max = 300; lv.value = c.level || 0;
-    lv.addEventListener('change', () => act('cars/level', { name: c.name, level: lv.value }, (j) => nm(c) + ' 레벨 ' + j.level + (j.state !== c.state ? ' → ' + j.state + (j.track ? ', ' + j.track + ' 자리는 ' + (j.replaced_by ? cn(j.replaced_by) : '비었어요 (쉬는 NEW 없음)') : '') : '')));
-    const seat = c.track ? [c.now ? el('i', 'dot') : '', c.track.code + '-' + c.seat] : '—';
-    let w72 = '';
-    if (c.left72 != null && ['WAIT', 'SPARE'].includes(c.state)) w72 = c.left72 > 0 ? left(c.left72) + ' 남음' : (c.state === 'WAIT' ? el('span', 'warn', '확인 차례') : '72시간 지남');
-    else if (c.at15) w72 = el('span', 'muted', '15: ' + when(c.at15));
-    const hold = c.state === 'HOLD' && c.holdLeft != null ? (c.holdLeft > 0 ? left(c.holdLeft) + ' 남음' : el('span', 'warn', '다시 확인')) : '';
-    const chk = CHECKABLE.includes(c.state) ? [btn(c.check_req ? '체크 대기' : '체크', '', () => { if (c.check_req) { if (confirm(nm(c) + ' 체크 요청을 거둘까요?')) act('cars/retry', { names: [c.name], what: 'check' }, '거뒀어요'); } else if (confirm(nm(c) + '를 체크 프로필로 켤까요?\n같은 COMPONENTS로 다른 CAR가 달리는 중이면 심장이 겹쳐요.')) act('cars/checkrun', { names: [c.name] }, '다음 타워 연락 때 켜요'); }), btn('RUN', '', () => act('cars/check', { name: c.name, result: 'RUN' }, nm(c) + ' → RUN')),
-      btn('HOLD', '', () => { const t = prompt(nm(c) + ': 파란 창의 남은 시간 (예: 167:48:04)'); if (t) act('cars/check', { name: c.name, result: 'HOLD', left: t }, nm(c) + ' → HOLD'); })] : '';
-    const memo = el('span');
-    if (c.stopped_at) memo.append(el('span', 'flag bad', '허가 대기'), el('span', 'sub', ' ' + (c.stopped_why || '')));
-    if (c.state === 'OUT' && c.out_at) { const [t, cls] = rcText(v, c); memo.append(el('span', 'sub', '격리 ' + when(c.out_at) + ' · '), el('span', cls, t)); }
-    if (c.checked_at) memo.append(el('span', 'sub', ' 확인 ' + when(c.checked_at)));
-    if (!c.has_secret) memo.append(el('span', 'flag', '비밀값 없음'));
-    const nameCell = el('b', '', nm(c));
-    return tr([td(cb), td(nameCell), td(pill(c.state)), td(lv), td(seat), td(c.shift ? hhmm(c.shift.start) + '~' + hhmm(c.shift.end) + ' (' + dur(c.shift.hours) + ')' : ''), td(w72), td(hold), td(chk), td(violet(c, v.now)), td(memo)]);
-  }));
-}
-
-/* 확인 필요: 다시(켜기 횟수 처음부터) / 격리(정지된 계정) */
-function attnBtns(c) {
-  const box = el('span');
-  box.append(btn('다시', '', () => act('cars/retry', { names: [c.name], what: 'launch' }, nm(c) + ' 다시 켜요 (차례면 다음 타워 연락 때)')),
-    btn('격리', 'danger', () => { if (confirm(nm(c) + '를 격리할까요?\nCAR는 OUT(영구), COMPONENTS는 7일 격리, 같은 TRACK 나머지는 허가 대기, TRACK은 다른 COMPONENTS와 쉬는 CAR로 다시 채워요.')) act('cars/quarantine', { names: [c.name], why: '격리: ' + c.attention.why.slice(0, 80) }, faultMsg); }));
-  return box;
-}
-/* 캐릭터 하나 끄기 · 켜기 · 껐다 켜기 (형 2026-12-18) */
-const isOn = (c) => { const vs = (V.view() || { raw: {} }).raw.violet, p = vs && vs.profiles.find((x) => x.id === c.violet_id); return !!(p && p.running); };
-const SLOW_WHY = (no) => '끄기가 10분 넘게 안 통해요. PC ' + no + ' 작업 관리자에서 그 게임을 꺼 주세요';
-function offText(c, on) {
-  if (S.stuckOff(c)) return ['안 꺼짐', 'bad', SLOW_WHY((c.off || c.kill).slow)];
-  if (c.off) return on ? ['끄는 중', 'warn', '형이 꺼 둠'] : ['꺼 둠', 'muted', '「켜기」를 누를 때까지 안 켜요' + (c.track ? '. 이 캐릭터 차례에는 그 TRACK이 쉬어요' : '')];
-  return ['껐다 켜는 중', 'warn', c.kill.why + '. 꺼지고 1분 30초 뒤 다시 켜요'];
-}
-function pwrBtn(c) {
-  const b = el('button', 'pwr'); b.type = 'button'; b.title = nm(c) + ' 끄기 · 켜기'; b.setAttribute('aria-label', b.title);
-  b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 1.8v6M4.3 4.2a5.4 5.4 0 1 0 7.4 0"/></svg>';
-  b.addEventListener('click', () => power(c.name)); return b;
-}
-function power(name) {
-  const v = V.view(), c = v && v.carBy.get(name); if (!c) return;
-  const on = isOn(c), [t, cls, why] = botPlace(v, c), d = $('power'), run = c.track && v.runningNow.get(c.track.name), turn = !!(run && run.car === c.name) || !!c.now;
-  $('power-name').textContent = nm(c) + ' · 레벨 ' + (c.level || 0);
-  $('power-now').replaceChildren(el('span', '', on ? '켜져 있음 · ' : '꺼져 있음 · '), el('span', on || c.off || c.attention || c.kill ? cls : 'muted', on || c.off || c.attention || c.kill || turn ? t : '차례가 아니에요'));
-  $('power-why').textContent = on || c.off || c.attention || c.kill || turn ? why || '' : '';
-  const go = (what, ok) => async () => { d.close(); await act('cars/power', { name, what }, ok); };
-  const line = (label, klass, on2, text) => { const r = el('div', 'pline'); r.append(btn(label, klass, on2), el('span', 'sub', text)); return r; };
-  const list = [];
-  if (on && !c.off && !c.kill) list.push(line('껐다 켜기', '', go('restart', nm(c) + ' 껐다 켜요'), '1~2분 안에 끄고, 꺼지면 1분 30초 뒤 다시 켜요'));
-  if (!on || c.off) list.push(line('켜기', '', go('on', (j) => nm(c) + (j.turn ? ' 곧 켜요' : ' 차례가 되면 켜요')), turn ? (c.level ? '지금 차례라 1~2분 안에 켜요' : '지금 차례예요. 새 캐릭터는 PC마다 1분~2분 30초에 하나씩이라 순서가 오면 켜요') : '이 캐릭터 차례가 되면 켜요. 순서는 안 바뀌어요'));
-  if (!c.off) list.push(line('끄기', 'danger', go('off', nm(c) + ' 꺼 둬요'), '「켜기」를 누를 때까지 꺼 둬요' + (c.track ? '. 이 캐릭터 차례에는 그 TRACK이 쉬어요' : '')));
-  $('power-acts').replaceChildren(...list);
-  if (!d.open) d.showModal();
-}
-/* Violet: 게임 프로필 · 켜기 결과 · 마지막 소식 (타워 · 워커가 보낸 것) */
-const ago = (t, now) => { if (!t) return ''; const m = Math.round((now - new Date(t).getTime()) / 60000); return m < 1 ? '방금' : m < 60 ? m + '분 전' : Math.floor(m / 60) + '시간 전'; };
-function violet(c, now) {
-  const box = el('span');
-  const add = (text, cls) => box.append(el('span', cls || 'sub', text), document.createTextNode(' '));
-  if (c.violet_id != null) add('프로필 ' + c.violet_id);
-  else if (c.make && c.make.ok === false) { add('만들기 안 됨: ' + (c.make.error || ''), 'bad'); box.append(btn('다시', '', () => act('cars/retry', { names: [c.name], what: 'make' }, '다음 타워 연락 때 다시 만들어요'))); }
-  else if (c.make) add('만드는 중', 'warn');
-  if (c.launch) {
-    if (c.launch.ok === false) { add((c.launch.check ? '체크 ' : '') + '켜기 안 됨: ' + (c.launch.error || ''), 'bad'); box.append(btn('다시', '', () => act('cars/retry', { names: [c.name], what: 'launch' }, '다음 타워 연락 때 다시 켜요'))); }
-    else add((c.launch.check ? '체크 ' : '') + (c.launch.ok ? '켬 ' : '켜는 중 ') + when(c.launch.at) + (c.launch.n > 1 ? ' (' + c.launch.n + '번째)' : ''), c.launch.ok ? 'good' : 'warn');
-  }
-  if (c.attention && c.state !== 'OUT') { add('확인 필요: ' + c.attention.why, 'bad'); box.append(attnBtns(c)); }
-  if (c.off || c.kill) { const [t, cls] = offText(c, isOn(c)); add(t, cls); }
-  if (c.violet_id != null && c.state !== 'OUT') box.append(btn('끄기 · 켜기', '', () => power(c.name)), ' ');
-  if (c.ext_run) add('따로 켜져 있음 (TRACK에 안 넣음)', 'warn');
-  if (c.stop && c.stop.ok === false) add('끄기 안 됨: ' + (c.stop.error || ''), 'bad');
-  if (c.seen_at) add('소식 ' + ago(c.seen_at, now) + (c.stage ? ' · ' + c.stage : '') + (c.map != null ? ' · 맵 ' + (c.map_name || c.map) : '') + (c.ch != null ? ' · ch ' + c.ch : '') + (c.meso != null ? ' · ' + Number(c.meso).toLocaleString() + ' 메소' : ''));
-  if (c.check) add('체크 ' + c.check.result + ' ' + when(c.check.at), c.check.result === 'RUN' ? 'good' : 'warn');
-  return box;
-}
-
-/* ---------- CAR SUB: Violet 현황 · 만들기 진행 ---------- */
-function drawViolet(v) {
-  const vs = v.raw.violet, cr = v.raw.creates || { hour: 0, cap: 25 };
-  if (!vs) {
-    $('vi-line').textContent = '타워 연락이 아직 없어요'; $('vi-kpis').replaceChildren();
-    $('vi-rows').replaceChildren(emptyRow(6, '타워가 켜지면 보여요'));
-  } else {
-    const px = new Map(vs.proxies.map((x) => [x.id, x.ip + ':' + x.port]));
-    const sets = new Map(vs.settings.map((x) => [x.id, x.name]));
-    const carOf = new Map(v.cars.filter((c) => c.violet_id != null).map((c) => [c.violet_id, c]));
-    const hidden = (p) => p.name.includes('***');
-    $('vi-line').textContent = 'PC ' + vs.pc + ' 타워 · ' + ago(vs.at, v.now);
-    const k = (label, n, note) => { const d = el('div', 'kpi static'); d.append(el('span', '', label), el('b', '', String(n)), el('small', '', note || '')); return d; };
-    $('vi-kpis').replaceChildren(k('게임 프로필', vs.profiles.length, 'Violet 한도 500'), k('이름 없음 (가려짐)', vs.profiles.filter(hidden).length, '계정과 맞출 수 없음'),
-      k('VCW CAR에 이어짐', vs.profiles.filter((p) => carOf.has(p.id)).length), k('켜짐', vs.profiles.filter((p) => p.running).length), k('프록시', vs.proxies.length));
-    const q = ($('vi-search').value || '').trim().toLowerCase();
-    const rows = q ? vs.profiles.filter((p) => p.name.toLowerCase().includes(q) || (px.get(p.proxy_id) || '').includes(q)) : vs.profiles;
-    $('vi-rows').replaceChildren(...(rows.length ? rows.slice(0, 800).map((p) => { const c = carOf.get(p.id);
-      return tr([td(String(p.id)), td(hidden(p) ? el('span', 'muted', p.name + ' (이름 없음)') : p.name), td(px.get(p.proxy_id) || el('span', 'muted', '없음')),
-        td(sets.get(p.settings_profile_id) || el('span', 'muted', p.settings_profile_id ? String(p.settings_profile_id) : '없음')), td(p.running ? el('span', 'good', '켜짐') : ''), td(c ? pill(c.state) : el('span', 'muted', '—'))]); }) : [emptyRow(6, '없어요')]));
-  }
-  const have = v.cars.filter((c) => c.violet_id != null).length, err = v.cars.filter((c) => c.make && c.make.ok === false);
-  const wait = v.cars.filter((c) => c.violet_id == null && c.state !== 'OUT' && !(c.make && c.make.ok === false));
-  $('mk-line').textContent = 'CAR ' + v.cars.length + ' · 프로필 있음 ' + have + ' · 남음 ' + wait.length + ' · 안 됨 ' + err.length + ' · 이번 1시간 ' + cr.hour + '/' + cr.cap
-    + (cr.hour >= cr.cap && cr.next_at ? ' · 다음 ' + when(cr.next_at) : '') + (wait.length > cr.cap ? ' · 다 만드는 데 약 ' + Math.ceil(wait.length / cr.cap) + '시간' : '');
-  $('mk-errs').replaceChildren(...(err.length ? err.slice(0, 100).map((c) => { const r = el('div', 'row'); r.style.marginBottom = '6px';
-    r.append(el('b', '', nm(c)), el('span', 'bad', c.make.error || ''), btn('다시', '', () => act('cars/retry', { names: [c.name], what: 'make' }, '다음 타워 연락 때 다시 만들어요'))); return r; }) : [el('p', 'sub', '안 된 것 없음')]));
-}
-
-/* ---------- RACER 자동 ---------- */
-function drawRacer(v) {
-  const { raw } = v, auto = raw.auto || {}, rc = raw.racer || {}, vs = raw.violet;
-  fill($('auto-pc'), raw.pcs.length ? raw.pcs.map((p) => [p.name, 'PC ' + p.name + (p.memo ? ' · ' + p.memo : '')]) : [['', 'PC 없음 (PC 탭에서 넣기)']]);
-  const pcs = raw.pcs.filter((p) => auto[p.no] || raw.tracks.some((t) => t.pc === p.no && t.auto));
-  $('auto-list').replaceChildren(...(pcs.length ? pcs.map((p) => {
-    const ts = raw.tracks.filter((t) => t.pc === p.no).sort(trackOrder), forming = ts.filter((t) => t.forming);
-    const r = el('div'); r.style.marginBottom = '8px';
-    r.append(el('b', '', 'PC ' + p.no + ' · ' + (auto[p.no] ? '최대 ' + auto[p.no] : '자동 꺼짐') + ' · TRACK ' + ts.length + '개'),
-      el('div', 'sub', forming.length ? '모이는 중: ' + forming.map((t) => t.code + ' ' + t.cars.filter(Boolean).length + '/4').join(', ') : '모이는 중 없음'),
-      el('div', 'sub', '쉬는 NEW ' + freeNew(v).length + ' · 쉬는 COMPONENTS ' + freeComps(v).length));
-    return r;
-  }) : [el('p', 'sub', '자동 TRACK이 켜진 PC가 없어요')]));
-  $('imp-prof-n').textContent = rc.profiles == null ? '' : '가져올 것 ' + rc.profiles + '개';
-  $('imp-px-n').textContent = rc.proxies == null ? '' : '가져올 것 ' + rc.proxies + '개' + (rc.managed ? ' (Violet 전용 ' + rc.managed + '개는 뺌)' : '');
-  $('imp-why').textContent = rc.why || '';
-  $('imp-prof').disabled = !rc.profiles; $('imp-px').disabled = !rc.proxies;
-  const prof = new Map(vs ? vs.profiles.map((p) => [p.id, p]) : []);
-  const rows = v.cars.filter((c) => c.label).sort((a, b) => String(a.label).localeCompare(String(b.label), undefined, { numeric: true }));
-  const ar = rows.filter((c) => { const p = c.violet_id != null ? prof.get(c.violet_id) : null; return p && p.auto_relaunch; }).length;
-  $('tag-line').textContent = '이름표 ' + rows.length + '개' + (vs ? ' · 타워 ' + ago(vs.at, v.now) : '') + (ar ? ' · Violet 자동 다시 켜기 켜진 프로필 ' + ar + '개 (타워 0.3.1이 꺼요)' : '');
-  $('tag-rows').replaceChildren(...(rows.length ? rows.slice(0, 1500).map((c) => {
-    const p = c.violet_id != null ? prof.get(c.violet_id) : null;
-    const same = p && String(p.name || '').trim() === c.label;
-    const st = !p ? el('span', 'muted', c.violet_id != null ? '프로필이 안 보여요' : c.make ? '만드는 중' : '프로필 없음')
-      : same ? el('span', p.auto_relaunch ? 'warn' : 'good', p.auto_relaunch ? '맞음 · 자동 다시 켜기 켜짐' : '맞음') : p.running ? el('span', 'warn', '켜져 있어 나중에') : el('span', 'warn', '맞추는 중');
-    return tr([td(el('b', '', c.label)), td(pill(c.state)), td(c.track ? c.track.code + '-' + c.seat + (c.track.forming ? ' (모이는 중)' : '') : '—'),
-      td(c.violet_id != null ? String(c.violet_id) : '—'), td(p ? p.name : ''), td(st)]);
-  }) : [emptyRow(6, '아직 이름표가 없어요. TRACK에 들어간 CAR에 붙어요.')]));
-}
-$('auto-form').addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target.elements; if (!f.pc.value) return; act('auto/set', { pc: f.pc.value, max: f.max.value }, (j) => 'PC ' + f.pc.value + ' 자동 TRACK ' + (j.auto[f.pc.value] ? '최대 ' + j.auto[f.pc.value] : '끔')); });
-$('imp-prof').addEventListener('click', () => { const n = (V.view().raw.racer || {}).profiles; if (n && confirm('이름 없는 Violet 프로필 ' + n + '개를 NEW CAR로 넣을까요?')) act('racer/import', { what: 'profiles' }, (j) => 'CAR ' + j.added + '개 넣었어요'); });
-$('imp-px').addEventListener('click', () => { const n = (V.view().raw.racer || {}).proxies; if (n && confirm('Violet 프록시 ' + n + '개를 COMPONENTS로 넣을까요?')) act('racer/import', { what: 'proxies' }, (j) => 'COMPONENTS ' + j.added + '개 넣었어요'); });
-
-/* ---------- COMPONENTS ---------- */
-function drawComps(v) {
-  const order = new Map(freeComps(v).map((p, i) => [p.name, i + 1]));
-  const rows = [...v.comps].sort((a, b) => (order.get(a.name) || 1e9) - (order.get(b.name) || 1e9) || a.name.localeCompare(b.name));
-  const have = new Set(rows.map((p) => p.name)); [...ui.cpicked].forEach((n) => { if (!have.has(n)) ui.cpicked.delete(n); });
-  $('comp-picked').textContent = ui.cpicked.size + '개 고름';
-  if (!rows.length) return $('comp-rows').replaceChildren(emptyRow(9, 'COMPONENTS가 아직 없어요. 위에 붙여 넣어 주세요.'));
-  $('comp-rows').replaceChildren(...rows.map((p) => {
-    const cb = el('input'); cb.type = 'checkbox'; cb.checked = ui.cpicked.has(p.name);
-    cb.addEventListener('change', () => { if (cb.checked) ui.cpicked.add(p.name); else ui.cpicked.delete(p.name); $('comp-picked').textContent = ui.cpicked.size + '개 고름'; });
-    const now = p.track ? p.track.code + ' 에서 씀' : p.quarLeft > 0 ? el('span', 'bad', '격리') : p.held ? el('span', 'warn', '격리된 계정 확인에 쓸 차례') : '쉼 · 대체 ' + order.get(p.name) + '번째';
-    const acts = el('span');
-    if (p.quarLeft > 0) acts.append(btn('격리 풀기', '', () => { if (confirm(p.name + ' 격리를 지금 풀까요? (B 표시는 그대로)')) act('components/upsert', { rows: [{ name: p.name, quarantine_until: null }] }, '격리를 풀었어요'); }));
-    if (p.b_mark) acts.append(btn('B 지우기', '', () => { if (confirm(p.name + '의 ' + p.b_mark + ' 표시를 지울까요? 대체 순서가 앞으로 가요.')) act('components/upsert', { rows: [{ name: p.name, b_mark: '' }] }, 'B 표시를 지웠어요'); }));
-    acts.append(btn('지우기', 'danger', () => { if (confirm(p.name + '를 지울까요?')) act('components/delete', { names: [p.name] }, '지웠어요'); }));
-    return tr([td(cb), td(el('b', '', p.name)), td(now), td(p.b_mark ? el('span', 'warn', p.b_mark) : ''), td(p.quarLeft > 0 ? left(p.quarLeft) : ''), td(p.grade || ''), td(p.has_login ? '있음' : el('span', 'muted', '없음 (Violet에 있는 주소)')), td(when(p.made_at)), td(acts)]);
-  }));
-}
-
-/* ---------- PC ---------- */
-// 에이전트 (형 2026-12-17: 켜기 담당): 켜기를 받을 수 있으면 초록, 연락은 되는데 로그인 · 컴퓨터가 안 되면 주황, 끊겼으면 빨강
-// 타워 (형 2026-12-17: 총괄 타워 하나만): 자기 타워가 1분 안에 연락했으면 그 타워, 아니면 총괄 타워(가장 작은 번호)가 맡아요
-function towerTag(p, pre) {
-  const live = p && p.tower_at && Date.now() - new Date(p.tower_at).getTime() < 60000;
-  if (live) return el('span', 'good', pre + 'v' + (p.tower_v || '?') + ' · ' + ago(p.tower_at, Date.now()));
-  if (p && p.driver) return el('span', 'good', '총괄 타워(PC ' + p.driver + ')가 맡음');
-  return el('span', p && p.tower_at ? 'bad' : 'muted', p && p.tower_at ? pre + '끊김 · ' + ago(p.tower_at, Date.now()) : '타워 연락 없음');
-}
-// 헬퍼 (형 2026-12-17: PC마다 서포터, 정말 문제가 있을 때만 깨어남): 1분마다 연락, 에이전트를 지키고, 서포터가 깨어나 있으면 표시
-function helperTag(h) {
-  if (!h) return el('span', 'muted', '헬퍼 없음');
-  const t = '헬퍼 v' + (h.v || '?') + ' · ' + ago(h.at, Date.now());
-  if (h.lost || Date.now() - new Date(h.at).getTime() > 180000) return el('span', 'bad', t + ' · 끊김');
-  if (h.updating) return el('span', 'warn', t + ' · 새 버전으로 바꾸는 중 (' + h.updating + ')');
-  if (h.bad) return el('span', 'bad', t + ' · 새 버전으로 못 바꿈: ' + h.bad);
-  if (h.restarting) return el('span', 'warn', t + ' · 에이전트 다시 켜는 중');
-  if (h.waking || h.asked) return el('span', 'warn', t + ' · 서포터 ' + (h.waking ? '살펴보는 중' : '깨우는 중'));
-  if (!h.alive) return el('span', 'warn', t + ' · 에이전트 다시 켜는 중');
-  return el('span', 'good', t + (h.claude ? '' : ' · Claude 없음'));
-}
-function agentTag(a, h) {
-  if (!a) return el('span', 'muted', '에이전트 없음');
-  const t = '에이전트 v' + (a.v || '?') + ' · ' + ago(a.at, Date.now());
-  if (a.lost || Date.now() - new Date(a.at).getTime() > 60000) return el('span', 'bad', t + ' · 끊김');
-  if (a.dup) return el('span', 'bad', t + ' · 같은 번호 에이전트가 둘');
-  if (a.note === 'firefox') return el('span', 'warn', t + ' · Firefox 다시 여는 중');
-  if (!a.login) return el('span', 'warn', t + ' · Violet 로그인 필요' + (/^login: /.test(a.note || '') ? ' (' + a.note.slice(7) + ')' : ''));
-  if (!a.online) return el('span', 'warn', t + ' · 컴퓨터 ' + (a.computer || '?') + ' 오프라인');
-  if (a.old) return el('span', 'warn', t + (h && h.bad ? ' · 새 버전 ' + a.old + '은 안 됨, 예전 것으로 도는 중' : h && h.auto ? ' · 새 버전 ' + a.old + ': 저절로 바뀌어요' : ' · 새 버전 ' + a.old + '으로 바꿔 주세요 (PC 탭)'));
-  return el('span', 'good', t + ' · 켜기 담당' + (a.queue ? ' (' + a.queue + '개 처리 중)' : ''));
-}
-// PC 돌보기 (에이전트 0.1.9, 형 2026-12-19): 메모리 · CPU. 메모리는 예약된 것 / 쓸 수 있는 전부 (램 + 가상 메모리)
-function careTag(a) {
-  const c = a && a.care; if (!c || c.limit == null) return el('span', 'muted', '—');
-  const s = el('span', c.low ? 'bad' : c.used / c.limit > .9 ? 'warn' : '', '메모리 ' + Math.round(c.used) + '/' + Math.round(c.limit) + 'GB' + (c.cpu != null ? ' · CPU ' + Math.round(c.cpu) + '%' : '') + (c.note === 'admin' ? ' · 창 최소화 안 됨 (관리자 권한 없음)' : ''));
-  s.title = '남은 램 ' + c.free + '/' + c.ram + 'GB · 메이플 ' + c.games + '개 · 에이전트가 켜진 뒤 최소화한 창 ' + c.min + '개, 끈 시험 브라우저 ' + c.closed + '개 · ' + ago(c.at, Date.now());
-  return s;
-}
-function drawPcs(v) {
-  const { raw } = v;
-  if (!raw.pcs.length) return $('pc-rows').replaceChildren(emptyRow(9, 'PC가 아직 없어요'));
-  $('pc-rows').replaceChildren(...raw.pcs.map((p) => {
-    const ts = raw.tracks.filter((t) => String(t.pc) === p.name).sort(trackOrder);
-    const running = ts.filter((t) => v.runningNow.get(t.name)).length;
-    const acts = el('span');
-    const kit = el('a', 'btn sm', '설치 키트 받기'); kit.href = '/api/kit?pc=' + encodeURIComponent(p.name); kit.setAttribute('download', '');
-    const hp = (raw.helpers || []).find((x) => String(x.pc) === p.name), live = hp && !hp.lost, ag = (raw.agents || []).find((x) => String(x.pc) === p.name);
-    // 헬퍼 0.2.0부터는 새 버전이 저절로 들어가요. 그 전 헬퍼가 있는 PC는 업데이트 파일 한 번, 헬퍼가 없는 PC는 에이전트만
-    let dl = null;
-    if (!hp || !hp.auto) { dl = el('a', 'btn sm', hp ? '업데이트 받기' : '에이전트만'); dl.href = (hp ? '/api/update?pc=' : '/api/agent?pc=') + encodeURIComponent(p.name); dl.setAttribute('download', ''); if (hp) dl.title = '그 PC에서 받아 더블클릭 한 번. 게임과 Violet 로그인은 그대로예요. 그 뒤로는 새 버전이 저절로 들어가요'; }
-    const re = live && hp.auto ? btn('에이전트 다시 켜기', '', () => { if (confirm('PC ' + p.name + ' 에이전트를 껐다 켤까요? 게임은 안 꺼져요.')) act('helpers/restart', { pc: Number(p.name) }, '1분 안에 다시 켜요'); }) : null;
-    const up = live && hp.auto && hp.bad ? btn('다시 업데이트', '', () => act('helpers/update', { pc: Number(p.name) }, '1분 안에 다시 해 봐요')) : null;
-    const wake = btn('서포터 깨우기', '', () => { const why = prompt('PC ' + p.name + ' 서포터에게 무엇을 살펴 달라고 할까요?', '상태 확인'); if (why) act('helpers/wake', { pc: Number(p.name), why }, '다음 헬퍼 연락 때(1분 안) 깨어나요'); });
-    if (!hp || hp.lost) wake.disabled = true;
-    acts.append(kit, ...[dl, re, up].filter(Boolean), wake, btn('번호 바꾸기', '', () => { const n = prompt('PC ' + p.name + '의 새 번호'); if (n) act('pcs/upsert', { rows: [{ no: n, _from: p.no, memo: p.memo }] }, 'PC ' + n + '번으로 바꿨어요'); }),
-      btn('메모', '', () => { const m = prompt('PC ' + p.name + ' 메모', p.memo || ''); if (m != null) act('pcs/upsert', { rows: [{ no: p.no, memo: m }] }); }),
-      btn('지우기', 'danger', () => { if (confirm('PC ' + p.name + '를 지울까요?')) act('pcs/delete', { names: [p.name] }, '지웠어요'); }));
-    return tr([td(el('span', 'pcno', p.name)), td(p.memo || ''), td(ts.length ? ts.map((t) => t.code).join(', ') : el('span', 'muted', '없음')), td(String(running)), td(careTag(ag)), td(towerTag(p, '')), td(agentTag(ag, hp)), td(helperTag(hp)), td(acts)]);
-  }));
-}
-
-/* ---------- TRACK 설정 프로필 (형 2026-12-19 "VCW 육성에만 등록하면 자동화를 해 줄 수 없나요?") ---------- */
-function drawOwn(v) {
-  const h = v.raw.hunt || {}, L = (v.raw.lua || {}).worker, list = h.ownp || [], grow = (v.raw.profiles || {}).grow || 'VCW 육성', old = (x) => x.v && L && x.v !== L;
-  $('own-grow').textContent = grow; $('own-all').disabled = !list.some((x) => x.made && !x.again);
-  $('own-line').replaceChildren(grow + '에 켜진 워커: ', h.grow_v ? el('b', h.grow_v.v === L ? 'good' : 'warn', h.grow_v.v) : el('span', 'muted', '아직 몰라요'), ...(h.grow_v && h.grow_v.v !== L ? [' → Violet에서 ' + grow + '의 VCW WORKER만 ' + L + '로 바꿔 주세요'] : []), h.grow_v ? el('span', 'muted', ' (' + ago(new Date(h.grow_v.at).toISOString(), v.now) + ')') : '');
-  $('own-rows').replaceChildren(...list.map((x) => {
-    const b = btn(x.code + ' · ' + (!x.made ? '복사 기다림' : x.again ? '다음에 켤 때 복사' : x.v || '워커 ?'), '', () => { if (confirm('"' + x.name + '"을 ' + grow + '에서 다시 복사할까요? 다음에 켤 때 해요. 켜진 게임은 안 꺼져요.')) act('hunt/recopy', { names: [x.code] }, x.code + ': 다음에 켤 때 복사해요'); });
-    b.title = x.name; b.disabled = !x.made || x.again; if (old(x) && x.made && !x.again) b.classList.add('warn');
-    return b;
-  }));
-  const un = h.unused || []; $('own-unused').textContent = un.length ? '안 쓰는 프로필 (Violet에서 지워도 돼요): ' + un.join(', ') : '';
-}
-
-/* ---------- 사냥터: 레벨 구간 (관리는 MAP 탭, /map.js) ---------- */
-// 형 12-18 "10~15 13~17 등등 겹치는 노선들을 좀 모아야지": 입장 레벨이 70% 넘게 겹치는 사냥터끼리 한 묶음, 이름은 가장 많이 쓴 구간 (12~17은 13~17로, 17~30 · 18~30은 16~30으로)
-const BANDC = ['#6EA0FF', '#3FB950', '#E3A33B', '#F0883E', '#A371F7', '#46BFAE'];
-function bands(maps) {
-  const n = new Map(), out = [], k = (m) => m.lo + '~' + m.hi, over = (a, b) => Math.max(0, Math.min(a.hi, b.hi) - Math.max(a.lo, b.lo) + 1) / (Math.max(a.hi, b.hi) - Math.min(a.lo, b.lo) + 1);
-  maps.forEach((m) => { const x = n.get(k(m)) || { lo: m.lo, hi: m.hi, n: 0 }; x.n++; n.set(k(m), x); });
-  [...n.values()].sort((a, b) => b.n - a.n || a.lo - b.lo || a.hi - b.hi).forEach((r) => { const g = out.filter((x) => over(x, r) >= .7).sort((a, b) => over(b, r) - over(a, r))[0]; if (g) g.rs.add(k(r)); else out.push({ lo: r.lo, hi: r.hi, name: k(r), rs: new Set([k(r)]) }); });
-  out.sort((a, b) => a.lo - b.lo || a.hi - b.hi).forEach((g, i) => { g.maps = maps.filter((m) => g.rs.has(k(m))); g.color = BANDC[i % BANDC.length]; });
-  return out;
-}
-const botFresh = (c, now) => !!(c.seen_at && now - new Date(c.seen_at).getTime() < 120000);
-const preJob = (c) => c.level < 10 || !(c.job >= 100);
-// 지금 어디서 무엇을 하는지: [글, 색, 자세히]. 맵은 영문명, 10레벨 전은 암허스트 (형 12-18)
-function botPlace(v, c) {
-  const maps = (v.raw.hunt || { maps: [] }).maps, m = c.hunt && maps.find((x) => x.key === c.hunt.key), here = maps.find((x) => x.id === c.map);
-  if (c.off || c.kill) return offText(c, isOn(c));
-  if (c.attention) { const w = c.attention.why || '', t = /(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d) UTC/.exec(w); return [t ? '정지됨, ' + when(Date.UTC(t[3], t[1] - 1, t[2], t[4], t[5])) + '에 풀림' : /^켜기/.test(w) ? '안 켜짐 (' + w.split(' (')[0] + ')' : '확인 필요', 'bad', w]; }
-  if (c.gone_at && !c.run_since && v.now - new Date(c.gone_at).getTime() < 100000) return ['곧 다시 켜요', 'muted', '게임이 꺼져서 1분 30초 뒤 다시 켜요'];
-  if (!botFresh(c, v.now)) {
-    if (c.launch && c.launch.ok !== false && v.now - new Date(c.launch.at).getTime() < 180000) return ['켜는 중', 'muted'];
-    const fresh = !c.level && c.track && (v.raw.fresh_at || {})[c.track.pc];
-    if (fresh && new Date(fresh).getTime() > v.now) return ['새 캐릭터 순서 기다림', 'muted', '새 캐릭터는 한 맵에 몰리지 않게 PC마다 1분~2분 30초에 하나씩 켜요'];
-    return ['연락 없음', 'bad'];
-  }
-  const lost = c.lost_at ? Math.round((v.now - new Date(c.lost_at).getTime()) / 60000) : 0;
-  if (lost) return ['멈춤 ' + (lost >= 60 ? Math.floor(lost / 60) + '시간 ' : '') + lost % 60 + '분째', 'bad', '게임은 켜져 있는데 응답이 없어요. VCW가 저절로 껐다 켜요 (한 PC에 여럿이 같이 멈추면 40분까지 기다려요)'];
-  if (c.stage !== 'field') return ['로그인 중', 'muted'];
-  const now = here ? here.name : c.map_name || '맵 ' + c.map;
-  if (c.level < 10) return ['암허스트', 'muted', '10레벨 전이라 디유가 키우는 중, 지금 ' + now];
-  if (m) return m.id === c.map ? [m.name, 'good', '사냥 중'] : ['→ ' + m.name, 'warn', '가는 중, 지금 ' + now];
-  return preJob(c) ? ['전직하러 가는 중', 'muted', '지금 ' + now] : [now, '', c.hunt_why || ''];
-}
-// 봇 수는 숫자만, 색으로: 초록 사냥 중 · 주황 가는 중 · 회색 그 전 (형 12-18 "봇10 보단 그냥 숫자만 컬러 바꿔서")
-function botNums(here, way, idle) {
-  const out = [[here, 'go', '사냥 중'], [way, 'way', '가는 중'], [idle, 'idle', '아직 사냥터 전']].filter(([n]) => n).map(([n, c, t]) => { const b = el('b', c, String(n)); b.title = t + ' ' + n; b.setAttribute('aria-label', b.title); return b; });
-  return out.length ? out : [el('b', 'idle', '0')];
-}
-// 혼잡도: 같은 채널에서 본 다른 사람 평균 (형 12-18 "붐빔? 용어 이쁜 걸로, 사람이 많은 정도"). 색과 글자를 같이
-function crowdTag(avg) {
-  if (avg == null) return el('span', 'muted', '아직 모름');
-  const [t, c] = avg < .4 ? ['한산', '#3FB950'] : avg < 1 ? ['보통', '#E3A33B'] : ['붐빔', '#F05252'], s = el('span', 'crowd', t); s.style.setProperty('--c', c); s.title = '다른 사람 평균 ' + avg.toFixed(1) + '명'; return s;
-}
-function drawHunt(v) {
-  $('tip-n').textContent = v.raw.tips || '';
-  const H = v.raw.hunt; if (!H) return;
-  const on = v.raw.cars.filter((c) => c.stage === 'field' && botFresh(c, v.now)), given = on.filter((c) => c.hunt), pre = on.filter((c) => !c.hunt && preJob(c)).length, wait = on.length - given.length - pre;
-  const chip = (label, nums, color, title) => { const b = el('button', 'kchip', label); b.type = 'button'; b.title = title; b.style.setProperty('--k', color); b.append(...botNums(...nums)); b.addEventListener('click', () => go('map')); return b; };
-  $('main-hunt').replaceChildren(el('b', '', '사냥터'), ...(H.on ? [
-    ...(pre ? [chip('암허스트', [0, 0, pre], '#8B95A5', '10레벨 전 · 1차 전직 전: 디유가 키워요')] : []),
-    ...bands(H.maps.filter((m) => !m.off)).map((g) => { const b = given.filter((c) => g.maps.some((m) => m.key === c.hunt.key)), go = b.filter((c) => !g.maps.some((m) => m.key === c.hunt.key && m.id === c.map)).length; return chip(g.name, [b.length - go, go, 0], g.color, g.lo + '~' + g.hi + '레벨 사냥터 ' + g.maps.length + '곳: ' + g.maps.map((m) => m.name).join(', ')); }),
-    ...(wait ? [chip('맵 정하는 중', [0, 0, wait], '#8B95A5', '전직했지만 서버가 아직 맵을 안 준 봇')] : [])] : [el('span', 'sub', '꺼짐 (디유가 고른 맵으로 가요)')]));
-  if (window.drawMap) drawMap();
-  if (window.drawReport) drawReport();
-}
-
-/* ---------- 행동 기록 (DOWNLOAD) ---------- */
-const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
-function drawLogs(v) {
-  const ns = !!v.raw.nostop;   // 끄기 멈춤 (형 2026-12-18): 워커 · 타워가 게임을 끄지 않음
-  $('nostop-line').textContent = ns ? '자동 끄기 멈춤: 차례가 끝나도 게임을 안 꺼요' : '차례가 끝난 게임은 자동으로 꺼요';
-  $('nostop-toggle').textContent = ns ? '자동 끄기 다시 켜기' : '자동 끄기 멈춤';
-  $('nostop-toggle').classList.toggle('danger', ns);
-  const L = v.raw.logs || { rec: true, days: [] };
-  $('log-toggle').textContent = L.rec ? '끄기' : '켜기';
-  $('log-toggle').classList.toggle('danger', L.rec);
-  $('dl-worker-v').textContent = (v.raw.lua || {}).worker || '';
-  $('log-days').replaceChildren(...(L.days.length ? L.days.map((d) => { const r = el('div', 'row'); r.style.marginBottom = '6px';
-    r.append(el('b', '', d.day), el('span', 'sub', kb(d.size) + (d.gz ? ' · 압축' : ' · 오늘 쌓는 중')), btn('받기', '', () => getLog(d.day))); return r; })
-    : [el('p', 'sub', L.rec ? '아직 기록이 없어요 (워커 0.2.1을 올리면 쌓여요)' : '행동 기록이 꺼져 있어요')]));
-}
-async function getLog(day) {   // 토큰을 실어 받아서 파일로 저장 (링크로는 토큰을 못 실어서)
-  try {
-    const h = A.token() ? { Authorization: 'Bearer ' + A.token() } : {};
-    const r = await fetch('/api/logs/' + day, { headers: h, cache: 'no-store' });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
-    const name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'vcw-log-' + day + '.jsonl';
-    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name; document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  } catch (e) { toast('받기 안 됨: ' + e.message, true); }
-}
-$('nostop-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).nostop; act('worker/nostop', { on }, on ? '자동 끄기를 멈췄어요' : '자동 끄기를 다시 켰어요'); });
-$('log-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).logs?.rec; if (on || confirm('행동 기록을 끌까요?\n워커가 기록을 보내지 않고, 쌓인 파일은 그대로 남아요.')) act('logs/set', { on }, on ? '행동 기록 켬' : '행동 기록 끔'); });
-
-/* ---------- 고장 ---------- */
-// 격리된 계정의 해제일 확인 (형 2026-12-18): 지금 어디까지 왔는지 [글, 색]
-function rcText(v, c) {
-  const r = c.rc, by = v.comps.find((p) => r && p.name === r.comp), due = r ? Math.max(new Date(r.due).getTime(), by && by.quarantine_until ? new Date(by.quarantine_until).getTime() : 0) : 0;
-  if (c.violet_id == null) return ['Violet에 프로필이 없어요', 'sub'];
-  if (!r) return ['그때 쓰던 COMPONENTS를 몰라서 확인 못 해요', 'sub'];
-  if (r.at) return ['지금 로그인해 보는 중', 'warn'];
-  if (r.end === 'delete') return [r.wait || '지우는 중', 'warn'];
-  if (r.end === 'ask') return ['영구정지인지 봐 주세요', 'bad'];
-  if (r.end) return [r.why, 'bad'];
-  return due > v.now ? [(r.still ? '아직 정지, ' : '') + when(due) + '에 확인' + (r.miss ? ' (' + r.miss + '번 못 켬)' : ''), 'sub'] : [r.wait || '곧 확인해요', 'warn'];
-}
-function rcRow(v, c) {
-  const row = el('div', 'rc'), top = el('div', 'row'), [t, cls] = rcText(v, c), r = c.rc || {}, ask = r.end === 'ask';
-  top.append(el('b', '', nm(c)), el('span', 'sub', '레벨 ' + (c.level || 0) + (r.comp ? ' · ' + r.comp : '')), el('span', cls, t)); row.append(top);
-  if (ask || r.end === 'unclear') {
-    if (ask) row.append(el('p', 'box', r.text || r.why));
-    const b = el('div', 'row');
-    if (ask) b.append(btn('영구정지 맞음, 지우기', 'danger', () => { if (confirm(nm(c) + '를 VCW와 Violet에서 모두 지울까요?\nViolet 프로필은 되돌릴 수 없어요.' + (r.text ? '\n앞으로 같은 글이 나오는 계정은 묻지 않고 지워요.' : ''))) act('cars/recheck', { name: c.name, what: 'delete' }, nm(c) + ' 지워요'); }));
-    b.append(btn('다시 확인', '', () => act('cars/recheck', { name: c.name, what: 'again' }, nm(c) + ' 다시 확인해요'))); row.append(b);
-  }
-  return row;
-}
-function drawFaults(v) {
-  const { raw } = v;
-  const ts = [...raw.tracks].sort(trackOrder);
-  fill($('fault-track'), ts.length ? ts.map((t) => [t.name, t.code + (t.component ? ' · ' + t.component : '')]) : [['', 'TRACK 없음']]);
-  const t = raw.tracks.find((x) => x.name === $('fault-track').value), run = t ? v.runningNow.get(t.name) : null;
-  const ln = (n) => nm(v.carBy.get(n)) || n;
-  fill($('fault-car'), [['', run && run.car ? '시간표대로 (' + ln(run.car) + ')' : '시간표대로'], ...(t ? t.cars.filter(Boolean).map((n) => [n, ln(n)]) : [])]);
-  const stopped = v.cars.filter((c) => c.stopped_at);
-  if (!stopped.length) $('stopped-list').replaceChildren(el('p', 'sub', '허가 대기 CAR가 없어요'));
-  else $('stopped-list').replaceChildren(...stopped.map((c) => { const r = el('div', 'row'); r.style.marginBottom = '6px'; r.append(pill(c.state), el('b', '', nm(c)), el('span', 'sub', (c.stopped_why || '') + ' · ' + when(c.stopped_at)), btn('허가', '', () => act('cars/permit', { names: [c.name] }, nm(c) + ' 허가했어요'))); return r; }));
-  const outs = v.cars.filter((c) => c.state === 'OUT').sort((a, b) => S.asks(b) - S.asks(a) || String((a.rc || {}).due || '9').localeCompare(String((b.rc || {}).due || '9')));
-  $('out-line').textContent = outs.length ? outs.length + '개' : '';
-  $('out-list').replaceChildren(...(outs.length ? outs.map((c) => rcRow(v, c)) : [el('p', 'sub', '격리된 계정이 없어요')]));
-  const attn = v.cars.filter((c) => c.state !== 'OUT' && S.asks(c));
-  $('attn-line').textContent = attn.length ? attn.length + '개' : '';
-  $('attn-list').replaceChildren(...(attn.length ? attn.map((c) => { const r = el('div', 'row'); r.style.marginBottom = '6px';
-    if (!c.attention) r.append(el('b', '', nm(c)), el('span', 'warn', SLOW_WHY((c.off || c.kill).slow) + (c.kill ? '. 꺼지면 저절로 다시 켜요' : '')), el('span', 'sub', when((c.off || c.kill).at)));
-    else r.append(el('b', '', nm(c)), el('span', 'warn', c.attention.why), el('span', 'sub', when(c.attention.at)), attnBtns(c)); return r; }) : [el('p', 'sub', '확인 필요 CAR가 없어요')]));
-  if (document.activeElement !== $('qwords')) $('qwords').value = (raw.qwords || []).join('\n');
-  $('qwords-line').textContent = (raw.qwords || []).length ? '문구 ' + raw.qwords.length + '개' : '문구 없음 (전부 확인 필요로)';
-  const bx = raw.boxes || [];
-  $('box-list').replaceChildren(...(bx.length ? bx.map((b) => { const d = el('div'); d.style.marginBottom = '6px'; d.append(el('span', 'sub', when(b.at) + ' · ' + (b.label || ln(b.car)) + ' '), el('span', '', b.text)); return d; }) : [el('p', 'sub', '아직 로그인 파란 창 기록이 없어요 (워커 0.2.0부터)')]));
-  const fs = raw.faults || [];
-  if (!fs.length) return $('fault-rows').replaceChildren(emptyRow(9, '고장 기록이 없어요'));
-  $('fault-rows').replaceChildren(...fs.map((f) => tr([td(when(f.at)), td(f.track || ''), td(f.component || ''), td(f.b_mark || ''), td(f.out ? el('span', 'bad', v.carBy.get(f.out) ? ln(f.out) : f.out_label || f.out) : ''), td(f.stopped.map(ln).join(', ')), td(f.new_cars.map(ln).join(', ')), td(f.new_component || el('span', 'muted', '없음')), td((f.why || '') + (f.after ? ' → ' + f.after : ''))])));
-}
-
-/* ---------- 그리기 · 탭 ---------- */
-function render() {
-  root.classList.toggle('need-login', V.status() === 'login');
-  root.classList.toggle('need-gate', V.status() === 'gate');
-  const v = V.view(); if (!v) { if (V.status() === 'error') toast('서버에서 자료를 못 읽었어요', true); return; }
-  [drawMain, drawHunt, drawTrack, drawOwn, drawRacer, drawCars, drawViolet, drawComps, drawPcs, drawFaults, drawLogs].forEach((f) => { try { f(v); } catch (e) { console.error(f.name, e); } });
-}
-function go(tab) {
-  ui.tab = tab;
-  document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-  document.querySelectorAll('.page').forEach((p) => { p.hidden = p.id !== tab; });
-  history.replaceState(null, '', '#' + tab);
-  if (tab === 'car') { const v = V.view(); if (v) drawCars(v); }
-  if (tab === 'map' && window.drawMap) drawMap();
-  if (tab === 'report' && window.drawReport) drawReport();
-}
-document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
-V.onData(render);
-
-/* ---------- 폼 ---------- */
-$('car-add').addEventListener('click', async () => { const ls = lines('car-paste'); if (!ls.length) return; if (await act('cars/upsert', { rows: ls.map((line) => ({ line })) }, (j) => '새 CAR ' + j.added + '개' + (j.changed ? ', 비밀값 바꿈 ' + j.changed + '개' : ''))) $('car-paste').value = ''; });
-$('comp-add').addEventListener('click', async () => { const ls = lines('comp-paste'); if (!ls.length) return; if (await act('components/upsert', { rows: ls.map((line) => ({ line })) }, (j) => '새 COMPONENTS ' + j.added + '개' + (j.changed ? ', 고침 ' + j.changed + '개' : ''))) $('comp-paste').value = ''; });
-$('pc-form').addEventListener('submit', async (ev) => { ev.preventDefault(); const f = ev.target.elements; if (await act('pcs/upsert', { rows: [{ no: f.no.value, memo: f.memo.value }] }, 'PC ' + f.no.value + ' 저장')) ev.target.reset(); });
-$('build-form').addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target.elements; act('tracks/build', { pc: f.pc.value, count: f.count.value }, (j) => (j.made.length ? 'TRACK ' + j.made.join(', ') + ' 만들었어요' : '못 만들었어요') + (j.short ? ' · ' + j.short : '')); });
-$('terms-form').addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target.elements; act('terms/set', { start: Number(f.start.value), grow: f.grow.value.trim(), check: f.check.value.trim() }, (j) => '저장: 한국 ' + ((j.terms.start + KST_H) % 24) + '시 · ' + j.profiles.grow + ' · ' + j.profiles.check); });
-$('fault-track').addEventListener('change', () => { const v = V.view(); if (v) drawFaults(v); });
-$('fault-form').addEventListener('submit', (ev) => {
-  ev.preventDefault(); const f = ev.target.elements; if (!f.track.value) return;
-  const t = V.view().raw.tracks.find((x) => x.name === f.track.value);
-  if (!confirm((t ? t.code : f.track.value) + ' 고장으로 기록할까요?\n달리던 CAR(' + (f.car.value || '시간표대로') + ')는 영구 격리, 나머지는 허가 대기, COMPONENTS는 7일 격리돼요.')) return;
-  act('faults/report', { track: f.track.value, car: f.car.value || undefined, why: f.why.value }, faultMsg).then((j) => { if (j) f.why.value = ''; });
-});
-$('qwords-save').addEventListener('click', () => act('quarantine/words', { words: lines('qwords') }, (j) => '격리 문구 ' + j.words.length + '개 저장'));
-$('permit-all').addEventListener('click', () => { const ns = V.view().cars.filter((c) => c.stopped_at).map((c) => c.name); if (ns.length && confirm('허가 대기 ' + ns.length + '개를 전부 허가할까요?')) act('cars/permit', { names: ns }, (j) => j.permitted + '개 허가했어요'); });
-$('car-search').addEventListener('input', () => { ui.search = $('car-search').value.trim(); clearTimeout(ui.t); ui.t = setTimeout(() => drawCars(V.view()), 150); });
-$('car-all').addEventListener('change', () => { document.querySelectorAll('#car-rows input[type=checkbox]').forEach((cb) => { if (cb.checked !== $('car-all').checked) cb.click(); }); });
-const picked = () => { const ns = [...ui.picked]; if (!ns.length) toast('먼저 표에서 CAR를 체크해 주세요', true); return ns; };
-$('car-set').addEventListener('click', () => { const ns = picked(), st = $('car-to').value; if (ns.length && confirm(ns.length + '개를 ' + st + '로 바꿀까요?')) act('cars/state', { names: ns, state: st }, ns.length + '개 → ' + st); });
-$('car-permit').addEventListener('click', () => { const ns = picked(); if (ns.length) act('cars/permit', { names: ns }, (j) => j.permitted + '개 허가했어요'); });
-const delMsg = (j) => j.removed + '개 지웠어요' + (j.kept ? ' · ' + j.kept + '개는 TRACK에 있어 남김' : '');
-$('car-del').addEventListener('click', async () => { const ns = picked(); if (ns.length && confirm(ns.length + '개를 지울까요? (TRACK에 앉은 CAR는 남겨요)')) { if (await act('cars/delete', { names: ns, skip: true }, delMsg)) ui.picked.clear(); } });
-$('car-del-all').addEventListener('click', async () => { const v = V.view(); const ns = v.cars.map((c) => c.name), seated = v.cars.filter((c) => c.track).length; if (!ns.length) return; if (confirm('CAR ' + ns.length + '개를 전부 지울까요?' + (seated ? '\nTRACK에 앉은 ' + seated + '개는 남겨요.' : '') + '\n되돌릴 수 없어요.')) { if (await act('cars/delete', { names: ns, skip: true }, delMsg)) ui.picked.clear(); } });
-$('comp-all').addEventListener('change', () => { document.querySelectorAll('#comp-rows input[type=checkbox]').forEach((cb) => { if (cb.checked !== $('comp-all').checked) cb.click(); }); });
-$('comp-del').addEventListener('click', async () => { const ns = [...ui.cpicked]; if (!ns.length) return toast('먼저 표에서 COMPONENTS를 체크해 주세요', true); if (confirm(ns.length + '개를 지울까요? (TRACK에서 쓰는 것은 남겨요)')) { if (await act('components/delete', { names: ns, skip: true }, delMsg)) { ui.cpicked.clear(); $('comp-all').checked = false; } } });
-$('comp-del-all').addEventListener('click', async () => { const v = V.view(); const ns = v.comps.map((p) => p.name), used = v.comps.filter((p) => p.track).length; if (!ns.length) return; if (confirm('COMPONENTS ' + ns.length + '개를 전부 지울까요?' + (used ? '\nTRACK에서 쓰는 ' + used + '개는 남겨요.' : '') + '\n되돌릴 수 없어요.')) { if (await act('components/delete', { names: ns, skip: true }, delMsg)) { ui.cpicked.clear(); $('comp-all').checked = false; } } });
-
-/* ---------- CAR 탭 MAIN / SUB ---------- */
-function carSub(k) {
-  document.querySelectorAll('#car .subtab').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.sub === k)));
-  $('car-main').hidden = k !== 'main'; $('car-sub').hidden = k !== 'sub';
-}
-document.querySelectorAll('#car .subtab').forEach((b) => b.addEventListener('click', () => carSub(b.dataset.sub)));
-$('own-all').addEventListener('click', () => { if (confirm('모든 TRACK의 설정 프로필을 다시 복사할까요? TRACK마다 다음에 켤 때 하나씩 해요. 켜진 게임은 안 꺼져요.')) act('hunt/recopy', { all: true }, (j) => j.count + '개: 다음에 켤 때 복사해요'); });
-$('vi-search').addEventListener('input', () => { const v = V.view(); if (v) drawViolet(v); });
-/* 리스트 비교: 보여 주기만 (형 2026-12-16) */
-$('cmp-go').addEventListener('click', () => {
-  const v = V.view(), vs = v && v.raw.violet; if (!vs) return toast('타워 연락이 아직 없어요', true);
-  const ids = new Map(); lines('cmp-in').forEach((l) => { const id = l.split('|')[0].split(':')[0].trim(); if (id) ids.set(id.toLowerCase(), id); });
-  const named = new Map(); vs.profiles.forEach((p) => { if (!p.name.includes('***')) named.set(p.name.trim().toLowerCase(), p); });
-  const hidden = vs.profiles.filter((p) => p.name.includes('***')).length;
-  const notInList = [...named.values()].filter((p) => !ids.has(p.name.trim().toLowerCase()));
-  const notInViolet = [...ids.entries()].filter(([k]) => !named.has(k)).map(([, id]) => id);
-  $('cmp-line').textContent = '리스트 ' + ids.size + ' · 이름 있는 프로필 ' + named.size + (hidden ? ' · 이름 없는 ' + hidden + '개는 비교 못 함' : '');
-  const block = (title, list) => { const d = el('div'); d.style.marginTop = '10px'; const ta = el('textarea', 'input'); ta.readOnly = true; ta.value = list.join('\n'); d.append(el('b', '', title + ' (' + list.length + ')'), ta); return d; };
-  $('cmp-out').replaceChildren(block('Violet에 있는데 리스트에 없음', notInList.map((p) => p.name + '  (프로필 ' + p.id + ')')), block('리스트에 있는데 Violet에 없음', notInViolet));
-});
-/* 정리 도구: ID:PW|~~~ → ID:PW (이 화면 안에서만) */
-$('cut-go').addEventListener('click', () => {
-  let n = 0, cut = 0;
-  const out = $('cut-in').value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => { n++; const i = l.indexOf('|'); if (i < 0) return l; cut++; return l.slice(0, i).trim(); });
-  $('cut-out').value = out.join('\n'); $('cut-line').textContent = n + '줄 · | 뒤 지움 ' + cut + '줄';
-});
-$('cut-copy').addEventListener('click', () => { if (!$('cut-out').value) return; navigator.clipboard.writeText($('cut-out').value).then(() => toast('복사했어요'), () => { $('cut-out').select(); toast('Ctrl+C로 복사해 주세요', true); }); });
-$('cut-tocar').addEventListener('click', () => { if (!$('cut-out').value) return; $('car-paste').value = $('cut-out').value; carSub('main'); $('car-paste').focus(); toast('CAR 넣기 칸에 옮겼어요. 넣기를 눌러 주세요'); });
-
-/* ---------- 접속 화면 · 로그인 (허브 시절 그대로: 로고 다섯 번) ---------- */
-(() => { const box = $('gate-dust'); for (let k = 0; k < 42; k++) { const i = document.createElement('i'); const z = 1 + Math.random() * 2.2;
-  i.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;width:' + z.toFixed(1) + 'px;height:' + z.toFixed(1) + 'px;animation-duration:' + (14 + Math.random() * 22).toFixed(1) + 's;animation-delay:-' + (Math.random() * 36).toFixed(1) + 's;--dx:' + Math.round(Math.random() * 120 - 60) + 'px;--o:' + (.25 + Math.random() * .55).toFixed(2);
-  box.append(i); } })();
-(() => { let n = 0, t; const logo = $('gate-logo');
-  logo.addEventListener('click', () => { n++; clearTimeout(t); t = setTimeout(() => { n = 0; }, 2500);
-    logo.classList.remove('is-tap'); void logo.offsetWidth; logo.classList.add('is-tap');
-    if (n >= 5) { n = 0; A.enter(); } }); })();
-$('login-form').addEventListener('submit', async (ev) => {
-  ev.preventDefault(); const t = ev.target.elements.token.value.trim();
-  try { await A.login(t); ev.target.reset(); $('login-msg').textContent = ''; } catch (e) { $('login-msg').textContent = e.message; }
-});
-$('logout-btn').addEventListener('click', () => A.logout());
-(() => { const e = $('utc-clock'); const tick = () => { e.textContent = '한국 ' + new Date(Date.now() + KST).toISOString().slice(11, 19); }; tick(); setInterval(tick, 1000); })();
-/* DOWNLOAD: 「전체 받기」는 직접 받기(같은 서버) 항목만 차례로 */
-$('dl-to-pc').addEventListener('click', () => go('pc'));
-$('dl-all').addEventListener('click', () => {
-  document.querySelectorAll('#dl a.dl-host').forEach((a, i) => setTimeout(() => { const l = document.createElement('a'); l.href = a.getAttribute('href'); l.setAttribute('download', ''); document.body.appendChild(l); l.click(); l.remove(); }, i * 500));
-  toast('받기 시작했어요');
-});
-const hash = (location.hash || '').slice(1);
-go(['main', 'map', 'report', 'track', 'racer', 'car', 'comp', 'pc', 'fault', 'dl'].includes(hash) ? hash : 'main');
-render();
-</script>
+<script src="/ui.js"></script>
+<script src="/main.js"></script>
+<script src="/track.js"></script>
+<script src="/racer.js"></script>
+<script src="/fault.js"></script>
+<script src="/pc.js"></script>
 <script src="/map.js"></script>
 <script src="/report.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>

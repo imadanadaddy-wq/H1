@@ -71,7 +71,7 @@
 
   window.vcw = { admin, reload, view, status: () => status, onData: (f) => { listeners.push(f); } };
   // 표 안의 칸에 뭔가 쓰는 중이면 다시 그리지 않아요 (쓰던 값이 날아가지 않게)
-  const typing = () => { const a = document.activeElement; return !!(a && a.matches('input,select,textarea') && a.closest('[data-live]')); };
+  const typing = () => { const a = document.activeElement; return !!(a && a.matches('input:not([type=checkbox]),select,textarea') && a.closest('[data-live]')); };
   setInterval(() => { if (!document.hidden && !typing()) reload(); }, 60000);
   setInterval(() => { if (status === 'ok' && !document.hidden && !typing()) fire(); }, 30000);   // 72시간 · HOLD 남은 시간 다시 그리기
   reload();

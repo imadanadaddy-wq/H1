@@ -1,11 +1,12 @@
 // MAP 탭 (형 2026-12-18 "서버가 맵을 정하게 하고, 그걸 제가 관리할 수 있게 맵 탭을"): 내 사냥터(레벨 구간 묶음) · 맵 찾기 · 봇마다 정하기, 누르면 오른쪽에 지도와 설정.
 // 형 12-18 "미니맵도 너무 크고, 구간별로 모아야지 쭉 나열하면 어떡해": 구간은 index.html의 bands(), 봇도 없고 그 레벨 봇도 없는 구간은 접어 둬요.
-// 맵 자료: /data/maps.json(이름 · 길 · 몹), /data/geo.json(모양, 맵을 누를 때 한 번). 만드는 법은 tools/build-maps.js. 도우미($ · el · td · btn · act)는 index.html 것.
+// 맵 자료: /data/maps.json(이름 · 길 · 몹), /data/geo.json(모양, 맵을 누를 때 한 번). 만드는 법은 tools/build-maps.js. 도우미($ · el · grid · act)는 ui.js, 봇 상태 · 구간은 main.js 것.
+// 2026-12-19: 내 사냥터를 표로도 보고, 모든 표는 제목을 눌러 정렬해요.
 (() => {
-  let D = null, G = null, rows = [], sel = null, loading = false, panel = 'now', lv = 0, last = { lo: 10, hi: 15 };   // last: 마지막에 넣은 구간 (다음 맵의 기본값)
+  let D = null, G = null, rows = [], sel = null, loading = false, lv = 0, last = { lo: 10, hi: 15 };   // last: 마지막에 넣은 구간 (다음 맵의 기본값)
   const open = {}, LV = [[0, 999, '전부'], [1, 5], [6, 10], [11, 15], [16, 20], [21, 25], [26, 30], [31, 999, '31~']];   // 몹 평균 레벨 칸
   const MOB = ['#6EA0FF', '#E3A33B', '#3FB950', '#F0883E', '#A371F7', '#46BFAE', '#F778BA', '#C9A36B', '#8B95A5'];
-  const n0 = (x) => Math.round(x).toLocaleString('ko-KR');
+  const n0 = num;
   const mobName = (id) => { const m = D.mobs[id]; return m ? (m.ko ? m.ko + ' ' : '') + m.n : '몹 ' + id; };
   const short = (id) => { const m = D.mobs[id]; return m ? m.ko || m.n : '몹 ' + id; };
   const H = () => { const v = V.view(); return (v && v.raw.hunt) || { maps: [], crowd: {}, people: {}, full: {}, cars: [], own: [], ownp: [] }; };
@@ -47,7 +48,10 @@
     $('hunt-line').textContent = h.on ? '서버가 맵을 정함' + (h.cars.length ? ' (' + h.cars.join(', ') + '만)' : '') + (todo.length ? ' · TRACK 프로필 만드는 중 ' + (h.ownp.length - todo.length) + '/' + h.ownp.length : '') : '꺼짐 (디유가 고른 곳으로 가요)';
     $('hunt-line').title = todo.length ? 'TRACK마다 자기 설정 프로필이 있어야 맵을 따로 정할 수 있어요. 아직 없는 것: ' + todo.map((x) => x.name).join(', ') : '';
     $('map-n').textContent = h.maps.length;
-    drawBots(v, h);
+    if (ui.sub.map === 'bots') return drawBots(v, h);
+    const asTable = localStorage.getItem('vcw-map-view') === 'table';
+    $('map-view').replaceChildren(...[['카드', false], ['표', true]].map(([t, x]) => chip(t, null, () => { localStorage.setItem('vcw-map-view', x ? 'table' : 'card'); drawNow(V.view()); }, asTable === x)));
+    $('hunt-rows').hidden = asTable; $('hunt-table').hidden = !asTable; if (asTable) return drawTable(v, h, fresh);
     const lvs = v.raw.cars.filter((c) => c.stage === 'field' && botFresh(c, v.now) && !preJob(c)).map((c) => c.level);
     const use = h.maps.filter((m) => !m.off), rest = h.maps.filter((m) => m.off), groups = bands(use); if (rest.length) groups.push({ name: '쉬는 사냥터', lo: 0, hi: 0, maps: rest, color: '#56657C', rest: true });
     $('hunt-rows').replaceChildren(...(h.maps.length ? groups.map((g) => {
@@ -58,7 +62,18 @@
       s.append(el('b', '', g.name), el('span', '', (g.rest ? '' : '레벨 · ') + '맵 ' + g.maps.length + '곳'), nums, el('span', 'names', g.maps.map(nm).join(' · ')));
       s.addEventListener('click', () => { open[g.name] = !d.open; });
       box.append(...[...g.maps].sort((a, b) => (perfOf(b.id).exph || 0) - (perfOf(a.id).exph || 0)).map((m) => card(m, g, h, v, bots))); d.append(s, box); return d;   // 경험치를 많이 번 맵부터
-    }) : [el('div', 'empty', '사냥터가 없어요. 위의 "맵 찾기 · 넣기"에서 골라 넣어 주세요')]));
+    }) : [el('div', 'empty', '사냥터가 없어요. 위의 「맵 찾기 · 넣기」에서 골라 넣어 주세요')]));
+  }
+  function drawTable(v, h, fresh) {   // 내 사냥터를 한 표로: 번 경험치 · 혼잡도 순서로 바로 견줘요
+    const bots = (m) => fresh.filter((c) => c.hunt.key === m.key), rest = (m) => (h.full[m.key] != null ? Math.ceil((h.full[m.key] + 30 * 60000 - v.now) / 60000) : 0), top = Math.max(1, ...h.maps.map((m) => perfOf(m.id).exph || 0)), crowd = (m) => (perfOf(m.id).crowd ? perfOf(m.id).crowd.avg : null), name = (m) => ((D && D.maps[m.id]) || { m: [] }).m.slice(0, 2).map(([k, x]) => short(k) + ' ' + x).join(', ');
+    grid($('hunt-table'), { id: 'hunt', key: (m) => m.key, rows: h.maps, sort: ['exph', -1], empty: '사냥터가 없어요', onRow: (m) => pick(m.id), cls: (m) => (sel === m.id ? 'on' : m.off ? 'dim' : ''), cols: [
+      { k: 'name', t: '맵', get: nm, cell: (m) => [el('b', '', nm(m)), m.off ? el('span', 'flag', '쉼') : rest(m) > 0 ? el('span', 'flag', '꽉 참, ' + rest(m) + '분 쉼') : null, el('small', 'muted', name(m))], c: 'two' },
+      { k: 'lv', t: '레벨', get: (m) => m.lo * 1000 + m.hi, cell: (m) => m.lo + '~' + m.hi, hint: '입장 레벨' },
+      { k: 'bots', t: '봇', get: (m) => bots(m).length, d: -1, cell: (m) => { const b = bots(m), on = b.filter((c) => c.map === m.id).length, s = el('span', 'nums'); s.append(...botNums(on, b.length - on, 0)); return s; } },
+      { k: 'exph', t: '경험치/시간', get: (m) => perfOf(m.id).exph || null, d: -1, cell: (m) => { const p = perfOf(m.id); return p.exph ? meter(p.exph / top, n0(p.exph), p.min < 30 ? '#56657C' : '') : el('span', 'muted', '기록 없음'); }, hint: '우리 봇이 한 시간에 번 양 (최근 7일)' },
+      { k: 'meso', t: '메소/시간', get: (m) => perfOf(m.id).mesoh || null, d: -1, n: 1, cell: (m) => (perfOf(m.id).mesoh ? n0(perfOf(m.id).mesoh) : '') },
+      { k: 'crowd', t: '혼잡도', get: crowd, cell: (m) => (crowd(m) == null ? el('span', 'muted', '아직 모름') : [crowdTag(crowd(m)), el('span', 'sub', ' ' + crowd(m).toFixed(1) + '명')]), hint: '같은 채널에서 본 다른 사람 평균' },
+      { k: 'max', t: '최대 인원', get: (m) => m.max, n: 1, d: -1 }, { k: 'min', t: '기록', get: (m) => perfOf(m.id).min || null, d: -1, n: 1, cell: (m) => (perfOf(m.id).min ? hours(perfOf(m.id).min) : '') }] });
   }
   function card(m, g, h, v, bots) {
     const cr = h.crowd[m.key], full = h.full[m.key] != null ? Math.ceil((h.full[m.key] + 30 * 60000 - v.now) / 60000) : 0, d = D && D.maps[m.id], own = m.lo + '~' + m.hi;
@@ -84,32 +99,27 @@
   }
   // 봇마다: 어디 있고, 서버가 어디로 보내는지, 형이 직접 정하기 (hunt/pin은 TRACK마다). 전직 전 봇은 디유가 키우니 안 보여요
   function drawBots(v, h) {
-    if ($('hunt-bots').contains(document.activeElement)) return;   // 고르는 중이면 안 건드려요
-    const live = v.raw.cars.filter((c) => /^\d+-\d+-/.test(c.label || '') && c.stage === 'field' && botFresh(c, v.now)), on = live.filter((c) => c.hunt || !preJob(c)).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
-    $('bots-line').textContent = '"서버가 고름"이 기본이에요. 맵을 고르면 그 TRACK은 늘 그 맵으로 가요.' + (live.length > on.length ? ' 암허스트에 있는 ' + (live.length - on.length) + '개는 디유가 키우는 중이라 안 보여요.' : '');
-    $('hunt-bots').replaceChildren(...(on.length ? on.map((c) => {
-      const t = c.label.split('-').slice(0, 2).join('-'), s = el('select', 'input sm'), [txt, cls] = botPlace(v, c), w = el('span', cls, (c.hunt ? '' : '기다림 · ') + txt);
-      s.setAttribute('aria-label', c.label + ' 맵'); options(s, '서버가 고름', h.maps.filter((m) => !m.off), c.level); s.value = (h.pin || {})[t] || ''; w.title = c.hunt_why || '';
-      s.addEventListener('change', () => { const k = s.value; s.blur(); act('hunt/pin', { car: t, key: k }, t + (k ? ' → ' + s.selectedOptions[0].text : ': 서버가 고름')); });
-      return tr([td(el('b', '', c.label)), td(String(c.level ?? '-')), td([w, el('small', 'muted', ' ch' + (c.ch ?? '-'))], 'wrap'), td(s)]);
-    }) : [emptyRow(4, '맵을 정할 봇이 아직 없어요')]));
+    if ($('hunt-bots').contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;   // 고르는 중이면 안 건드려요
+    const live = v.raw.cars.filter((c) => /^\d+-\d+-/.test(c.label || '') && c.stage === 'field' && botFresh(c, v.now)), on = live.filter((c) => c.hunt || !preJob(c)), tr2 = (c) => c.label.split('-').slice(0, 2).join('-'), pin = (c) => (h.pin || {})[tr2(c)] || '';
+    $('bots-line').textContent = '「서버가 고름」이 기본이에요. 맵을 고르면 그 TRACK은 늘 그 맵으로 가요.' + (live.length > on.length ? ' 암허스트에 있는 ' + (live.length - on.length) + '개는 디유가 키우는 중이라 안 보여요.' : '');
+    grid($('hunt-bots'), { id: 'bots', key: (c) => c.name, rows: on, sort: ['name', 1], empty: halted(v) ? '멈춰 있어서 켜진 봇이 없어요' : '맵을 정할 봇이 아직 없어요', cols: [
+      { k: 'name', t: '봇', get: (c) => c.label, cell: (c) => link(c) }, { k: 'lv', t: '레벨', get: (c) => c.level ?? null, n: 1, d: -1 },
+      { k: 'now', t: '지금', get: (c) => botPlace(v, c)[0].replace('→ ', ''), cell: (c) => { const [x, k] = botPlace(v, c), w = el('span', k, (c.hunt ? '' : '기다림 · ') + x); w.title = c.hunt_why || ''; return w; } }, { k: 'ch', t: '채널', get: (c) => c.ch ?? null, n: 1 }, { k: 'sx', t: '다른 사람', get: (c) => c.sx ?? null, n: 1, d: -1 },
+      { k: 'pin', t: '맵 정하기', get: (c) => { const m = h.maps.find((x) => x.key === pin(c)); return m ? nm(m) : null; }, cell: (c) => { const t = tr2(c), s = el('select', 'input sm'); s.setAttribute('aria-label', c.label + ' 맵'); options(s, '서버가 고름', h.maps.filter((m) => !m.off), c.level); s.value = pin(c); s.addEventListener('change', () => { const k = s.value, x = s.selectedOptions[0].text; s.blur(); act('hunt/pin', { car: t, key: k }, t + (k ? ' → ' + x : ': 서버가 고름')); }); return s; } }] });
   }
 
   /* ---- 맵 찾기 ---- */
   function drawFind() {
     if (!D) return;
-    const h = H(), use = new Map(h.maps.map((m) => [m.id, m])), q = $('map-q').value.trim().toLowerCase(), a = $('map-area').value, [lo, hi] = LV[lv], by = $('map-sort').value;
+    const h = H(), use = new Map(h.maps.map((m) => [m.id, m])), q = $('map-q').value.trim().toLowerCase(), a = $('map-area').value, [lo, hi] = LV[lv];
     const list = rows.filter((r) => (a ? r.a === a : r.a !== '메이플 아일랜드') && Math.round(r.avg) >= lo && Math.round(r.avg) <= hi && (!q || r.find.includes(q) || ((use.get(r.id) || {}).memo || '').toLowerCase().includes(q) || ((use.get(r.id) || {}).key || '').includes(q)));
-    list.sort((x, y) => (by === 'exp' ? y.exp - x.exp : by === 'meso' ? y.meso - x.meso : by === 'cnt' ? y.cnt - x.cnt : x.avg - y.avg) || x.id - y.id);
     $('map-count').textContent = list.length + '곳';
-    $('map-rows').replaceChildren(...(list.length ? list.map((r) => {
-      const u = use.get(r.id), p = h.people[r.id];
-      const name = el('div', '', r.n); if (u) name.prepend(el('b', 'good', u.lo + '~' + u.hi + (u.off ? ' 쉼' : '') + ' '));
-      const t = tr([td([name, el('small', 'muted', r.a + ' · ' + r.id)]), td(r.m.slice(0, 3).map(([m, c]) => short(m) + ' ' + c).join(', ') + (r.m.length > 3 ? ' 외 ' + (r.m.length - 3) : ''), 'wrap'),
-        td(r.lo === r.hi ? String(r.lo) : r.lo + '~' + r.hi), td(String(r.cnt)), td(n0(r.exp)), td(n0(r.meso)), td(p ? p.avg.toFixed(1) + '명' : '-')], 'pick' + (sel === r.id ? ' on' : ''));
-      t.tabIndex = 0; t.addEventListener('click', () => pick(r.id)); t.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(r.id); });
-      return t;
-    }) : [emptyRow(7, '조건에 맞는 맵이 없어요')]));
+    grid($('map-rows'), { id: 'maps', key: (r) => r.id, rows: list, sort: ['lv', 1], page: 60, empty: '조건에 맞는 맵이 없어요', onRow: (r) => pick(r.id), cls: (r) => (sel === r.id ? 'on' : ''), cols: [
+      { k: 'n', t: '맵', get: (r) => r.n, cell: (r) => { const u = use.get(r.id); return [el('b', u ? 'good' : '', r.n), u ? el('span', 'flag', u.lo + '~' + u.hi + (u.off ? ' 쉼' : '')) : null, el('small', 'muted', r.a)]; }, c: 'two' },
+      { k: 'mob', t: '몹', get: (r) => short(r.m[0][0]), cell: (r) => r.m.slice(0, 3).map(([m, c]) => short(m) + ' ' + c).join(', ') + (r.m.length > 3 ? ' 외 ' + (r.m.length - 3) : ''), c: 'wrap' },
+      { k: 'lv', t: '몹 레벨', get: (r) => r.avg, cell: (r) => (r.lo === r.hi ? String(r.lo) : r.lo + '~' + r.hi), hint: '평균 레벨 순서' }, { k: 'cnt', t: '마릿수', get: (r) => r.cnt, n: 1, d: -1 },
+      { k: 'exp', t: '경험치', get: (r) => r.exp, n: 1, d: -1, cell: (r) => n0(r.exp), hint: '맵의 몹을 한 번씩 다 잡았을 때' }, { k: 'meso', t: '메소', get: (r) => r.meso, n: 1, d: -1, cell: (r) => n0(r.meso), hint: '맵의 몹을 한 번씩 다 잡았을 때' },
+      { k: 'ppl', t: '다른 사람', get: (r) => (h.people[r.id] ? h.people[r.id].avg : null), n: 1, cell: (r) => (h.people[r.id] ? h.people[r.id].avg.toFixed(1) + '명' : ''), hint: '우리 봇이 최근 30분에 지나가며 본 채널 평균' }] });
   }
 
   /* ---- 맵 정보 ---- */
@@ -137,7 +147,7 @@
     return s;
   }
   function pick(id) {
-    sel = id; $('map-cols').classList.toggle('sel', id != null); drawFind(); const v = V.view(); if (v) drawNow(v); drawOne();
+    sel = id; $('map-cols').classList.toggle('sel', id != null); draw(); drawOne();
     if (id != null && window.innerWidth <= 1100) $('map-one').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   const colors = (id) => new Map(D.maps[id].m.map(([mob], i) => [mob, MOB[Math.min(i, MOB.length - 1)]]));
@@ -198,14 +208,13 @@
     return f;
   }
 
-  function draw() { const v = V.view(); if (!v) return; drawNow(v); if (ui.tab === 'map') { load(); if (D) drawFind(); } }
+  function draw() { const v = V.view(); if (!v || ui.tab !== 'map') return; load(); if (ui.sub.map === 'find') drawFind(); else drawNow(v); }
   window.drawMap = draw;
   // 제안 탭에서: 이 맵을 열고, 아직 사냥터가 아니면 그 구간을 기본값으로
-  window.openMap = (id, range) => { const r = /^(\d+)~(\d+)$/.exec(range || ''); if (r) last = { lo: +r[1], hi: +r[2] }; $('map-seg').firstElementChild.click(); sel = id; $('map-cols').classList.add('sel'); go('map'); if (D) pick(id); };
+  window.openMap = (id, range) => { const r = /^(\d+)~(\d+)$/.exec(range || ''); if (r) last = { lo: +r[1], hi: +r[2] }; sel = id; $('map-cols').classList.add('sel'); go('map/now'); if (D) pick(id); };
+  window.findMaps = (q) => rows.filter((r) => r.n.toLowerCase().includes(q)).slice(0, 20);   // 찾기 창에서 (맵 자료를 읽은 뒤에만)
   $('map-q').addEventListener('input', drawFind);
-  ['map-area', 'map-sort'].forEach((id) => $(id).addEventListener('change', drawFind));
-  $('map-seg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; panel = b.dataset.p; [...$('map-seg').children].forEach((x) => { x.setAttribute('aria-pressed', String(x === b)); $('map-p-' + x.dataset.p).hidden = x !== b; }); });
+  $('map-area').addEventListener('change', drawFind);
   $('hunt-toggle').addEventListener('click', () => { const on = !H().on; if (confirm(on ? '서버가 봇들의 사냥터를 정하게 켤까요?' : '사냥터를 끌까요?\n봇들은 디유가 고른 맵으로 돌아가요.')) act('hunt/set', { on }, on ? '사냥터 켬' : '사냥터 끔'); });
   $('hunt-save').addEventListener('click', () => act('hunt/set', { cars: $('hunt-cars').value, chs: Number($('hunt-chs').value) || 40, own: $('hunt-own').value }, '저장했어요'));
-  draw();
 })();
