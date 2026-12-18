@@ -11,7 +11,7 @@ const freePort = () => new Promise((ok) => { const s = require('net').createServ
 async function start(env, dir) {
   dir = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'vcw-'));
   const port = await freePort();
-  const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, VCW_FRESH_MS: '0', ...env }, stdio: 'ignore' });   // 새 캐릭터 5분 간격은 그 시험에서만
+  const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, VCW_FRESH_MS: '0', ...env }, stdio: 'ignore' });   // 새 캐릭터 간격은 그 시험에서만
   servers.push(srv);
   const base = 'http://127.0.0.1:' + port;
   for (let i = 0; i < 100; i++) { try { await fetch(base + '/health'); return { base, dir, srv }; } catch { await new Promise((r) => setTimeout(r, 50)); } }
@@ -710,7 +710,7 @@ test('15레벨 하루 추가 플레이 서버 (형 2026-12-18): 다음 UTC 날�
   assert.ok(!(await all(B2)).events.some((e) => e.kind === 'gone'), 'VCW가 끈 것이라 "꺼짐"이 아니에요');
 });
 
-test('새 캐릭터는 5분에 하나씩 (형 2026-12-18): 모든 PC를 합쳐서, 키우던 캐릭터는 바로', async () => {
+test('새 캐릭터는 1분~2분 30초에 하나씩 (형 2026-12-19, 12-18에는 5분): 모든 PC를 합쳐서, 키우던 캐릭터는 바로', async () => {
   const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_FRESH_MS: '700' })).base, N = 12, ids = Array.from({ length: N }, (_, i) => i + 1);
   await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
   await post('components/upsert', { rows: [1, 2, 3].map((i) => ({ line: '10.1.1.' + i + ':9000:u:pw' })) }, L);
@@ -727,7 +727,7 @@ test('새 캐릭터는 5분에 하나씩 (형 2026-12-18): 모든 PC를 합쳐�
   assert.deepStrictEqual(await launches(), [now3[1]], '간격이 지나면 다음 새 캐릭터');
   assert.ok(!(await all(L)).cars.some((c) => c.attention));
   // 오래 기다린 것부터 (12-18 1-8-H가 TRACK 번호순에 밀림): 앞 번호 TRACK에 새 캐릭터가 들어와도 먼저 기다리던 쪽이 먼저
-  const M = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_FRESH_MS: '500' })).base, w = (t) => new Promise((r) => setTimeout(r, t));
+  const m1 = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_FRESH_MS: '500' }); let M = m1.base; const w = (t) => new Promise((r) => setTimeout(r, t));
   await post('pcs/upsert', { rows: [{ no: 1 }] }, M); await post('components/upsert', { rows: [1, 2].map((i) => ({ line: '10.1.1.' + i + ':9000:u:pw' })) }, M);
   profiles = ids.slice(0, 9).map((id) => ({ id, name: 'g' + id + '***@x.com', running: false, game: 'classic', proxy_id: 0, settings_profile_id: 1 }));
   const go = async () => (await post('lua/tower', { pc: 1, v: '0.3.1', listed: true, settings: [{ id: 1, name: 'VCW 육성' }], proxies, profiles }, M, 'luatok')).body.ops.filter((o) => o.op === 'launch').map((o) => o.car);
@@ -736,6 +736,11 @@ test('새 캐릭터는 5분에 하나씩 (형 2026-12-18): 모든 PC를 합쳐�
   const [a, b] = await fit(); assert.deepStrictEqual(await go(), [a]);
   await post('cars/level', { name: a, level: 15 }, M); const [a2, b2] = await fit(); assert.ok(a2 !== a && b2 === b);
   await w(550); assert.deepStrictEqual(await go(), [b], '먼저 기다리던 새 캐릭터'); await w(550); assert.deepStrictEqual(await go(), [a2]);
+  // 기본 간격: 켤 때마다 1분~2분 30초 사이 랜덤
+  await w(550); m1.srv.kill(); M = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_FRESH_MS: '' }, m1.dir)).base;
+  await post('cars/power', { name: b, what: 'on' }, M); assert.deepStrictEqual(await go(), [b]);
+  const gap = Date.parse((await all(M)).fresh_at) - Date.now(); assert.ok(gap > 55000 && gap <= 150000, '간격 ' + gap);
+  await post('cars/power', { name: a2, what: 'on' }, M); assert.deepStrictEqual(await go(), [], '1분 안에는 다음 새 캐릭터를 안 켜요');
 });
 
 test('스스로 꺼지면 기다렸다(형: 1분 30초) 다시 켜요', async () => {
