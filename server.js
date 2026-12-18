@@ -742,6 +742,19 @@ function towerTick(b, now = Date.now()) {
       if (!mine) { c.gone_at = iso(now); ev('gone', who(c) + ' 게임이 꺼짐 (켜진 지 ' + Math.round((now - ms(c.run_since)) / 60000) + '분, VCW가 끈 게 아님)' + (cur && cur.car === n ? ' → ' + secs(GONE_WAIT_MS) + ' 뒤 다시 켜요' : ''), now, takeTrail(n)); }
       delete c.run_since;
     }
+    // 자기 프로필 붙이기 (형 2026-12-18 "타워가 알아서 프로필을 배정"): 사냥터 대상인데 옛 워커나 같이 쓰는 프로필로 켜져 있으면 타워가 한 번 껐다가 바로 다시 켜요.
+    // 같은 이유로는 6시간에 한 번만 (다시 켜도 그대로면 되풀이하지 않게). 끄기 멈춤이 켜져 있으면 안 꺼요
+    if (cur) {
+      const c = find('cars', cur.car), prof = hasProfile(c) ? profiles.get(c.violet_id) : null, why = prof && prof.running && c.run_since ? ownSwap(c, t, setName, now) : null;
+      const was = why && c.swaps ? c.swaps[why] : null, done = was && was.run !== c.run_since && now - ms(was.at) < 6 * HOUR;
+      const o = why && !done && !settings.nostop ? opSend(c, 'stop', 'stop|' + c.name + '|swap|' + c.run_since, now) : null;
+      if (o) {
+        c.swaps = { ...(c.swaps || {}), [why]: { run: c.run_since, at: iso(now) } };
+        if (c.tries) { c.tries.n = 0; c.tries.last_at = null; }   // 일부러 끈 것이라 켜기 횟수에 안 셈, 바로 다시 켬
+        ops.push({ op: 'terminate', key: o.key, car: c.name, label: labelOf(c) || code(t), profile_id: c.violet_id });
+        ev('stop', who(c) + ' 껐다 켜기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · ' + why, now);
+      }
+    }
     // 차례가 아닌데 켜져 있는 이 TRACK의 CAR는 끄고, 다 꺼진 뒤에 차례인 CAR를 켜요 (심장은 한 번에 하나)
     let other = false;
     for (const n of t.cars.filter(Boolean)) {
@@ -847,18 +860,26 @@ function workerTick(b, now = Date.now()) {
 }
 // 자기 설정 프로필 (형 2026-12-18 "서버가 프로필을 만들고 부여하세요"): 같은 프로필을 쓰는 게임은 설정이 같이 바뀌어서, 봇마다 디유 경로가 다르려면 프로필이 따로여야 해요.
 // TRACK마다 하나 ("육성 1-1", 게임은 TRACK에 한 번에 하나). 없으면 육성 프로필로 켜진 그 TRACK 봇의 워커에게 지금 설정을 그 이름으로 복사하게 하고(mk → core.profiles.save_as),
-// 타워 목록에 보이면 그 TRACK CAR에 붙여서(타워 update, 꺼져 있을 때) 다음에 켤 때부터 써요. 대상 TRACK은 settings.hunt.own (기본 1-1만, "*" = 전부)
+// 타워 목록에 보이면 그 TRACK CAR에 붙여요(타워 update, 꺼져 있을 때). 사냥터 대상이면 타워가 껐다 켜서 바로 붙여요(ownSwap). 대상 TRACK은 settings.hunt.own (기본 1-1만, "*" = 전부)
 const OWN_RETRY_MS = 5 * 60 * 1000, OWN_TRIES = 3, ownAsk = new Map();
 const ownList = () => (settings.hunt && Array.isArray(settings.hunt.own) ? settings.hunt.own : ['1-1']);
 const ownOn = (t) => ownList().includes('*') || ownList().includes(code(t));
 const ownName = (t) => '육성 ' + code(t);
+const HUNT_V = '0.6.1';   // 사냥터를 하는 워커 (Evasion · 디유 파티를 스스로 끄는 것부터)
+const huntPilot = (c) => { const p = arr((settings.hunt || {}).cars), s = seatOf(c.name); return !p.length || p.includes(c.name) || p.includes(labelOf(c)) || !!(s && p.includes(code(s.track))); };
+// 껐다 켜야 하는 이유 | null: 사냥터가 켜져 있고 그 TRACK · 시범 대상이고 게임 안에 있을 때만
+function ownSwap(c, t, setName, now) {
+  if (!(settings.hunt && settings.hunt.on) || !ownOn(t) || !huntPilot(c) || c.stage !== 'field' || now - ms(c.seen_at) > 2 * 60 * 1000 || ms(c.seen_at) < ms(c.run_since)) return null;   // 이번에 켜진 뒤의 보고로만
+  if (!towerAtLeast(c.worker_v, HUNT_V)) return '새 워커(' + HUNT_V + ')로';
+  return setName === ownName(t) && c.pf && c.pf !== setName ? '설정 프로필 "' + setName + '" 붙이기' : null;
+}
 const ownMade = (name) => !!violetSnap && violetSnap.settings.some((x) => x.name === name);
 function ownMake(c, b, now) {
   const s = seatOf(c.name), grow = settings.profiles.grow;
-  if (!s || !ownOn(s.track) || b.stage !== 'field' || !towerAtLeast(b.v, '0.6.0')) return null;
+  if (!s || !ownOn(s.track) || b.stage !== 'field' || !towerAtLeast(b.v, HUNT_V)) return null;
   if (!violetSnap || now - ms(violetSnap.at) > 2 * 60 * 1000 || !ownMade(grow)) return null;   // 목록이 오래됐거나 비었으면 안 만들어요 (같은 이름이 둘 생기지 않게)
   const name = ownName(s.track), q = ownAsk.get(name);
-  if (ownMade(name)) { if (q) { ownAsk.delete(name); ev('make', '설정 프로필 "' + name + '" 만들어짐 → ' + code(s.track) + '을 다음에 켤 때부터 써요', now); } return null; }
+  if (ownMade(name)) { if (q) { ownAsk.delete(name); ev('make', '설정 프로필 "' + name + '" 만들어짐 → 타워가 ' + code(s.track) + '에 붙여요', now); } return null; }
   if (b.pf !== grow || (q && now - q.at < OWN_RETRY_MS)) return null;
   if (q && q.n >= OWN_TRIES) { if (!q.gave) { q.gave = true; ev('attn', '설정 프로필 "' + name + '"을 ' + OWN_TRIES + '번 만들어도 안 생겨요 → 행동 기록의 mk를 봐 주세요', now); } return null; }
   ownAsk.set(name, { at: now, n: (q ? q.n : 0) + 1 });
@@ -884,10 +905,9 @@ function huntAnswer(c, b, now) {
     else if (now - c.rt_bad > 2 * HUNT_UNIT && now - huntDirty > 24 * 3600 * 1000) { huntDirty = now; ev('attn', '설정 프로필 "' + (c.pf || '?') + '"에 사냥터 경로(' + c.rt + ')가 저장돼 있어요 → 디유 경로 칸을 원래대로 고쳐 저장해 주세요 (' + who(c) + ')', now); }
   } else delete c.rt_bad;
   const H = settings.hunt || {};
-  const back = (why, say = null) => { if (c.hunt || c.hunt_why !== say) { delete c.hunt; c.hunt_why = say; saveSoon(); } return c.rt != null && towerAtLeast(b.v, '0.6.0') ? { back: true, why } : null; };
-  const pilot = arr(H.cars);
-  if (!H.on || c.job == null || (pilot.length && !pilot.includes(c.name) && !pilot.includes(labelOf(c)))) return back('사냥터 꺼짐');
-  if (!towerAtLeast(b.v, '0.6.0')) return back('', '워커 0.6.0이 필요해요 (지금 ' + (b.v || '?') + ')');
+  const back = (why, say = null) => { if (c.hunt || c.hunt_why !== say) { delete c.hunt; c.hunt_why = say; saveSoon(); } return c.rt != null && towerAtLeast(b.v, HUNT_V) ? { back: true, why } : null; };
+  if (!H.on || c.job == null || !huntPilot(c)) return back('사냥터 꺼짐');
+  if (!towerAtLeast(b.v, HUNT_V)) return back('', '워커 ' + HUNT_V + '이 필요해요 (지금 ' + (b.v || '?') + ')');
   const s = seatOf(c.name), own = s && ownOn(s.track) ? ownName(s.track) : null;   // 같이 쓰는 프로필이면 다른 봇 경로까지 바뀌니까 안 보내요
   if (!own || c.pf !== own) return back('자기 프로필 아님', own ? '자기 프로필 "' + own + '"로 켜지면 시작해요 (지금 ' + (c.pf || '?') + ')' : '자기 프로필을 쓰는 TRACK이 아니에요');
   const bots = db.cars.filter((x) => x !== c && now - ms(x.seen_at) < HUNT_FRESH_MS && ((x.stage === 'field' && x.map != null) || x.hunt));
@@ -1076,7 +1096,7 @@ const ACTIONS = {
   // 체크 켜기 (형이 누른 CAR): 다음 타워 연락 때 체크 설정 프로필로 한 번 켜요
   'cars/checkrun': (b) => { const at = iso(Date.now()); names(b.names).forEach((n) => { need('cars', n, 'CAR').check_req = at; }); save('cars'); return { ok: true }; },
   // 다시: 프로필 만들기 · 켜기가 안 됐을 때 형이 눌러서 한 번 더 (한 번만 규칙은 그대로, 사람이 다시 허락하는 것)
-  // 사냥터 (형 2026-12-17 · 12-18): 켜기/끄기, 시범 CAR(이름 또는 자리 코드, 비우면 전부), 채널 수, 자기 설정 프로필을 쓸 TRACK("1-1, 1-2", "*" = 전부)
+  // 사냥터 (형 2026-12-17 · 12-18): 켜기/끄기, 시범(CAR 이름 · 자리 코드 · TRACK, 비우면 전부), 채널 수, 자기 설정 프로필을 쓸 TRACK("1-1, 1-2", "*" = 전부)
   'hunt/set': (b) => {
     const { on, cars, chs, own } = settings.hunt || {}, H = { on, cars, chs, own };
     if (b.on != null) H.on = !!b.on;

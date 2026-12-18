@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Worker",
-    version = "0.6.0",
+    version = "0.6.1",
     author = "VCW",
-    description = "VCW 워커 (VCW 육성 · 육성 1-1 같은 자기 프로필에 디유와 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구와 행동 기록을 VCW에 보내고, 서버가 멈추라고 하면 게임을 꺼요. 전직 뒤 사냥터 레벨에는 서버 답대로 디유 경로 칸 바꾸기 · CC · 우리 봇끼리 파티를 해요 (걷기 · 사냥은 디유). 설정 프로필은 안 바꾸고, 서버가 만들라고 하면 지금 설정을 새 프로필로 복사해요. 디유의 채널 옮기기 두 개를 강제로 꺼요(채널은 서버가 나눠 줌). 로그인 · 생성 · 파란 창 누르기는 안 해요.",
+    description = "VCW 워커 (VCW 육성 · 육성 1-1 같은 자기 프로필에 디유와 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구와 행동 기록을 VCW에 보내고, 서버가 멈추라고 하면 게임을 꺼요. 전직 뒤 사냥터 레벨에는 서버 답대로 디유 경로 칸 바꾸기 · CC · 우리 봇끼리 파티를 해요 (걷기 · 사냥은 디유). 설정 프로필은 안 바꾸고, 서버가 만들라고 하면 지금 설정을 새 프로필로 복사해요. 디유의 채널 옮기기 두 개 · 디유 파티 · Violet Evasion을 강제로 꺼요(채널 · 파티는 서버가 나눠 줌). 로그인 · 생성 · 파란 창 누르기는 안 해요.",
     load = true,
 }
 local VERSION = plugin.version   -- 불러올 때 붙잡아 둠 (2026-12-17: 게임이 닫힐 때 보고에 다른 버전 값이 실려 온 적이 있어서)
@@ -36,6 +36,8 @@ local LOG_MAX  = 120           -- 행동 기록: 못 보낸 줄은 이만큼까�
 -- 형 (2026-12-18) 0.4.1: "워커를 켜면 디유의 저걸 강제로 끄게": 디유(classic_farm)의 채널 옮기기 두 개를 10초마다 보고 켜져 있으면 꺼요
 --   (채널은 서버가 나눠 줘요). 경로는 형이 준 프로필 JSON(settings.lua.classic_farm.*) 그대로 core.set_setting. 이 두 값(과 0.5.0의 경로 칸)만 보고,
 --   서버에는 껐다는 기록만 보내요 (디유의 다른 설정은 읽지도 보내지도 않아요). 프로필에 저장은 안 해서 켤 때마다 다시 꺼요.
+-- 형 (2026-12-18) 0.6.1 "육성에서 그걸 끄는 것도 너가 해야지": 디유 파티(own_party)와 Violet Evasion(autos.evasion.type = 1 Disable)도 같은 방법으로 꺼요.
+--   Evasion의 GM 칸(evade_gm)은 형이 말한 적이 없어서 안 건드려요.
 
 local json = {}
 do
@@ -127,9 +129,12 @@ local CC_WAIT_MS = 15000       -- 사냥터: 받아들여진 CC가 닿기를 기
 local ROUTE    = "lua.classic_farm.farm_custom_route"   -- 0.5.0: 디유 경로 칸
 local ROUTE_MS = 10000         -- 0.5.0: 경로 칸이 그대로인지 보는 간격
 local KEEP_OLD, KEEP_OUR = "vcw_worker.route_old", "vcw_worker.route_our"   -- 0.6.0: 디유 원래 경로 · 우리가 넣은 경로 (프로필 저장소)
-local DIEU_OFF = { "lua.classic_farm.channel_hop_crowded", "lua.classic_farm.channel_spread_own" }   -- 0.4.1: 강제로 끌 디유 설정
-local DIEU_MS  = 10000         -- 0.4.1: 디유 채널 옮기기가 다시 켜졌는지 보는 간격
-local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0, act_at = 0, cc_at = 0, inv_at = 0, dieu_at = 0, rt_at = 0, rt_to = nil, made = {} }
+local FORCE    = {             -- 형이 강제로 맞추라고 한 설정 (0.4.1 채널 옮기기 · 0.6.1 디유 파티 · Evasion). 이것만 보고 이것만 바꿔요
+    { "lua.classic_farm.channel_hop_crowded", false }, { "lua.classic_farm.channel_spread_own", false },
+    { "lua.classic_farm.own_party", false }, { "autos.evasion.type", 1 },   -- 1 = Disable
+}
+local FORCE_MS = 10000         -- 다시 켜졌는지 보는 간격
+local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0, act_at = 0, cc_at = 0, inv_at = 0, force_at = 0, rt_at = 0, rt_to = nil, made = {} }
 local function now() return core.get_system_time().epoch end
 local function log(m) core.log("[VCW 워커] " .. m) end
 local function warn_once(k, m) if not st.warned[k] then st.warned[k] = true; core.log_warning("[VCW 워커] " .. m) end end
@@ -323,24 +328,26 @@ function on_party_invite(inviter)
     return nil
 end
 
--- 0.4.1: 디유 채널 옮기기 강제로 끄기 (디유가 꺼져 있으면 값이 없어서 그냥 지나가요)
-local function dieu_off(t)
-    if t < st.dieu_at then return end
-    st.dieu_at = t + DIEU_MS
-    for _, path in ipairs(DIEU_OFF) do
+-- 강제로 맞출 설정 (디유가 꺼져 있으면 디유 값은 없어서 그냥 지나가요)
+local function force(t)
+    if t < st.force_at then return end
+    st.force_at = t + FORCE_MS
+    for _, f in ipairs(FORCE) do
+        local path, want = f[1], f[2]
         local got, v = pcall(core.get_setting, path)
-        if got and v == true then
-            local key = string.match(path, "[^.]+$")
-            local ran, ok = pcall(core.set_setting, path, false)
-            rec("dieu", { s = key, ok = ran and ok == true })
-            if ran and ok then log("디유 " .. key .. " 끔 (채널은 서버가 나눠 줘요)") else warn_once("dieu" .. key, "디유 " .. key .. "를 못 껐어요") end
+        if got and type(v) == type(want) and v ~= want then
+            local key = path == "autos.evasion.type" and "evasion" or string.match(path, "[^.]+$")
+            local ran, ok = pcall(core.set_setting, path, want)
+            ok = ran and ok == true
+            rec("dieu", { s = key, ok = ok })
+            if ok then log(key .. " 끔") else warn_once("force" .. key, key .. "를 못 껐어요") end
         end
     end
 end
 
 function on_tick(stage)
     local t = now()
-    dieu_off(t)
+    force(t)
     look(stage, t)
     if stage == core.stage.FIELD then hunt(t) end
     st.stage = stage

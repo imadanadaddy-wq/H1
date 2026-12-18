@@ -49,9 +49,9 @@ core.profiles = { list = function() local out = {}; for i, n in ipairs(__pfs) do
   switch = function(n) for i, x in ipairs(__pfs) do if x == n then G_pf = { id = i, name = n }; G_switch[#G_switch + 1] = n; return true end end; return false end }
 core.change_channel = function(ch) G_cc[#G_cc + 1] = ch; if G_cc_block then return false end; G_ch = ch; return true end
 -- 설정 (형 15-7 JSON: settings.lua.classic_farm.*): 디유가 켜져 있을 때만 값이 있어요 (G_dieu_off = 꺼짐). G_set_log = set_setting 부른 경로
-G_set = { ["lua.classic_farm.channel_hop_crowded"] = true, ["lua.classic_farm.channel_spread_own"] = true, ["lua.classic_farm.party_spread"] = true, ["lua.classic_farm.farm_custom_route"] = "1-9: 10000, 20000" }; G_set_log = {}
-core.get_setting = function(p) if G_dieu_off then return nil end; return G_set[p] end
-core.set_setting = function(p, v) G_set_log[#G_set_log + 1] = p; if G_dieu_off or G_set[p] == nil then return false end; assert(type(G_set[p]) == type(v), "type mismatch"); G_set[p] = v; return true end
+G_set = { ["lua.classic_farm.channel_hop_crowded"] = true, ["lua.classic_farm.channel_spread_own"] = true, ["lua.classic_farm.party_spread"] = true, ["lua.classic_farm.own_party"] = true, ["autos.evasion.type"] = 0, ["autos.evasion.evade_gm"] = true, ["lua.classic_farm.farm_custom_route"] = "1-9: 10000, 20000" }; G_set_log = {}
+core.get_setting = function(p) if G_dieu_off and string.find(p, "classic_farm", 1, true) then return nil end; return G_set[p] end
+core.set_setting = function(p, v) G_set_log[#G_set_log + 1] = p; if G_set[p] == nil or (G_dieu_off and string.find(p, "classic_farm", 1, true)) then return false end; assert(type(G_set[p]) == type(v), "type mismatch"); G_set[p] = v; return true end
 core.settings = { storage = { get = function(k) return G_store[k] end, set = function(k, v) assert(type(k) == "string" and v ~= nil); G_store[k] = v; return true end, delete = function(k) G_store[k] = nil; return true end } }
 core.party = { is_in_party = function() return #G_party > 0 end, get_members = function() return G_party end,
   is_member = function(n) for _, m in ipairs(G_party) do if string.lower(m.name) == string.lower(n) then return true end end; return false end,
@@ -298,7 +298,7 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     ok(N.get(RT) === OLD, '앞 캐릭터가 남긴 경로도 원래대로');
     N.doLua('G_set["lua.classic_farm.farm_custom_route"] = "13-17: 10003051"'); await N.tick(2, 15000); await N.tick(2, 12000);
     ok(N.get(RT) === '13-17: 10003051', '형이 직접 넣은 경로는 안 건드려요');
-    ok(new Set(H.get('table.concat(G_set_log, ",")').split(',')).size === 3, '바꾼 디유 설정은 채널 두 개와 경로 칸 하나뿐');
+    ok(new Set(H.get('table.concat(G_set_log, ",")').split(',')).size === 5, '바꾼 설정은 채널 두 개 · 디유 파티 · Evasion · 경로 칸뿐');
     ok(!hlogs.some((l) => l.startsWith('E ')), '사냥터 워커 오류 없음: ' + (hlogs.filter((l) => l.startsWith('E ')).join(' | ') || '-'));
 
     console.log('--- 워커 파티 (서버 답을 손으로)');
@@ -330,17 +330,18 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     await P.tick(2, 15000); await P.tick(2, 12000);
     ok(P.get('#G_set_log') === 0, '디유가 꺼져 있으면 경로 칸을 안 써요');
 
-    console.log('--- 워커 디유 채널 옮기기 강제로 끄기 (0.4.1)');
+    console.log('--- 워커 디유 채널 옮기기 · 파티 · Evasion 강제로 끄기 (0.4.1 · 0.6.1)');
     const D = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), [], () => ({ body: JSON.stringify({ ok: true, cmd: 'run' }) }));
     D.doLua('G.current = { id = 1, name = "x" }; G_pf = { id = 1, name = "VCW 육성" }; G_set_log = {}; G_set["lua.classic_farm.channel_hop_crowded"] = true; G_set["lua.classic_farm.channel_spread_own"] = true');
     await D.tick(2, 1000);
     ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === false && D.get('G_set["lua.classic_farm.channel_spread_own"]') === false, '워커가 켜지면 디유 channel_hop_crowded · channel_spread_own을 꺼요');
-    ok(D.get('G_set["lua.classic_farm.party_spread"]') === true && D.get('#G_set_log') === 2, '다른 디유 설정은 안 건드려요 (두 개만)');
+    ok(D.get('G_set["lua.classic_farm.party_spread"]') === true && D.get('G_set["autos.evasion.evade_gm"]') === true && D.get('#G_set_log') === 4, '다른 설정(디유 party_spread, Evasion의 GM 칸)은 안 건드려요');
+    ok(D.get('G_set["lua.classic_farm.own_party"]') === false && D.get('G_set["autos.evasion.type"]') === 1, '디유 파티를 끄고 Evasion을 Disable(1)로');
     D.doLua('G_set["lua.classic_farm.channel_hop_crowded"] = true');   // 디유가 다시 켬
     await D.tick(2, 3000);
     ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === true, '10초 안에는 다시 안 봐요');
     await D.tick(2, 8000);
-    ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === false && D.get('#G_set_log') === 3, '다시 켜지면 10초 안에 또 꺼요');
+    ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === false && D.get('#G_set_log') === 5, '다시 켜지면 10초 안에 또 꺼요');
     D.doLua('G_dieu_off = true; G_set_log = {}');   // 디유가 꺼져서 값이 없음
     await D.tick(2, 11000);
     ok(D.get('#G_set_log') === 0, '디유가 꺼져 있으면 아무것도 안 해요');
