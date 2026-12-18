@@ -1111,9 +1111,9 @@ function botPlace(v, c) {
   const maps = (v.raw.hunt || { maps: [] }).maps, m = c.hunt && maps.find((x) => x.key === c.hunt.key), here = maps.find((x) => x.id === c.map);
   if (c.attention) { const w = c.attention.why || '', t = /(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d) UTC/.exec(w); return [t ? '정지됨, ' + when(Date.UTC(t[3], t[1] - 1, t[2], t[4], t[5])) + '에 풀림' : /^켜기/.test(w) ? '안 켜짐 (' + w.split(' (')[0] + ')' : '확인 필요', 'bad', w]; }
   if (!botFresh(c, v.now)) return [c.launch && c.launch.last_at && v.now - new Date(c.launch.last_at).getTime() < 300000 ? '켜는 중' : '연락 없음', 'bad'];
-  if (c.stage !== 'field') return ['로그인 중', 'muted'];
   const lost = c.lost_at ? Math.round((v.now - new Date(c.lost_at).getTime()) / 60000) : 0;
-  if (lost >= 10) return ['멈춤 ' + (lost >= 60 ? Math.floor(lost / 60) + '시간 ' : '') + lost % 60 + '분째', 'bad', '게임은 켜져 있는데 캐릭터 정보가 안 와요. 게임 화면을 봐 주세요'];
+  if (lost) return ['멈춤 ' + (lost >= 60 ? Math.floor(lost / 60) + '시간 ' : '') + lost % 60 + '분째', 'bad', '게임은 켜져 있는데 응답이 없어요. 그 PC에서 게임 화면을 봐 주세요 (창을 닫으면 1분 30초 뒤 다시 켜요)'];
+  if (c.stage !== 'field') return ['로그인 중', 'muted'];
   const now = here ? here.name : c.map_name || '맵 ' + c.map;
   if (c.level < 10) return ['암허스트', 'muted', '10레벨 전이라 디유가 키우는 중, 지금 ' + now];
   if (m) return m.id === c.map ? [m.name, 'good', '사냥 중'] : ['→ ' + m.name, 'warn', '가는 중, 지금 ' + now];

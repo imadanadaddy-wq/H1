@@ -89,7 +89,7 @@ const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length 
 function suggest(st, x, now = Date.now()) {
   const out = [], on = x.maps.filter((m) => !m.off), { rows, best } = perf(st.sum(7, now), x.maps.map((m) => m.id)), nm = (id) => (x.data.maps[id] || {}).n || '맵 ' + id;
   const like = (m) => on.filter((y) => Math.min(y.hi, m.hi) - Math.max(y.lo, m.lo) + 1 >= .7 * (Math.max(y.hi, m.hi) - Math.min(y.lo, m.lo) + 1));
-  if (x.stuck.length) out.push({ id: 'stuck|' + x.stuck.map((b) => b.lab).join(), kind: 'look', title: '멈춘 것 같은 봇 ' + x.stuck.length + '개', why: x.stuck.map((b) => b.lab + ' (' + b.lv + '레벨, ' + nm(b.map) + ', ' + hm(b.min) + '째 ' + (b.lost ? '캐릭터 정보가 안 옴' : '경험치가 안 오름') + ')').join(' · ') + '. 게임 화면을 한 번 봐 주세요', tab: 'map' });
+  if (x.stuck.length) out.push({ id: 'stuck|' + x.stuck.map((b) => b.lab).join(), kind: 'look', title: '멈춘 것 같은 봇 ' + x.stuck.length + '개', why: x.stuck.map((b) => b.lab + ' (' + b.lv + '레벨, ' + (b.map ? nm(b.map) : '로그인 화면') + ', ' + hm(b.min) + '째 ' + (b.lost ? '응답 없음' : '경험치가 안 오름') + ')').join(' · ') + '. 게임 화면을 한 번 봐 주세요', tab: 'map' });
   const lack = x.tracks.reduce((a, [, n]) => a + n, 0);
   if (lack) out.push({ id: 'lack|' + lack, kind: 'need', title: '캐릭터 ' + lack + '개가 모자라요', why: '15를 찍고 빠진 자리를 이어받을 새 캐릭터(NEW)가 없어요. 빈자리: ' + x.tracks.map(([c, n]) => c + '에 ' + n + '개').join(', ') + '. 그 시간에는 게임이 안 돌아요' + (x.free ? '. 쉬는 새 캐릭터 ' + x.free + '개가 있으니 RACER 자동을 켜면 채워져요' : '. Violet에 새 프로필이 있으면 RACER 탭에서 가져올 수 있어요'), tab: 'racer' });
   for (const m of on) {

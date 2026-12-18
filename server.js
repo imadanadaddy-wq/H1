@@ -138,12 +138,17 @@ function saveStats() { if (!stats.take()) return; try { fs.writeFileSync(STATS_F
 // 제안: 늘 지금 기록으로 다시 생각해요 (1분에 한 번). 아무것도 저절로 바꾸지 않고, 빼기 · 넣기는 형이 눌러요. 형이 "나중에"를 누른 것은 7일 동안 숨김
 const TIP_HIDE_MS = 7 * 864e5, STUCK_MIN = 15, LOST_MIN = 10;
 let dens = null, tipsAt = 0, tipsVal = null;
+// 굳은 게임 (2026-12-18 2-8-B: 10레벨 되자마자 3시간): Violet 목록에는 켜져 있는데 워커가 캐릭터 정보를 10분 넘게 안 보냄. 그때부터의 시각, 아니면 undefined
+function lostAt(c, now) {
+  if (!c.run_since || !(now - ms(c.seen_at) < 120000)) return undefined;
+  const t = Math.max(ms(c.run_since), c.work_at ? ms(c.work_at) : 0); return now - t >= LOST_MIN * 60000 ? iso(t) : undefined;
+}
 function tips(now = Date.now()) {
   if (tipsVal && now - tipsAt < 60000) return tipsVal;
   if (!dens) { try { dens = Stats.density(Hunt.DATA, JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'data', 'geo.json'), 'utf8'))); } catch { dens = {}; } }
-  // 멈춘 봇: 연락은 오는데 캐릭터 정보가 10분 넘게 안 오거나(게임이 굳음), 전직 뒤 경험치가 15분 넘게 안 오름
-  const on = db.cars.filter((c) => c.stage === 'field' && now - ms(c.seen_at) < 120000), lost = on.filter((c) => c.lost_at && now - ms(c.lost_at) >= LOST_MIN * 60000).map((c) => ({ lab: labelOf(c) || c.name, lv: c.level, map: c.map, min: Math.round((now - ms(c.lost_at)) / 60000), lost: true }));
-  const stuck = on.filter((c) => c.level >= 10 && c.job >= 100).map((c) => [c, stats.last.get(c.name)])
+  // 멈춘 봇: 게임은 켜져 있는데 응답이 없거나(lostAt), 전직 뒤 경험치가 15분 넘게 안 오름
+  const lost = db.cars.filter((c) => lostAt(c, now)).map((c) => ({ lab: labelOf(c) || c.name, lv: c.level, map: c.stage === 'field' ? c.map : null, min: Math.round((now - ms(lostAt(c, now))) / 60000), lost: true }));
+  const stuck = db.cars.filter((c) => c.stage === 'field' && now - ms(c.seen_at) < 120000 && c.level >= 10 && c.job >= 100).map((c) => [c, stats.last.get(c.name)])
     .filter(([, q]) => q && q.eg != null && now - q.at < 180000 && q.at - q.up >= STUCK_MIN * 60000).map(([c, q]) => ({ lab: labelOf(c) || c.name, lv: c.level, map: c.map, min: Math.round((now - q.up) / 60000) }));
   const x = { maps: Hunt.MAPS, data: Hunt.DATA, dens, stuck: [...lost, ...stuck], steps: Hunt.steps, tracks: db.tracks.map((t) => [code(t), t.cars.filter((n) => !n).length]).filter(([, n]) => n), free: db.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !seatOf(c.name)).length };
   const hid = settings.tips_hidden || {}, list = Stats.suggest(stats, x, now), rows = Stats.perf(stats.sum(7, now), Hunt.MAPS.map((m) => m.id)).rows, perf = {};
@@ -582,7 +587,6 @@ function seen(c, s, now) {
   if (num(s.meso) != null) c.meso = s.meso;
   if (s.char) c.char = str(s.char, 30);
   const lv = num(s.level);
-  if (lv != null || s.stage !== 'field') delete c.lost_at; else if (!c.lost_at) c.lost_at = iso(now);   // 필드인데 캐릭터가 안 보이기 시작한 때
   if (lv != null && lv > (c.level || 0)) return reachLevel(c.name, lv, now);
   saveSoon();
   return null;
@@ -894,6 +898,7 @@ function towerTick(b, now = Date.now()) {
 function workerTick(b, now = Date.now()) {
   const c = carByVid(b.profile_id);
   if (!c) return { ok: true, cmd: 'run', note: 'VCW에 없는 프로필이에요 (보고만 받아요)' };
+  if (b.stage !== 'field' || num(b.level) != null) c.work_at = iso(now);
   seen(c, b, now);
   if (b.v) c.worker_v = str(b.v, 12);
   if (b.box && b.stage !== 'field') loginBox(c, b.box, now);
@@ -1070,7 +1075,7 @@ function view() {
     hunt: { on: !!(settings.hunt && settings.hunt.on), cars: (settings.hunt && settings.hunt.cars) || [], chs: (settings.hunt && settings.hunt.chs) || 40, maps: Hunt.MAPS, pin: (settings.hunt && settings.hunt.pin) || {}, people: Hunt.people(huntObs, now, HUNT_UNIT), full: huntFull, crowd: Hunt.crowd(huntObs, now, HUNT_UNIT), perf: tips(now).perf,
       own: ownList(), ownp: db.tracks.filter((t) => ownOn(t)).map((t) => ({ name: ownName(t), made: ownMade(ownName(t)) })) },
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림
-    cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret, label: labelOf(c) })),           // 비밀값은 화면에 안 보내요
+    cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret, label: labelOf(c), lost_at: lostAt(c, now) })),           // 비밀값은 화면에 안 보내요
     components: db.components.map(({ c, d, ...p }) => ({ ...p, has_login: !!(c && d) })), // 프록시 아이디 · 비번도
     tracks: db.tracks.map((t) => ({ ...t, code: code(t) })),
     faults: db.faults.slice(0, 300),

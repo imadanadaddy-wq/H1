@@ -850,10 +850,6 @@ test('행동 기록 (워커 0.2.1): 날짜 파일에 쌓고, 회피 동작은 �
   await post('logs/set', { on: false }, L);
   const w2 = (await lua('worker', { profile_id: id, v: '0.2.1', stage: 'field', now: Date.now(), log: [{ k: 'map', m: 1, t: Date.now() }] })).body;
   assert.strictEqual(w2.rec, false);
-  // 필드라는데 캐릭터 정보가 없으면 그때부터 잼, 다시 오면 지움
-  const lost = async () => (await all(L)).cars.find((c) => c.name === l.car).lost_at; const at = await lost(); assert.ok(Math.abs(Date.parse(at) - Date.now()) < 60000);
-  await lua('worker', { profile_id: id, v: '0.2.1', stage: 'field' }); assert.strictEqual(await lost(), at, '처음 안 보인 때 그대로');
-  await lua('worker', { profile_id: id, v: '0.2.1', stage: 'field', level: 10 }); assert.strictEqual(await lost(), undefined);
   await wait(300);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'logs', day + '.jsonl'), 'utf8').trim().split('\n').length, 5);
 });
@@ -1097,6 +1093,20 @@ test('사냥터 서버: 서버가 TRACK마다 자기 설정 프로필을 만들�
   assert.ok(lab === '1-1-A');
 });
 
+test('굳은 게임 (2026-12-18 2-8-B): 타워 목록에는 켜져 있어도 워커가 캐릭터 정보를 10분 넘게 안 보내면 멈춤', async () => {
+  const first = await start({ OPEN_ACCESS: '1' }), { dir } = first; first.srv.kill();   // 빈 자료를 먼저 만들게 하고 그 위에
+  const ago = (min) => new Date(Date.now() - min * 60000).toISOString(), car = (n, x) => ({ name: 'P' + n, violet_id: n, secret: '', state: 'NEW', level: 10, stage: 'field', map: 10000000, seen_at: ago(0), run_since: ago(200), ...x });
+  fs.writeFileSync(path.join(dir, 'cars.json'), JSON.stringify([car(1, { work_at: ago(183) }), car(2, { work_at: ago(1) }), car(3, { run_since: ago(12), stage: 'login' }), car(4, { work_at: ago(183), seen_at: ago(30) }), car(5, { run_since: ago(5) }), car(6, { run_since: undefined, work_at: ago(99) })]));
+  const { base: L } = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' }, dir), lost = async () => Object.fromEntries((await all(L)).cars.filter((c) => c.lost_at).map((c) => [c.name, Math.round((Date.now() - Date.parse(c.lost_at)) / 60000)]));
+  assert.deepStrictEqual(await lost(), { P1: 183, P3: 12 }, '굳은 것 · 로그인에서 멈춘 것만 (꺼진 게임 · 방금 켠 게임은 아님)');
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
+  const lua = (p, body) => post('lua/' + p, body, L, 'luatok');
+  assert.strictEqual((await lua('tower', { pc: 1, v: '0.3.0', sessions: [{ profile_id: 1, in_game: true, level: 10, map: 10000000 }] })).status, 200);
+  assert.deepStrictEqual(await lost(), { P1: 183, P3: 12 }, '타워 목록의 레벨로는 안 풀림');
+  await lua('worker', { profile_id: 1, v: '0.6.6', stage: 'field' }); assert.ok('P1' in await lost(), '캐릭터가 안 보이는 연락도 멈춤');
+  await lua('worker', { profile_id: 1, v: '0.6.6', stage: 'field', level: 10 }); assert.deepStrictEqual(await lost(), { P3: 12 });
+});
+
 test('하루 통계 · 제안 (형 2026-12-18): 맵 효율은 그 맵에 이어 있던 시간만, 15레벨 기록은 레벨 업 기록으로, 제안은 형이 눌러야만', async () => {
   const Stats = require('../stats.js'), Hunt = require('../hunt.js'), M = 60000, T = Date.parse('2026-12-18T03:00:00Z'), D = '2026-12-18';
   // 봇 하나가 맵에서 n분: 1분마다 경험치 e
@@ -1128,7 +1138,7 @@ test('하루 통계 · 제안 (형 2026-12-18): 맵 효율은 그 맵에 이어 
   // 제안
   const dens = Stats.density(Hunt.DATA, JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'data', 'geo.json'), 'utf8')));
   const sug = Stats.suggest(st, { maps: Hunt.FIRST, data: Hunt.DATA, dens, steps: Hunt.steps, tracks: [['1-4', 1]], free: 0, stuck: [{ lab: '1-1-A', lv: 12, map: good, min: 22 }, { lab: '1-2-B', lv: 10, map: good, min: 183, lost: true }] }, T), by = (k) => sug.filter((x) => x.kind === k);
-  assert.ok(by('look').length === 1 && /1-1-A \(12레벨, Mushroom Garden, 22분째 경험치가 안 오름\) · 1-2-B \(10레벨, Mushroom Garden, 3시간 3분째 캐릭터 정보가 안 옴\)/.test(by('look')[0].why) && by('need')[0].title === '캐릭터 1개가 모자라요');
+  assert.ok(by('look').length === 1 && /1-1-A \(12레벨, Mushroom Garden, 22분째 경험치가 안 오름\) · 1-2-B \(10레벨, Mushroom Garden, 3시간 3분째 응답 없음\)/.test(by('look')[0].why) && by('need')[0].title === '캐릭터 1개가 모자라요');
   assert.ok(by('drop').some((x) => x.map === weak && x.real && /4,800.*Mushroom Garden: 9,600/.test(x.why)) && !by('drop').some((x) => x.map === good), JSON.stringify(by('drop')));
   assert.ok(by('crowd').some((x) => x.map === good)); assert.ok(by('add').every((x) => !Hunt.FIRST.some((m) => m.id === x.map)), '이미 쓰는 맵은 안 권해요');
   // 60일만 남겨요
