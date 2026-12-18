@@ -59,7 +59,14 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
   - `helper_watch.py`는 1분마다 `POST /api/helper/tick`을 보내요. 에이전트가 꺼져 있으면 켜요. 에이전트는 pid 파일이 있어서 둘이 뜨지 않아요.
   - 서포터(`claude -p`)를 깨우는 때: 30분 안에 3번 꺼짐, 켜져 있는데 5분째 연락 없음, 총괄의 「서포터 깨우기」(`POST /api/helpers/wake`). 30분에 한 번까지예요.
   - 서포터의 답은 `POST /api/helper/report`로 최근 일과 PC 카드에 올라가요. 토큰은 가려요.
-  - Violet 로그인 풀림은 형만 고칠 수 있어서 서포터를 깨우지 않아요.
+  - Violet 로그인 풀림은 에이전트가 Discord로 한 번 해 봐요 (`agent/README.md`). 서포터는 깨우지 않아요.
+- **저절로 새 버전** (형 2026-12-18 "너무 번거로운데요", 헬퍼 0.2.0부터):
+  - 배포된 `agent/vcw_agent.py` · `helper/helper_ctl.py`의 `VER`가 PC의 것보다 높으면, 헬퍼가 파일을 받아(`POST /api/helper/files`) 바꾸고 다시 켜요. **파일을 고치면 VER도 꼭 올려요.**
+  - 한 번에 한 PC만 해요. 켜기를 넘긴 동안에는 안 해요. 게임 · Violet 로그인 · 그 PC의 설정(`vcw_agent.json`, `helper.json`)은 그대로예요.
+  - 새 에이전트가 VCW에 연락하지 못하면 예전 파일(`backup/`)로 되돌리고 알려요. 그러면 다른 PC도 멈춰요. 다음 배포 때, 또는 PC 탭 「다시 업데이트」로 다시 해요.
+  - 새 헬퍼는 VCW의 답을 받은 뒤에만 예전 헬퍼의 자리를 넘겨받아요. 못 하면 예전 헬퍼가 되돌리고 계속 돌아요.
+  - PC 탭 「에이전트 다시 켜기」: 1분 안에 헬퍼가 껐다 켜요.
+  - 헬퍼가 0.2.0보다 예전인 PC는 「업데이트 받기」(`GET /api/update?pc=N`, `.cmd` 하나)를 한 번 더블클릭해요. 다른 PC 번호의 파일이면 아무것도 안 바꿔요.
   - 서포터 규칙은 `helper/CLAUDE.md`, 허락된 명령은 `helper/claude-settings.json`(키트 안에서는 `.claude/settings.json`)이에요. 허락된 명령: `helper_ctl.py` status · log · restart, tasklist. 파일 고치기는 막혀 있어요.
   - 시험: `python helper/test_helper.py`
 
@@ -142,7 +149,9 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `GET /api/kit?pc=N` : 새 PC 설치 키트 zip. 에이전트 받기처럼 토큰을 묻지 않아요
 - `POST /api/helper/tick` : 헬퍼 연락 (루아 토큰 필요). 보내는 것: `{pc, v, alive, starts_30m, claude}`(`peek: true`면 보기만). 받는 것: `{agent:{v, ago_s, login, online, ready, lost, note}, wake?}`
 - `POST /api/helper/report` : 서포터 보고 `{pc, why, text}` (루아 토큰 필요)
-- `POST /api/helpers/wake` : 서포터 깨우기 `{pc, why}` (화면에서)
+- `POST /api/helper/files` : 그 PC에 넣을 새 파일 `{pc}` → `{agent:{이름: base64}, helper:{…}}` · `POST /api/helper/done` : 다시 켜기 · 업데이트 결과 `{pc, what, ok, text}` (루아 토큰 필요)
+- `GET /api/update?pc=N` : 업데이트 파일 `.cmd` 하나 (토큰 없음, 안에서 키트를 받아요)
+- `POST /api/helpers/wake` : 서포터 깨우기 `{pc, why}` · `helpers/restart` `{pc}` : 에이전트 다시 켜기 · `helpers/update` `{pc}` : 안 된 업데이트 다시 (화면에서)
 - `POST /api/hunt/set` `{on?, cars?:"1-1-B, c3", chs?, own?:"1-1, 1-2" | "*"}` : 사냥터 · `POST /api/hunt/map` `{map:{id, key, lo, hi, max, cc, wait?, next?, memo?, off?}, old?}` : 사냥터 넣기 · 고치기, `{old}`만이면 빼기 · `POST /api/hunt/pin` `{car:"1-7", key:"15-4" | ""}` : 그 TRACK 봇은 이 맵으로 (비우면 서버가 고름) · `POST /api/worker/nostop` `{on}` : 끄기 멈춤 (워커 · 타워가 게임을 안 끔, 프로필 작업용)
 
 ## 환경 변수

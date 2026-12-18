@@ -4,6 +4,8 @@ types the name into the search box, and presses Launch only on the row that IS t
 says nocard / many / nolaunch when there is no single target, never presses a stopped account (12-18: 2-3-B, English and Korean words, an end
 time in the past does not count), reads the stopped ones from the whole list, and reports each result with its key. Then the Firefox window is
 closed (12-18: someone closed it and the agent went on without one): it opens it again and the next Launch works.
+Last, the login is gone and the page offers Discord (0.1.7): one try, approved in the (stand-in) Discord app, and it is logged in; when the
+approval does not come, or the last try was a moment ago, it stops, says why, and does not press again.
 The fake search matches by "contains" like the real one, so typing 1-1-A leaves 1-1-A, 11-1-A and 21-1-A.
 Run: python agent/test_agent.py"""
 import json
@@ -17,9 +19,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vcw_agent as A  # noqa: E402
 
+w = A.w
+
 LOGIN = """<body><h1>Sign in</h1><button>Log in</button><script>
 // 형 logs in after a moment: the site then goes to the computer list by itself
 setTimeout(() => { location.href = '/home'; }, 1500);
+</script></body>"""
+LOGIN_D = """<body><h1>Sign in</h1><input type=text><input type=password><button onclick="fetch('/connect').then(() => { location.href = '/oauth2/authorize?x=1'; })">Connect with Discord</button></body>"""
+OAUTH = """<body><h1>Discord App Launched</h1>keep this tab open<button onclick="fetch('/bad')">Continue to Discord</button><script>
+setInterval(() => fetch('/approved').then((r) => r.text()).then((t) => { if (t === 'yes') location.href = '/home'; }), 200);
 </script></body>"""
 # the site's 12-17 15:40 layout: "Sessions 1/207" in the header, a running character's card with its own Open (12-17 16:35 it was
 # read as a computer), computer cards whose Open is a button without a link (the page address is learned after opening it)
@@ -54,7 +62,8 @@ document.getElementById('list').onclick = listView;
 cardsView();
 </script></body>"""
 
-state = {"logged": False, "pressed": [], "ticks": [], "results": [], "given": False, "opened": [], "closed": False, "again": False}
+state = {"logged": False, "pressed": [], "ticks": [], "results": [], "given": False, "opened": [], "closed": False, "again": False,
+         "offer": False, "approved": False, "discord": []}
 OPS = [("k1", "1-1-A"), ("k2", "1-1-Z"), ("k3", "1-1-E"), ("k4", "1-2-A"), ("k5", "11-1-A"), ("k6", ""), ("k7", "1-3-E"),
        ("s1", "1-4-A"), ("s2", "1-4-B"), ("s3", "1-4-C"), ("s4", "1-4-D")]
 # 12-17 12:48: VCW renamed a profile to 1-3-E just before handing out its Launch; the page the agent had open was older.
@@ -74,6 +83,12 @@ class H(BaseHTTPRequestHandler):
         from urllib.parse import unquote
         if self.path.startswith("/pressed"):
             state["pressed"].append(unquote(self.path.split("n=")[1])); return self.page("ok")
+        if self.path.startswith(("/connect", "/bad")):
+            state["discord"].append(self.path); return self.page("ok")
+        if self.path.startswith("/oauth2/"):
+            return self.page(OAUTH)
+        if self.path.startswith("/approved"):
+            return self.page("yes" if state["approved"] else "no")
         if self.path.startswith("/home"):
             state["logged"] = True
         if self.path.startswith("/c?computer=146"):
@@ -81,7 +96,7 @@ class H(BaseHTTPRequestHandler):
             return self.page(COMPUTER_T % json.dumps(ROWS + ([RENAMED] if state["given"] else [])) if state["logged"] else LOGIN)
         if self.path.startswith("/c?computer="):
             state["opened"].append(self.path); return self.page("<body>Computers / 2</body>")
-        return self.page(HOME if state["logged"] else LOGIN)
+        return self.page(HOME if state["logged"] else LOGIN_D if state["offer"] else LOGIN)
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])).decode("utf-8"))
@@ -124,8 +139,42 @@ A.open_browser = opened
 with tempfile.TemporaryDirectory() as prof:
     s = {"server": base, "url": base + "/", "pc": 1, "computer": "1", "token": "tok", "headless": True, "profile_dir": prof}
     A.main(s, stop=stop)
+
+# the login is gone and the page offers Discord
+first, opened_n = len(state["ticks"]), len(windows)
+w.DISCORD = "/oauth2/"
+
+
+class App:                                                 # stands in for discord_approve.ps1 and the Discord app
+    def __init__(self, ok):
+        self.stdout, state["approved"] = self, ok
+
+    def read(self):
+        return "APPROVED\n" if state["approved"] else "NO_WINDOW\n"
+
+    def poll(self):
+        return 0
+
+
+def login_run(prof, ok, secs):
+    state.update(logged=False, offer=True, approved=False, discord=[])
+    A.approver, w.DISCORD_WAIT_S, n, t = (lambda: App(ok)), 6, len(state["ticks"]), time.time() + secs
+    A.main({"server": base, "url": base + "/", "pc": 1, "computer": "1", "token": "tok", "headless": True, "profile_dir": prof},
+           stop=lambda: time.time() > t or any(x["login"] and x["online"] for x in state["ticks"][n:]))
+    return state["ticks"][n:]
+
+
+with tempfile.TemporaryDirectory() as prof:
+    ok_run, pressed_ok = login_run(prof, True, 40), list(state["discord"])
+    again, pressed_again = login_run(prof, True, 8), list(state["discord"])     # the same Firefox a moment later: no second try
+with tempfile.TemporaryDirectory() as prof:
+    no_run, pressed_no = login_run(prof, False, 14), list(state["discord"])
 _sleep(0.5)
 srv.shutdown()
+assert pressed_ok == ["/connect"] and ok_run[-1]["login"] and ok_run[-1]["online"], (pressed_ok, ok_run[-1])    # once, never "Continue to Discord"
+assert pressed_again == [] and not again[-1]["login"] and again[-1]["note"].startswith("login: "), (pressed_again, again[-1])
+assert pressed_no == ["/connect"] and no_run[-1]["note"] == "login: Discord 앱에 승인 창이 안 뜸" and not no_run[-1]["login"], (pressed_no, no_run[-1])
+state["ticks"] = state["ticks"][:first]
 
 assert state["ticks"][0]["login"] is False, state["ticks"][0]                 # reported "no login" while 형 had not logged in yet
 assert any(t["login"] and t["online"] and t["computer"] == "1" for t in state["ticks"])
@@ -148,7 +197,7 @@ assert len(scans) < len(state["ticks"]), "sent once per read, not every tick"
 assert any("Launch pressed: '1-1-A'" in line for t in state["ticks"] for line in t["log"])
 assert state["opened"] and set(state["opened"]) == {146}, state["opened"]           # only computer 1's page, never 2's
 assert not any("no computer named" in line or "login is gone" in line for t in state["ticks"] for line in t["log"])
-assert r["k8"]["ok"] is True and len(windows) == 2, (r, len(windows))          # window closed: opened again once, and it can launch
+assert r["k8"]["ok"] is True and opened_n == 2, (r, opened_n)          # window closed: opened again once, and it can launch
 lines = [line for t in state["ticks"] for line in t["log"]]
 assert any("window was closed" in x for x in lines) and any("open again" in x for x in lines), lines
 assert any(t["note"] == "firefox" and not t["login"] for t in state["ticks"])   # VCW hears it at once and hands out nothing meanwhile
@@ -156,4 +205,4 @@ assert len({t["id"] for t in state["ticks"]}) == 1 and state["ticks"][0]["id"]  
 assert sum("another agent also runs as PC 1" in x for x in lines) == 1, lines    # said once, not every 2 s
 print("OK: login wait, computer 1, List view search typed key by key, Launch only on the exact single row "
       "(1-1-A not 11-1-A/21-1-A), nocard / nolaunch / many / noname / stopped reported, "
-      "closed Firefox window opened again")
+      "closed Firefox window opened again, one Discord login per lost login")

@@ -133,19 +133,16 @@ if (Test-Path $py) {
   if ($LASTEXITCODE -eq 0) { Result 'Firefox (에이전트용)' 'OK' '' } else { Result 'Firefox (에이전트용)' 'FAILED' "종료 코드 $LASTEXITCODE" }
 }
 
-# 4) 에이전트 · 헬퍼: VCW 폴더로 복사 (firefox-profile · 기록은 그대로). 예전 V1 에이전트의 Violet 로그인이 있으면 가져와요
-foreach ($d in 'agent', 'helper') {
-  $src = Join-Path $Kit $d; $dst = Join-Path $Root $d
-  New-Item -ItemType Directory -Force -Path $dst | Out-Null
-  Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force
-}
+# 4) 에이전트 · 헬퍼: 파일은 이 스크립트 뒤에 INSTALL.cmd가 넣고 켜요 (helper_ctl.py install: 돌던 것은 끄고, firefox-profile · 기록은 그대로).
+#    여기서는 예전 V1 에이전트의 Violet 로그인이 있으면 가져와요
+foreach ($d in 'agent', 'helper') { New-Item -ItemType Directory -Force -Path (Join-Path $Root $d) | Out-Null }
 $prof = Join-Path $Root 'agent\firefox-profile'
 if (-not (Test-Path $prof)) {
   $old = Get-ChildItem -Path (Join-Path $env:USERPROFILE 'Downloads'), (Join-Path $env:USERPROFILE 'Desktop'), (Join-Path $env:USERPROFILE 'Documents') -Directory -Recurse -Depth 4 -Filter 'firefox-profile' -ErrorAction SilentlyContinue |
     Where-Object { Test-Path (Join-Path $_.Parent.FullName 'violet_read.py') } | Select-Object -First 1
   if ($old) { Copy-Item -LiteralPath $old.FullName -Destination $prof -Recurse -Force; Remove-Item -LiteralPath (Join-Path $prof 'parent.lock') -Force -ErrorAction SilentlyContinue; Result 'Violet 로그인 (예전 에이전트)' 'OK' ("가져옴: " + $old.FullName) }
 }
-Result '에이전트 · 헬퍼' 'OK' "$Root\agent, $Root\helper"
+Result '에이전트 · 헬퍼' 'OK' "이 창이 닫히면 넣고 켜요 ($Root\agent, $Root\helper)"
 
 # 5) Claude Code (헬퍼의 서포터, 문제가 있을 때만 깨어남)
 $claude = Join-Path $env:USERPROFILE '.local\bin\claude.exe'

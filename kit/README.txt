@@ -27,13 +27,15 @@ INSTALL.cmd를 두 번 누르세요. 관리자 권한을 한 번 물어요.
 2. 설치 뒤 직접 할 일
 1) Nexon 런처에 로그인하고, 메이플스토리 클래식 월드를 설치해요.
 2) 바탕화면 'Violet'을 켜고 로그인해요. 이 컴퓨터 이름은 __PC__ 로 해요.
-3) 에이전트 Firefox 창이 뜨면 game.violet.cx 에 한 번 로그인해요.
-   로그인은 저장돼요. 에이전트는 비밀번호를 다루지 않아요.
+3) Discord 앱에 로그인해요. 에이전트가 Violet 웹에 Discord로 로그인해요.
+   안 되면 열린 에이전트 Firefox 창에서 game.violet.cx 에 한 번 로그인해요. 로그인은 저장돼요.
+   에이전트는 비밀번호를 다루지 않아요.
 4) 명령 창(cmd)에서 claude 를 한 번 실행해서 로그인해요.
    서포터용이에요. 안 해도 에이전트는 돌아요.
 5) VCW → PC 탭의 PC __PC__ 에서 에이전트와 헬퍼가 초록인지 확인해요.
 
 3. 문제가 있을 때
 - 기록: 이 폴더의 setup-log.txt, %USERPROFILE%\VCW\agent\agent.log, %USERPROFILE%\VCW\helper\helper.log
-- 에이전트만 다시 켜기: %USERPROFILE%\VCW\helper 폴더에서 python helper_ctl.py restart
+- 에이전트 다시 켜기: VCW → PC 탭의 「에이전트 다시 켜기」 (1분 안에 켜져요)
+- 새 버전은 저절로 들어가요. 안 되면 예전 것으로 되돌리고 PC 탭에 까닭이 보여요.
 - 에이전트 파일에는 VCW 토큰이 들어 있어요. 이 키트를 다른 사람에게 주지 마세요.

@@ -5,15 +5,17 @@ and on 12-17 09:36 Violet lost that link ("no_computer") while nobody had touche
 the computer you pick, so this agent does the launching. The tower keeps the account-wide jobs (list, create, edit, close).
 
 Stopped accounts (0.1.6): the list says which accounts are stopped and until when; it tells VCW (every minute and before each Launch).
-What it clicks: the computer's Open link and the Launch button of the profile card VCW names. Nothing else, and it never types.
-Login: YOU log in to Violet once in the Firefox window it opens; the login stays in ./firefox-profile. No passwords here.
+What it clicks: the computer's Open link and the Launch button of the profile card VCW names.
+Login: kept in ./firefox-profile. When it is gone (0.1.7) it presses "Connect with Discord" and the approval in this PC's Discord app
+(discord_approve.ps1), once per loss and at most 3 times a day; if that does not work, YOU log in in the Firefox window. No passwords here.
 Settings: vcw_agent.json next to this file, e.g. {"pc": 1}. Optional: "computer" (Violet computer name, default the PC number),
-"server", "token", "headless". Run: python vcw_agent.py
+"server", "token", "headless", "discord_login": false (never log in by itself). Run: python vcw_agent.py
 Files it keeps here: agent.log (what it did, also when started without a window; 1 MB, then agent.log.1) and agent.pid (so the
 VCW helper on this PC can see it is alive, restart it, and never start a second one).
 """
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.request
@@ -21,7 +23,7 @@ import uuid
 
 import violet_web as w
 
-VER = "0.1.6"
+VER = "0.1.7"
 TOKEN = "__VCW_LUA_TOKEN__"      # the VCW download fills this in (or "token" in vcw_agent.json)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TICK_S = 2                       # ask VCW for work every 2 s
@@ -118,9 +120,16 @@ def call(s, body):
         return json.loads(r.read().decode("utf-8"))
 
 
+def approver():
+    """Presses the approval in the Discord app on this PC (and nothing else there)."""
+    return subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "discord_approve.ps1"), "-Wait", "85"],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
 class Agent:
     def __init__(self, s, page):
         self.s, self.page = s, page
+        self.tried, self.sent = False, 0.0               # tried: one Discord login per lost login; sent: last report
         self.login, self.online, self.read_at, self.home = False, False, 0.0, None   # home: our computer page's url when last read
         self.href = None                                 # our computer page's address (…?computer=146), learned when first opened
         self.results, self.note = [], ""
@@ -162,6 +171,39 @@ class Agent:
                 self.rows, self.stopped = got["rows"], got["stopped"]
             self.home = p.url
 
+    def discord_login(self):
+        """One try per lost login, 10 min apart and 3 a day at most (the times are kept, so a restart does not try again and again)."""
+        self.tried = True
+        path = os.path.join(profile_dir(self.s), "vcw-discord.json")
+        try:
+            with open(path, encoding="ascii") as f:
+                tries = [t for t in json.load(f) if time.time() - t < 86400]
+        except (OSError, ValueError):
+            tries = []
+        if len(tries) >= 3 or (tries and time.time() - tries[-1] < 600):
+            self.note = "login: 방금 했거나 하루 3번을 다 써서 자동 로그인은 쉬어요"
+            say("Violet login is gone; no more tries through Discord for now (%d today)" % len(tries))
+            return
+        with open(path, "w", encoding="ascii") as f:
+            json.dump(tries + [time.time()], f)
+        say("Violet login is gone: one try through Discord")
+
+        def tick():                                       # VCW keeps hearing from us meanwhile
+            if time.time() - self.sent > 10:
+                try:
+                    self.report()
+                except Exception:
+                    pass
+        try:
+            got = w.discord_login(self.page, approver, tick)
+        except Exception as exc:
+            got = "error: " + str(exc).splitlines()[0][:100]
+        if got != "ok":
+            self.note = "login: " + got
+            say("Discord login did not work (%s). Log in in the Firefox window." % got)
+        elif not w.logged_in(self.page):                  # the login came back in another tab
+            w.goto(self.page, self.s["url"])
+
     def at_home(self):
         try:
             return bool(self.home and self.online and time.time() - self.read_at < HOME_S and self.page.url == self.home)
@@ -199,6 +241,7 @@ class Agent:
                 "note": self.note, "results": list(self.results), "log": list(LOG), "rows": self.rows}
         if self.stopped is not None:
             body["stopped"] = self.stopped[:500]
+        self.sent = time.time()
         res = call(self.s, body)
         self.stopped = None
         self.words = res.get("words") or []
@@ -207,12 +250,16 @@ class Agent:
         return res
 
 
+def profile_dir(s):
+    return s.get("profile_dir") or os.path.join(HERE, "firefox-profile")
+
+
 def open_browser(pw, s):
     """Our own Firefox (not the one in the Start menu) with the Violet login kept in ./firefox-profile."""
     # background throttling off; a minimized window is "hidden" to the site, so the page always reports itself visible
     prefs = {"dom.min_background_timeout_value": 0, "dom.timeout.enable_budget_timer_throttling": False,
              "dom.timeout.background_throttling_max_budget": -1, "widget.windows.window_occlusion_tracking.enabled": False}
-    ctx = pw.firefox.launch_persistent_context(s.get("profile_dir") or os.path.join(HERE, "firefox-profile"), headless=bool(s.get("headless")),
+    ctx = pw.firefox.launch_persistent_context(profile_dir(s), headless=bool(s.get("headless")),
                                                viewport={"width": 1400, "height": 900}, firefox_user_prefs=prefs)
     ctx.add_init_script(w.ALWAYS_VISIBLE)
     return ctx, (ctx.pages[0] if ctx.pages else ctx.new_page())
@@ -221,7 +268,7 @@ def open_browser(pw, s):
 def first_page(a):
     w.goto(a.page, a.s["url"]); w.settle(a.page)
     if not w.logged_in(a.page):
-        say("Log in to Violet in the Firefox window (this program never handles passwords).")
+        say("No Violet login yet in this Firefox")
         a.note = "login"
 
 
@@ -285,10 +332,13 @@ def main(s=None, stop=None):
             try:
                 if closed(a.page):
                     ctx = reopen(pw, s, a, ctx)
-                if not a.login:                       # waiting for 형's login: only look, never move the page while someone types
+                if not a.login:                       # never move the page while someone types
                     if w.logged_in(a.page):
-                        a.login, a.read_at = True, 0
+                        a.login, a.read_at, a.tried = True, 0, False
                         say("Violet login OK")
+                    elif not a.tried and s.get("discord_login", True) and w.discord_button(a.page):
+                        a.discord_login()
+                        continue
                 if a.login and time.time() - a.read_at > READ_S:
                     try:
                         a.read()

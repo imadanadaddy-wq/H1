@@ -6,6 +6,8 @@ Runs all the time on this PC (Windows Startup starts it), costs no AI tokens:
       the agent keeps stopping (3 starts in 30 min), the agent runs but VCW has not heard from it for 5 min,
       or the commander asked (VCW "헬퍼 깨우기");
     at most once in 30 min (the commander's ask always), the supporter's answer goes to VCW (최근 일 + PC card).
+  - does what VCW asks without waking anyone (0.2.0, 형 2026-12-18): start the agent again (PC 탭 "에이전트 다시 켜기"), and put in
+    the new version of the agent and of itself; what does not work is put back and told to VCW.
   - no Violet login is NOT a problem for the supporter: only 형 logs in (VCW already shows it on the PC card).
 Run: pythonw helper_watch.py   (log: helper.log here)
 """
@@ -17,10 +19,11 @@ import time
 
 import helper_ctl as H
 
-VER = "0.1.0"
+VER = H.VER
 EVERY_S = 60
 WAKE_GAP_S = 30 * 60
 CLAUDE_MAX_S = 15 * 60
+TAKE_S = 60
 LOG_FILE = os.path.join(H.HERE, "helper.log")
 PID_FILE = os.path.join(H.HERE, "helper.pid")
 
@@ -66,19 +69,74 @@ def wake(why):
     H.report(text, why)
 
 
-def main():
+def other_pid():
     try:
         with open(PID_FILE, encoding="ascii") as f:
-            other = int(f.read().strip() or 0)
+            return int(f.read().strip() or 0)
     except (OSError, ValueError):
-        other = 0
-    if other and other != os.getpid() and H.A.pid_alive(other):
+        return 0
+
+
+def done(what, ok, text):
+    """Tell VCW (최근 일 + PC card). Returns ok."""
+    say("%s: %s %s" % (what, "OK" if ok else "FAILED", text))
+    try:
+        H.post("helper/done", {"pc": H.PC, "what": what, "ok": ok, "text": H.clean(text)[:300]})
+    except Exception as exc:
+        say("could not tell VCW: " + str(exc)[:120])
+    return ok
+
+
+def update_helper(files):
+    """New files, then the new helper starts and takes over by writing its pid; it does that only after VCW answered it.
+    If it does not come up in TAKE_S, the old files go back and this one goes on. Returns True when the new one runs."""
+    me = os.getpid()
+    H.put(H.HERE, files)
+    new = H.spawn(os.path.join(H.HERE, "helper_watch.py"), "--takeover", str(me))
+    end = time.time() + TAKE_S
+    while time.time() < end:
+        time.sleep(1)
+        if other_pid() not in (0, me) and H.A.pid_alive(other_pid()):
+            return True
+        if new.poll() is not None:
+            break
+    if new.poll() is None:
+        new.kill()
+    H.restore(H.HERE)
+    with open(PID_FILE, "w", encoding="ascii") as f:
+        f.write(str(me))
+    return False
+
+
+def update(want):
+    """want: {"agent": "0.1.7", "helper": "0.2.0"}, only the ones that are old here. True = the new helper took over, this one ends; False = it did not work and the old files are back."""
+    say("new version from VCW: %s" % want)
+    try:
+        files = H.fetch()
+        if want.get("agent"):
+            ok, text = H.update_agent(files["agent"], want["agent"])
+            if not ok:
+                return done("update", False, text)
+        if want.get("helper"):
+            if not update_helper(files["helper"]):
+                return done("update", False, "헬퍼 %s가 안 켜져서 예전 것으로 되돌렸어요" % want["helper"])
+            return True
+    except Exception as exc:
+        return done("update", False, "새 파일을 넣지 못했어요: " + str(exc).splitlines()[0][:150])
+    return None
+
+
+def main(takeover=0):
+    other = other_pid()
+    if takeover:
+        H.post("helper/tick", {"pc": H.PC, "v": VER, "peek": True})      # VCW answers the new helper: only then it takes over
+    elif other and other != os.getpid() and H.A.pid_alive(other):
         say("another helper already runs here (pid %d): not starting a second one" % other)
         return
     with open(PID_FILE, "w", encoding="ascii") as f:
         f.write(str(os.getpid()))
     say("VCW helper %s - PC %s - agent folder %s" % (VER, H.PC, H.A.HERE))
-    starts, seen_ok, last_wake, fails = [], time.time(), 0.0, 0
+    starts, seen_ok, last_wake, fails, bad = [], time.time(), 0.0, 0, None    # bad: the new version that did not work here
     while True:
         now = time.time()
         pid = H.alive()
@@ -89,7 +147,8 @@ def main():
             pid = H.alive()
         starts = [t for t in starts if now - t < 30 * 60]
         try:
-            r = H.post("helper/tick", {"pc": H.PC, "v": VER, "alive": bool(pid), "starts_30m": len(starts), "claude": bool(claude_exe())})
+            r = H.post("helper/tick", {"pc": H.PC, "v": VER, "alive": bool(pid), "starts_30m": len(starts), "claude": bool(claude_exe()),
+                                       "agent_v": H.file_ver(H.A.HERE, "vcw_agent.py")})
             fails = 0
         except Exception as exc:
             fails += 1
@@ -100,6 +159,17 @@ def main():
         a = r.get("agent") or {}
         if a and not a.get("lost") and (a.get("ago_s") or 0) < 120:
             seen_ok = now
+        if r.get("restart"):
+            said = H.restart()
+            done("restart", bool(H.alive()), said)
+            seen_ok = time.time()
+        elif r.get("update") and (r["update"] != bad or r.get("again")):
+            over = update(r["update"])
+            if over:
+                say("the new helper runs: this one ends")
+                return
+            bad = r["update"] if over is False else None  # not again by itself: only when 형 asks (PC 탭)
+            seen_ok = time.time()
         why = None
         if r.get("wake"):
             why = "총괄이 확인을 부탁함: " + str(r["wake"])[:200]
@@ -118,7 +188,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        main(int(sys.argv[2]) if sys.argv[1:2] == ["--takeover"] and len(sys.argv) > 2 else 0)
     except KeyboardInterrupt:
         pass
     except BaseException:

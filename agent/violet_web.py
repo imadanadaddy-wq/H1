@@ -1,7 +1,7 @@
 """violet_web.py - the Violet web panel (game.violet.cx) as the VCW agent uses it: the computer list and the Launch button of a
 named profile card. Taken from the V1 agent (CW agent/violet_read.py, 2026-12-13), which pressed Launch on the real site.
 It only clicks the computer's Open button, the List view and the Launch button of a named row, and types only a profile name
-into the search box, one key at a time. It never touches logins.
+into the search box, one key at a time. Login: only "Connect with Discord" (0.1.7); it never types a name or a password.
 12-18 (0.1.4, the site's 12-17 15:40 layout): computers are found by name on cards with an Online/Offline line, the opened page
 is checked ("Computers / 1"), DOM focus instead of mouse clicks (a minimized window), "Sessions 1/207" counts as logged in.
 """
@@ -114,6 +114,60 @@ def logged_in(page):
         return any(mark in body for mark in HOME_MARKS) or bool(SESSIONS.search(" ".join(body.split())))
     except Exception:
         return False
+
+
+# Login through Discord (형 2026-12-18: "비밀번호 입력할 거 없이 디스코드 로그인 누르고 승인만 하면 되는데요"). The site's button opens
+# discord.com/oauth2/authorize; with a Discord app running on this PC that page says "Discord App Launched", the approval dialog comes
+# up in the app, and this tab must stay open until the app sends it back to Violet (12-18 20:11, seen on PC 1).
+DISCORD = "discord.com"
+DISCORD_WAIT_S = 100
+JS_DISCORD = """(press) => {
+  if ([...document.querySelectorAll('input')].some((x) => ['text', 'email', 'password'].includes(x.type) && x.value)) return 0;   // someone is typing
+  const b = [...document.querySelectorAll('button, a, [role=button]')].filter((x) => /discord/i.test(x.innerText || '') && (x.offsetWidth || x.offsetHeight));
+  if (b.length === 1 && press) b[0].click();
+  return b.length;
+}"""
+JS_CONSENT = """() => {   // Discord is logged in in this Firefox itself: its own approval page
+  if (!/violet/i.test(document.body.innerText || '')) return false;
+  const b = [...document.querySelectorAll('button')].filter((x) => /^\\s*(authorize|승인|인증)\\s*$/i.test(x.innerText || '') && !x.disabled);
+  if (b.length === 1) b[0].click();
+  return b.length === 1;
+}"""
+
+
+def discord_button(page):
+    try:
+        return page.evaluate(JS_DISCORD, False) == 1
+    except Exception:
+        return False
+
+
+def discord_login(page, approver, tick):
+    """One login through Discord. approver() starts the helper that presses the approval in the Discord app and returns its process;
+    tick() is called while waiting. Returns "ok" or why not. Never presses "Continue to Discord": that page asks for a password."""
+    if page.evaluate(JS_DISCORD, True) != 1:
+        return "Discord 로그인 버튼이 없음"
+    ask, end = None, time.time() + DISCORD_WAIT_S
+    try:
+        while time.time() < end:
+            time.sleep(1)
+            tick()
+            for p in list(page.context.pages):
+                try:
+                    if DISCORD in p.url:
+                        if "/login" in p.url:
+                            return "이 PC의 Discord 앱이 켜져 있지 않음 (비밀번호 화면이 나옴)"
+                        p.evaluate(JS_CONSENT)
+                        ask = ask or approver()
+                    elif "/login" not in p.url and logged_in(p):
+                        return "ok"
+                except Exception:
+                    pass                                  # the page is on its way to the next one
+        said = ((ask.stdout.read() if ask.poll() is not None else "") or "").strip().splitlines() if ask else []
+        return {"APPROVED": "승인은 눌렀는데 Violet으로 안 돌아옴", "NO_APP": "이 PC에 Discord 앱이 켜져 있지 않음"}.get(said[-1] if said else "", "Discord 앱에 승인 창이 안 뜸")
+    finally:
+        if ask and ask.poll() is None:
+            ask.kill()
 
 
 def seen(page):

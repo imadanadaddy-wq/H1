@@ -610,10 +610,10 @@ html { color-scheme: dark; }
           <ul style="margin-left:16px">
             <li>Nexon 런처 로그인과 게임 설치</li>
             <li>Violet 로그인. 컴퓨터 이름은 PC 번호로 해요.</li>
-            <li>에이전트 Firefox 창에서 game.violet.cx에 한 번 로그인</li>
+            <li>Discord 앱에 로그인. Violet 웹 로그인은 에이전트가 Discord로 해요. 안 되면 에이전트 Firefox 창에서 직접 한 번</li>
             <li>cmd에서 <code>claude</code>를 한 번 실행해서 로그인 (서포터용)</li>
           </ul></li>
-        <li>여기 표에서 그 PC의 에이전트와 헬퍼가 초록이면 끝이에요. Windows가 켜지면 헬퍼가 시작하고, 헬퍼가 에이전트를 켜요.</li>
+        <li>여기 표에서 그 PC의 에이전트와 헬퍼가 초록이면 끝이에요. Windows가 켜지면 헬퍼가 시작하고, 헬퍼가 에이전트를 켜요. 그 뒤로 에이전트와 헬퍼의 새 버전은 한 PC씩 저절로 들어가요.</li>
       </ol>
       <p class="sub" style="margin-top:8px">헬퍼는 평소에 감시만 해요 (AI 사용 없음). 에이전트가 30분 안에 3번 꺼지거나, 켜져 있는데 5분째 연락이 없거나, 「서포터 깨우기」를 누르면 그때만 그 PC의 Claude Code가 깨어나요. 살펴본 뒤 보고는 최근 일과 PC 카드에 올라와요. Violet 로그인이 풀린 것은 형만 고칠 수 있어서 서포터를 깨우지 않아요.</p>
     </div>
@@ -786,7 +786,7 @@ function drawMain(v) {
     name.append(no ? el('span', 'pcno', no) : el('span', 'pcno', '?'), el('h3', '', no ? 'PC ' + no : 'PC 없음'), el('span', 'sub', p && p.memo ? p.memo : ''));
     const ag = (raw.agents || []).find((x) => String(x.pc) === no), hp = (raw.helpers || []).find((x) => String(x.pc) === no);
     // 다 괜찮으면 한 마디, 문제가 있는 것만 자세히
-    const tags = [towerTag(p, '타워 '), agentTag(ag), ...(hp ? [helperTag(hp)] : [])], bad = tags.filter((x) => x.className !== 'good'), hr = el('span', 'sub');
+    const tags = [towerTag(p, '타워 '), agentTag(ag, hp), ...(hp ? [helperTag(hp)] : [])], bad = tags.filter((x) => x.className !== 'good'), hr = el('span', 'sub');
     if (bad.length) bad.forEach((x, i) => { if (i) hr.append(' · '); hr.append(x); }); else hr.append(el('span', 'good', hp ? '타워 · 에이전트 · 헬퍼 정상' : '타워 · 에이전트 정상'));
     hr.title = tags.map((x) => x.textContent).join(' · ');
     const going = ts.filter((t) => { const r = v.runningNow.get(t.name), c = r && v.carBy.get(r.car); return c && botFresh(c, v.now); }).length;
@@ -795,7 +795,7 @@ function drawMain(v) {
     card.append(h);
     if (p && p.held) card.append(el('p', 'warn', '에이전트가 없어서 켜기를 기다려요. 이 PC에 에이전트를 깔아 주세요 (PC 탭 → 이 PC 줄의 설치 키트 받기). 켜기 횟수는 세지 않아요'));
     if (ag && ag.dup) card.append(el('p', 'warn', 'PC ' + no + '번으로 연락하는 에이전트가 둘이에요. 다른 PC에 PC ' + no + '번 키트가 깔린 거예요. 그 PC에 맞는 번호의 키트를 PC 탭에서 받아 다시 깔고 재부팅해 주세요. 켜기는 먼저 연락하던 쪽에만 맡겨요'));
-    if (ag && ag.note && !ag.lost) card.append(el('p', 'warn', '에이전트: ' + (ag.note === 'login' ? 'Violet 로그인이 필요해요 (그 PC의 Firefox 창에서)' : ag.note === 'firefox' ? 'Firefox 창이 닫혀서 다시 여는 중이에요' : ag.note)));
+    if (ag && ag.note && !ag.lost) card.append(el('p', 'warn', '에이전트: ' + (/^login/.test(ag.note) ? 'Violet 로그인이 필요해요 (그 PC의 Firefox 창에서)' + (ag.note.length > 7 ? '. 자동 로그인: ' + ag.note.slice(7) : '') : ag.note === 'firefox' ? 'Firefox 창이 닫혀서 다시 여는 중이에요' : ag.note)));
     // 리포의 루아와 다른 버전이 이 PC에서 돌면 "다시 올리기" (형 2026-12-17: 낮을 때만이 아니라 다르면. 워커 · 체크는 이 PC TRACK에서 지금 도는 것만: 꺼진 CAR의 옛 버전은 올릴 것이 아니에요)
     const L = raw.lua || {};
     const tn = new Set(ts.map((t) => t.name)), seated = new Set(ts.flatMap((t) => t.cars).filter(Boolean));
@@ -1061,19 +1061,22 @@ function helperTag(h) {
   if (!h) return el('span', 'muted', '헬퍼 없음');
   const t = '헬퍼 v' + (h.v || '?') + ' · ' + ago(h.at, Date.now());
   if (h.lost || Date.now() - new Date(h.at).getTime() > 180000) return el('span', 'bad', t + ' · 끊김');
+  if (h.updating) return el('span', 'warn', t + ' · 새 버전으로 바꾸는 중 (' + h.updating + ')');
+  if (h.bad) return el('span', 'bad', t + ' · 새 버전으로 못 바꿈: ' + h.bad);
+  if (h.restarting) return el('span', 'warn', t + ' · 에이전트 다시 켜는 중');
   if (h.waking || h.asked) return el('span', 'warn', t + ' · 서포터 ' + (h.waking ? '살펴보는 중' : '깨우는 중'));
   if (!h.alive) return el('span', 'warn', t + ' · 에이전트 다시 켜는 중');
   return el('span', 'good', t + (h.claude ? '' : ' · Claude 없음'));
 }
-function agentTag(a) {
+function agentTag(a, h) {
   if (!a) return el('span', 'muted', '에이전트 없음');
   const t = '에이전트 v' + (a.v || '?') + ' · ' + ago(a.at, Date.now());
   if (a.lost || Date.now() - new Date(a.at).getTime() > 60000) return el('span', 'bad', t + ' · 끊김');
   if (a.dup) return el('span', 'bad', t + ' · 같은 번호 에이전트가 둘');
   if (a.note === 'firefox') return el('span', 'warn', t + ' · Firefox 다시 여는 중');
-  if (!a.login) return el('span', 'warn', t + ' · Violet 로그인 필요');
+  if (!a.login) return el('span', 'warn', t + ' · Violet 로그인 필요' + (/^login: /.test(a.note || '') ? ' (' + a.note.slice(7) + ')' : ''));
   if (!a.online) return el('span', 'warn', t + ' · 컴퓨터 ' + (a.computer || '?') + ' 오프라인');
-  if (a.old) return el('span', 'warn', t + ' · 새 버전 ' + a.old + '으로 바꿔 주세요 (정지 확인)');
+  if (a.old) return el('span', 'warn', t + (h && h.bad ? ' · 새 버전 ' + a.old + '은 안 됨, 예전 것으로 도는 중' : h && h.auto ? ' · 새 버전 ' + a.old + ': 저절로 바뀌어요' : ' · 새 버전 ' + a.old + '으로 바꿔 주세요 (PC 탭)'));
   return el('span', 'good', t + ' · 켜기 담당' + (a.queue ? ' (' + a.queue + '개 처리 중)' : ''));
 }
 function drawPcs(v) {
@@ -1084,14 +1087,18 @@ function drawPcs(v) {
     const running = ts.filter((t) => v.runningNow.get(t.name)).length;
     const acts = el('span');
     const kit = el('a', 'btn sm', '설치 키트 받기'); kit.href = '/api/kit?pc=' + encodeURIComponent(p.name); kit.setAttribute('download', '');
-    const dl = el('a', 'btn sm', '에이전트만'); dl.href = '/api/agent?pc=' + encodeURIComponent(p.name); dl.setAttribute('download', '');
-    const hp = (raw.helpers || []).find((x) => String(x.pc) === p.name);
+    const hp = (raw.helpers || []).find((x) => String(x.pc) === p.name), live = hp && !hp.lost, ag = (raw.agents || []).find((x) => String(x.pc) === p.name);
+    // 헬퍼 0.2.0부터는 새 버전이 저절로 들어가요. 그 전 헬퍼가 있는 PC는 업데이트 파일 한 번, 헬퍼가 없는 PC는 에이전트만
+    let dl = null;
+    if (!hp || !hp.auto) { dl = el('a', 'btn sm', hp ? '업데이트 받기' : '에이전트만'); dl.href = (hp ? '/api/update?pc=' : '/api/agent?pc=') + encodeURIComponent(p.name); dl.setAttribute('download', ''); if (hp) dl.title = '그 PC에서 받아 더블클릭 한 번. 게임과 Violet 로그인은 그대로예요. 그 뒤로는 새 버전이 저절로 들어가요'; }
+    const re = live && hp.auto ? btn('에이전트 다시 켜기', '', () => { if (confirm('PC ' + p.name + ' 에이전트를 껐다 켤까요? 게임은 안 꺼져요.')) act('helpers/restart', { pc: Number(p.name) }, '1분 안에 다시 켜요'); }) : null;
+    const up = live && hp.auto && hp.bad ? btn('다시 업데이트', '', () => act('helpers/update', { pc: Number(p.name) }, '1분 안에 다시 해 봐요')) : null;
     const wake = btn('서포터 깨우기', '', () => { const why = prompt('PC ' + p.name + ' 서포터에게 무엇을 살펴 달라고 할까요?', '상태 확인'); if (why) act('helpers/wake', { pc: Number(p.name), why }, '다음 헬퍼 연락 때(1분 안) 깨어나요'); });
     if (!hp || hp.lost) wake.disabled = true;
-    acts.append(kit, dl, wake, btn('번호 바꾸기', '', () => { const n = prompt('PC ' + p.name + '의 새 번호'); if (n) act('pcs/upsert', { rows: [{ no: n, _from: p.no, memo: p.memo }] }, 'PC ' + n + '번으로 바꿨어요'); }),
+    acts.append(kit, ...[dl, re, up].filter(Boolean), wake, btn('번호 바꾸기', '', () => { const n = prompt('PC ' + p.name + '의 새 번호'); if (n) act('pcs/upsert', { rows: [{ no: n, _from: p.no, memo: p.memo }] }, 'PC ' + n + '번으로 바꿨어요'); }),
       btn('메모', '', () => { const m = prompt('PC ' + p.name + ' 메모', p.memo || ''); if (m != null) act('pcs/upsert', { rows: [{ no: p.no, memo: m }] }); }),
       btn('지우기', 'danger', () => { if (confirm('PC ' + p.name + '를 지울까요?')) act('pcs/delete', { names: [p.name] }, '지웠어요'); }));
-    return tr([td(el('span', 'pcno', p.name)), td(p.memo || ''), td(ts.length ? ts.map((t) => t.code).join(', ') : el('span', 'muted', '없음')), td(String(running)), td(towerTag(p, '')), td(agentTag((raw.agents || []).find((x) => String(x.pc) === p.name))), td(helperTag(hp)), td(acts)]);
+    return tr([td(el('span', 'pcno', p.name)), td(p.memo || ''), td(ts.length ? ts.map((t) => t.code).join(', ') : el('span', 'muted', '없음')), td(String(running)), td(towerTag(p, '')), td(agentTag(ag, hp)), td(helperTag(hp)), td(acts)]);
   }));
 }
 
