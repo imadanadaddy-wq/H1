@@ -708,18 +708,18 @@ function power(name, what, now = Date.now()) {
 const SICK = (process.env.VCW_SICK_MS || '420000,600000,900000,2400000,180000').split(',').map(Number), FIX_MAX = 3, FIX_MEMORY_MS = 2 * 3600 * 1000;
 const pcHeard = new Map(), fixedAt = new Map();   // PC → { at, since }: 그 PC의 워커 누구든 끊기지 않고 연락해 온 시간 / 마지막으로 껐다 켠 때
 function pcHear(no, now) { const h = pcHeard.get(no); pcHeard.set(no, { at: now, since: h && now - h.at < 90000 ? h.since : now }); }
-function sickOf(c, now) {
+function sickOf(c, now, k = 1) {   // k: 기준 시간에 곱하는 값
   if (!c.run_since || c.off || c.kill || c.attention || checking(c) || rcOn(c)) return null;
   const h = pcHeard.get(c.launch && c.launch.pc), since = Math.max(ms(c.run_since), BOOT, h ? h.since : 0), heard = c.work_at ? ms(c.work_at) : 0;   // 서버 · 인터넷이 끊겼던 시간은 안 세요
-  const [why, from, lim] = heard < ms(c.run_since) ? ['루아가 안 켜짐', since, SICK[0]] : now - Math.max(heard, since) >= SICK[1] ? ['응답 없음', Math.max(heard, since), SICK[1]] : c.login_at ? ['로그인 화면에서 멈춤', Math.max(ms(c.login_at), since), SICK[2]] : [null];
-  return why && now - from >= lim ? { why, ms: now - from } : null;
+  const [why, from, lim] = heard < ms(c.run_since) ? ['루아가 안 켜짐', since, SICK[0]] : now - Math.max(heard, since) >= SICK[1] * k ? ['응답 없음', Math.max(heard, since), SICK[1]] : c.login_at ? ['로그인 화면에서 멈춤', Math.max(ms(c.login_at), since), SICK[2]] : [null];
+  return why && now - from >= lim * k ? { why, ms: now - from } : null;
 }
 function fixSick(c, no, canLaunch, now) {
   const s = settings.nostop ? null : sickOf(c, now); if (!s || !canLaunch || now - (fixedAt.get(no) || 0) < SICK[4]) return;
   const on = db.cars.filter((x) => x !== c && x.run_since), here = on.filter((x) => x.launch && x.launch.pc === no), h = pcHeard.get(no);
   if (here.length && !(h && now - h.at < 60000)) return;
   if (on.length && !on.some((x) => x.stage === 'field' && x.work_at && now - ms(x.work_at) < 120000)) return;
-  if (here.filter((x) => sickOf(x, now)).length >= 2 && s.ms < SICK[3]) return;
+  if (here.filter((x) => sickOf(x, now, 1 / 3)).length >= 2 && s.ms < SICK[3]) return;   // 같이 멈춘 것: 시작이 조금씩 달라서 다른 게임은 기준의 1/3만 지나도 셈
   const n = c.fix && now - ms(c.fix.at) < FIX_MEMORY_MS ? c.fix.n : 0, why = s.why + ' (' + Math.round(s.ms / 60000) + '분)';
   if (n >= FIX_MAX) { delete c.fix; c.attention = { at: iso(now), why: FIX_MAX + '번 껐다 켜도 ' + why }; return ev('attn', who(c) + ' 확인 필요 · ' + c.attention.why, now); }
   fixedAt.set(no, now); c.fix = { n: n + 1, at: iso(now), why }; c.kill = { at: iso(now), why }; delete c.tries; delete c.gone_at;
@@ -757,9 +757,10 @@ const RETRY_MS = Number(process.env.VCW_RETRY_MS) || 5 * 60 * 1000, OK_RUN_MS = 
 const OP_RETRY_MS = Number(process.env.VCW_OP_RETRY_MS) || 60 * 1000;
 // 켜져 있던 게임이 VCW가 끄지 않았는데 꺼지면 1분 30초 쉬었다 다시 켜요 (형 2026-12-17: "그게 내 인계 한계")
 const GONE_WAIT_MS = Number(process.env.VCW_GONE_WAIT_MS) || 90 * 1000;
-// 새 캐릭터(아직 한 번도 안 들어간 CAR)는 모든 PC를 합쳐 하나씩, 1분~2분 30초 사이 랜덤 간격으로 켜요 (형 2026-12-19 "5분은 너무 길어요", 12-18에는 5분. 같은 때 시작하면 같은 길을 같이 걸어서 한 맵에 몰려요). 키우던 캐릭터는 바로
+// 새 캐릭터(아직 한 번도 안 들어간 CAR)는 PC마다 하나씩, 1분~2분 30초 사이 랜덤 간격으로 켜요 (형 2026-12-19 "5분은 너무 길어요" · "PC마다 하나씩, 전체로 하면 병목". 같은 때 시작하면 같은 길을 같이 걸어서 한 맵에 몰려요). 키우던 캐릭터는 바로
 const FRESH_MS = (process.env.VCW_FRESH_MS || '60000,150000').split(',').map(Number), freshGap = () => FRESH_MS[0] + Math.random() * ((FRESH_MS[1] || FRESH_MS[0]) - FRESH_MS[0]);
-const freshWait = (c, now) => !c.level && now < (settings.fresh_next || 0);
+const freshNext = () => (settings.fresh_next && typeof settings.fresh_next === 'object' ? settings.fresh_next : {});   // PC → 다음 새 캐릭터를 켤 수 있는 때
+const freshWait = (c, no, now) => !c.level && now < (freshNext()[no] || 0);
 const checking = (c) => !!(c.check_req && c.launch && c.launch.check);   // 체크로 켜진 게임만. 추가 플레이 중에 체크를 누르면 그 게임부터 꺼야 체크로 다시 켜요
 const turnOf = (t, cur) => (!cur ? '없음' : cur.min ? '15레벨 추가 플레이 ' + cur.min + '분' : code(t) + '-' + cur.seat + ' 차례');
 // 에이전트 (형 2026-12-17): 켜기는 PC마다 에이전트가 Violet 웹에서 Launch를 눌러요. 타워의 SDK 켜기는 그 게임이 도는 PC에서만 되고,
@@ -1099,7 +1100,7 @@ function towerTick(b, now = Date.now()) {
         c.tries = { shift, since: iso(now), n: old ? 1 : 0, total: old ? 1 : 0, last_at: old ? c.launch.at : null };
       }
       const T = c.tries;
-      const due = prof && !prof.running && !other && !unfit.has(cur.car) && !c.attention && !shut(c) && !freshWait(c, now) && (!T.last_at || now - ms(T.last_at) >= RETRY_MS) && !(c.gone_at && now - ms(c.gone_at) < GONE_WAIT_MS);
+      const due = prof && !prof.running && !other && !unfit.has(cur.car) && !c.attention && !shut(c) && !freshWait(c, t.pc, now) && (!T.last_at || now - ms(T.last_at) >= RETRY_MS) && !(c.gone_at && now - ms(c.gone_at) < GONE_WAIT_MS);
       const byAgent = agentReady(t.pc, now);   // 다른 PC는 에이전트로만 (타워는 자기 PC에서만 켤 수 있어요)
       if (prof && prof.running) { if (T.n && T.last_at && now - ms(T.last_at) >= OK_RUN_MS) { T.n = 0; T.last_at = null; } fixSick(c, t.pc, byAgent || t.pc === pc, now); }
       else if (due && t.pc !== pc && !byAgent) noAgent.add(t.pc);
@@ -1107,7 +1108,7 @@ function towerTick(b, now = Date.now()) {
         if (T.n >= MAX_TRIES) { c.attention = { at: iso(now), why: '켜기 ' + MAX_TRIES + '번 안 됨' + (c.launch && c.launch.error ? ' (' + c.launch.error + ')' : ' (켜졌다 꺼짐 · 안 켜짐)') }; ev('attn', who(c) + ' 확인 필요 · ' + c.attention.why, now); }
         else {
           T.n++; T.total = (T.total || 0) + 1; T.last_at = iso(now);
-          if (!c.level) { settings.fresh_next = now + freshGap(); delete settings.fresh_at; saveSettings(); }
+          if (!c.level) { settings.fresh_next = { ...freshNext(), [t.pc]: now + freshGap() }; delete settings.fresh_at; saveSettings(); }
           const key = 'launch|' + shift + '|' + T.since + '|' + T.total;   // 타워는 같은 key를 한 번만 하니까, 켤 때마다 새 key
           c.launch = { key, at: iso(now), pc: t.pc, track: t.name, n: T.n, ...(byAgent ? { by: 'agent' } : {}) };
           const op = { op: 'launch', key, car: cur.car, label: labelOf(c) || turnOf(t, cur), profile_id: c.violet_id, profile: prof.name };
@@ -1355,7 +1356,7 @@ function view() {
   const sched = schedOf(db.tracks.filter((t) => !t.forming), now), held = rcHeld();
   return {
     now, terms: S.terms(), profiles: settings.profiles, nostop: !!settings.nostop, tips: tips(now).list.length,
-    fresh_at: settings.fresh_next ? iso(settings.fresh_next) : null,   // 다음 새 캐릭터를 켤 수 있는 때
+    fresh_at: Object.fromEntries(Object.entries(freshNext()).map(([no, t]) => [no, iso(t)])),   // PC마다 다음 새 캐릭터를 켤 수 있는 때
     hunt: { on: !!(settings.hunt && settings.hunt.on), cars: (settings.hunt && settings.hunt.cars) || [], chs: (settings.hunt && settings.hunt.chs) || 40, maps: Hunt.MAPS, pin: (settings.hunt && settings.hunt.pin) || {}, people: Hunt.people(huntObs, now, HUNT_UNIT), full: huntFull, crowd: Hunt.crowd(huntObs, now, HUNT_UNIT), perf: tips(now).perf,
       own: ownList(), ownp: db.tracks.filter((t) => ownOn(t)).map((t) => ({ name: ownName(t), made: ownMade(ownName(t)) })) },
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림

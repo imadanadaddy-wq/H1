@@ -710,7 +710,7 @@ test('15레벨 하루 추가 플레이 서버 (형 2026-12-18): 다음 UTC 날�
   assert.ok(!(await all(B2)).events.some((e) => e.kind === 'gone'), 'VCW가 끈 것이라 "꺼짐"이 아니에요');
 });
 
-test('새 캐릭터는 1분~2분 30초에 하나씩 (형 2026-12-19, 12-18에는 5분): 모든 PC를 합쳐서, 키우던 캐릭터는 바로', async () => {
+test('새 캐릭터는 PC마다 1분~2분 30초에 하나씩 (형 2026-12-19, 12-18에는 5분): 다른 PC는 안 기다리고, 키우던 캐릭터는 바로', async () => {
   const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_FRESH_MS: '700' })).base, N = 12, ids = Array.from({ length: N }, (_, i) => i + 1);
   await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
   await post('components/upsert', { rows: [1, 2, 3].map((i) => ({ line: '10.1.1.' + i + ':9000:u:pw' })) }, L);
@@ -721,7 +721,7 @@ test('새 캐릭터는 1분~2분 30초에 하나씩 (형 2026-12-19, 12-18에는
   await post('cars/level', { name: now3[2], level: 7 }, L);
   profiles = profiles.map((p) => { const c = car(v, 'P' + p.id), t = v.tracks.find((y) => y.name === c.home); return { ...p, name: c.label, proxy_id: proxies.find((y) => t.component.startsWith(y.ip)).id }; });
   assert.deepStrictEqual((await launches()).sort(), [now3[0], now3[2]].sort(), '새 캐릭터는 하나, 키우던 캐릭터는 바로');
-  assert.ok(Date.parse((await all(L)).fresh_at) > Date.now());
+  assert.ok(Date.parse((await all(L)).fresh_at[1]) > Date.now());
   assert.deepStrictEqual(await launches(), []);
   await new Promise((r) => setTimeout(r, 750));
   assert.deepStrictEqual(await launches(), [now3[1]], '간격이 지나면 다음 새 캐릭터');
@@ -739,8 +739,12 @@ test('새 캐릭터는 1분~2분 30초에 하나씩 (형 2026-12-19, 12-18에는
   // 기본 간격: 켤 때마다 1분~2분 30초 사이 랜덤
   await w(550); m1.srv.kill(); M = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_FRESH_MS: '' }, m1.dir)).base;
   await post('cars/power', { name: b, what: 'on' }, M); assert.deepStrictEqual(await go(), [b]);
-  const gap = Date.parse((await all(M)).fresh_at) - Date.now(); assert.ok(gap > 55000 && gap <= 150000, '간격 ' + gap);
+  const gap = Date.parse((await all(M)).fresh_at[1]) - Date.now(); assert.ok(gap > 55000 && gap <= 150000, '간격 ' + gap);
   await post('cars/power', { name: a2, what: 'on' }, M); assert.deepStrictEqual(await go(), [], '1분 안에는 다음 새 캐릭터를 안 켜요');
+  // PC마다 따로: PC 2로 옮긴 TRACK은 PC 1의 간격을 안 기다려요 (PC 2 타워가 켬)
+  await post('pcs/upsert', { rows: [{ no: 2 }] }, M); await post('tracks/edit', { name: (await all(M)).tracks[0].name, pc: 2 }, M); await fit();
+  const two = (await post('lua/tower', { pc: 2, v: '0.3.1', listed: true, settings: [{ id: 1, name: 'VCW 육성' }], proxies, profiles }, M, 'luatok')).body.ops.filter((o) => o.op === 'launch').map((o) => o.car);
+  assert.deepStrictEqual(two, [a2]); assert.deepStrictEqual(Object.keys((await all(M)).fresh_at), ['1', '2']);
 });
 
 test('스스로 꺼지면 기다렸다(형: 1분 30초) 다시 켜요', async () => {
@@ -1422,6 +1426,7 @@ test('문제가 있는 게임은 저절로 껐다 켜기 (형 2026-12-18, 1-8-H)
   // 4. 셋이 같이 로그인에서 멈춤: 더 오래(시험 1.5초) 기다렸다가 하나씩
   await post('cars/power', { name: bad, what: 'on' }, L); await tick(); on(bad, true); await tick();
   const many = { [bad]: { stage: 'login', level: undefined }, [ok1]: { stage: 'login', level: undefined }, [ok2]: { stage: 'login', level: undefined } };
+  await pass(260, cur, { [ok1]: many[ok1] });   // 하나가 먼저 (12-18 오전처럼 시작이 조금씩 다름)
   await pass(1000, cur, many); assert.ok(!(await all(L)).cars.some((x) => x.kill), '같이 멈추면 기다려요');
   await pass(900, cur, many); assert.ok((await all(L)).cars.some((x) => x.kill));
   // 5. 모두 조용하면(인터넷) 안 건드리고, 다시 이어지면 그때부터 새로 재요
