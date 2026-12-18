@@ -221,14 +221,30 @@ SEARCH = "input[type=search]"
 JS_HAS_SEARCH = "(sel) => { const e = document.querySelector(sel); return !!(e && (e.offsetWidth || e.offsetHeight)); }"
 JS_CLICK_TEXT = """(labels) => { const b = [...document.querySelectorAll('button, [role=button], [role=tab]')].find((x) => labels.includes((x.innerText || '').trim()));
   if (!b) return false; b.click(); return true; }"""
-JS_ROW_LAUNCH = """([labels, name, press]) => {
-  // Returns "pressed" | "nocard" (no row IS that name) | "many" (two or more) | "nolaunch" (its row has no Launch: running?) | "disabled".
+# 12-18 (0.1.6): the row of a stopped account says until when ("Unlock deadline: 2026-12-18 18:57:00 UTC", Korean "해제 예정: ..."). Such a
+# row has no Launch in the List, but the Cards view still shows one: the words decide, never the button. An end time in the past does not
+# count. `words` (for a stop without an end time) come from VCW's settings, not from here. Gives "" | the end time | "unknown".
+JS_STOPPED = r"""(row, words) => {
+  const t = (row.innerText || '').replace(/\s+/g, ' '), m = /(?:Unlock deadline|해제 예정)\s*:\s*(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC/.exec(t);
+  if (m) return Date.parse(m[1].replace(' ', 'T') + 'Z') > Date.now() ? m[1] : '';
+  return words.some((w) => t.toLowerCase().includes(w)) ? 'unknown' : '';
+}"""
+JS_STOPPED_ROWS = "(words) => { const stopped = " + JS_STOPPED + r""";
+  // every row of the list as it is: how many, and the stopped ones by their profile name (a row without a name shows a masked e-mail: skipped)
+  const rows = [...document.querySelectorAll('tr, [role=row]')].filter((r) => !r.querySelector('th, [role=columnheader]')), out = [];
+  for (const r of rows) { const u = stopped(r, words); if (!u) continue; const name = ((r.innerText || '').split(/[\n\t]/).map((x) => x.trim()).filter(Boolean)[0] || ''); if (name && !name.includes('*')) out.push({ name, until: u }); }
+  return { rows: rows.length, stopped: out };
+}"""
+JS_ROW_LAUNCH = "([labels, name, press, words]) => { const stopped = " + JS_STOPPED + """;
+  // Returns "pressed" | "nocard" (no row IS that name) | "many" (two or more) | "stopped <end time>" | "nolaunch" (its row has no Launch: running?) | "disabled".
   const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
   const rows = [...document.querySelectorAll('tr, [role=row]')].filter(vis).filter((r) => !r.querySelector('th, [role=columnheader]'));
   const cells = (r) => (r.innerText || '').split(/[\\n\\t]/).map((x) => x.trim()).filter(Boolean);
   const hit = rows.filter((r) => cells(r).some((x) => x === name || x.endsWith(' · ' + name)));
   if (!hit.length) return 'nocard';
   if (hit.length > 1) return 'many';
+  const until = stopped(hit[0], words);
+  if (until) return 'stopped ' + until;
   const b = [...hit[0].querySelectorAll('button, a, [role=button]')].find((x) => labels.includes((x.innerText || '').trim()));
   if (!b) return 'nolaunch';
   if (b.disabled || b.getAttribute('aria-disabled') === 'true') return 'disabled';
@@ -262,8 +278,21 @@ def clear_search(page):
     page.keyboard.press("Backspace")
 
 
-def search_launch(page, name, press=True):
-    """Search for `name` (typed key by key, never pasted), then press Launch on the one row that IS that name."""
+def stopped_rows(page, words=()):
+    """{"rows": n, "stopped": [{"name", "until"}]} of the whole (unfiltered) list. The rows come in a moment after the view: read until the count stands still."""
+    got, last = {"rows": 0, "stopped": []}, -1
+    for _ in range(10):
+        got = page.evaluate(JS_STOPPED_ROWS, [str(x).lower() for x in words])
+        if got["rows"] and got["rows"] == last:
+            break
+        last = got["rows"]
+        time.sleep(0.5)
+    return got
+
+
+def search_launch(page, name, press=True, words=()):
+    """Search for `name` (typed key by key, never pasted), then press Launch on the one row that IS that name. Never on a stopped account."""
+    words = [str(x).lower() for x in words]
     if not list_view(page):
         return "nosearch"
     clear_search(page)                      # leaves the focus in the search box
@@ -271,11 +300,11 @@ def search_launch(page, name, press=True):
     got = "nocard"
     for _ in range(12):                     # the list filters as you type: wait until the target row is there (up to ~3 s)
         time.sleep(0.25)
-        got = page.evaluate(JS_ROW_LAUNCH, [LAUNCH, name, False])
+        got = page.evaluate(JS_ROW_LAUNCH, [LAUNCH, name, False, words])
         if got != "nocard":
             break
     if got == "pressed" and press:
-        got = page.evaluate(JS_ROW_LAUNCH, [LAUNCH, name, True])
+        got = page.evaluate(JS_ROW_LAUNCH, [LAUNCH, name, True, words])
     time.sleep(0.5)
     clear_search(page)                      # leave the list unfiltered
     return got

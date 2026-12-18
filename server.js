@@ -506,14 +506,42 @@ function reportFault(body, now = Date.now()) {
 function quarantineCar(name, why, now = Date.now()) {
   const c = need('cars', str(name, 200), 'CAR');
   delete c.attention;
-  const s = seatOf(c.name), t = s ? s.track : c.home ? find('tracks', c.home) : null;
+  // 자리에 없으면 그 CAR가 마지막에 쓰던 COMPONENTS로 달리는 TRACK. 모르면 자기 TRACK인데, 허가 대기라면 그 TRACK은 이미 새로 짠 것이라 안 건드려요
+  const s = seatOf(c.name), comp = s ? null : compOf(c), t = s ? s.track : comp ? trackOfComp(comp.name) : c.home && !c.stopped_at ? find('tracks', c.home) : null;
   if (t) return reportFault({ track: t.name, car: c.name, why: why || '격리' }, now);
   c.state = 'OUT'; c.out_at = iso(now); save('cars');
-  const rec = { at: iso(now), track: null, component: null, why: why || '격리', out: c.name, stopped: [], new_cars: [], new_component: null };
+  if (comp && !quarantined(comp, now)) { comp.quarantine_until = iso(now + QUAR_MS); comp.b_mark = bMark(now); save('components'); }
+  const rec = { at: iso(now), track: null, component: comp ? comp.name : null, why: why || '격리', out: c.name, stopped: [], new_cars: [], new_component: null };
   db.faults.unshift(rec); save('faults');
   ev('fault', rec.why + ' · OUT ' + who(c), now);
   return { ok: true, fault: rec };
 }
+// 그 CAR가 마지막에 쓰던 COMPONENTS = Violet 프로필에 붙어 있는 프록시 (타워 목록에서). 모르면 null
+function compOf(c) {
+  const vs = violetSnap, p = vs && c.violet_id != null && vs.profiles.find((x) => x.id === c.violet_id), x = p && p.proxy_id && vs.proxies.find((y) => y.id === p.proxy_id);
+  return x ? find('components', x.ip + ':' + x.port) : null;
+}
+// Violet 웹에 정지로 나온 계정 (형 2026-12-18, 2-3-B: 루아가 먼저 멈춰서 파란 창 글이 안 옴): 바로 격리하고 TRACK은 새 COMPONENTS · 새 CAR로.
+// 에이전트 0.1.6이 1분마다 목록 전체와, 켜기 전에 그 줄을 읽어 보내요. until = "2026-12-18 18:57:00" (UTC) 또는 unknown.
+// 10분에 5개를 넘으면 자동 격리를 멈추고 형에게 물어요 (화면을 잘못 읽었을 때 모두 격리되지 않게)
+const STOP_BURST = 5, STOP_WINDOW_MS = 10 * 60 * 1000, LONG_WORD = 8;
+let stopTimes = [];
+const longWords = () => (settings.qwords || []).map((x) => String(x).toLowerCase()).filter((x) => x.length >= LONG_WORD);   // 짧은 문구는 이름 · 이메일에도 들어 있어서 파란 창에만
+function webStop(c, until, now = Date.now()) {
+  const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(until || ''), end = m ? Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5]) : 0;
+  if (!c || c.state === 'OUT' || (end && end <= now)) return null;
+  const free = end ? kst(end).toISOString().slice(5, 16).replace('-', '.').replace('T', ' ') + '에 풀림' : '풀리는 때 모름';
+  stopTimes = stopTimes.filter((t) => now - t < STOP_WINDOW_MS);
+  if (stopTimes.length >= STOP_BURST) {
+    const why = '정지 (Violet, ' + free + '). 한꺼번에 여러 개라 자동 격리는 멈췄어요' + (m ? ' ' + [m[2], m[3], m[1]].join('/') + ' ' + m[4] + ':' + m[5] + ' UTC' : '');
+    if (!c.attention || c.attention.why !== why) { c.attention = { at: iso(now), why }; ev('attn', who(c) + ' 확인 필요 · ' + why, now); save('cars'); }
+    return null;
+  }
+  stopTimes.push(now);
+  return quarantineCar(c.name, '정지 (Violet, ' + free + ')', now);
+}
+// 줄 이름 → CAR: 타워 목록에 그 이름의 프로필이 딱 하나일 때만
+function carByProfileName(name) { const hit = violetSnap && name && !name.includes('*') ? violetSnap.profiles.filter((p) => p.name === name) : []; return hit.length === 1 ? carByVid(hit[0].id) : null; }
 // 로그인 화면 파란 창: 형이 넣은 격리 문구가 들어 있으면 바로 격리, 아니면 "확인 필요" (형 2026-12-17: 그 전엔 확인 필요)
 function loginBox(c, text, now) {
   text = str(text, 300);
@@ -616,7 +644,7 @@ function agentTick(b, now = Date.now()) {
   // 둘이면 켜기 담당은 하나만: 먼저 연락하던 쪽 (30초 조용하거나, 그쪽은 못 켜는데 이쪽은 켤 수 있으면 이쪽으로)
   const mine = !prev || prev.id === id || now - prev.at >= AGENT_OK_MS || (b.login && b.online && !(prev.login && prev.online)), dup = agentDup(pc, now);
   const log = [...(prev ? prev.log : []), ...arr(b.log).slice(-40).map((x) => str((mine || !dup ? '' : '(다른 에이전트) ') + x, 200))].slice(-40);
-  const a = mine ? { id, at: now, v: str(b.v, 12), login: !!b.login, online: !!b.online, computer: str(b.computer, 40), note: str(b.note, 160), log } : { ...prev, log };
+  const a = mine ? { id, at: now, v: str(b.v, 12), login: !!b.login, online: !!b.online, computer: str(b.computer, 40), note: str(b.note, 160), rows: num(b.rows), log } : { ...prev, log };
   const tag = 'PC ' + pc + ' 에이전트';
   if (!mine) { /* 상태는 담당 에이전트 것만 */ } else if (!prev || prev.lost) ev('agent', tag + ' 연락' + (prev ? ' (다시)' : '') + ' · v' + a.v, now);
   else {
@@ -627,16 +655,21 @@ function agentTick(b, now = Date.now()) {
   agents.set(pc, a);
   const q = agentQ.get(pc) || [];
   for (const r of arr(b.results)) {
-    const key = str(r.key, 300), i = q.findIndex((x) => x.op.key === key);
+    const key = str(r.key, 300), i = q.findIndex((x) => x.op.key === key), stop = /^stopped (.+)/.exec(str(r.error, 80));
     if (i >= 0) q.splice(i, 1);
+    if (stop) {   // 정지된 계정이라 안 눌렀음
+      const c = find('cars', str(r.car, 200)); if (!c || !c.launch || c.launch.key !== key) continue;
+      Object.assign(c.launch, { ok: false, error: '정지됨', done_at: iso(now) }); webStop(c, stop[1], now); continue;
+    }
     towerResult({ op: 'launch', key, car: str(r.car, 200), ok: !!r.ok, error: r.ok ? null : '에이전트: ' + str(r.error, 80) }, now);
   }
   agentQ.set(pc, q);
+  if (mine) arr(b.stopped).slice(0, 500).forEach((x) => webStop(carByProfileName(str(x.name, 120)), str(x.until, 20), now));
   agentSweep(pc, now);
   const give = mine && agentReady(pc, now) ? agentQ.get(pc).filter((x) => !x.given_at) : [];
   give.forEach((x) => { x.given_at = now; });
   if (arr(b.results).length) save('cars');
-  return { ok: true, ops: give.map((x) => x.op), ...(dup ? { dup: true } : {}) };
+  return { ok: true, ops: give.map((x) => x.op), words: longWords(), ...(dup ? { dup: true } : {}) };
 }
 // 헬퍼 (형 2026-12-17: PC마다 서포터 Claude Code, 정말 문제가 있을 때만): 감시 스크립트가 1분마다 연락하고, 에이전트를 VCW가 어떻게
 // 보는지 받아 가요. 총괄이 "헬퍼 깨우기"를 누르면 다음 연락 때 그 PC의 서포터가 깨어나고, 서포터 보고는 최근 일 + PC 카드에
@@ -1082,7 +1115,7 @@ function view() {
     events: db.events.slice(0, 200),
     schedule: sched,
     helpers: [...helpers].map(([pc, h]) => ({ pc, at: iso(h.at), v: h.v, alive: h.alive, starts: h.starts, claude: h.claude, lost: !!h.lost, waking: h.waking || null, asked: helperWake.has(pc), reports: h.reports || [] })),
-    agents: [...agents].map(([pc, a]) => ({ pc, at: iso(a.at), v: a.v, login: a.login, online: a.online, computer: a.computer, note: a.note, lost: !!a.lost, ready: agentReady(pc, now), dup: agentDup(pc, now), queue: (agentQ.get(pc) || []).length, log: a.log.slice(-20) })),
+    agents: [...agents].map(([pc, a]) => ({ pc, at: iso(a.at), v: a.v, old: vnum(a.v) < vnum(AGENT_V) ? AGENT_V : undefined, rows: a.rows, login: a.login, online: a.online, computer: a.computer, note: a.note, lost: !!a.lost, ready: agentReady(pc, now), dup: agentDup(pc, now), queue: (agentQ.get(pc) || []).length, log: a.log.slice(-20) })),
     lua: LUA_LATEST, backups: backups(), logs: { rec: settings.rec !== false, days: logDaysCached() }, violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
     creates: { hour: (settings.creates || []).filter((t) => now - t < HOUR).length, cap: CREATE_CAP, next_at: (settings.creates || []).length ? iso(Math.min(...settings.creates) + HOUR) : null },
   };
@@ -1264,6 +1297,7 @@ async function api(req, res, col, action) {
 // VCW 에이전트 받기 (형 2026-12-17: 켜기는 에이전트로, 받을 때 토큰을 묻지 않게 열어 둠): 리포 agent/ 파일에 루아 토큰과 PC 번호를 넣어 zip으로
 const AGENT_DIR = path.join(__dirname, 'agent'), AGENT_FILES = ['vcw_agent.py', 'violet_web.py', 'start_agent.cmd', 'README.md'];
 const crlf = (b) => Buffer.from(b.toString('utf8').replace(/\r?\n/g, '\r\n'), 'utf8');   // .cmd · .ps1 · .txt는 Windows 줄바꿈으로 (git은 LF로 저장)
+const AGENT_V = (/^VER = "([\d.]+)"/m.exec(fs.readFileSync(path.join(AGENT_DIR, 'vcw_agent.py'), 'utf8')) || [])[1] || '0';   // 지금 나눠 주는 에이전트 (PC에 깔린 것이 낡았는지)
 function agentEntries(pc) {   // [zip 안 이름, 내용]: 에이전트 파일에 루아 토큰, vcw_agent.json에 PC 번호
   const out = AGENT_FILES.map((f) => { let b = fs.readFileSync(path.join(AGENT_DIR, f)); if (f === 'vcw_agent.py') b = Buffer.from(b.toString('utf8').split('__VCW_LUA_TOKEN__').join(LUA_TOKEN), 'utf8'); return [f, f.endsWith('.cmd') ? crlf(b) : b]; });
   return [...out, ['vcw_agent.json', Buffer.from(JSON.stringify({ pc }, null, 1) + '\n', 'utf8')]];

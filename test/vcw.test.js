@@ -492,6 +492,41 @@ test('켜기 재시도 · 확인 필요 · 격리 (형 2026-12-17): 5분마다 3
   assert.ok(!evs.some((e) => e.includes('@')), '이메일 없음');
 });
 
+test('Violet 웹에 정지로 나온 계정 (2026-12-18 2-3-B): 바로 격리하고 새 COMPONENTS · 새 CAR로, 새로 짠 TRACK은 안 건드림, 한꺼번에 많으면 형에게', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base, lua = (p, body) => post('lua/' + p, body, L, 'luatok');
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
+  const settings = [{ id: 1, name: 'VCW 육성' }], proxies = Array.from({ length: 9 }, (_, i) => ({ id: 70 + i, ip: '71.0.0.' + (i + 1), port: 8000, managed: false }));
+  let profiles = [{ id: 900, name: 'tower', running: true, current: true, game: 'classic' }, ...Array.from({ length: 40 }, (_, i) => ({ id: 601 + i, name: 'g***@x.com', game: 'classic', proxy_id: 0, settings_profile_id: 0 }))];
+  const tick = async () => (await lua('tower', { pc: 1, v: '0.3.1', listed: true, settings, proxies, profiles })).body;
+  const given = [], agent = async (body) => { const r = (await post('agent/tick', { pc: 1, id: 'a', v: '0.1.6', computer: '1', login: true, online: true, ...body }, L, 'luatok')).body; given.push(...r.ops); return r; };
+  // 타워가 하는 일을 흉내: 이름표 · 프록시 · 설정을 맞춘 목록
+  const settle = async () => { const v = await all(L); profiles = profiles.map((p) => { const c = car(v, 'P' + p.id), t = c && v.tracks.find((x) => x.cars.includes(c.name)); return t ? { ...p, name: c.label, proxy_id: proxies.find((x) => x.ip + ':8000' === t.component).id, settings_profile_id: 1 } : c && c.label ? { ...p, name: c.label } : p; }); await agent({}); return tick(); };
+  await tick(); await post('racer/import', { what: 'profiles' }, L); await post('racer/import', { what: 'proxies' }, L); await post('auto/set', { pc: 1, max: 2 }, L);
+  await tick(); await settle(); await settle();
+  const lab = (v, l) => v.cars.find((c) => c.label === l), far = '2099-12-18 18:57:00';
+  let v = await all(L); const first = tr(v, '1-1');
+  // 지나간 정지 · 없는 이름 · 이름 없는 줄은 아무 일 없음
+  await agent({ rows: 41, stopped: [{ name: '1-1-B', until: '2020-01-01 00:00:00' }, { name: '9-9-A', until: far }, { name: 'g***@x.com', until: far }] });
+  v = await all(L); assert.ok(v.faults.length === 0 && v.agents[0].rows === 41 && v.agents[0].old === undefined);
+  // 목록에서 본 정지: 자리에 있던 TRACK은 새 COMPONENTS · 새 CAR 4개, 나머지 셋은 허가 대기. 두 번 보내도 한 번만
+  await agent({ stopped: [{ name: '1-1-B', until: far }] }); await agent({ stopped: [{ name: '1-1-B', until: far }] });
+  v = await all(L); assert.ok(v.faults.length === 1 && lab(v, '1-1-B').state === 'OUT' && v.faults[0].stopped.length === 3 && v.faults[0].why === '정지 (Violet, 12.19 03:57에 풀림)', JSON.stringify(v.faults));
+  const second = tr(v, '1-1'); assert.ok(second.component !== first.component && second.cars.every((n) => n && !first.cars.includes(n)) && v.components.find((x) => x.name === first.component).quarantine_until);
+  // 허가 대기인 옛 CAR가 정지로 나와도 새로 짠 1-1은 그대로
+  await settle(); await agent({ stopped: [{ name: '1-1-C', until: far }] }); v = await all(L);
+  assert.ok(lab(v, '1-1-C').state === 'OUT' && tr(v, '1-1').component === second.component && tr(v, '1-1').cars.join() === second.cars.join(), '새 TRACK은 그대로');
+  // 켜려다 본 정지: 켜기 횟수를 안 쓰고 바로 격리
+  await post('quarantine/words', { words: ['account zztest', 'zzt'] }, L);
+  await settle(); assert.deepStrictEqual((await agent({})).words, ['account zztest'], '짧은 문구는 안 보내요'); v = await all(L);
+  const op = given.filter((o) => o.op === 'launch' && car(v, o.car).state === 'NEW' && car(v, o.car).launch.key === o.key).pop(); assert.ok(op, '켜기가 나옴'); await agent({ results: [{ key: op.key, car: op.car, ok: false, error: 'stopped unknown' }] });
+  v = await all(L); assert.ok(car(v, op.car).state === 'OUT' && car(v, op.car).launch.error === '정지됨' && /풀리는 때 모름/.test(v.faults[0].why) && !v.events.some((e) => e.kind === 'bad'), JSON.stringify(v.faults[0]));
+  // 10분에 5개까지만 저절로: 그 뒤로는 확인 필요로 두고 형에게 (켜지도 않음)
+  await settle(); v = await all(L); const names = v.tracks.flatMap((t) => t.cars).filter(Boolean).map((n) => car(v, n).label); assert.ok(names.length === 8);
+  await agent({ stopped: names.map((name) => ({ name, until: far })) });
+  v = await all(L); const left = names.map((n) => lab(v, n)).filter((c) => c.state !== 'OUT'); assert.strictEqual(names.length - left.length, 2, '3 + 2 = 5개까지');
+  assert.ok(left.every((c) => /자동 격리는 멈췄어요 12\/18\/2099 18:57 UTC$/.test(c.attention.why))); assert.ok(!v.events.some((e) => e.text.includes('@')), '이메일 없음');
+});
+
 test('끄기 · 맞추기를 다시 보내요: 안 됐거나 그대로면 1분 · 2분 … 간격으로 새 key, 필요 없어지면 멈춤', async () => {
   const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_OP_RETRY_MS: '600' })).base;
   const lua = (p, body) => post('lua/' + p, body, L, 'luatok');

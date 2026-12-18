@@ -1073,6 +1073,7 @@ function agentTag(a) {
   if (a.note === 'firefox') return el('span', 'warn', t + ' · Firefox 다시 여는 중');
   if (!a.login) return el('span', 'warn', t + ' · Violet 로그인 필요');
   if (!a.online) return el('span', 'warn', t + ' · 컴퓨터 ' + (a.computer || '?') + ' 오프라인');
+  if (a.old) return el('span', 'warn', t + ' · 새 버전 ' + a.old + '으로 바꿔 주세요 (정지 확인)');
   return el('span', 'good', t + ' · 켜기 담당' + (a.queue ? ' (' + a.queue + '개 처리 중)' : ''));
 }
 function drawPcs(v) {

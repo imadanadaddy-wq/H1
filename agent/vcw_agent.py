@@ -4,6 +4,7 @@ Why (형 2026-12-17): the tower Lua launches with core.game_profiles.launch, whi
 and on 12-17 09:36 Violet lost that link ("no_computer") while nobody had touched the tower or Violet. The web panel launches on
 the computer you pick, so this agent does the launching. The tower keeps the account-wide jobs (list, create, edit, close).
 
+Stopped accounts (0.1.6): the list says which accounts are stopped and until when; it tells VCW (every minute and before each Launch).
 What it clicks: the computer's Open link and the Launch button of the profile card VCW names. Nothing else, and it never types.
 Login: YOU log in to Violet once in the Firefox window it opens; the login stays in ./firefox-profile. No passwords here.
 Settings: vcw_agent.json next to this file, e.g. {"pc": 1}. Optional: "computer" (Violet computer name, default the PC number),
@@ -20,7 +21,7 @@ import uuid
 
 import violet_web as w
 
-VER = "0.1.5"
+VER = "0.1.6"
 TOKEN = "__VCW_LUA_TOKEN__"      # the VCW download fills this in (or "token" in vcw_agent.json)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TICK_S = 2                       # ask VCW for work every 2 s
@@ -123,6 +124,7 @@ class Agent:
         self.login, self.online, self.read_at, self.home = False, False, 0.0, None   # home: our computer page's url when last read
         self.href = None                                 # our computer page's address (…?computer=146), learned when first opened
         self.results, self.note = [], ""
+        self.words, self.rows, self.stopped = [], None, None   # words: from VCW. rows/stopped: the list as last read (None = sent)
 
     def read(self):
         """Home page -> our computer (online?) -> open it and stay there, so a Launch can be pressed at once."""
@@ -155,6 +157,9 @@ class Agent:
                 self.href = p.url
             if not w.list_view(p):                      # the List view has the search box the Launch is found with
                 say("no search box on the computer page (List view)")
+            else:
+                got = w.stopped_rows(p, self.words)
+                self.rows, self.stopped = got["rows"], got["stopped"]
             self.home = p.url
 
     def at_home(self):
@@ -177,10 +182,10 @@ class Agent:
                 fresh = not self.at_home()
                 if fresh:                             # open our computer page afresh
                     self.read()
-                got = "login" if not self.login else "offline" if not self.online else w.search_launch(self.page, name)
+                got = "login" if not self.login else "offline" if not self.online else w.search_launch(self.page, name, words=self.words)
                 if got == "nocard" and not fresh:     # 12-17 12:48: VCW had just renamed the profile and our page was older: read it again, once
                     self.read()
-                    got = "login" if not self.login else "offline" if not self.online else w.search_launch(self.page, name)
+                    got = "login" if not self.login else "offline" if not self.online else w.search_launch(self.page, name, words=self.words)
         except Exception as exc:
             got = "error: " + str(exc).splitlines()[0][:100]
             self.read_at = 0                          # read the page again next time
@@ -191,8 +196,12 @@ class Agent:
 
     def report(self):
         body = {"pc": self.s["pc"], "v": VER, "id": ID, "computer": self.s["computer"], "login": self.login, "online": self.online,
-                "note": self.note, "results": list(self.results), "log": list(LOG)}
+                "note": self.note, "results": list(self.results), "log": list(LOG), "rows": self.rows}
+        if self.stopped is not None:
+            body["stopped"] = self.stopped[:500]
         res = call(self.s, body)
+        self.stopped = None
+        self.words = res.get("words") or []
         del self.results[:len(body["results"])]        # sent: not again
         del LOG[:len(body["log"])]
         return res

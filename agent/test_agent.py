@@ -1,7 +1,8 @@
 """VCW agent, one round against a fake Violet site and a fake VCW (both on localhost), headless Firefox.
 Checks: it waits for the login without moving the page, finds computer "1" (not "2"), opens it, switches to the List view,
 types the name into the search box, and presses Launch only on the row that IS that name (형 2026-12-17: 1-1-A never 11-1-A),
-says nocard / many / nolaunch when there is no single target, and reports each result with its key. Then the Firefox window is
+says nocard / many / nolaunch when there is no single target, never presses a stopped account (12-18: 2-3-B, English and Korean words, an end
+time in the past does not count), reads the stopped ones from the whole list, and reports each result with its key. Then the Firefox window is
 closed (12-18: someone closed it and the agent went on without one): it opens it again and the next Launch works.
 The fake search matches by "contains" like the real one, so typing 1-1-A leaves 1-1-A, 11-1-A and 21-1-A.
 Run: python agent/test_agent.py"""
@@ -28,7 +29,10 @@ HOME = """<body><div>Sessions 1/207</div><h3>Running now</h3><div class=card><di
 <div class=card><div>1</div><div>Online</div><div>CPU 1%</div><button onclick="location.href='/c?computer=146'">Open</button></div></div></body>"""
 # rows: the two shown lines of the Character cell (a running one shows "Beginner · Lv. 3 · <profile name>" and has no Launch)
 ROWS = [["1-1-A", "ab***@x.com"], ["11-1-A", "cd***@x.com"], ["21-1-A", "ef***@x.com"], ["1-1-C", "gh***@x.com"],
-        ["Galriius", "Beginner · Lv. 3 · 1-1-E"], ["1-2-A", "ij***@x.com"], ["1-2-A", "kl***@x.com"]]
+        ["Galriius", "Beginner · Lv. 3 · 1-1-E"], ["1-2-A", "ij***@x.com"], ["1-2-A", "kl***@x.com"],
+        ["1-4-A", "op***@x.com", "Stopped|Temporary · Unlock deadline: 2099-12-18 18:57:00 UTC · ZZTEST (2)|Reported: 2026-12-18 06:56:48 UTC"],
+        ["1-4-B", "qr***@x.com", "일시 · 해제 예정: 2099-01-02 03:04:05 UTC · ZZTEST"], ["1-4-C", "st***@x.com", "Unlock deadline: 2020-01-01 00:00:00 UTC · old"],
+        ["1-4-D", "uv***@x.com", "ZZTEST Forever words"], ["zz***@x.com", "", "Unlock deadline: 2099-01-01 00:00:00 UTC"]]
 COMPUTER_T = """<body><div>Sessions 1/207</div><div>Computers / 1</div><div>Online</div><div>Profiles 7</div>
 <div><button id=cards>Cards</button><button id=list>List</button></div><div id=view></div><script>
 const ROWS = %s;
@@ -38,7 +42,7 @@ function cardsView() {
 }
 function listView() {
   document.getElementById('view').innerHTML = '<input type=search placeholder="Find character, account, PC…"><table><tr><th>Character</th><th>Status</th><th>Action</th></tr>'
-    + ROWS.map((r, i) => '<tr data-i=' + i + '><td><div>' + r[0] + '</div><div>' + r[1] + '</div></td><td>' + (running(r) ? 'Playing' : 'Idle') + '</td><td>'
+    + ROWS.map((r, i) => '<tr data-i=' + i + '><td><div>' + r[0] + '</div><div>' + r[1] + '</div></td><td>' + (running(r) ? 'Playing' : (r[2] || 'Idle').split('|').map((x) => '<div>' + x + '</div>').join('')) + '</td><td>'
       + (running(r) ? '' : '<button data-i=' + i + '>Launch</button>') + '</td></tr>').join('') + '</table>';
   const box = document.querySelector('input');
   box.addEventListener('input', () => { const q = box.value.toLowerCase();
@@ -51,7 +55,8 @@ cardsView();
 </script></body>"""
 
 state = {"logged": False, "pressed": [], "ticks": [], "results": [], "given": False, "opened": [], "closed": False, "again": False}
-OPS = [("k1", "1-1-A"), ("k2", "1-1-Z"), ("k3", "1-1-E"), ("k4", "1-2-A"), ("k5", "11-1-A"), ("k6", ""), ("k7", "1-3-E")]
+OPS = [("k1", "1-1-A"), ("k2", "1-1-Z"), ("k3", "1-1-E"), ("k4", "1-2-A"), ("k5", "11-1-A"), ("k6", ""), ("k7", "1-3-E"),
+       ("s1", "1-4-A"), ("s2", "1-4-B"), ("s3", "1-4-C"), ("s4", "1-4-D")]
 # 12-17 12:48: VCW renamed a profile to 1-3-E just before handing out its Launch; the page the agent had open was older.
 # Here 1-3-E is on the page only when it is loaded after the Launches were handed out.
 RENAMED = ["1-3-E", "mn***@x.com"]
@@ -89,7 +94,7 @@ class H(BaseHTTPRequestHandler):
         if state["closed"] and body["login"] and body["online"] and not state["again"]:   # the window was closed and is open again
             state["again"] = True
             ops = [{"op": "launch", "key": "k8", "car": "Pk8", "profile": "11-1-A", "label": "11-1-A"}]
-        out = json.dumps({"ok": True, "ops": ops, **({"dup": True} if state["closed"] else {})}).encode("utf-8")
+        out = json.dumps({"ok": True, "ops": ops, "words": ["zztest forever"], **({"dup": True} if state["closed"] else {})}).encode("utf-8")
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(out)
 
 
@@ -124,7 +129,7 @@ srv.shutdown()
 
 assert state["ticks"][0]["login"] is False, state["ticks"][0]                 # reported "no login" while 형 had not logged in yet
 assert any(t["login"] and t["online"] and t["computer"] == "1" for t in state["ticks"])
-assert state["pressed"] == ["1-1-A#0", "11-1-A#1", "1-3-E#7", "11-1-A#1"], state["pressed"]  # exactly the named rows: 1-1-A (not 11-1-A, 21-1-A), 11-1-A, 1-3-E
+assert state["pressed"] == ["1-1-A#0", "11-1-A#1", "1-3-E#12", "1-4-C#9", "11-1-A#1"], state["pressed"]  # exactly the named rows: 1-1-A (not 11-1-A, 21-1-A), 11-1-A, 1-3-E
 r = {x["key"]: x for x in state["results"]}
 assert r["k1"]["ok"] is True and r["k1"]["car"] == "Pk1", r
 assert r["k2"]["error"] == "nocard", r                                        # no such profile
@@ -133,6 +138,13 @@ assert r["k4"]["error"] == "many", r                                          # 
 assert r["k5"]["ok"] is True, r
 assert r["k6"]["error"] == "noname", r                                        # no Violet profile name: never pressed from the label
 assert r["k7"]["ok"] is True, r                                               # not on the old page: read again once, then found
+# stopped accounts: the row still has a Launch here (like the real Cards view) and is not pressed
+assert r["s1"]["error"] == "stopped 2099-12-18 18:57:00" and r["s2"]["error"] == "stopped 2099-01-02 03:04:05", r
+assert r["s3"]["ok"] is True, r                                               # its end time is over: a normal account again
+assert r["s4"]["error"] == "stopped unknown", r                               # no end time: by VCW's words
+scans = [t for t in state["ticks"] if "stopped" in t]
+assert scans and scans[0]["rows"] >= 12 and {x["name"]: x["until"] for x in scans[-1]["stopped"]} == {"1-4-A": "2099-12-18 18:57:00", "1-4-B": "2099-01-02 03:04:05", "1-4-D": "unknown"}, scans[-1:]
+assert len(scans) < len(state["ticks"]), "sent once per read, not every tick"
 assert any("Launch pressed: '1-1-A'" in line for t in state["ticks"] for line in t["log"])
 assert state["opened"] and set(state["opened"]) == {146}, state["opened"]           # only computer 1's page, never 2's
 assert not any("no computer named" in line or "login is gone" in line for t in state["ticks"] for line in t["log"])
@@ -143,5 +155,5 @@ assert any(t["note"] == "firefox" and not t["login"] for t in state["ticks"])   
 assert len({t["id"] for t in state["ticks"]}) == 1 and state["ticks"][0]["id"]   # one id for this run
 assert sum("another agent also runs as PC 1" in x for x in lines) == 1, lines    # said once, not every 2 s
 print("OK: login wait, computer 1, List view search typed key by key, Launch only on the exact single row "
-      "(1-1-A not 11-1-A/21-1-A), nocard / nolaunch / many / noname reported, "
+      "(1-1-A not 11-1-A/21-1-A), nocard / nolaunch / many / noname / stopped reported, "
       "closed Firefox window opened again")
