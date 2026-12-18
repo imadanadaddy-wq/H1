@@ -136,21 +136,23 @@ function loadStats() {
 }
 function saveStats() { if (!stats.take()) return; try { fs.writeFileSync(STATS_FILE + '.tmp', JSON.stringify(stats.S)); fs.renameSync(STATS_FILE + '.tmp', STATS_FILE); } catch (e) { console.error('stats:', e.message); } }
 // 제안: 늘 지금 기록으로 다시 생각해요 (1분에 한 번). 아무것도 저절로 바꾸지 않고, 빼기 · 넣기는 형이 눌러요. 형이 "나중에"를 누른 것은 7일 동안 숨김
-const TIP_HIDE_MS = 7 * 864e5, STUCK_MIN = 15;
+const TIP_HIDE_MS = 7 * 864e5, STUCK_MIN = 15, LOST_MIN = 10;
 let dens = null, tipsAt = 0, tipsVal = null;
 function tips(now = Date.now()) {
   if (tipsVal && now - tipsAt < 60000) return tipsVal;
   if (!dens) { try { dens = Stats.density(Hunt.DATA, JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'data', 'geo.json'), 'utf8'))); } catch { dens = {}; } }
-  const stuck = db.cars.filter((c) => c.stage === 'field' && c.level >= 10 && c.job >= 100 && now - ms(c.seen_at) < 120000).map((c) => [c, stats.last.get(c.name)])
+  // 멈춘 봇: 연락은 오는데 캐릭터 정보가 10분 넘게 안 오거나(게임이 굳음), 전직 뒤 경험치가 15분 넘게 안 오름
+  const on = db.cars.filter((c) => c.stage === 'field' && now - ms(c.seen_at) < 120000), lost = on.filter((c) => c.lost_at && now - ms(c.lost_at) >= LOST_MIN * 60000).map((c) => ({ lab: labelOf(c) || c.name, lv: c.level, map: c.map, min: Math.round((now - ms(c.lost_at)) / 60000), lost: true }));
+  const stuck = on.filter((c) => c.level >= 10 && c.job >= 100).map((c) => [c, stats.last.get(c.name)])
     .filter(([, q]) => q && q.eg != null && now - q.at < 180000 && q.at - q.up >= STUCK_MIN * 60000).map(([c, q]) => ({ lab: labelOf(c) || c.name, lv: c.level, map: c.map, min: Math.round((now - q.up) / 60000) }));
-  const x = { maps: Hunt.MAPS, data: Hunt.DATA, dens, stuck, steps: Hunt.steps, tracks: db.tracks.map((t) => [code(t), t.cars.filter((n) => !n).length]).filter(([, n]) => n), free: db.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !seatOf(c.name)).length };
+  const x = { maps: Hunt.MAPS, data: Hunt.DATA, dens, stuck: [...lost, ...stuck], steps: Hunt.steps, tracks: db.tracks.map((t) => [code(t), t.cars.filter((n) => !n).length]).filter(([, n]) => n), free: db.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !seatOf(c.name)).length };
   const hid = settings.tips_hidden || {}, list = Stats.suggest(stats, x, now), rows = Stats.perf(stats.sum(7, now), Hunt.MAPS.map((m) => m.id)).rows, perf = {};
   for (const id in rows) { const r = rows[id]; if (r.min || r.crowd) perf[id] = { min: r.min, exph: r.exph, mesoh: r.mesoh, score: r.score != null ? +r.score.toFixed(2) : undefined, crowd: r.crowd }; }
   tipsAt = now; tipsVal = { list: list.filter((t) => !(now - hid[t.id] < TIP_HIDE_MS)), hidden: list.filter((t) => now - hid[t.id] < TIP_HIDE_MS).length, perf };
   return tipsVal;
 }
 function reportOf(day, now = Date.now()) {
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(day || '') ? day : kstDay(now), r = Stats.report(stats, d), t = tips(now);
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(day || '') ? day : kstDay(now), r = Stats.report(stats, d, (k) => db.cars.filter((c) => c.at15 && kstDay(ms(c.at15)) === k).length), t = tips(now);
   r.maps.forEach((m) => { const h = Hunt.MAPS.find((x) => x.id === m.id); m.name = (Hunt.DATA.maps[m.id] || {}).n || '맵 ' + m.id; if (h) { m.key = h.key; m.lo = h.lo; m.hi = h.hi; } });
   return { ...r, today: kstDay(now), rec: settings.rec !== false, tips: t.list, hidden: t.hidden };
 }
@@ -310,7 +312,7 @@ function reachLevel(name, level, now = Date.now()) {
   const out = { ok: true, name, level: c.level, state: c.state };
   if (c.state === 'NEW' && c.level >= 15) {
     const s = seatOf(name);
-    c.at15 = iso(now);
+    c.at15 = iso(now); stats.done(name, now);
     if (s && s.track.waits.length < 4) { c.state = 'WAIT'; c.wait_track = s.track.name; s.track.waits.push(name); }
     else c.state = 'SPARE';
     if (s) {
@@ -580,6 +582,7 @@ function seen(c, s, now) {
   if (num(s.meso) != null) c.meso = s.meso;
   if (s.char) c.char = str(s.char, 30);
   const lv = num(s.level);
+  if (lv != null || s.stage !== 'field') delete c.lost_at; else if (!c.lost_at) c.lost_at = iso(now);   // 필드인데 캐릭터가 안 보이기 시작한 때
   if (lv != null && lv > (c.level || 0)) return reachLevel(c.name, lv, now);
   saveSoon();
   return null;
@@ -1339,7 +1342,7 @@ function fail(res, e) {
 }
 
 init();
-loadStats(); saveStats();
+loadStats(); db.cars.forEach((c) => { if (c.at15) stats.done(c.name, ms(c.at15)); }); saveStats();
 setInterval(saveStats, Number(process.env.VCW_STATS_MS) || 60000).unref();
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(); if (logBuf.size) flushLogs(); process.exit(0); });   // 다시 배포될 때 마지막 1분을 안 잃게
 backupDaily();

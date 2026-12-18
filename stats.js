@@ -46,6 +46,12 @@ function make(saved) {
     }
     reach(L, o.lv, t);
   }
+  // 서버가 본 15레벨: 15가 되면 게임을 바로 꺼서 레벨 업 줄이 안 오기도 해요
+  function done(car, t) {
+    const L = S.life[car], p = last.get(car), c = L && (S.days[dayOf(t)] || { cars: {} }).cars[car]; if (!L || L.at15) return;
+    if (c) c.lv1 = Math.max(c.lv1 || 0, 15);
+    reach(L, 15, t, p ? Math.min(95000, Math.max(0, t - p.at)) / 60000 : 0); dirty = true;
+  }
   // 워커 보고마다: 그 사냥터 채널에서 본 다른 사람 수 (봇마다 1분에 한 번). max = 그 사냥터의 최대 인원
   function crowd(car, map, sx, max, t) {
     if (t - (seenAt.get(car) || 0) < 55000) return; seenAt.set(car, t);
@@ -57,7 +63,7 @@ function make(saved) {
       for (const id in d.crowd) { const a = out.crowd[id] || (out.crowd[id] = [0, 0, 0]); d.crowd[id].forEach((v, k) => { a[k] += v; }); } }
     return out;
   };
-  return { S, add, crowd, sum, last, take: () => { const x = dirty; dirty = false; return x; } };
+  return { S, add, done, crowd, sum, last, take: () => { const x = dirty; dirty = false; return x; } };
 }
 
 /* ---- 계산 ---- */
@@ -83,9 +89,9 @@ const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length 
 function suggest(st, x, now = Date.now()) {
   const out = [], on = x.maps.filter((m) => !m.off), { rows, best } = perf(st.sum(7, now), x.maps.map((m) => m.id)), nm = (id) => (x.data.maps[id] || {}).n || '맵 ' + id;
   const like = (m) => on.filter((y) => Math.min(y.hi, m.hi) - Math.max(y.lo, m.lo) + 1 >= .7 * (Math.max(y.hi, m.hi) - Math.min(y.lo, m.lo) + 1));
-  if (x.stuck.length) out.push({ id: 'stuck|' + x.stuck.map((b) => b.lab).join(), kind: 'look', title: '경험치가 안 오르는 봇 ' + x.stuck.length + '개', why: x.stuck.map((b) => b.lab + ' (' + b.lv + '레벨, ' + nm(b.map) + ', ' + b.min + '분째)').join(' · ') + '. 게임 화면을 한 번 봐 주세요', tab: 'map' });
+  if (x.stuck.length) out.push({ id: 'stuck|' + x.stuck.map((b) => b.lab).join(), kind: 'look', title: '멈춘 것 같은 봇 ' + x.stuck.length + '개', why: x.stuck.map((b) => b.lab + ' (' + b.lv + '레벨, ' + nm(b.map) + ', ' + hm(b.min) + '째 ' + (b.lost ? '캐릭터 정보가 안 옴' : '경험치가 안 오름') + ')').join(' · ') + '. 게임 화면을 한 번 봐 주세요', tab: 'map' });
   const lack = x.tracks.reduce((a, [, n]) => a + n, 0);
-  if (lack) out.push({ id: 'lack|' + lack, kind: 'need', title: '캐릭터 ' + lack + '개가 모자라요', why: 'TRACK 하나에 4개가 필요해요. 빈자리: ' + x.tracks.map(([c, n]) => c + '에 ' + n + '개').join(', ') + '. 그 시간에는 게임이 안 돌아요' + (x.free ? '' : '. 남은 새 캐릭터는 없어요'), tab: 'racer' });
+  if (lack) out.push({ id: 'lack|' + lack, kind: 'need', title: '캐릭터 ' + lack + '개가 모자라요', why: '15를 찍고 빠진 자리를 이어받을 새 캐릭터(NEW)가 없어요. 빈자리: ' + x.tracks.map(([c, n]) => c + '에 ' + n + '개').join(', ') + '. 그 시간에는 게임이 안 돌아요' + (x.free ? '. 쉬는 새 캐릭터 ' + x.free + '개가 있으니 RACER 자동을 켜면 채워져요' : '. Violet에 새 프로필이 있으면 RACER 탭에서 가져올 수 있어요'), tab: 'racer' });
   for (const m of on) {
     const r = rows[m.id], why = [], tr = st.S.tries[m.id] || [0, 0], peers = like(m), med = median(peers.map((y) => x.dens[y.id]).filter(Boolean)), d = x.dens[m.id]; let real = false;
     if (r.score != null && r.score < .72 && r.min >= 40) { real = true; const b = Object.entries(r.bands).sort((a, c) => c[1][0] - a[1][0]).find(([k]) => best[k] && best[k].id !== m.id); if (b) why.push(b[0] + '레벨에서 한 시간에 경험치 ' + num(b[1][1]) + '. 같은 레벨 1등 ' + nm(best[b[0]].id) + ': ' + num(best[b[0]].v) + ' (기록 ' + hm(r.min) + ')'); }
@@ -107,20 +113,21 @@ function suggest(st, x, now = Date.now()) {
 }
 
 // 하루 합계. pre = 10레벨 전(암허스트)에 쓴 시간
-function total(st, d) {
+// to15(날짜) = 서버가 아는 그날 15레벨 찍은 수 (행동 기록을 켜기 전 것까지)
+function total(st, d, to15) {
   const D = st.S.days[d]; if (!D) return null;
   const cs = Object.values(D.cars), t = (k) => Math.round(cs.reduce((a, c) => a + (c[k] || 0), 0));
-  return { cars: cs.length, min: t('min'), exp: t('exp'), meso: t('meso'), hit: t('hit'), die: t('die'), ups: cs.reduce((a, c) => a + Math.max(0, c.lv1 - c.lv0), 0), to15: Object.values(st.S.life).filter((L) => L.at15 && !L.late && dayOf(L.at15) === d).length, pre: Math.round(Object.values(D.maps).reduce((a, m) => a + ((m['1~9'] || [0])[0]), 0)) };
+  return { cars: cs.length, min: t('min'), exp: t('exp'), meso: t('meso'), hit: t('hit'), die: t('die'), ups: cs.reduce((a, c) => a + Math.max(0, c.lv1 - c.lv0), 0), to15: to15 ? to15(d) : Object.values(st.S.life).filter((L) => L.at15 && !L.late && dayOf(L.at15) === d).length, pre: Math.round(Object.values(D.maps).reduce((a, m) => a + ((m['1~9'] || [0])[0]), 0)) };
 }
 // 하루 보고서: 합계 · 맵 성적 · 캐릭터 순위 · 15레벨 최단 기록
-function report(st, d) {
+function report(st, d, to15) {
   const D = st.S.days[d] || { maps: {}, cars: {}, crowd: {} }, cars = Object.entries(D.cars).map(([car, c]) => ({ car, lab: c.lab || car, lv0: c.lv0, lv1: c.lv1, min: Math.round(c.min), exp: Math.round(c.exp), meso: Math.round(c.meso), hit: c.hit || 0, die: c.die || 0, exph: c.min >= 10 ? Math.round(c.exp / c.min * 60) : null }));
   const p = perf({ maps: D.maps, crowd: D.crowd }, [...new Set([...Object.keys(D.maps), ...Object.keys(D.crowd)])]), days = Object.keys(st.S.days).sort().reverse();
   // 15레벨 최단 기록: 처음부터 기록된 캐릭터끼리 게임 시간으로. 도중부터 기록된 캐릭터는 from 레벨을 붙여 뒤에
   const run = ([car, L]) => ({ car, lab: L.lab || car, lv: L.lv || L.lv0, from: L.lv0 <= 3 ? 1 : L.lv0, min: Math.round(L.min), m10: L.m10 != null && L.lv0 <= 3 ? Math.round(L.m10) : null, to15: L.m10 != null ? Math.round(L.min - L.m10) : null, day: L.at15 ? dayOf(L.at15) : null }), life = Object.entries(st.S.life);
   const race = life.filter(([, L]) => L.at15 && !L.late).map(run).sort((a, b) => (a.from > 1) - (b.from > 1) || a.min - b.min);
   const next = life.filter(([car, L]) => !L.at15 && L.lv0 <= 3 && L.lv >= 10).map(run).sort((a, b) => b.lv - a.lv || a.min - b.min).slice(0, 5);
-  return { day: d, days, total: total(st, d), prev: total(st, days.find((x) => x < d)), maps: Object.values(p.rows).filter((r) => r.min >= 5), cars, race, next };
+  return { day: d, days, total: total(st, d, to15), prev: total(st, days.find((x) => x < d), to15), maps: Object.values(p.rows).filter((r) => r.min >= 5), cars, race, next };
 }
 // 맵마다 발판 1000칸에 있는 몹 경험치 (실제 기록이 없는 맵의 "예상"에만). geo = public/data/geo.json
 function density(data, geo) {

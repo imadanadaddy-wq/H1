@@ -850,6 +850,10 @@ test('행동 기록 (워커 0.2.1): 날짜 파일에 쌓고, 회피 동작은 �
   await post('logs/set', { on: false }, L);
   const w2 = (await lua('worker', { profile_id: id, v: '0.2.1', stage: 'field', now: Date.now(), log: [{ k: 'map', m: 1, t: Date.now() }] })).body;
   assert.strictEqual(w2.rec, false);
+  // 필드라는데 캐릭터 정보가 없으면 그때부터 잼, 다시 오면 지움
+  const lost = async () => (await all(L)).cars.find((c) => c.name === l.car).lost_at; const at = await lost(); assert.ok(Math.abs(Date.parse(at) - Date.now()) < 60000);
+  await lua('worker', { profile_id: id, v: '0.2.1', stage: 'field' }); assert.strictEqual(await lost(), at, '처음 안 보인 때 그대로');
+  await lua('worker', { profile_id: id, v: '0.2.1', stage: 'field', level: 10 }); assert.strictEqual(await lost(), undefined);
   await wait(300);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'logs', day + '.jsonl'), 'utf8').trim().split('\n').length, 5);
 });
@@ -1114,13 +1118,17 @@ test('하루 통계 · 제안 (형 2026-12-18): 맵 효율은 그 맵에 이어 
   assert.deepStrictEqual(rep.race.map((x) => [x.lab, x.from, x.min]), [['fast', 1, 150], ['slow', 1, 200], ['mid', 10, 90]], '처음부터 기록된 캐릭터끼리 순위, 처음 본 때 이미 15인 것은 빠짐');
   assert.ok(rep.race[0].to15 === 130 && rep.race[2].to15 === 90 && rep.total.to15 === 3 && rep.prev === null, JSON.stringify(rep.race));
   assert.strictEqual(rep.cars.find((c) => c.lab === 'fast').lv1, 15);
+  // 15를 찍자마자 꺼져서 레벨 업 줄이 안 온 캐릭터: 서버가 본 때로 (한 번만)
+  for (let i = 0; i < 100; i++) st.add({ k: 's', at: T + i * M, m: 1, lv: i < 20 ? 1 : 14, eg: i }, 'cut', 'cut');
+  st.done('cut', T + 100 * M); st.done('cut', T + 500 * M); st.done('없는 캐릭터', T);
+  const cut = Stats.report(st, D, () => 7); assert.deepStrictEqual([cut.race[0].lab, cut.race[0].min, cut.total.to15, cut.cars.find((c) => c.lab === 'cut').lv1], ['cut', 100, 7, 15]);
   // 혼잡도: 봇마다 1분에 한 번
   for (let i = 0; i < 40; i++) { st.crowd('a', good, 2, 2, T + i * M); st.crowd('a', good, 9, 2, T + i * M + 5000); }
   assert.deepStrictEqual(Stats.perf(st.sum(7, T), [good]).rows[good].crowd, { n: 40, avg: 2, over: 1 });
   // 제안
   const dens = Stats.density(Hunt.DATA, JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'data', 'geo.json'), 'utf8')));
-  const sug = Stats.suggest(st, { maps: Hunt.FIRST, data: Hunt.DATA, dens, steps: Hunt.steps, tracks: [['1-4', 1]], free: 0, stuck: [{ lab: '1-1-A', lv: 12, map: good, min: 22 }] }, T), by = (k) => sug.filter((x) => x.kind === k);
-  assert.ok(by('look').length === 1 && /1-1-A \(12레벨, Mushroom Garden, 22분째\)/.test(by('look')[0].why) && by('need')[0].title === '캐릭터 1개가 모자라요');
+  const sug = Stats.suggest(st, { maps: Hunt.FIRST, data: Hunt.DATA, dens, steps: Hunt.steps, tracks: [['1-4', 1]], free: 0, stuck: [{ lab: '1-1-A', lv: 12, map: good, min: 22 }, { lab: '1-2-B', lv: 10, map: good, min: 183, lost: true }] }, T), by = (k) => sug.filter((x) => x.kind === k);
+  assert.ok(by('look').length === 1 && /1-1-A \(12레벨, Mushroom Garden, 22분째 경험치가 안 오름\) · 1-2-B \(10레벨, Mushroom Garden, 3시간 3분째 캐릭터 정보가 안 옴\)/.test(by('look')[0].why) && by('need')[0].title === '캐릭터 1개가 모자라요');
   assert.ok(by('drop').some((x) => x.map === weak && x.real && /4,800.*Mushroom Garden: 9,600/.test(x.why)) && !by('drop').some((x) => x.map === good), JSON.stringify(by('drop')));
   assert.ok(by('crowd').some((x) => x.map === good)); assert.ok(by('add').every((x) => !Hunt.FIRST.some((m) => m.id === x.map)), '이미 쓰는 맵은 안 권해요');
   // 60일만 남겨요
