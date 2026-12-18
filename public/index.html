@@ -217,7 +217,7 @@
 
   <!-- 통계 · 제안 -->
   <section id="p-report" class="page" hidden>
-    <div class="seg" role="tablist" aria-label="통계 화면"><button type="button" role="tab" data-go="report/day">하루 통계</button><button type="button" role="tab" data-go="report/tips">제안<em data-tips></em></button></div>
+    <div class="seg" role="tablist" aria-label="통계 화면"><button type="button" role="tab" data-go="report/day">하루 통계</button><button type="button" role="tab" data-go="report/time">이동 · 사냥 시간</button><button type="button" role="tab" data-go="report/tips">제안<em data-tips></em></button></div>
     <div class="panel" data-sub="day">
       <div class="card">
         <div class="head"><h2>하루 통계</h2><div class="chips" id="rep-days"></div></div>
@@ -231,6 +231,19 @@
         </div>
         <div class="card"><h2>15레벨 최단 기록</h2><p class="tip" style="margin-top:2px">게임한 시간만 세요 (꺼져 있던 시간은 뺌). 모든 날짜를 합친 순위예요.</p><div id="rep-race"></div><p class="sub" id="rep-next" style="margin-top:8px"></p></div>
       </div>
+    </div>
+    <div class="panel" data-sub="time" hidden>
+      <div class="card">
+        <div class="head"><h2>이동 · 사냥 시간</h2><div class="chips" id="tm-days"></div></div>
+        <div class="stats" id="tm-total" style="margin-top:10px"></div>
+        <p class="tip" id="tm-note"></p>
+        <details class="help"><summary>어떻게 나누나요?</summary>
+          <p><b>사냥</b>: 몹이 있는 맵에 1분 30초 넘게 있으면서 경험치가 오른 시간. <b>이동</b>: 맵에서 맵으로 걷거나 채널을 바꾼 시간. <b>상점 · NPC</b>: 사냥터가 아닌 맵에서 상점 · 창고 · 대화 창이 열려 있던 시간. <b>멈춤</b>: 경험치도 맵도 3분 넘게 그대로였던 시간.</p>
+          <p>1~9레벨은 퀘스트로 맵을 잠깐씩 들러서 이동이 실제보다 조금 많게 나올 수 있어요. 게임이 꺼져 있던 시간은 안 세요.</p></details>
+      </div>
+      <div class="card"><h2>레벨마다</h2><p class="tip" style="margin-top:2px">고른 날짜의 봇을 레벨로 묶은 것이에요.</p><div id="tm-lv"></div></div>
+      <div class="card"><div class="head"><h2>봇마다</h2><div class="chips" id="tm-bands"></div></div><p class="tip" style="margin-top:2px">처음에는 이동이 긴 봇부터 나와요. 제목을 누르면 순서가 바뀌고, 이름을 누르면 그 캐릭터가 열려요.</p><div id="tm-bots"></div></div>
+      <div class="card"><h2>날짜마다</h2><p class="tip" style="margin-top:2px">60일까지 남아요.</p><div id="tm-day"></div></div>
     </div>
     <div class="card" data-sub="tips" hidden>
       <div class="head"><div class="chips" id="tip-chips"></div><div class="row"><span class="sub" id="tip-line"></span><button type="button" class="btn sm" id="tip-all" hidden>숨긴 것 다시 보기</button></div></div>

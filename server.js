@@ -126,15 +126,17 @@ function logHousekeep(now = Date.now()) {
 const STATS_FILE = path.join(DATA_DIR, 'stats.json');
 let stats = Stats.make();
 function loadStats() {
-  try { stats = Stats.make(JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'))); return; } catch { /* 처음이거나 깨짐 → 행동 기록에서 */ }
+  let take = (o) => stats.add(o, o.car, o.lab);
+  try { stats = Stats.make(JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'))); if (stats.S.tv) return; take = (o) => stats.tick(o, o.car); } catch { /* 처음이거나 깨짐 → 행동 기록에서 */ }   // tv가 없으면 이동 · 사냥 시간만 쌓인 기록으로 한 번 채워요 (2026-12-19)
   for (const { day, gz } of logDays().reverse()) {
     try {
       const b = fs.readFileSync(path.join(LOG_DIR, day + '.jsonl' + (gz ? '.gz' : '')));
-      for (const l of (gz ? zlib.gunzipSync(b) : b).toString('utf8').split('\n')) { if (!l) continue; try { const o = JSON.parse(l); o.at = ms(o.at); if (o.at) stats.add(o, o.car, o.lab); } catch { /* 깨진 줄 */ } }
+      for (const l of (gz ? zlib.gunzipSync(b) : b).toString('utf8').split('\n')) { if (!l) continue; try { const o = JSON.parse(l); o.at = ms(o.at); if (o.at) take(o); } catch { /* 깨진 줄 */ } }
     } catch (e) { console.error('stats ' + day + ':', e.message); }
   }
+  stats.sweep(Date.now()); stats.S.tv = 1;
 }
-function saveStats() { if (!stats.take()) return; try { fs.writeFileSync(STATS_FILE + '.tmp', JSON.stringify(stats.S)); fs.renameSync(STATS_FILE + '.tmp', STATS_FILE); } catch (e) { console.error('stats:', e.message); } }
+function saveStats(end) { stats.sweep(end ? null : Date.now()); if (!stats.take()) return; try { fs.writeFileSync(STATS_FILE + '.tmp', JSON.stringify(stats.S)); fs.renameSync(STATS_FILE + '.tmp', STATS_FILE); } catch (e) { console.error('stats:', e.message); } }
 // 제안: 늘 지금 기록으로 다시 생각해요 (1분에 한 번). 아무것도 저절로 바꾸지 않고, 빼기 · 넣기는 형이 눌러요. 형이 "나중에"를 누른 것은 7일 동안 숨김
 const TIP_HIDE_MS = 7 * 864e5, STUCK_MIN = 15, LOST_MIN = 10;
 let dens = null, tipsAt = 0, tipsVal = null;
@@ -1626,7 +1628,7 @@ async function api(req, res, col, action) {
   if (col === 'all' && req.method === 'GET') return sendGz(req, res, view());
   if (col === 'schedule' && req.method === 'GET') { const v = view(); return send(res, 200, { now: v.now, blocks: S.blocks(v.schedule, v.now) }); }
   if (col === 'terms' && req.method === 'GET') return send(res, 200, S.terms());
-  if (col === 'report' && req.method === 'GET') return sendGz(req, res, reportOf(action));
+  if (col === 'report' && req.method === 'GET') return sendGz(req, res, action === 'time' ? { today: kstDay(Date.now()), rec: settings.rec !== false, ...Stats.times(stats) } : reportOf(action));
   if (col === 'logs' && req.method === 'GET') return action ? serveLog(res, action) : send(res, 200, { rec: settings.rec !== false, days: logDays() });
   const fn = ACTIONS[col + '/' + action];
   if (!fn) return send(res, 404, { error: 'unknown api' });
@@ -1738,8 +1740,8 @@ function fail(res, e) {
 
 init();
 loadStats(); db.cars.forEach((c) => { if (c.at15) stats.done(c.name, ms(c.at15)); }); saveStats();
-setInterval(saveStats, Number(process.env.VCW_STATS_MS) || 60000).unref();
-for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(); if (logBuf.size) flushLogs(); process.exit(0); });   // 다시 배포될 때 마지막 1분을 안 잃게
+setInterval(() => saveStats(), Number(process.env.VCW_STATS_MS) || 60000).unref();
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(true); if (logBuf.size) flushLogs(); process.exit(0); });   // 다시 배포될 때 마지막 1분을 안 잃게
 backupDaily();
 setInterval(() => backupDaily(), 3600 * 1000).unref();
 logHousekeep();

@@ -124,10 +124,12 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
   - MAIN: 지금 숫자 · 할 일 · CAR와 사냥터 수 · PC별 TRACK · 최근 일(종류로 거르기 · 글 찾기)
   - TRACK: 시간표(한 줄에 하나, 누르면 펼쳐서 고치기) | 만들기 · 설정(자동 TRACK, 설정 프로필, 하루 시작)
   - RACER: CAR | COMPONENTS | Violet 프로필(현황, 가져오기, 이름표) | 도구
-  - MAP: 내 사냥터(카드 · 표) | 맵 찾기 | 봇마다 정하기 · 통계: 하루 통계 | 제안
+  - MAP: 내 사냥터(카드 · 표) | 맵 찾기 | 봇마다 정하기 · 통계: 하루 통계 | 이동 · 사냥 시간 | 제안
   - 고장: 할 일(확인 필요 · 허가 대기 · 격리 확인 · PC 문제를 한 목록으로) | 격리된 계정 | 고장 기록 | 격리 문구 · PC: PC | 새 PC 설치 | 받기(예전 DOWNLOAD, 행동 기록)
 - **표는 모두 제목을 눌러 정렬** (`ui.js`의 `grid`): 한 번 더 누르면 반대로, 빈 값은 늘 맨 아래, 고른 순서는 그 브라우저에 남아요. 캐릭터 하나의 끄기 · 켜기 · 레벨 · 상태는 어느 탭에서든 이름을 누르면 나오는 창 하나에서. `/` 또는 Ctrl+K로 캐릭터 · TRACK · 맵 · 화면 찾기.
 - **글 쓰는 법** (형 2026-12-18): 사냥터 이름은 영문명(`memo`의 한글은 설정 칸과 찾기에만), 10레벨 전은 "암허스트", 봇 수는 숫자만 색으로(초록 사냥 중 · 주황 가는 중 · 회색 그 전), 뜻이 애매한 말 옆에는 짧은 설명 한 줄.
+- **통계 탭의 이동 · 사냥 시간** (형 2026-12-19 "이동 = 시간 = 돈/경험치"): 맵 하나에 머문 시간을 사냥 · 이동 · 상점 · NPC · 멈춤 넷으로 나눠서 날짜 · 캐릭터 · 레벨 묶음(1~9 · 10 · 11~)마다 더해요 (`stats.js`의 `clock`, `stats.json`에 60일). 화면은 최근 7일의 봇별 · 레벨별과 모든 날짜.
+  - 사냥 = 몹이 있는 맵에 1분 30초 넘게 있으면서 경험치가 오른 머묾 · 멈춤 = 경험치도 맵도 3분 넘게 그대로 · 상점 · NPC = 사냥하지 않은 맵에서 창이 열린 시간 · 이동 = 나머지(채널 바꾸기 포함). 처음 켤 때 한 번 쌓인 행동 기록으로 채워요 (`tv`).
 - **통계 탭의 제안** (형 2026-12-18 "빼는 건 내가 하되 제안 탭을 만들어서 늘 생각하고"): 서버(`stats.js`)가 워커의 행동 기록을 날마다 맵별 · 캐릭터별로 더해서 `stats.json`에 60일 남겨요 (파일이 없으면 행동 기록 30일치로 되살려요).
   - 제안: 빼기(같은 레벨대 1등 맵의 72% 아래 = 실제 기록, 기록이 없으면 몹이 30% 넘게 드문드문 = 예상) · 넣기(걸어서 이어지고 몹이 비슷한데 20% 넘게 촘촘한 맵, 예상) · 혼잡(최대 인원을 넘은 때가 절반 이상) · 죽음 2번부터 · 경험치가 15분 넘게 안 오르는 봇 · 모자란 캐릭터. **저절로 바꾸는 것은 없고** 형이 버튼을 눌러야 바뀌어요. 숨기기는 7일.
   - 효율(경험치/시간)은 10레벨부터, 같은 맵에 이어 있던 시간만 세고 경험치가 3분 넘게 안 오른 시간은 빼요. 15레벨 최단 기록은 1레벨부터 기록된 캐릭터끼리 게임한 시간으로.
@@ -138,7 +140,7 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - `hunt.js` : 사냥터 맵 · 채널 나눠 주기 · CC 판단 (서버가 씀)
 - `public/schedule.js` : 하루 TRACK 스케줄 규칙 (서버 · 화면이 같은 파일)
 - `public/index.html`(틀) · `style.css`(모양) · `dash.js`(자료 · 로그인) · `ui.js`(공통 부품, 정렬되는 표) · `main.js` · `track.js` · `racer.js` · `map.js` · `report.js`(통계) · `fault.js` · `pc.js` · `app.js`(탭 이동 · 찾기, 마지막에 부름) : 화면
-- `stats.js` : 하루 통계 · 제안 계산
+- `stats.js` : 하루 통계 · 이동과 사냥 시간 · 제안 계산
 - `public/data/` : 맵 자료 (`tools/build-maps.js`로 만듦)
 - `lua/` : 타워 · 워커 · 체크 루아 (토큰 칸은 비워 둠)
 - `agent/` : VCW 에이전트 (켜기 담당, Python + Playwright Firefox). 자세한 것은 `agent/README.md`, 시험은 `python agent/test_agent.py`
@@ -152,7 +154,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 하루 한 번(UTC 날짜마다) `DATA_DIR/backups/YYYY-MM-DD/`에 사본을 7일치 남겨요. `backup/restore {day}`로 그날로 되돌리면 지금 것은 `backups/before-restore-<시각>/`에 먼저 남겨요 (3개까지).
 
 ## API (`OPEN_ACCESS`가 아니면 `Authorization: Bearer <API_TOKEN>`)
-- `GET /api/all` : 전체 + 오늘 `schedule` · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health` · `GET /api/logs` : 행동 기록 날짜 목록 · `GET /api/logs/YYYY-MM-DD` : 그날 기록 파일 · `GET /api/report/YYYY-MM-DD`(또는 `today`) : 하루 통계와 제안 · `POST /api/report/hide` `{id}` 제안 7일 숨기기, `{all:true}` 다시 보기
+- `GET /api/all` : 전체 + 오늘 `schedule` · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health` · `GET /api/logs` : 행동 기록 날짜 목록 · `GET /api/logs/YYYY-MM-DD` : 그날 기록 파일 · `GET /api/report/YYYY-MM-DD`(또는 `today`) : 하루 통계와 제안 · `GET /api/report/time` : 이동 · 사냥 시간 · `POST /api/report/hide` `{id}` 제안 7일 숨기기, `{all:true}` 다시 보기
 - `POST /api/pcs/upsert` `{rows:[{no, memo, _from?}]}` · `pcs/delete` `{names}`
 - `POST /api/cars/upsert` `{rows:[{line:"이름:비밀값"}]}` · `cars/delete` · `cars/state` `{names, state}` · `cars/level` `{name, level}` · `cars/check` `{name, result:"RUN"|"HOLD", left:"167:48:04"}` · `cars/permit` `{names}`
 - `POST /api/components/upsert` `{rows:[{line:"A:B:C:D"}|{line:"A:B"}|{name, quarantine_until, b_mark, grade}]}` · `components/delete`

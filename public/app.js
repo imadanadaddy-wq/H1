@@ -1,6 +1,6 @@
 // 탭 이동 · 그리기 · 찾기 · 접속 화면. 마지막에 불러요 (화면마다의 그리기가 다 있어야 해서)
 const PAGES = { main: drawMain, track: drawTrack, racer: drawRacer, map: () => drawMap(), report: () => drawReport(), fault: drawFault, pc: drawPc };
-const SUBS = { track: ['time', 'set'], racer: ['car', 'comp', 'violet', 'tool'], map: ['now', 'find', 'bots'], report: ['day', 'tips'], fault: ['todo', 'out', 'log', 'word'], pc: ['list', 'kit', 'dl'] };
+const SUBS = { track: ['time', 'set'], racer: ['car', 'comp', 'violet', 'tool'], map: ['now', 'find', 'bots'], report: ['day', 'time', 'tips'], fault: ['todo', 'out', 'log', 'word'], pc: ['list', 'kit', 'dl'] };
 const OLD = { car: 'racer/car', comp: 'racer/comp', dl: 'pc/dl' };   // 예전 주소(#car 등)로 와도 열리게
 
 /* 주소 = #탭/칸. 뒤로 가기 단추도 돼요 */
@@ -28,7 +28,7 @@ V.onData(render);
 
 /* ---------- 찾기: / 또는 Ctrl+K. 캐릭터 · TRACK · 맵 · COMPONENTS · PC · 화면 ---------- */
 const SPOTS = [['MAIN', 'main'], ['TRACK 시간표', 'track/time'], ['TRACK 만들기 · 설정 · 자동', 'track/set'], ['CAR', 'racer/car'], ['COMPONENTS', 'racer/comp'], ['Violet 프로필', 'racer/violet'], ['도구: 리스트 비교 · 정리', 'racer/tool'], ['내 사냥터', 'map/now'], ['맵 찾기 · 넣기', 'map/find'], ['봇마다 맵 정하기', 'map/bots'],
-  ['하루 통계', 'report/day'], ['제안', 'report/tips'], ['할 일 · 허가 대기 · 확인 필요', 'fault/todo'], ['격리된 계정', 'fault/out'], ['고장 기록', 'fault/log'], ['격리 문구', 'fault/word'], ['PC', 'pc/list'], ['새 PC 설치', 'pc/kit'], ['받기 · DOWNLOAD · 행동 기록', 'pc/dl']];
+  ['하루 통계', 'report/day'], ['이동 · 사냥 시간', 'report/time'], ['제안', 'report/tips'], ['할 일 · 허가 대기 · 확인 필요', 'fault/todo'], ['격리된 계정', 'fault/out'], ['고장 기록', 'fault/log'], ['격리 문구', 'fault/word'], ['PC', 'pc/list'], ['새 PC 설치', 'pc/kit'], ['받기 · DOWNLOAD · 행동 기록', 'pc/dl']];
 let found = [], at = 0;
 function search() {
   const v = V.view(), q = $('find-q').value.trim().toLowerCase(), has = (...xs) => xs.some((x) => x != null && String(x).toLowerCase().includes(q)); if (!v) return;

@@ -5,13 +5,52 @@ const KST = 9 * 3600 * 1000, KEEP = 60;
 const BANDS = [[1, 9], [10, 12], [13, 15], [16, 20], [21, 25], [26, 30], [31, 200]].map(([a, b]) => ({ a, b, n: a + '~' + b }));
 const bandOf = (lv) => (BANDS.find((b) => lv >= b.a && lv <= b.b) || BANDS[BANDS.length - 1]).n;
 const dayOf = (t) => new Date(t + KST).toISOString().slice(0, 10);
-const fresh = () => ({ v: 1, days: {}, life: {}, tries: {} });
+const fresh = () => ({ v: 1, tv: 1, days: {}, life: {}, tries: {} });   // tv = 이동 · 사냥 시간을 세기 시작한 자료 (없으면 서버가 행동 기록으로 한 번 채움)
+const MAPS = require('./public/data/maps.json').maps;
+
+/* ---- 이동 · 사냥 시간 (형 2026-12-19 "봇들이 이동 몇 분, 사냥 몇 분. 이동 = 시간 = 돈/경험치") ----
+   맵 하나에 머문 시간을 넷으로 나눠서 날짜 · 캐릭터 · 레벨 묶음(1~9 · 10 · 11~)마다 더해요: [사냥, 이동, 상점 · NPC, 멈춤] (분)
+   사냥 = 몹이 있는 맵에 1분 30초 넘게 있으면서 경험치가 오른 머묾 · 멈춤 = 경험치도 맵도 3분 넘게 그대로 · 상점 · NPC = 사냥하지 않은 맵에서 대화 · 상점 · 창고 창이 열린 시간 · 이동 = 나머지 (채널 바꾸기 포함)
+   1분 기록이 와야 사냥인지 알 수 있어서, 모르는 시간은 wait에 들고 있다가 알게 되면 더해요 */
+const STAY = 90000, IDLE = 180000, GAP = 95000, TALK = new Set(['shop', 'npc_chat', 'storage']);
+const part = (lv) => (lv < 10 ? 0 : lv === 10 ? 1 : 2);
+function clock(put, lvOf) {   // put(car, 날짜, 묶음, 칸, ms)
+  const on = new Map();
+  const pour = (a, b) => { for (const k in a) { const x = b[k] || (b[k] = [0, 0]); x[0] += a[k][0]; x[1] += a[k][1]; } return {}; };   // [그냥 시간, 창이 열린 시간]
+  const pay = (car, a, kind) => { for (const k in a) { const [d, b] = k.split('|'); if (kind == null) { put(car, d, +b, 1, a[k][0]); put(car, d, +b, 2, a[k][1]); } else put(car, d, +b, kind, a[k][0] + a[k][1]); } return {}; };
+  function leave(car, p) {   // 맵을 떠남 · 게임이 꺼짐
+    const c = p.cur; if (!c) return; p.cur = null;
+    if (c.still + (p.t - c.mark) > IDLE) { pay(car, c.zero, 3); pay(car, c.part, 3); } else { pour(c.zero, c.wait); pour(c.part, c.wait); }
+    pay(car, c.wait, c.gain && p.t - c.a >= STAY ? 0 : null);
+  }
+  function tick(o, car) {
+    let p = on.get(car); if (!p) on.set(car, p = { t: o.at, cur: null, eg: null, egAt: 0, lv: lvOf(car) });
+    if (o.at - p.t > GAP) { leave(car, p); p.eg = null; p.t = o.at; }
+    const t = Math.max(o.at, p.t), c = p.cur, dt = t - p.t;
+    if (c && dt) { const d = dayOf(p.t), b = part(p.lv || o.lv || 1), k = d + '|' + b; if (c.out) put(car, d, b, 1, dt); else (c.part[k] || (c.part[k] = [0, 0]))[c.talk ? 1 : 0] += dt; }
+    p.t = t; if (o.lv >= 1) p.lv = o.lv;
+    if (o.k === 'st') { if (o.s === 'login') { leave(car, p); p.eg = null; } else if (c) c.out = o.s !== 'field'; return; }
+    if ((o.k === 'map' || o.k === 's') && o.m != null && !(p.cur && p.cur.map === o.m)) { leave(car, p); p.cur = { map: o.m, mob: !!(MAPS[o.m] || {}).m, a: t, mark: t, still: 0, part: {}, zero: {}, wait: {} }; }
+    const x = p.cur; if (!x) return;
+    if (o.k === 'win' && TALK.has(o.w)) x.talk = true; else if (o.k === 'winx' && TALK.has(o.w)) x.talk = false;
+    if (o.k !== 's') return;
+    const up = p.eg != null && o.eg > p.eg;
+    if (up) { if (x.mob && p.egAt >= x.a) x.gain = true; x.zero = pour(x.zero, x.wait); x.part = pour(x.part, x.wait); x.still = 0; }
+    else { x.part = pour(x.part, x.zero); x.still += t - x.mark; if (x.still > IDLE) x.zero = pay(car, x.zero, 3); }
+    x.mark = t; if (o.eg != null) { p.eg = o.eg; p.egAt = t; }
+    if (x.gain && t - x.a >= STAY) x.wait = pay(car, x.wait, 0);
+  }
+  // 소식이 끊긴 봇(게임이 꺼짐)의 남은 시간도 더하기. now가 없으면 모두 (서버가 꺼질 때)
+  const sweep = (now) => { for (const [car, p] of on) if (now == null || now - p.t > 2 * GAP) { leave(car, p); on.delete(car); } };
+  return { tick, sweep };
+}
 
 function make(saved) {
   const S = saved && saved.v === 1 ? saved : fresh(), last = new Map(), sent = new Map(), seenAt = new Map();
   let dirty = false;
-  const day = (t) => { const d = dayOf(t); if (!S.days[d]) { S.days[d] = { maps: {}, cars: {}, crowd: {} }; Object.keys(S.days).sort().slice(0, -KEEP).forEach((k) => delete S.days[k]); } return S.days[d]; };
+  const day = (t) => dayK(dayOf(t)), dayK = (d) => { if (!S.days[d]) { S.days[d] = { maps: {}, cars: {}, crowd: {} }; Object.keys(S.days).sort().slice(0, -KEEP).forEach((k) => delete S.days[k]); } return S.days[d]; };
   const cell = (t, map, lv) => { const m = day(t).maps, x = m[map] || (m[map] = {}), b = bandOf(lv); return x[b] || (x[b] = [0, 0, 0, 0, 0]); };   // [분, 경험치, 메소, 큰 피해, 죽음]
+  const watch = clock((car, d, b, i, ms) => { if (!ms) return; const D = dayK(d), T = D.time || (D.time = {}), x = T[car] || (T[car] = {}), a = x[b] || (x[b] = [0, 0, 0, 0]); a[i] = Math.round((a[i] + ms / 60000) * 1000) / 1000; dirty = true; }, (car) => (S.life[car] || {}).lv);
   // 레벨이 오른 때: 10레벨 · 15레벨까지 걸린 게임 시간 (more = 마지막 1분 기록 뒤로 지난 시간)
   function reach(L, lv, t, more = 0) {
     L.lv = Math.max(L.lv || 0, lv);
@@ -20,7 +59,7 @@ function make(saved) {
   }
   // 행동 기록 한 줄
   function add(o, car, lab) {
-    const t = o.at, p = last.get(car);
+    const t = o.at, p = last.get(car); watch.tick(o, car);
     if (o.k === 'lv') {   // 15레벨이 되면 봇을 바로 멈춰서 1분 기록에는 15가 안 남아요 → 레벨 업 기록으로
       const L = S.life[car], c = day(t).cars[car]; if (!L || !(o.lv >= 1)) return;
       if (c) c.lv1 = Math.max(c.lv1 || 0, o.lv);
@@ -63,7 +102,7 @@ function make(saved) {
       for (const id in d.crowd) { const a = out.crowd[id] || (out.crowd[id] = [0, 0, 0]); d.crowd[id].forEach((v, k) => { a[k] += v; }); } }
     return out;
   };
-  return { S, add, done, crowd, sum, last, take: () => { const x = dirty; dirty = false; return x; } };
+  return { S, add, done, crowd, sum, last, tick: watch.tick, sweep: watch.sweep, take: () => { const x = dirty; dirty = false; return x; } };
 }
 
 /* ---- 계산 ---- */
@@ -129,10 +168,23 @@ function report(st, d, to15) {
   const next = life.filter(([car, L]) => !L.at15 && L.lv0 <= 3 && L.lv >= 10).map(run).sort((a, b) => b.lv - a.lv || a.min - b.min).slice(0, 5);
   return { day: d, days, total: total(st, d, to15), prev: total(st, days.find((x) => x < d), to15), maps: Object.values(p.rows).filter((r) => r.min >= 5), cars, race, next };
 }
+// 이동 · 사냥 시간: 날마다 합계(모두)와, 최근 n일의 캐릭터별 줄. v = [1~9, 10, 11~] 묶음마다 [사냥, 이동, 상점 · NPC, 멈춤] 분, bots = 그날 켜진 봇 수
+function times(st, n = 7) {
+  const r1 = (a) => (a ? a.map((x) => Math.round(x * 10) / 10) : null), ds = Object.keys(st.S.days).filter((d) => st.S.days[d].time).sort().reverse(), days = [], rows = [];
+  ds.forEach((d, i) => {
+    const D = st.S.days[d], v = [0, 1, 2].map(() => [0, 0, 0, 0]);
+    for (const [car, x] of Object.entries(D.time)) {
+      for (const b in x) x[b].forEach((y, k) => { v[b][k] += y; });
+      if (i < n) { const q = D.cars[car] || {}, L = st.S.life[car] || {}; rows.push({ d, car, lab: q.lab || L.lab || car, lv0: q.lv0 ?? L.lv0 ?? null, lv1: q.lv1 ?? L.lv ?? null, v: [0, 1, 2].map((b) => r1(x[b])) }); }
+    }
+    days.push({ d, v: v.map(r1), bots: Object.keys(D.time).length });
+  });
+  return { days, rows };
+}
 // 맵마다 발판 1000칸에 있는 몹 경험치 (실제 기록이 없는 맵의 "예상"에만). geo = public/data/geo.json
 function density(data, geo) {
   const out = {};
   for (const id in geo) { const d = data.maps[id]; if (!d || !d.m) continue; let len = 0, e = 0; for (const f of geo[id].f) for (let i = 0; i + 3 < f.length; i += 2) len += Math.abs(f[i + 2] - f[i]); for (const [k, c] of d.m) if (data.mobs[k]) e += c * data.mobs[k].exp; if (len) out[id] = e / len * 1000; }
   return out;
 }
-module.exports = { density, make, perf, suggest, report, dayOf, BANDS };
+module.exports = { density, make, perf, suggest, report, times, dayOf, BANDS };

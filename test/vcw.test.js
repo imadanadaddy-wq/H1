@@ -1553,3 +1553,40 @@ test('하루 통계 · 제안 (형 2026-12-18): 맵 효율은 그 맵에 이어 
   assert.ok(fs.existsSync(path.join(dir, 'stats.json'))); A.srv.kill(); fs.rmSync(path.join(dir, 'logs'), { recursive: true });
   A = await start({ OPEN_ACCESS: '1' }, dir); assert.strictEqual((await get(day(y))).total.exp, 3000, '다시 켜도 그대로');
 });
+
+test('이동 · 사냥 시간 (형 2026-12-19): 맵에 머문 시간을 사냥 · 이동 · 상점 · 멈춤으로, 예전 자료에는 쌓인 기록으로 한 번만 채움', async () => {
+  const Stats = require('../stats.js'), M = 60000, S = 1000, T = Date.parse('2026-12-18T03:00:00Z'), D = '2026-12-18', hunt = 10001020, road = 10001010, town = 10001000;   // A Hill West of Henesys · Henesys Hunting Ground I · Henesys
+  const v = (st, car, d = D) => { const r = Stats.times(st, 60).rows.find((x) => x.car === car && x.d === d); return r ? r.v : null; };
+  // 사냥 10분 → 길 30초 → 마을 60초(그중 상점 20초) → 길 30초 → 사냥 10분. 10분째에 11레벨
+  const day1 = (add) => {
+    const L = []; let eg = 0; const s = (t, m, lv, e) => L.push({ k: 's', at: T + t, m, lv, eg: (eg += e) }), map = (t, m) => L.push({ k: 'map', at: T + t, m });
+    L.push({ k: 'st', at: T, s: 'field' }); map(0, hunt); s(0, hunt, 10, 0); for (let i = 1; i <= 10; i++) s(i * M, hunt, 10, 100);
+    L.push({ k: 'lv', at: T + 10 * M, lv: 11 }); map(10 * M, road); map(10 * M + 30 * S, town); L.push({ k: 'win', at: T + 10 * M + 40 * S, w: 'shop' }); s(11 * M, town, 11, 0); L.push({ k: 'winx', at: T + 11 * M, w: 'shop' }); map(11 * M + 30 * S, road); map(12 * M, hunt);
+    for (let i = 12; i <= 22; i++) s(i * M, hunt, 11, i === 12 ? 0 : 100); L.forEach((o) => add(o)); };
+  let st = Stats.make(); day1((o) => st.add(o, 'a', '1-1-A')); st.sweep();
+  assert.deepStrictEqual(v(st, 'a'), [null, [10, 0, 0, 0], [10, 1.7, .3, 0]], '10레벨 사냥, 11레벨의 길 · 상점 · 사냥');
+  const all = Stats.times(st); assert.ok(all.days.length === 1 && all.days[0].bots === 1 && all.rows[0].lab === '1-1-A' && all.rows[0].lv0 === 10 && all.rows[0].lv1 === 11, JSON.stringify(all));
+  // 사냥 중이면 떠나기 전에도 1분마다 더해짐
+  st = Stats.make(); let n = 0; for (let i = 0; i <= 5; i++) st.add({ k: 's', at: T + i * M, m: hunt, lv: 12, eg: (n += 50) }, 'b', 'b'); assert.deepStrictEqual(v(st, 'b')[2], [5, 0, 0, 0]);
+  // 경험치가 안 오른 지 3분이 넘으면 그 시간은 멈춤, 다시 오르면 사냥. 2분은 사냥터에 있는 것으로 봄
+  for (let i = 6; i <= 15; i++) st.add({ k: 's', at: T + i * M, m: hunt, lv: 12, eg: n }, 'b', 'b'); for (let i = 16; i <= 20; i++) st.add({ k: 's', at: T + i * M, m: hunt, lv: 12, eg: (n += i === 17 ? 0 : 50) }, 'b', 'b'); st.sweep();
+  assert.deepStrictEqual(v(st, 'b')[2], [10, 0, 0, 10]);
+  // 잠깐 지나가며 한 마리 잡은 맵은 이동, 게임이 꺼져 있던 시간은 안 셈, 채널 바꾸기는 이동, 로그인 화면은 안 셈
+  st = Stats.make(); const one = (k, t, o = {}) => st.add({ k, at: T + t * S, ...o }, 'c', 'c');
+  one('map', 0, { m: road }); one('s', 0, { m: road, lv: 12, eg: 0 }); one('s', 60, { m: road, lv: 12, eg: 10 }); one('map', 80, { m: town });   // 이동 80초
+  one('st', 100, { s: 'login' }); one('st', 160, { s: 'field' }); one('map', 160, { m: hunt }); one('s', 160, { m: hunt, lv: 12, eg: 10 });        // 마을 20초 이동, 로그인 60초 안 셈
+  one('st', 190, { s: 'inter_stage' }); one('st', 200, { s: 'field' }); one('s', 220, { m: hunt, lv: 12, eg: 30 }); one('s', 280, { m: hunt, lv: 12, eg: 50 });   // 채널 10초 이동, 사냥 110초
+  one('s', 280 + 3600, { m: hunt, lv: 12, eg: 60 }); st.sweep();
+  assert.deepStrictEqual(v(st, 'c')[2], [1.8, 1.8, 0, 0]);
+  // 자정을 넘기면 날짜마다
+  st = Stats.make(); const N = Date.parse('2026-12-18T15:00:00Z'); n = 0; for (let i = -5; i <= 5; i++) st.add({ k: 's', at: N + i * M, m: hunt, lv: 12, eg: (n += 9) }, 'e', 'e'); assert.ok(v(st, 'e')[2][0] === 5 && v(st, 'e', '2026-12-19')[2][0] === 5);
+
+  // 서버: 시간 자료가 없는 예전 stats.json → 행동 기록으로 시간만 채우고(경험치 등은 그대로), 다시 켜도 두 번 더하지 않음
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vcw-')); fs.mkdirSync(path.join(dir, 'logs')); const out = []; st = Stats.make(); day1((o) => { st.add(o, 'P1', '1-1-A'); out.push(JSON.stringify({ ...o, at: new Date(o.at).toISOString(), car: 'P1', lab: '1-1-A' })); });
+  const old = JSON.parse(JSON.stringify(st.S)); delete old.tv; delete old.days[D].time; fs.writeFileSync(path.join(dir, 'stats.json'), JSON.stringify(old)); fs.writeFileSync(path.join(dir, 'logs', D + '.jsonl'), out.join('\n') + '\n');
+  for (let i = 0; i < 2; i++) {
+    const A = await start({ OPEN_ACCESS: '1' }, dir), g = await (await fetch(A.base + '/api/report/time')).json(), r = await (await fetch(A.base + '/api/report/' + D)).json();
+    assert.deepStrictEqual(g.rows.map((x) => [x.d, x.lab, x.v]), [[D, '1-1-A', [null, [10, 0, 0, 0], [10, 1.7, .3, 0]]]], (i + 1) + '번째 켰을 때'); assert.strictEqual(r.total.exp, 2000); A.srv.kill();
+  }
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'stats.json'), 'utf8')).tv, 1);
+});

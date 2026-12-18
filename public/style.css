@@ -173,6 +173,12 @@ html { scrollbar-gutter: stable; } html:has(.need-gate) { scrollbar-gutter: auto
 .gd .tiprow { display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); } .gd .tiprow:first-child { border-top: 0; }
 .gd .tiprow .k { justify-self: start; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--k) 18%, transparent); border: 1px solid color-mix(in srgb, var(--k) 60%, transparent); } .gd .tiprow b { font-size: 14.5px; } .gd .tiprow b + span { color: var(--muted); font-size: 12.5px; margin-left: 8px; } .gd .tiprow p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .gd .repcols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+/* 이동 · 사냥 시간: 사냥 · 이동 · 상점 · 멈춤 네 색 (색약 검사를 통과한 조합, 다른 곳의 상태 색과 따로) */
+.gd .p0 { --p: #199E70; } .gd .p1 { --p: #E0702F; } .gd .p2 { --p: #4C8DFF; } .gd .p3 { --p: #D55181; }
+.gd .stk { display: flex; gap: 2px; height: 12px; min-width: 120px; border-radius: 4px; overflow: hidden; } .gd .stk i { background: var(--p); min-width: 2px; flex: 0 1 0; }
+.gd .pd { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--p); margin-right: 6px; }
+.gd th[data-k="tm0"] { --p: #199E70; } .gd th[data-k="tm1"] { --p: #E0702F; } .gd th[data-k="tm2"] { --p: #4C8DFF; } .gd th[data-k="tm3"] { --p: #D55181; } .gd th[data-k^="tm"] .sortb::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 3px; background: var(--p); margin-right: 5px; }
+.gd td.pc small { display: inline-block; width: 36px; margin-left: 4px; font-size: 12px; } .gd td.nm small { margin-left: 8px; font-size: 12px; } .gd #p-report th.wide { width: 34%; } .gd .grid tr.sel td { background: var(--accent-soft); }
 
 /* 창: 캐릭터 카드 · 넣기 · 찾기 */
 .gd dialog { width: min(640px, calc(100vw - 28px)); max-height: calc(100vh - 40px); box-sizing: border-box; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); font: inherit; overflow: auto; } .gd dialog::backdrop { background: rgba(0,0,0,.6); }
@@ -219,3 +225,5 @@ html { scrollbar-gutter: stable; } html:has(.need-gate) { scrollbar-gutter: auto
 @media (prefers-reduced-motion: reduce) { .gd .gate::before, .gd .gate-ring, .gd .gate-line i { animation: none; } .gd .gate-dust { display: none; } }
 .gd.need-gate .gate { display: grid; }
 .gd.need-gate > :not(.gate) { display: none !important; }
+/* 휴대폰: 사냥 · 이동 숫자가 먼저 보이게 막대를 줄이고 비율 글은 막대에만 */
+@media (max-width: 700px) { .gd td.pc small, .gd #tm-bots [data-k="bar"], .gd #tm-bots td:nth-child(3) { display: none; } .gd #p-report .stk { min-width: 62px; } .gd td.nm small { display: block; margin: 0; } .gd #p-report [data-sub="time"] :is(th, td) { padding-left: 7px; padding-right: 7px; } }
