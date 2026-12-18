@@ -726,6 +726,16 @@ test('새 캐릭터는 5분에 하나씩 (형 2026-12-18): 모든 PC를 합쳐�
   await new Promise((r) => setTimeout(r, 750));
   assert.deepStrictEqual(await launches(), [now3[1]], '간격이 지나면 다음 새 캐릭터');
   assert.ok(!(await all(L)).cars.some((c) => c.attention));
+  // 오래 기다린 것부터 (12-18 1-8-H가 TRACK 번호순에 밀림): 앞 번호 TRACK에 새 캐릭터가 들어와도 먼저 기다리던 쪽이 먼저
+  const M = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_FRESH_MS: '500' })).base, w = (t) => new Promise((r) => setTimeout(r, t));
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, M); await post('components/upsert', { rows: [1, 2].map((i) => ({ line: '10.1.1.' + i + ':9000:u:pw' })) }, M);
+  profiles = ids.slice(0, 9).map((id) => ({ id, name: 'g' + id + '***@x.com', running: false, game: 'classic', proxy_id: 0, settings_profile_id: 1 }));
+  const go = async () => (await post('lua/tower', { pc: 1, v: '0.3.1', listed: true, settings: [{ id: 1, name: 'VCW 육성' }], proxies, profiles }, M, 'luatok')).body.ops.filter((o) => o.op === 'launch').map((o) => o.car);
+  const fit = async () => { const x = await all(M); profiles = profiles.map((p) => { const c = car(x, 'P' + p.id), t = x.tracks.find((y) => y.name === c.home); return t ? { ...p, name: c.label, proxy_id: proxies.find((y) => t.component.startsWith(y.ip)).id } : p; }); return x.tracks.map((t) => S.current(x.schedule, t.name, Date.now()).car); };
+  await go(); await post('racer/import', { what: 'profiles' }, M); await post('tracks/build', { pc: 1, count: 2 }, M);
+  const [a, b] = await fit(); assert.deepStrictEqual(await go(), [a]);
+  await post('cars/level', { name: a, level: 15 }, M); const [a2, b2] = await fit(); assert.ok(a2 !== a && b2 === b);
+  await w(550); assert.deepStrictEqual(await go(), [b], '먼저 기다리던 새 캐릭터'); await w(550); assert.deepStrictEqual(await go(), [a2]);
 });
 
 test('스스로 꺼지면 기다렸다(형: 1분 30초) 다시 켜요', async () => {
@@ -1331,6 +1341,88 @@ test('굳은 게임 (2026-12-18 2-8-B): 타워 목록에는 켜져 있어도 워
   assert.deepStrictEqual(await lost(), { P1: 183, P3: 12 }, '타워 목록의 레벨로는 안 풀림');
   await lua('worker', { profile_id: 1, v: '0.6.6', stage: 'field' }); assert.ok('P1' in await lost(), '캐릭터가 안 보이는 연락도 멈춤');
   await lua('worker', { profile_id: 1, v: '0.6.6', stage: 'field', level: 10 }); assert.deepStrictEqual(await lost(), { P3: 12 });
+});
+
+test('캐릭터 하나 끄기 · 켜기 · 껐다 켜기 (형 2026-12-18): 켜기를 누를 때까지 꺼 두고, 껐다 켜기는 꺼진 뒤 기다렸다 다시, 격리는 안 됨', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_GONE_WAIT_MS: '300', VCW_SLOW_KILL_MS: '400', VCW_OP_RETRY_MS: '100' })).base, wait = (t) => new Promise((r) => setTimeout(r, t));
+  const lua = (p, body) => post('lua/' + p, body, L, 'luatok'), px = [{ id: 82, ip: '80.0.0.2', port: 8000, managed: false }];
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
+  let profiles = [501, 502, 503, 504, 505].map((id) => ({ id, name: 'g' + id + '***@x.com', running: false, game: 'classic', proxy_id: 0, settings_profile_id: 0 })), results = [];
+  const tick = async () => { const r = (await lua('tower', { pc: 1, v: '0.4.0', listed: true, settings: [{ id: 1, name: 'VCW 육성' }], proxies: px, profiles, results })).body.ops; results = []; return r; }, on = (id, running) => { profiles = profiles.map((p) => (p.id === id ? { ...p, running } : p)); };
+  const of = (ops, op) => ops.filter((o) => o.op === op).map((o) => o.car), me = async (n) => car(await all(L), n), press = (name, what) => post('cars/power', { name, what }, L);
+  await tick(); await post('racer/import', { what: 'profiles' }, L); await post('racer/import', { what: 'proxies' }, L); await post('auto/set', { pc: 1, max: 1 }, L); await tick();
+  const t = (await all(L)).tracks[0], spare = [501, 502, 503, 504, 505].map((i) => 'P' + i).find((n) => !t.cars.includes(n));
+  profiles = profiles.map((p) => { const i = t.cars.indexOf('P' + p.id); return i < 0 ? p : { ...p, name: '1-1-' + 'ABCD'[i], proxy_id: 82, settings_profile_id: 1 }; });
+  const n = of(await tick(), 'launch')[0], id = Number(n.slice(1)); assert.ok(n);
+  on(id, true); await tick();
+  assert.strictEqual((await lua('worker', { profile_id: id, stage: 'field', level: 5 })).body.cmd, 'run');
+  // 끄기: 타워 · 워커 모두에게, 꺼져도 "게임이 꺼짐"이 아니고, 차례여도 안 켜요
+  assert.deepStrictEqual((await press(n, 'off')).body, { ok: true, running: true, turn: true });
+  assert.deepStrictEqual(of(await tick(), 'terminate'), [n]); assert.strictEqual((await lua('worker', { profile_id: id, stage: 'field', level: 5 })).body.cmd, 'stop');
+  assert.deepStrictEqual(of(await tick(), 'terminate'), [], '1분(시험 0.1초) 안에는 다시 안 보내요');
+  on(id, false); await tick(); await wait(400);
+  assert.deepStrictEqual(of(await tick(), 'launch'), [], '꺼 둔 동안은 안 켜요');
+  let c = await me(n); assert.ok(c.off && !c.gone_at && !c.run_since); assert.ok(!(await all(L)).events.some((e) => e.kind === 'gone'));
+  // 자리에 없는 새 캐릭터를 꺼 두면 자리에도 안 들어가요
+  await press(spare, 'off'); await post('cars/level', { name: t.cars.find((x) => x !== n), level: 15 }, L);
+  assert.ok((await all(L)).tracks[0].cars.includes(''), '꺼 둔 새 캐릭터는 빈자리에 안 앉음');
+  // 켜기: 차례면 바로
+  assert.deepStrictEqual((await press(n, 'on')).body, { ok: true, running: false, turn: true });
+  assert.deepStrictEqual(of(await tick(), 'launch'), [n]);
+  on(id, true); await tick();
+  // 껐다 켜기: 끄기 멈춤이어도, 꺼진 뒤 기다렸다 다시
+  await post('worker/nostop', { on: true }, L); await press(n, 'restart');
+  assert.strictEqual((await lua('worker', { profile_id: id, stage: 'field', level: 5 })).body.cmd, 'stop');
+  assert.deepStrictEqual(of(await tick(), 'terminate'), [n]); await post('worker/nostop', { on: false }, L);
+  // Violet이 못 끄면 다시 보내고, 오래 안 꺼지면 알려요. 꺼지면 저절로 다시 켜요
+  results = [{ op: 'terminate', car: n, key: (await me(n)).stop.key, ok: false, error: 'failed' }]; await tick(); await wait(450);
+  assert.deepStrictEqual(of(await tick(), 'terminate'), [n], '다시 끄기');
+  let v = await all(L); assert.strictEqual(car(v, n).kill.slow, 1); assert.ok(S.asks(car(v, n))); assert.strictEqual(v.events.filter((e) => /끄기가 안 통해요/.test(e.text)).length, 1);
+  on(id, false); assert.deepStrictEqual(of(await tick(), 'launch'), []);
+  assert.strictEqual((await me(n)).kill, undefined); await wait(350); assert.deepStrictEqual(of(await tick(), 'launch'), [n]);
+  // 차례가 아닌 캐릭터가 켜져 있을 때: 끄기를 한 번만 보내요
+  on(id, true); await tick(); const o = (await all(L)).tracks[0].cars.find((x) => x && x !== n); on(Number(o.slice(1)), true);
+  await press(o, 'off'); assert.deepStrictEqual(of(await tick(), 'terminate'), [o]);
+  assert.strictEqual((await press(n, 'boom')).status, 400);
+  await post('cars/quarantine', { names: [n], why: 'ZZTEST' }, L); assert.strictEqual((await press(n, 'on')).status, 409);
+});
+
+test('문제가 있는 게임은 저절로 껐다 켜기 (형 2026-12-18, 1-8-H): 루아가 안 켜짐 · 응답 없음 · 로그인에서 멈춤, 여럿이 같이면 기다림, 세 번이면 확인 필요', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_GONE_WAIT_MS: '1', VCW_RETRY_MS: '50', VCW_SICK_MS: '300,500,700,1500,0', VCW_OP_RETRY_MS: '50' })).base, wait = (t) => new Promise((r) => setTimeout(r, t)), N = 16;
+  const lua = (p, body) => post('lua/' + p, body, L, 'luatok'), ids = Array.from({ length: N }, (_, i) => i + 1), proxies = [1, 2, 3, 4].map((i) => ({ id: 70 + i, ip: '10.1.1.' + i, port: 9000 }));
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L); await post('components/upsert', { rows: [1, 2, 3, 4].map((i) => ({ line: '10.1.1.' + i + ':9000:u:pw' })) }, L);
+  let profiles = ids.map((id) => ({ id, name: 'g' + id + '***@x.com', running: false, game: 'classic', proxy_id: 0, settings_profile_id: 1 }));
+  const tick = async () => { const ops = (await lua('tower', { pc: 1, v: '0.4.0', listed: true, settings: [{ id: 1, name: 'VCW 육성' }], proxies, profiles })).body.ops; return (op) => ops.filter((o) => o.op === op).map((o) => o.car); };
+  const on = (n, running) => { profiles = profiles.map((p) => ('P' + p.id === n ? { ...p, running } : p)); };
+  await tick(); await post('racer/import', { what: 'profiles' }, L); await post('tracks/build', { pc: 1, count: 4 }, L);
+  const v = await all(L), cur = v.tracks.map((t) => S.current(v.schedule, t.name, Date.now()).car);
+  profiles = profiles.map((p) => { const c = car(v, 'P' + p.id), t = v.tracks.find((y) => y.name === c.home); return { ...p, name: c.label, proxy_id: proxies.find((y) => t.component.startsWith(y.ip)).id }; });
+  assert.deepStrictEqual((await tick())('launch').sort(), [...cur].sort()); cur.forEach((n) => on(n, true)); await tick();
+  const [bad, ok1, ok2, ok3] = cur, talk = (n, x) => lua('worker', { profile_id: Number(n.slice(1)), v: '0.6.7', stage: 'field', level: 5, ...x }), me = async (n) => car(await all(L), n);
+  const pass = async (t, names, x = {}) => { for (const end = Date.now() + t; Date.now() < end;) { for (const n of names) await talk(n, x[n]); await tick(); await wait(40); } };
+  // 1. 루아가 안 켜짐: 그 게임만
+  await pass(200, [ok1, ok2, ok3]); assert.ok(!(await me(bad)).kill, '아직은 기다려요');
+  await pass(250, [ok1, ok2, ok3]); let c = await me(bad); assert.ok(c.kill && /루아가 안 켜짐/.test(c.kill.why) && c.fix.n === 1, JSON.stringify(c.kill));
+  for (const n of [ok1, ok2, ok3]) assert.ok(!(await me(n)).kill);
+  on(bad, false); await tick(); assert.deepStrictEqual((await tick())('launch'), [bad], '꺼지면 다시 켜요'); on(bad, true); await tick();
+  // 2. 들어갔다가 응답 없음 → 두 번째
+  await talk(bad); await pass(620, [ok1, ok2, ok3]); c = await me(bad); assert.ok(c.kill && /응답 없음/.test(c.kill.why) && c.fix.n === 2, JSON.stringify(c.fix));
+  on(bad, false); await tick(); await tick(); on(bad, true); await tick();
+  // 3. 워커는 살아 있는데 로그인 화면에서 멈춤 → 세 번째, 또 그러면 확인 필요 (끄고 안 켬)
+  const login = { [bad]: { stage: 'login', level: undefined } };
+  await pass(850, cur, login); c = await me(bad); assert.ok(c.kill && /로그인 화면/.test(c.kill.why) && c.fix.n === 3, JSON.stringify(c.fix));
+  on(bad, false); await tick(); await tick(); on(bad, true); await tick();
+  await pass(850, cur, login); c = await me(bad); assert.ok(!c.kill && c.attention && /^3번 껐다 켜도/.test(c.attention.why), JSON.stringify(c.attention));
+  on(bad, false); await tick(); assert.deepStrictEqual((await tick())('launch'), []);
+  // 4. 셋이 같이 로그인에서 멈춤: 더 오래(시험 1.5초) 기다렸다가 하나씩
+  await post('cars/power', { name: bad, what: 'on' }, L); await tick(); on(bad, true); await tick();
+  const many = { [bad]: { stage: 'login', level: undefined }, [ok1]: { stage: 'login', level: undefined }, [ok2]: { stage: 'login', level: undefined } };
+  await pass(1000, cur, many); assert.ok(!(await all(L)).cars.some((x) => x.kill), '같이 멈추면 기다려요');
+  await pass(900, cur, many); assert.ok((await all(L)).cars.some((x) => x.kill));
+  // 5. 모두 조용하면(인터넷) 안 건드리고, 다시 이어지면 그때부터 새로 재요
+  await post('cars/power', { name: bad, what: 'on' }, L); for (const n of [ok1, ok2]) await post('cars/power', { name: n, what: 'on' }, L);
+  cur.forEach((n) => on(n, true)); await pass(100, cur); const was = (await all(L)).events.filter((e) => e.kind === 'fix').length;
+  await post('worker/nostop', { on: true }, L); await pass(700, [ok1, ok2, ok3]); assert.strictEqual((await all(L)).events.filter((e) => e.kind === 'fix').length, was, '끄기 멈춤이면 저절로는 안 꺼요');
 });
 
 test('하루 통계 · 제안 (형 2026-12-18): 맵 효율은 그 맵에 이어 있던 시간만, 15레벨 기록은 레벨 업 기록으로, 제안은 형이 눌러야만', async () => {

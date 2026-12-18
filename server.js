@@ -247,7 +247,7 @@ const quarantined = (p, now = Date.now()) => ms(p.quarantine_until) > now;
 const canRun = (c) => !!c && S.RUNNING.includes(c.state) && !c.stopped_at;
 // 하루 추가 플레이 (형 2026-12-18): 15를 찍은 CAR(WAIT · SPARE · HOLD)가 다음 UTC 날부터, 72시간이 될 때까지만("추가플레이도 72시간이 될 때까지만") 자기 TRACK에서. 시간표는 schedule.js
 // 15를 찍은 뒤 고장으로 새로 짠 TRACK이면 쉬어요 (옛 심장을 같이 쓰던 CAR라, 허가 대기와 같은 까닭)
-const canExtra = (c, now) => S.EXTRA.states.includes(c.state) && !!c.at15 && iso(ms(c.at15)).slice(0, 10) < iso(now).slice(0, 10) && extraEnd(c, now) > 0 && c.violet_id != null && !c.stopped_at && !c.attention && !c.check_req;
+const canExtra = (c, now) => S.EXTRA.states.includes(c.state) && !!c.at15 && iso(ms(c.at15)).slice(0, 10) < iso(now).slice(0, 10) && extraEnd(c, now) > 0 && c.violet_id != null && !c.stopped_at && !c.attention && !c.off && !c.check_req;
 const extraEnd = (c, now) => (ms(c.at15) + S.WAIT_MS - Math.floor(now / DAY) * DAY) / HOUR;   // 72시간이 되는 때: 오늘(UTC) 몇 시 (하루 안에서는 늘 같은 값이라 시간표가 안 흔들려요)
 const extrasOf = (t, now) => db.cars.filter((c) => c.home === t.name && canExtra(c, now) && !t.cars.includes(c.name) && !(ms(t.restarted_at) > ms(c.at15))).map((c) => c.name);
 const schedOf = (tracks, now) => S.build(tracks, (n) => canRun(find('cars', n)), now, (t) => extrasOf(t, now).map((n) => ({ car: n, until: extraEnd(find('cars', n), now) })));
@@ -256,7 +256,7 @@ const trackOf = (c, now = Date.now()) => { const s = seatOf(c.name), t = !s && c
 const code = (t) => (t.pc ? t.pc + '-' + t.slot : t.name);
 // 출격할 NEW: 쉬고 있는 NEW (어느 TRACK에도 없고 허가 대기도 아닌 것), 먼저 넣은 순서
 function freeNew(skip = new Set()) {
-  return db.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !c.ext_run && !c.attention && !skip.has(c.name) && !seatOf(c.name))
+  return db.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !c.ext_run && !c.attention && !c.off && !skip.has(c.name) && !seatOf(c.name))
     .sort((a, b) => (b.violet_id != null) - (a.violet_id != null) || ms(a.made_at) - ms(b.made_at) || a.name.localeCompare(b.name));
 }
 // 대체 COMPONENTS: 어느 TRACK에도 없고, 격리 중도 아니고, 격리 해제일 확인도 끝난 것. 한 번 고장 난 것(B-월.일)은 맨 뒤 (형 2026-12-16)
@@ -579,7 +579,7 @@ function loginBox(c, text, now) {
 const RC_RUN_MS = Number(process.env.VCW_RC_RUN_MS) || 6 * 60 * 1000, RC_GAP_MS = Number(process.env.VCW_RC_GAP_MS) || 10 * 60 * 1000, RC_MISS = 3;
 const rcOn = (c) => !!(c.rc && c.rc.at);   // 지금 확인하러 켠 것
 const rcHeld = () => new Set(db.cars.filter((c) => c.state === 'OUT' && c.violet_id != null && c.rc && c.rc.end !== 'delete').map((c) => c.rc.comp));
-function goOut(c, now) { if (c.state !== 'OUT') c.out_from = c.state; c.state = 'OUT'; c.out_at = iso(now); delete c.rc; delete c.out_until; delete c.hold_until; }
+function goOut(c, now) { if (c.state !== 'OUT') c.out_from = c.state; c.state = 'OUT'; c.out_at = iso(now); for (const k of ['rc', 'out_until', 'hold_until', 'off', 'kill', 'fix']) delete c[k]; }
 const noMail = (t) => String(t || '').replace(/\S+@\S+/g, '***');
 // 글의 지문: 계정 이름표 · 캐릭터 이름 · 이메일 · 숫자를 뺀 글자만. 똑같을 때만 같은 글로 봐요
 function rcSig(c, text) {
@@ -682,6 +682,59 @@ function recheckTick(x, now) {
     if (!agentQ.has(no)) agentQ.set(no, []); agentQ.get(no).push({ op: { op: 'launch', key, car: c.name, label: pname, profile_id: c.violet_id, profile: prof.name, recheck: true }, at: now });
     ev('launch', who(c) + ' 켜기 · 격리 해제일 확인 (COMPONENTS ' + c.rc.comp + ')', now);
     return;
+  }
+}
+
+/* ---------- 캐릭터 하나 끄기 · 켜기 · 껐다 켜기 ---------- */
+// 형 (2026-12-18): "캐릭터 하나만 끄는 것도 만들어야죠", "문제가 있는 애들은 껐다 켜보도록, 제가 일일이 하지 않게끔" (1-8-H: 로그인 화면에서 루아가 안 켜진 채 2시간 42분).
+// c.off = { at }: 형이 꺼 둠. 「켜기」를 누를 때까지 안 켜고, 그 차례의 COMPONENTS는 쉬어요 (시간표는 그대로)
+// c.kill = { at, why }: 껐다 켜는 중. 꺼진 게 보이면 지우고, 차례면 1분 30초 뒤(GONE_WAIT_MS) 다시 켜요
+// 끄기는 타워가 Violet에(게임 밖에서 닫음), 워커가 살아 있으면 워커도 스스로. 형이 누른 것이라 "끄기 멈춤"이어도 꺼요
+const BOOT = Date.now(), SLOW_KILL_MS = Number(process.env.VCW_SLOW_KILL_MS) || 10 * 60 * 1000;
+function power(name, what, now = Date.now()) {
+  const c = need('cars', str(name, 200), 'CAR'), p = violetSnap && violetSnap.profiles.find((x) => x.id === c.violet_id), on = !!(p && p.running);
+  if (!['off', 'on', 'restart'].includes(what)) throw new Bad('what은 off · on · restart');
+  if (c.state === 'OUT') throw new Bad('격리된 계정이에요. 고장 탭에서 봐 주세요', 409);
+  delete c.off; delete c.kill;
+  if (what === 'off') c.off = { at: iso(now) };
+  else { for (const k of ['tries', 'attention', 'gone_at', 'fix']) delete c[k]; if (what === 'restart' && on) c.kill = { at: iso(now), why: '형이 누름' }; }
+  ev('track', who(c) + ' ' + (what === 'off' ? '꺼 둠 (형): 「켜기」를 누를 때까지 안 켜요' : c.kill ? '껐다 켜기 (형)' : '켜기 (형)'), now); save('cars');
+  const t = trackOf(c, now), cur = t && runnersOf([t], now).get(t.name);
+  return { ok: true, running: on, turn: !!(cur && cur.car === c.name) };
+}
+// 저절로 껐다 켜기: 차례인 게임이 켜져 있는데 (1) 7분 동안 루아가 안 켜짐 (2) 10분 동안 워커 연락이 없음 (3) 15분 동안 로그인 화면.
+// 12-18 기록: 로그인은 보통 2초~1분 30초. 그런데 11:43~12:30에는 PC 1의 10개가 같이 12~25분 걸렸다가 스스로 들어감 → 한 PC에서 셋 이상이 같이 이상하면 40분까지 기다려요.
+// 그 PC의 다른 워커가 모두 조용하거나(인터넷 · PC 문제) 들어가 있는 게임이 하나도 없으면(점검 등) 안 건드려요. 한 PC에서 3분에 하나씩, 세 번 해도 또 그러면 "확인 필요"
+const SICK = (process.env.VCW_SICK_MS || '420000,600000,900000,2400000,180000').split(',').map(Number), FIX_MAX = 3, FIX_MEMORY_MS = 2 * 3600 * 1000;
+const pcHeard = new Map(), fixedAt = new Map();   // PC → { at, since }: 그 PC의 워커 누구든 끊기지 않고 연락해 온 시간 / 마지막으로 껐다 켠 때
+function pcHear(no, now) { const h = pcHeard.get(no); pcHeard.set(no, { at: now, since: h && now - h.at < 90000 ? h.since : now }); }
+function sickOf(c, now) {
+  if (!c.run_since || c.off || c.kill || c.attention || checking(c) || rcOn(c)) return null;
+  const h = pcHeard.get(c.launch && c.launch.pc), since = Math.max(ms(c.run_since), BOOT, h ? h.since : 0), heard = c.work_at ? ms(c.work_at) : 0;   // 서버 · 인터넷이 끊겼던 시간은 안 세요
+  const [why, from, lim] = heard < ms(c.run_since) ? ['루아가 안 켜짐', since, SICK[0]] : now - Math.max(heard, since) >= SICK[1] ? ['응답 없음', Math.max(heard, since), SICK[1]] : c.login_at ? ['로그인 화면에서 멈춤', Math.max(ms(c.login_at), since), SICK[2]] : [null];
+  return why && now - from >= lim ? { why, ms: now - from } : null;
+}
+function fixSick(c, no, canLaunch, now) {
+  const s = settings.nostop ? null : sickOf(c, now); if (!s || !canLaunch || now - (fixedAt.get(no) || 0) < SICK[4]) return;
+  const on = db.cars.filter((x) => x !== c && x.run_since), here = on.filter((x) => x.launch && x.launch.pc === no), h = pcHeard.get(no);
+  if (here.length && !(h && now - h.at < 60000)) return;
+  if (on.length && !on.some((x) => x.stage === 'field' && x.work_at && now - ms(x.work_at) < 120000)) return;
+  if (here.filter((x) => sickOf(x, now)).length >= 2 && s.ms < SICK[3]) return;
+  const n = c.fix && now - ms(c.fix.at) < FIX_MEMORY_MS ? c.fix.n : 0, why = s.why + ' (' + Math.round(s.ms / 60000) + '분)';
+  if (n >= FIX_MAX) { delete c.fix; c.attention = { at: iso(now), why: FIX_MAX + '번 껐다 켜도 ' + why }; return ev('attn', who(c) + ' 확인 필요 · ' + c.attention.why, now); }
+  fixedAt.set(no, now); c.fix = { n: n + 1, at: iso(now), why }; c.kill = { at: iso(now), why }; delete c.tries; delete c.gone_at;
+  ev('fix', who(c) + ' ' + why + ' → 저절로 껐다 켜요 (' + (n + 1) + '/' + FIX_MAX + ')', now, takeTrail(c.name));
+}
+// 타워 연락 때마다: 꺼 둔 것 · 껐다 켤 것을 끄고, 꺼졌으면 다시 켤 준비
+function powerTick(x, now) {
+  for (const c of db.cars) {
+    const w = c.off || c.kill; if (!w) continue;
+    const prof = c.violet_id != null ? x.profiles.get(c.violet_id) : null, no = (trackOf(c, now) || {}).pc || (c.launch && c.launch.pc) || x.pc;
+    if (!prof || !prof.running) { delete c.run_since; delete w.slow; if (c.kill) { delete c.kill; c.gone_at = iso(now); ev('stop', who(c) + ' 꺼짐 → 차례면 ' + secs(GONE_WAIT_MS) + ' 뒤 다시 켜요', now); } continue; }
+    if (!x.drives.has(no)) continue;
+    const o = opSend(c, 'stop', 'stop|' + c.name + '|' + (c.off ? 'off|' : 'kill|') + w.at, now);
+    if (o) { x.ops.push({ op: 'terminate', key: o.key, car: c.name, label: labelOf(c) || c.name, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · ' + (c.off ? '형이 꺼 둠' : '껐다 켜기: ' + w.why), now); }
+    if (!w.slow && now - ms(w.at) > SLOW_KILL_MS) { w.slow = no; ev('attn', who(c) + ' 끄기가 안 통해요' + (c.stop && c.stop.error ? ' (' + c.stop.error + ')' : '') + ' → PC ' + no + ' 작업 관리자에서 그 게임을 꺼 주세요' + (c.kill ? '. 꺼지면 저절로 다시 켜요' : ''), now); }
   }
 }
 
@@ -984,9 +1037,15 @@ function towerTick(b, now = Date.now()) {
     : !canCreate && db.cars.some((c) => c.state !== 'OUT' && !hasProfile(c) && c.secret) ? '프로필 만들기는 타워 0.3.0부터 (지금 ' + (b.v || '?') + ')' : null;
   const tracks = db.tracks.filter((t) => drives.has(t.pc));
   const runners = runnersOf(tracks, now);
+  const shiftOf = (t, cur) => day + '|' + t.name + '|' + cur.seat + '|' + cur.car;
+  // 새 캐릭터는 오래 기다린 것부터 (12-18 1-8-H: TRACK 번호순이라 앞 번호의 새 캐릭터들에게 계속 밀림). 키우던 캐릭터는 그대로 앞에
+  const waited = (t) => { const r = runners.get(t.name), c = r && find('cars', r.car); return !c || c.level ? 0 : c.tries && c.tries.shift === shiftOf(t, r) ? ms(c.tries.since) : now; };
+  tracks.sort((a, b) => waited(a) - waited(b));
   const noAgent = new Set();
   const runnerCars = new Set([...runners.values()].map((r) => r.car));
   const nameOk = (prof, lb) => !lb || String(prof.name || '').trim() === lb;
+  powerTick({ pc, drives, profiles, ops }, now);
+  const shut = (c) => !!(c.off || c.kill);   // 끄기는 powerTick이 보내요 (한 CAR에 끄기를 두 군데서 보내지 않게)
   for (const t of tracks) {
     const comp = t.component ? find('components', t.component) : null;
     const px = comp ? { ip: comp.a, port: Number(comp.b), user: comp.c || '', pass: comp.d || '' } : {};
@@ -1026,7 +1085,7 @@ function towerTick(b, now = Date.now()) {
       if (prof && prof.running && !(cur && cur.car === n)) {
         other = true;
         const key = 'stop|' + n + '|' + day + '|' + (cur ? cur.seat + '|' + cur.car : 'none');
-        const o = settings.nostop ? null : opSend(c, 'stop', key, now);   // 끄기 멈춤 (형 2026-12-18): 안 꺼요
+        const o = settings.nostop || shut(c) ? null : opSend(c, 'stop', key, now);   // 끄기 멈춤 (형 2026-12-18): 안 꺼요
         if (o) { ops.push({ op: 'terminate', key: o.key, car: n, label: code(t), profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · 차례 아님 (' + code(t) + ' 지금 ' + (cur && cur.min ? turnOf(t, cur) : cur ? cur.seat : '없음') + ')', now); }
       }
     }
@@ -1034,15 +1093,15 @@ function towerTick(b, now = Date.now()) {
     for (const c of db.cars) if (c.launch && c.launch.track === t.name && !t.cars.includes(c.name) && hasProfile(c) && profiles.get(c.violet_id).running) other = true;
     if (cur) {
       const c = find('cars', cur.car), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
-      const shift = day + '|' + t.name + '|' + cur.seat + '|' + cur.car;
+      const shift = shiftOf(t, cur);
       if (!c.tries || c.tries.shift !== shift) {   // 이 차례 첫 번째 (예전 서버가 이미 켰으면 1번 한 것으로)
         const old = c.launch && c.launch.key === 'launch|' + shift;
         c.tries = { shift, since: iso(now), n: old ? 1 : 0, total: old ? 1 : 0, last_at: old ? c.launch.at : null };
       }
       const T = c.tries;
-      const due = prof && !prof.running && !other && !unfit.has(cur.car) && !c.attention && !freshWait(c, now) && (!T.last_at || now - ms(T.last_at) >= RETRY_MS) && !(c.gone_at && now - ms(c.gone_at) < GONE_WAIT_MS);
+      const due = prof && !prof.running && !other && !unfit.has(cur.car) && !c.attention && !shut(c) && !freshWait(c, now) && (!T.last_at || now - ms(T.last_at) >= RETRY_MS) && !(c.gone_at && now - ms(c.gone_at) < GONE_WAIT_MS);
       const byAgent = agentReady(t.pc, now);   // 다른 PC는 에이전트로만 (타워는 자기 PC에서만 켤 수 있어요)
-      if (prof && prof.running) { if (T.n && T.last_at && now - ms(T.last_at) >= OK_RUN_MS) { T.n = 0; T.last_at = null; } }
+      if (prof && prof.running) { if (T.n && T.last_at && now - ms(T.last_at) >= OK_RUN_MS) { T.n = 0; T.last_at = null; } fixSick(c, t.pc, byAgent || t.pc === pc, now); }
       else if (due && t.pc !== pc && !byAgent) noAgent.add(t.pc);
       else if (due) {
         if (T.n >= MAX_TRIES) { c.attention = { at: iso(now), why: '켜기 ' + MAX_TRIES + '번 안 됨' + (c.launch && c.launch.error ? ' (' + c.launch.error + ')' : ' (켜졌다 꺼짐 · 안 켜짐)') }; ev('attn', who(c) + ' 확인 필요 · ' + c.attention.why, now); }
@@ -1057,20 +1116,20 @@ function towerTick(b, now = Date.now()) {
         }
       }
     }
-    // 확인 필요 · 격리된 CAR가 켜져 있으면 꺼요 (로그인을 되풀이하지 않게)
-    for (const n of t.cars.filter(Boolean)) {
+    // 차례인 CAR가 확인 필요면 꺼요 (로그인을 되풀이하지 않게). 차례가 아닌 것 · 격리된 것은 위에서 껐어요 (두 군데서 보내면 연락마다 끄기가 나가서)
+    for (const n of cur ? [cur.car] : []) {
       const c = find('cars', n), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
-      if (settings.nostop || !prof || !prof.running || !(c.attention || c.state === 'OUT')) continue;
-      const key = 'stop|' + n + '|attn|' + (c.attention ? c.attention.at : c.out_at);
+      if (settings.nostop || !prof || !prof.running || shut(c) || !c.attention) continue;
+      const key = 'stop|' + n + '|attn|' + c.attention.at;
       const o = opSend(c, 'stop', key, now);
-      if (o) { ops.push({ op: 'terminate', key: o.key, car: n, label: labelOf(c) || n, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · ' + (c.attention ? '확인 필요' : '격리'), now); }
+      if (o) { ops.push({ op: 'terminate', key: o.key, car: n, label: labelOf(c) || n, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · 확인 필요', now); }
     }
   }
   for (const d of noAgent) if (!heldPcs.has(d)) { heldPcs.add(d); ev('agent', 'PC ' + d + ' 에이전트가 없어서 켜기를 기다려요 (총괄 타워는 그 PC에서 못 켜요)', now); }
   for (const d of [...heldPcs]) if (drives.has(d) && !noAgent.has(d)) heldPcs.delete(d);
   // 이 타워가 맡는 PC에서 켰던 CAR가 TRACK을 떠났는데(15 → WAIT 등) 아직 켜져 있으면 끄기. 체크 중인 CAR는 빼요
   for (const c of db.cars) {
-    if (!c.launch || !drives.has(c.launch.pc) || runnerCars.has(c.name) || checking(c) || rcOn(c) || trackOf(c, now)) continue;
+    if (!c.launch || !drives.has(c.launch.pc) || runnerCars.has(c.name) || checking(c) || rcOn(c) || shut(c) || trackOf(c, now)) continue;
     const prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
     if (prof && prof.running && !settings.nostop) {
       const key = 'stop|' + c.name + '|left|' + c.state + '|' + (c.at15 || '');
@@ -1115,6 +1174,8 @@ function workerTick(b, now = Date.now()) {
   const c = carByVid(b.profile_id);
   if (!c) return { ok: true, cmd: 'run', note: 'VCW에 없는 프로필이에요 (보고만 받아요)' };
   if (b.stage !== 'field' || num(b.level) != null) c.work_at = iso(now);
+  if (b.stage === 'field') delete c.login_at; else if (!c.login_at) c.login_at = iso(now);   // 로그인 화면이 이어진 시간
+  if (c.launch && c.launch.pc) pcHear(c.launch.pc, now);
   seen(c, b, now);
   if (b.v) c.worker_v = str(b.v, 12);
   if (b.box && b.stage !== 'field') loginBox(c, b.box, now);
@@ -1197,6 +1258,7 @@ function huntAnswer(c, b, now) {
   return { ...a, pf: own };
 }
 function workerAnswer(c, now) {
+  if (c.off || c.kill) return { ok: true, cmd: 'stop', why: c.off ? '꺼 둠 (형)' : '껐다 켜기: ' + c.kill.why };
   // 형 (2026-12-18): 프로필 작업 동안 워커가 게임을 끄지 않게. 켜 두면 어떤 경우에도 "계속"이라고만 답해요
   if (settings.nostop) return { ok: true, cmd: 'run', note: '끄기 멈춤 (형 설정)' };
   if (rcOn(c)) return { ok: true, cmd: 'run', note: '격리 해제일 확인 중' };
@@ -1443,6 +1505,8 @@ const ACTIONS = {
   'worker/nostop': (b) => { settings.nostop = !!b.on; saveSettings(); ev('track', '워커 끄기 ' + (settings.nostop ? '멈춤 (워커가 게임을 끄지 않아요)' : '다시 켬'), Date.now()); return { ok: true, nostop: settings.nostop }; },
   'logs/set': (b) => { settings.rec = !!b.on; saveSettings(); ev('track', '행동 기록 ' + (settings.rec ? '켬' : '끔'), Date.now()); return { ok: true, rec: settings.rec }; },
   'cars/retry': (b) => { names(b.names).forEach((n) => { const c = need('cars', n, 'CAR'); if (b.what === 'launch') { delete c.launch; delete c.tries; delete c.attention; delete c.gone_at; } else if (b.what === 'check') delete c.check_req; else { delete c.make; delete c.upd; } }); save('cars'); return { ok: true }; },
+  // 캐릭터 하나 끄기 · 켜기 · 껐다 켜기 (형 2026-12-18)
+  'cars/power': (b) => power(b.name, b.what),
   // 격리 (형 2026-12-17): 계정이 정지된 CAR → OUT, COMPONENTS 7일 격리, 같은 TRACK은 허가 대기, TRACK은 새로 채움
   'cars/quarantine': (b) => { const out = names(b.names).map((n) => quarantineCar(n, str(b.why, 120) || '격리')); return { ok: true, count: out.length, faults: out.map((x) => x.fault) }; },
   // 격리 문구: 로그인 파란 창에 이 말이 들어 있으면 바로 격리 (리포에는 안 넣고 서버 볼륨에만)

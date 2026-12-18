@@ -23,7 +23,8 @@
   const EXTRA = { min: 10, max: 60, login: 3, cap: 3, states: ['WAIT', 'SPARE', 'HOLD'] };
 
   /* 형이 봐야 하는 CAR: 확인 필요, 또는 격리 해제일 확인에서 정해 줘야 하는 것 */
-  const asks = (c) => (c.state === 'OUT' ? !!c.rc && ['ask', 'unclear'].includes(c.rc.end) : !!c.attention);
+  const stuckOff = (c) => !!((c.off && c.off.slow) || (c.kill && c.kill.slow));   // 끄기가 10분 넘게 안 통함
+  const asks = (c) => (c.state === 'OUT' ? !!c.rc && ['ask', 'unclear'].includes(c.rc.end) : !!c.attention || stuckOff(c));
 
   function setTerms(t) {
     if (!t) return;
@@ -132,6 +133,6 @@
     return schedule.find((s) => s.track === track && [h, h + 24, h - 24].some((x) => s.start <= x && x < s.end)) || null;
   }
 
-  const api = { setTerms, terms, build, blocks, current, lengths, seeded, SHIFT, SEATS, STARTS, STATES, LABEL, RUNNING, WAIT_MS, EXTRA, asks };
+  const api = { setTerms, terms, build, blocks, current, lengths, seeded, SHIFT, SEATS, STARTS, STATES, LABEL, RUNNING, WAIT_MS, EXTRA, asks, stuckOff };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.VCWSchedule = api;
 })(this);
