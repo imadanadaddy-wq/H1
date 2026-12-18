@@ -691,7 +691,7 @@ const root = document.querySelector('.gd');
 const COL = { NEW: '#6EA0FF', WAIT: '#E3A33B', SPARE: '#C9A36B', RUN: '#3FB950', HOLD: '#F0883E', FINISH: '#A371F7', 'R.FINISH': '#D2A8FF', 'KEEP GOING': '#46BFAE', OUT: '#F05252' };
 const NOTE = { NEW: '15까지 달리는 중', WAIT: '15 찍고 72시간 기다림 (TRACK마다 4개)', SPARE: 'WAIT 4자리에 못 든 15', RUN: '거래 제한 풀림 · 21까지', HOLD: '제한이 남음 (파란 창 시간)',
   FINISH: '21 + 퀘스트 3개', 'R.FINISH': '4개가 함께 퀘스트 1개', 'KEEP GOING': '36까지', OUT: '영구 격리' };
-const SHORT = { NEW: '15까지 키우는 중', WAIT: '15 찍고 72시간 쉼', SPARE: '15 찍고 자리 기다림', RUN: '21까지 키우는 중', HOLD: '거래 제한 남음' };   // MAIN 칸 옆에 붙는 짧은 뜻
+const SHORT = { NEW: '15까지 키우는 중', WAIT: '15 찍음, 하루 10~60분', SPARE: '15 찍고 자리 기다림', RUN: '21까지 키우는 중', HOLD: '거래 제한 남음' };   // MAIN 칸 옆에 붙는 짧은 뜻
 const ui = { tab: 'main', filter: '', search: '', picked: new Set(), cpicked: new Set(), trails: new Set(), agentLog: {}, helperRep: {} };
 
 /* ---------- 작은 도우미 ---------- */
@@ -746,10 +746,10 @@ function bar(v, t) {
     const a = (((s.start + KST_H) % 24) + 24) % 24;   // 한국 시간 자리
     const parts = a + s.hours <= 24 ? [[a, s.hours]] : [[a, 24 - a], [0, a + s.hours - 24]];
     parts.forEach(([x, w]) => {
-      const seg = el('div', 'seg' + (c ? '' : ' gap'), s.seat + ' ' + (c ? nm(c) : '빈자리'));
+      const seat = s.min ? '추가' : s.seat, seg = el('div', 'seg' + (c ? '' : ' gap'), seat + ' ' + (c ? nm(c) : '빈자리'));   // 추가 = 15레벨 캐릭터의 하루 추가 플레이
       seg.style.left = (x / 24 * 100) + '%'; seg.style.width = (w / 24 * 100) + '%';
       if (c) seg.style.setProperty('--t', COL[c.state]);
-      seg.title = s.seat + ' ' + (c ? nm(c) + ' (' + c.state + ')' : '빈자리') + ' · ' + hhmm(s.start) + '~' + hhmm(s.end) + ' · ' + dur(s.hours);
+      seg.title = seat + ' ' + (c ? nm(c) + ' (' + c.state + ')' : '빈자리') + ' · ' + hhmm(s.start) + '~' + hhmm(s.end) + ' · ' + dur(s.hours);
       b.append(seg);
     });
   });
@@ -821,7 +821,7 @@ function drawMain(v) {
       });
       // 캐릭터 4개가 다 모여야 TRACK이 돌아요. 일부만 비면 빈자리 시간에만 쉬어요 (형 12-18 "지금 자리 비었음은 먼 소린지 모르겠음")
       const nowH = new Date(v.now).getUTCHours() + new Date(v.now).getUTCMinutes() / 60, next = (v.raw.schedule || []).filter((x) => x.track === t.name && x.car).map((x) => [(x.start - nowH + 48) % 24, x.start]).sort((a, b) => a[0] - b[0])[0];
-      const lack = t.cars.filter((n) => !n).length, [txt, cls, why] = t.forming ? ['캐릭터 ' + lack + '개 부족', 'warn', '4개가 모이면 시작해요'] : rc ? botPlace(v, rc) : ['여분 캐릭터 없음' + (next ? ', 다음 차례 ' + hhmm(next[1]) : ''), 'warn', '15를 찍고 빠진 자리를 이어받을 새 캐릭터(NEW)가 없어서 다음 차례까지 게임을 안 켜요. RACER 탭에서 새 캐릭터를 가져올 수 있어요'], w = el('div', 'tnow ' + cls, txt); w.title = txt + (why ? ': ' + why : '');
+      const lack = t.cars.filter((n) => !n).length, [txt, cls, why] = t.forming ? ['캐릭터 ' + lack + '개 부족', 'warn', '4개가 모이면 시작해요'] : rc ? botPlace(v, rc) : ['여분 캐릭터 없음' + (next ? ', 다음 차례 ' + hhmm(next[1]) : ''), 'warn', '15를 찍고 빠진 자리를 이어받을 새 캐릭터(NEW)가 없어서 다음 차례까지 게임을 안 켜요. RACER 탭에서 새 캐릭터를 가져올 수 있어요'], more = rc && run.min, w = el('div', 'tnow ' + cls, (more ? nm(rc) + ' 추가 · ' : '') + txt); w.title = (more ? '15레벨을 찍은 ' + nm(rc) + '의 하루 추가 플레이 ' + run.min + '분 · ' : '') + txt + (why ? ': ' + why : '');
       row.append(w, el('div', 'tend', run && run.car ? '~' + hhmm(run.end) : '')); card.append(row);
     });
     const rep = hp && hp.reports && hp.reports.length ? hp.reports[hp.reports.length - 1] : null;
@@ -898,6 +898,8 @@ function drawTrack(v) {
     });
     card.append(g);
     if (t.waits.length) card.append(el('p', 'sub', 'WAIT ' + t.waits.length + '/4: ' + t.waits.map((n) => nm(v.carBy.get(n)) || n).join(', ')));
+    const more = v.sched.filter((s) => s.track === t.name && s.min);
+    if (more.length) card.append(el('p', 'sub', '오늘 추가 플레이 (15레벨): ' + more.map((s) => nm(v.carBy.get(s.car)) + ' ' + hhmm(s.start) + '부터 ' + s.min + '분').join(', ')));
     return card;
   }));
 }
@@ -1118,7 +1120,11 @@ const preJob = (c) => c.level < 10 || !(c.job >= 100);
 function botPlace(v, c) {
   const maps = (v.raw.hunt || { maps: [] }).maps, m = c.hunt && maps.find((x) => x.key === c.hunt.key), here = maps.find((x) => x.id === c.map);
   if (c.attention) { const w = c.attention.why || '', t = /(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d) UTC/.exec(w); return [t ? '정지됨, ' + when(Date.UTC(t[3], t[1] - 1, t[2], t[4], t[5])) + '에 풀림' : /^켜기/.test(w) ? '안 켜짐 (' + w.split(' (')[0] + ')' : '확인 필요', 'bad', w]; }
-  if (!botFresh(c, v.now)) return [c.launch && c.launch.last_at && v.now - new Date(c.launch.last_at).getTime() < 300000 ? '켜는 중' : '연락 없음', 'bad'];
+  if (!botFresh(c, v.now)) {
+    if (c.launch && c.launch.ok !== false && v.now - new Date(c.launch.at).getTime() < 180000) return ['켜는 중', 'muted'];
+    if (!c.level && v.raw.fresh_at && new Date(v.raw.fresh_at).getTime() > v.now) return ['새 캐릭터 순서 기다림', 'muted', '새 캐릭터는 한 맵에 몰리지 않게 5분에 하나씩 켜요 (모든 PC를 합쳐서)'];
+    return ['연락 없음', 'bad'];
+  }
   const lost = c.lost_at ? Math.round((v.now - new Date(c.lost_at).getTime()) / 60000) : 0;
   if (lost) return ['멈춤 ' + (lost >= 60 ? Math.floor(lost / 60) + '시간 ' : '') + lost % 60 + '분째', 'bad', '게임은 켜져 있는데 응답이 없어요. 그 PC에서 게임 화면을 봐 주세요 (창을 닫으면 1분 30초 뒤 다시 켜요)'];
   if (c.stage !== 'field') return ['로그인 중', 'muted'];

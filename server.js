@@ -245,6 +245,13 @@ const seatOf = (car) => { for (const t of db.tracks) { const i = t.cars.indexOf(
 const trackOfComp = (comp) => db.tracks.find((t) => t.component === comp) || null;
 const quarantined = (p, now = Date.now()) => ms(p.quarantine_until) > now;
 const canRun = (c) => !!c && S.RUNNING.includes(c.state) && !c.stopped_at;
+// 하루 추가 플레이 (형 2026-12-18): 15를 찍은 CAR(WAIT · SPARE · HOLD)가 다음 UTC 날부터 자기 TRACK에서. 시간표는 schedule.js
+// 15를 찍은 뒤 고장으로 새로 짠 TRACK이면 쉬어요 (옛 심장을 같이 쓰던 CAR라, 허가 대기와 같은 까닭)
+const canExtra = (c, now) => S.EXTRA.states.includes(c.state) && !!c.at15 && iso(ms(c.at15)).slice(0, 10) < iso(now).slice(0, 10) && c.violet_id != null && !c.stopped_at && !c.attention && !c.check_req;
+const extrasOf = (t, now) => db.cars.filter((c) => c.home === t.name && canExtra(c, now) && !t.cars.includes(c.name) && !(ms(t.restarted_at) > ms(c.at15))).map((c) => c.name);
+const schedOf = (tracks, now) => S.build(tracks, (n) => canRun(find('cars', n)), now, (t) => extrasOf(t, now));
+// 앉아 있는 TRACK, 자리가 없으면 추가 플레이를 하는 자기 TRACK
+const trackOf = (c, now = Date.now()) => { const s = seatOf(c.name), t = !s && c.home && canExtra(c, now) ? find('tracks', c.home) : null; return s ? s.track : t && extrasOf(t, now).includes(c.name) ? t : null; };
 const code = (t) => (t.pc ? t.pc + '-' + t.slot : t.name);
 // 출격할 NEW: 쉬고 있는 NEW (어느 TRACK에도 없고 허가 대기도 아닌 것), 먼저 넣은 순서
 function freeNew(skip = new Set()) {
@@ -475,7 +482,7 @@ function reportFault(body, now = Date.now()) {
   const rec = { at: iso(now), track: t ? code(t) : null, component: compName || null, why: str(body.why, 120) || '고장', out: null, stopped: [], new_cars: [], new_component: null };
   if (comp) { comp.quarantine_until = iso(now + QUAR_MS); comp.b_mark = bMark(now); rec.b_mark = comp.b_mark; }
   if (t) {
-    const sched = S.build([t], (n) => canRun(find('cars', n)), now);
+    const sched = schedOf([t], now);
     const named = body.car ? str(body.car, 200) : '';
     // 이름을 준 CAR(격리 = 정지된 CAR)는 자리에 없어도(WAIT 등) 그 CAR가 OUT, 아니면 지금 달리던 CAR
     const runner = named && find('cars', named) ? named : (S.current(sched, t.name, now) || {}).car || null;
@@ -575,6 +582,11 @@ const RETRY_MS = Number(process.env.VCW_RETRY_MS) || 5 * 60 * 1000, OK_RUN_MS = 
 const OP_RETRY_MS = Number(process.env.VCW_OP_RETRY_MS) || 60 * 1000;
 // 켜져 있던 게임이 VCW가 끄지 않았는데 꺼지면 1분 30초 쉬었다 다시 켜요 (형 2026-12-17: "그게 내 인계 한계")
 const GONE_WAIT_MS = Number(process.env.VCW_GONE_WAIT_MS) || 90 * 1000;
+// 새 캐릭터(아직 한 번도 안 들어간 CAR)는 모든 PC를 합쳐 5분에 하나씩 켜요 (형 2026-12-18: 같은 때 시작하면 같은 길을 같이 걸어서 한 맵에 몰려요). 키우던 캐릭터는 바로
+const FRESH_MS = process.env.VCW_FRESH_MS ? Number(process.env.VCW_FRESH_MS) : 5 * 60 * 1000;
+const freshWait = (c, now) => !c.level && now - (settings.fresh_at || 0) < FRESH_MS;
+const checking = (c) => !!(c.check_req && c.launch && c.launch.check);   // 체크로 켜진 게임만. 추가 플레이 중에 체크를 누르면 그 게임부터 꺼야 체크로 다시 켜요
+const turnOf = (t, cur) => (!cur ? '없음' : cur.min ? '15레벨 추가 플레이 ' + cur.min + '분' : code(t) + '-' + cur.seat + ' 차례');
 // 에이전트 (형 2026-12-17): 켜기는 PC마다 에이전트가 Violet 웹에서 Launch를 눌러요. 타워의 SDK 켜기는 그 게임이 도는 PC에서만 되고,
 // 그 연결이 끊기면 no_computer (12-17 09:36, 아무도 안 건드렸는데). 에이전트가 살아 있고 Violet 로그인 · 컴퓨터 온라인이면 켜기는 에이전트로,
 // 아니면 예전처럼 타워로. 끄기 · 목록 · 만들기 · 고치기는 계정 전체로 되니까 그대로 타워. 체크 켜기는 설정 프로필을 바꿔 켜야 해서 타워
@@ -621,7 +633,7 @@ function seen(c, s, now) {
 }
 function runnersOf(tracks, now) {
   tracks = tracks.filter((t) => !t.forming);   // 모이는 중인 TRACK(4개가 안 됨)은 아직 안 달려요
-  const sched = S.build(tracks, (n) => canRun(find('cars', n)), now);
+  const sched = schedOf(tracks, now);
   const out = new Map();
   tracks.forEach((t) => { const cur = S.current(sched, t.name, now); if (cur && cur.car) out.set(t.name, cur); });
   return out;
@@ -822,7 +834,7 @@ function towerTick(b, now = Date.now()) {
   }
   const hasProfile = (c) => c && c.violet_id != null && profiles.has(c.violet_id);
   // VCW가 켜지 않았는데 켜져 있는 프로필(형이 따로 돌리는 게임 등)은 TRACK에 넣지 않아요 (자리에 앉으면 차례가 아니라 꺼지니까)
-  for (const c of db.cars) { const pr = hasProfile(c) ? profiles.get(c.violet_id) : null; const ext = !!(pr && pr.running && !seatOf(c.name) && !c.check_req && !(c.launch && c.launch.check)); if (ext) c.ext_run = true; else delete c.ext_run; }
+  for (const c of db.cars) { const pr = hasProfile(c) ? profiles.get(c.violet_id) : null; const ext = !!(pr && pr.running && !trackOf(c, now) && !c.check_req && !(c.launch && c.launch.check)); if (ext) c.ext_run = true; else delete c.ext_run; }
   drives.forEach((d) => autoForm(d, now, hasProfile));
   settings.creates = (settings.creates || []).filter((t) => now - t < HOUR);
   const seatAt = new Map(); db.tracks.forEach((t) => t.cars.forEach((n, i) => { if (n) seatAt.set(n, t); }));
@@ -853,10 +865,11 @@ function towerTick(b, now = Date.now()) {
     const comp = t.component ? find('components', t.component) : null;
     const px = comp ? { ip: comp.a, port: Number(comp.b), user: comp.c || '', pass: comp.d || '' } : {};
     const setName = ownOn(t) && settingsId(ownName(t)) ? ownName(t) : grow;   // 자기 설정 프로필이 만들어졌으면 그걸로, 아니면 육성
+    const crew = [...t.cars.filter(Boolean), ...extrasOf(t, now)];   // 자리 + 하루 추가 플레이를 하는 15레벨 CAR
     const unfit = new Set();   // 프록시 · 설정 프로필이 아직 TRACK과 다른 CAR는 켜지 않아요 (다른 심장으로 켜지지 않게)
-    t.cars.forEach((n, i) => {
-      const c = n ? find('cars', n) : null; if (!c) return;
-      const label = labelOf(c) || code(t) + '-' + S.SEATS[i];
+    crew.forEach((n) => {
+      const c = find('cars', n); if (!c) return;
+      const label = labelOf(c) || code(t) + '-' + S.SEATS[t.cars.indexOf(n)];
       if (!hasProfile(c)) return;   // 만들기는 위에서 (한도 안에서, 자리에 앉은 CAR 먼저)
       const prof = profiles.get(c.violet_id);   // 이름 · 프록시 · 설정 프로필이 TRACK과 다르면 고치기 (원하는 모양마다 한 번, 꺼져 있을 때만)
       const wantProxy = comp ? proxyId(px.ip, px.port) : 0;
@@ -871,7 +884,7 @@ function towerTick(b, now = Date.now()) {
     });
     // 켜져 있던 게임이 VCW가 끄지 않았는데 꺼지면 최근 일에 남기고, 차례면 1분 30초 뒤에 다시 켜요 (튕김 · 다른 스크립트가 끔 · 정지 등, 2026-12-17)
     const cur = runners.get(t.name);
-    for (const n of t.cars.filter(Boolean)) {
+    for (const n of crew) {
       const c = find('cars', n), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
       if (!prof) continue;
       if (prof.running) { if (!c.run_since) c.run_since = iso(now); continue; }
@@ -882,13 +895,13 @@ function towerTick(b, now = Date.now()) {
     }
     // 차례가 아닌데 켜져 있는 이 TRACK의 CAR는 끄고, 다 꺼진 뒤에 차례인 CAR를 켜요 (심장은 한 번에 하나)
     let other = false;
-    for (const n of t.cars.filter(Boolean)) {
+    for (const n of crew) {
       const c = find('cars', n), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
       if (prof && prof.running && !(cur && cur.car === n)) {
         other = true;
         const key = 'stop|' + n + '|' + day + '|' + (cur ? cur.seat + '|' + cur.car : 'none');
         const o = settings.nostop ? null : opSend(c, 'stop', key, now);   // 끄기 멈춤 (형 2026-12-18): 안 꺼요
-        if (o) { ops.push({ op: 'terminate', key: o.key, car: n, label: code(t), profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · 차례 아님 (' + code(t) + ' 지금 ' + (cur ? cur.seat : '없음') + ')', now); }
+        if (o) { ops.push({ op: 'terminate', key: o.key, car: n, label: code(t), profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · 차례 아님 (' + code(t) + ' 지금 ' + (cur && cur.min ? turnOf(t, cur) : cur ? cur.seat : '없음') + ')', now); }
       }
     }
     // 이 TRACK에서 켰다가 자리를 떠난 CAR(15 → WAIT 등)가 아직 켜져 있어도 심장을 쓰는 중 → 꺼질 때까지 다음 CAR를 안 켜요 (끄기는 아래에서)
@@ -901,7 +914,7 @@ function towerTick(b, now = Date.now()) {
         c.tries = { shift, since: iso(now), n: old ? 1 : 0, total: old ? 1 : 0, last_at: old ? c.launch.at : null };
       }
       const T = c.tries;
-      const due = prof && !prof.running && !other && !unfit.has(cur.car) && !c.attention && (!T.last_at || now - ms(T.last_at) >= RETRY_MS) && !(c.gone_at && now - ms(c.gone_at) < GONE_WAIT_MS);
+      const due = prof && !prof.running && !other && !unfit.has(cur.car) && !c.attention && !freshWait(c, now) && (!T.last_at || now - ms(T.last_at) >= RETRY_MS) && !(c.gone_at && now - ms(c.gone_at) < GONE_WAIT_MS);
       const byAgent = agentReady(t.pc, now);   // 다른 PC는 에이전트로만 (타워는 자기 PC에서만 켤 수 있어요)
       if (prof && prof.running) { if (T.n && T.last_at && now - ms(T.last_at) >= OK_RUN_MS) { T.n = 0; T.last_at = null; } }
       else if (due && t.pc !== pc && !byAgent) noAgent.add(t.pc);
@@ -909,11 +922,12 @@ function towerTick(b, now = Date.now()) {
         if (T.n >= MAX_TRIES) { c.attention = { at: iso(now), why: '켜기 ' + MAX_TRIES + '번 안 됨' + (c.launch && c.launch.error ? ' (' + c.launch.error + ')' : ' (켜졌다 꺼짐 · 안 켜짐)') }; ev('attn', who(c) + ' 확인 필요 · ' + c.attention.why, now); }
         else {
           T.n++; T.total = (T.total || 0) + 1; T.last_at = iso(now);
+          if (!c.level) { settings.fresh_at = now; saveSettings(); }
           const key = 'launch|' + shift + '|' + T.since + '|' + T.total;   // 타워는 같은 key를 한 번만 하니까, 켤 때마다 새 key
           c.launch = { key, at: iso(now), pc: t.pc, track: t.name, n: T.n, ...(byAgent ? { by: 'agent' } : {}) };
-          const op = { op: 'launch', key, car: cur.car, label: labelOf(c) || code(t) + '-' + cur.seat, profile_id: c.violet_id, profile: prof.name };
+          const op = { op: 'launch', key, car: cur.car, label: labelOf(c) || turnOf(t, cur), profile_id: c.violet_id, profile: prof.name };
           if (byAgent) { if (!agentQ.has(t.pc)) agentQ.set(t.pc, []); agentQ.get(t.pc).push({ op, at: now }); } else ops.push(op);
-          ev('launch', who(c) + ' 켜기' + (T.n > 1 ? ' (다시 ' + T.n + '/' + MAX_TRIES + ')' : '') + ' · ' + code(t) + '-' + cur.seat + ' 차례' + (byAgent ? ' · 에이전트' : ''), now);
+          ev('launch', who(c) + ' 켜기' + (T.n > 1 ? ' (다시 ' + T.n + '/' + MAX_TRIES + ')' : '') + ' · ' + turnOf(t, cur) + (byAgent ? ' · 에이전트' : ''), now);
         }
       }
     }
@@ -930,7 +944,7 @@ function towerTick(b, now = Date.now()) {
   for (const d of [...heldPcs]) if (drives.has(d) && !noAgent.has(d)) heldPcs.delete(d);
   // 이 타워가 맡는 PC에서 켰던 CAR가 TRACK을 떠났는데(15 → WAIT 등) 아직 켜져 있으면 끄기. 체크 중인 CAR는 빼요
   for (const c of db.cars) {
-    if (!c.launch || !drives.has(c.launch.pc) || runnerCars.has(c.name) || c.check_req || seatOf(c.name)) continue;
+    if (!c.launch || !drives.has(c.launch.pc) || runnerCars.has(c.name) || checking(c) || trackOf(c, now)) continue;
     const prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
     if (prof && prof.running && !settings.nostop) {
       const key = 'stop|' + c.name + '|left|' + c.state + '|' + (c.at15 || '');
@@ -946,11 +960,11 @@ function towerTick(b, now = Date.now()) {
     const o = opSend(c, 'nrl', 'norelaunch|' + c.name, now);
     if (o) ops.push({ op: 'norelaunch', key: o.key, car: c.name, label: labelOf(c) || c.name, profile_id: c.violet_id });
   }
-  for (const c of db.cars) if (c.run_since && !seatAt.has(c.name)) delete c.run_since;   // 자리를 떠난 CAR는 꺼짐 기록을 안 해요
+  for (const c of db.cars) if (c.run_since && !seatAt.has(c.name) && !trackOf(c, now)) delete c.run_since;   // 자리를 떠난 CAR는 꺼짐 기록을 안 해요
   // 자리를 떠난 CAR(WAIT 등)도 이름표가 바뀌면(TRACK이 PC를 옮김 등) 이름만 고쳐요 (0.3.0부터, 꺼져 있을 때만)
   if (towerAtLeast(b.v, '0.3.0')) for (const c of db.cars) {
     const home = c.home ? find('tracks', c.home) : null, lb = labelOf(c);
-    if (!home || !drives.has(home.pc) || !lb || seatOf(c.name) || !hasProfile(c)) continue;
+    if (!home || !drives.has(home.pc) || !lb || trackOf(c, now) || !hasProfile(c)) continue;
     const prof = profiles.get(c.violet_id);
     if (nameOk(prof, lb) || prof.running) continue;
     const key = 'rename|' + c.name + '|' + lb;
@@ -982,7 +996,11 @@ function workerTick(b, now = Date.now()) {
   const r = workerAnswer(c, now);
   const hunt = r.cmd === 'run' ? huntAnswer(c, b, now) : null;
   const mk = r.cmd === 'run' ? ownMake(c, b, now) : null, sw = r.cmd === 'run' ? ownAttach(c, b) : null;
-  return { ...r, rec, ...(hunt ? { hunt } : {}), ...(mk ? { mk } : {}), ...(sw ? { sw } : {}) };
+  // 디유 채널 설정 (형 2026-12-18 "디유의 채널설정을 우리가 끄다보니 생기는 문제"): 전직 전에는 켜서 디유가 채널을 나누고, 전직 뒤에는 꺼서 VCW가 채널 · 맵을 정해요.
+  // 자기 설정 프로필로 켜진 봇만 (같이 쓰는 프로필이면 다른 봇까지 바뀌니까). 워커 0.6.7부터, 직업을 모르면 안 보내요 (워커는 그대로 둠)
+  const tk = r.cmd === 'run' && b.stage === 'field' && num(b.job) != null ? trackOf(c, now) : null;
+  const dch = tk ? { dch: b.job < 100 && ownOn(tk) && b.pf === ownName(tk) } : {};
+  return { ...r, rec, ...dch, ...(hunt ? { hunt } : {}), ...(mk ? { mk } : {}), ...(sw ? { sw } : {}) };
 }
 // 자기 설정 프로필 (형 2026-12-18 "서버가 프로필을 만들고 부여하세요"): 같은 프로필을 쓰는 게임은 설정이 같이 바뀌어서, 봇마다 디유 경로가 다르려면 프로필이 따로여야 해요.
 // TRACK마다 하나 ("육성 1-1", 게임은 TRACK에 한 번에 하나). 없으면 육성 프로필로 켜진 그 TRACK 봇의 워커에게 지금 설정을 그 이름으로 복사하게 하고(mk → core.profiles.save_as),
@@ -992,20 +1010,20 @@ const ownList = () => (settings.hunt && Array.isArray(settings.hunt.own) ? setti
 const ownOn = (t) => ownList().includes('*') || ownList().includes(code(t));
 const ownName = (t) => '육성 ' + code(t);
 const HUNT_V = '0.6.1', ATTACH_V = '0.6.2';   // 사냥터를 하는 워커 (Evasion · 디유 파티를 스스로 끄는 것부터) / 자기 프로필을 켜진 채로 붙이는 워커
-const huntPilot = (c) => { const p = arr((settings.hunt || {}).cars), s = seatOf(c.name); return !p.length || p.includes(c.name) || p.includes(labelOf(c)) || !!(s && p.includes(code(s.track))); };
+const huntPilot = (c) => { const p = arr((settings.hunt || {}).cars), t = p.length ? trackOf(c) : null; return !p.length || p.includes(c.name) || p.includes(labelOf(c)) || !!(t && p.includes(code(t))); };
 const ownMade = (name) => !!violetSnap && violetSnap.settings.some((x) => x.name === name);
 // 켜진 채로 붙일 자기 프로필 이름 | null (사냥터가 켜져 있고 대상이고, 프로필이 만들어져 있고, 아직 육성 프로필일 때만)
 function ownAttach(c, b) {
-  const s = seatOf(c.name);
-  if (!s || !(settings.hunt && settings.hunt.on) || !ownOn(s.track) || !huntPilot(c) || b.stage !== 'field' || !(b.job >= 100) || !towerAtLeast(b.v, ATTACH_V)) return null;   // 전직 전(섬)에는 안 붙여요
-  return b.pf === settings.profiles.grow && ownMade(ownName(s.track)) ? ownName(s.track) : null;
+  const t = trackOf(c);
+  if (!t || !(settings.hunt && settings.hunt.on) || !ownOn(t) || !huntPilot(c) || b.stage !== 'field' || !(b.job >= 100) || !towerAtLeast(b.v, ATTACH_V)) return null;   // 전직 전(섬)에는 안 붙여요
+  return b.pf === settings.profiles.grow && ownMade(ownName(t)) ? ownName(t) : null;
 }
 function ownMake(c, b, now) {
-  const s = seatOf(c.name), grow = settings.profiles.grow;
-  if (!s || !ownOn(s.track) || b.stage !== 'field' || !towerAtLeast(b.v, HUNT_V)) return null;
+  const t = trackOf(c), grow = settings.profiles.grow;
+  if (!t || !ownOn(t) || b.stage !== 'field' || !towerAtLeast(b.v, HUNT_V)) return null;
   if (!violetSnap || now - ms(violetSnap.at) > 2 * 60 * 1000 || !ownMade(grow)) return null;   // 목록이 오래됐거나 비었으면 안 만들어요 (같은 이름이 둘 생기지 않게)
-  const name = ownName(s.track), q = ownAsk.get(name);
-  if (ownMade(name)) { if (q) { ownAsk.delete(name); ev('make', '설정 프로필 "' + name + '" 만들어짐 → ' + code(s.track) + '에 붙여요', now); } return null; }
+  const name = ownName(t), q = ownAsk.get(name);
+  if (ownMade(name)) { if (q) { ownAsk.delete(name); ev('make', '설정 프로필 "' + name + '" 만들어짐 → ' + code(t) + '에 붙여요', now); } return null; }
   if (b.pf !== grow || (q && now - q.at < OWN_RETRY_MS)) return null;
   if (q && q.n >= OWN_TRIES) { if (!q.gave) { q.gave = true; ev('attn', '설정 프로필 "' + name + '"을 ' + OWN_TRIES + '번 만들어도 안 생겨요 → 행동 기록의 mk를 봐 주세요', now); } return null; }
   ownAsk.set(name, { at: now, n: (q ? q.n : 0) + 1 });
@@ -1038,10 +1056,10 @@ function huntAnswer(c, b, now) {
   if (!H.on || c.job == null || !huntPilot(c)) return back('사냥터 꺼짐');
   if (!(c.job >= 100)) return back('전직 전', '1차 전직 뒤에 시작해요');
   if (!towerAtLeast(b.v, HUNT_V)) return back('', '워커 ' + HUNT_V + '이 필요해요 (지금 ' + (b.v || '?') + ')');
-  const s = seatOf(c.name), own = s && ownOn(s.track) ? ownName(s.track) : null;   // 같이 쓰는 프로필이면 다른 봇 경로까지 바뀌니까 안 보내요
+  const t = trackOf(c, now), own = t && ownOn(t) ? ownName(t) : null;   // 같이 쓰는 프로필이면 다른 봇 경로까지 바뀌니까 안 보내요
   if (!own || c.pf !== own) return back('자기 프로필 아님', own ? '자기 프로필 "' + own + '"로 바뀌면 시작해요 (마을에 가면 바꿔요, 지금 ' + (c.pf || '?') + ')' : '자기 프로필을 쓰는 TRACK이 아니에요');
   const bots = db.cars.filter((x) => x !== c && now - ms(x.seen_at) < HUNT_FRESH_MS && ((x.stage === 'field' && x.map != null) || x.hunt));
-  const out = Hunt.plan(c, bots, { chs: H.chs || 40, full: huntFull, obs: huntObs, unit: HUNT_UNIT, pin: (H.pin || {})[code(s.track)] }, now);
+  const out = Hunt.plan(c, bots, { chs: H.chs || 40, full: huntFull, obs: huntObs, unit: HUNT_UNIT, pin: (H.pin || {})[code(t)] }, now);
   if (out.hunt) c.hunt = out.hunt; else delete c.hunt;
   if (out.full) huntFull[out.full] = now;
   if (out.ev) ev('hunt', who(c) + ' ' + out.ev, now);
@@ -1056,13 +1074,13 @@ function workerAnswer(c, now) {
   if (settings.nostop) return { ok: true, cmd: 'run', note: '끄기 멈춤 (형 설정)' };
   if (c.state === 'OUT') return { ok: true, cmd: 'stop', why: '격리 (OUT)' };
   if (c.attention) return { ok: true, cmd: 'stop', why: '확인 필요: ' + c.attention.why };
-  if (c.check_req) return { ok: true, cmd: 'run', note: '체크 중' };
-  const s = seatOf(c.name);
-  if (!s) return { ok: true, cmd: 'stop', why: c.state + ', TRACK 자리 없음' };
-  if (!canRun(c)) return { ok: true, cmd: 'stop', why: c.stopped_at ? '허가 대기' : c.state };
-  const cur = runnersOf([s.track], now).get(s.track.name);
-  if (!cur || cur.car !== c.name) return { ok: true, cmd: 'stop', why: '차례 끝 (' + code(s.track) + '-' + S.SEATS[s.seat] + ')' };
-  return { ok: true, cmd: 'run', note: code(s.track) + '-' + cur.seat + ' 차례' };
+  if (checking(c)) return { ok: true, cmd: 'run', note: '체크 중' };
+  const s = seatOf(c.name), t = trackOf(c, now);
+  if (!t) return { ok: true, cmd: 'stop', why: c.state + ', TRACK 자리 없음' };
+  if (s && !canRun(c)) return { ok: true, cmd: 'stop', why: c.stopped_at ? '허가 대기' : c.state };
+  const cur = runnersOf([t], now).get(t.name);
+  if (!cur || cur.car !== c.name) return { ok: true, cmd: 'stop', why: s ? '차례 끝 (' + code(t) + '-' + S.SEATS[s.seat] + ')' : '15레벨 추가 플레이 시간이 아님' };
+  return { ok: true, cmd: 'run', note: turnOf(t, cur) };
 }
 // 체크 결과: RUN / HOLD(남은 시간) / NO_LEMON(사러 가기는 [미처리]) / ERROR
 function checkTick(b, now = Date.now()) {
@@ -1144,9 +1162,10 @@ function racerView() {
 }
 function view() {
   const now = Date.now();
-  const sched = S.build(db.tracks.filter((t) => !t.forming), (n) => canRun(find('cars', n)), now);
+  const sched = schedOf(db.tracks.filter((t) => !t.forming), now);
   return {
     now, terms: S.terms(), profiles: settings.profiles, nostop: !!settings.nostop, tips: tips(now).list.length,
+    fresh_at: settings.fresh_at ? iso(settings.fresh_at + FRESH_MS) : null,   // 다음 새 캐릭터를 켤 수 있는 때
     hunt: { on: !!(settings.hunt && settings.hunt.on), cars: (settings.hunt && settings.hunt.cars) || [], chs: (settings.hunt && settings.hunt.chs) || 40, maps: Hunt.MAPS, pin: (settings.hunt && settings.hunt.pin) || {}, people: Hunt.people(huntObs, now, HUNT_UNIT), full: huntFull, crowd: Hunt.crowd(huntObs, now, HUNT_UNIT), perf: tips(now).perf,
       own: ownList(), ownp: db.tracks.filter((t) => ownOn(t)).map((t) => ({ name: ownName(t), made: ownMade(ownName(t)) })) },
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림

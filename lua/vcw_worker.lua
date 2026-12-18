@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Worker",
-    version = "0.6.6",
+    version = "0.6.7",
     author = "VCW",
     description = "VCW 워커 (VCW 육성 · 육성 1-1 같은 자기 프로필에 디유와 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구와 행동 기록을 VCW에 보내고, 서버가 멈추라고 하면 게임을 꺼요. 전직 뒤 사냥터 레벨에는 서버 답대로 디유 경로 칸 바꾸기 · CC · 우리 봇끼리 파티를 해요 (걷기 · 사냥은 디유). 서버가 시키면 지금 설정을 새 프로필로 복사하고, 처음 한 번 자기 프로필로 바꿔요(사냥 중 맵 · CC 때는 안 바꿈). 디유의 채널 옮기기 두 개 · 디유 파티 · Violet Evasion을 강제로 꺼요(채널 · 파티는 서버가 나눠 줌). 로그인 · 생성 · 파란 창 누르기는 안 해요.",
     load = true,
@@ -46,6 +46,9 @@ local LOG_MAX  = 120           -- 행동 기록: 못 보낸 줄은 이만큼까�
 --   디유 설명: 끄면 첫 전직 후에는 고른 퀘스트 체인과 이벤트 퀘스트만 진행. 전직 전 섬 퀘스트와 사냥은 그대로예요.
 -- 형 (2026-12-18) 0.6.6 "걔네들 퀘스트와 사냥실행이 꺼져 있었어": 0.6.3이 끈 때(14:06) 복사한 자기 프로필에 꺼진 값이 저장돼 있었어요.
 --   설정 프로필을 바꿔도 이 루아는 다시 켜지지 않아서(실제 기록) 2분 살피기가 이미 끝나 있었고, 봇 네 개가 서 있었어요. 이제 프로필이 바뀔 때마다 다시 2분 살펴요.
+
+-- 형 (2026-12-18) 0.6.7 "디유의 채널설정을 우리가 끄다보니 생기는 문제": 1차 전직 전에는 채널 옮기기 두 개를 켜서 디유가 채널을 나누고, 전직 뒤에는 예전처럼 꺼요.
+--   지금 어느 쪽인지는 서버가 답(dch)으로 정해요: 자기 설정 프로필로 켜진, 전직 전 봇에만 true. 답을 받기 전과 로그인 화면에서는 꺼 둬요.
 
 local json = {}
 do
@@ -138,7 +141,7 @@ local ROUTE    = "lua.classic_farm.farm_custom_route"   -- 0.5.0: 디유 경로 
 local ROUTE_MS = 10000         -- 0.5.0: 경로 칸이 그대로인지 보는 간격
 local KEEP_OLD, KEEP_OUR = "vcw_worker.route_old", "vcw_worker.route_our"   -- 0.6.0: 디유 원래 경로 · 우리가 넣은 경로 (프로필 저장소)
 local FORCE    = {             -- 형이 강제로 맞추라고 한 설정 (0.4.1 채널 옮기기 · 0.6.1 디유 파티 · Evasion). 이것만 보고 이것만 바꿔요
-    { "lua.classic_farm.channel_hop_crowded", false }, { "lua.classic_farm.channel_spread_own", false },
+    { "lua.classic_farm.channel_hop_crowded", false, true }, { "lua.classic_farm.channel_spread_own", false, true },   -- 0.6.7: 셋째 칸 true = 서버가 켜라고 하면(dch, 1차 전직 전) 켜요
     { "lua.classic_farm.own_party", false }, { "autos.evasion.type", 1 },   -- 1 = Disable
     { "lua.classic_farm.quests_after_island", false },   -- 0.6.5: 첫 전직 후 내가 고르지 않은 퀘스트도 하기
 }
@@ -254,6 +257,7 @@ local function report(stage, me)
         if not ok or type(data) ~= "table" then return core.log_error("[VCW 워커] 서버 답을 못 읽었어요") end
         if data.rec == false and st.rec then st.rec = false; st.lines = {}; log("행동 기록 끔 (서버)") elseif data.rec == true and not st.rec then st.rec = true; log("행동 기록 켬 (서버)") end
         st.hunt = type(data.hunt) == "table" and data.hunt or nil
+        if type(data.dch) == "boolean" and data.dch ~= (st.dch == true) then st.dch, st.force_at = data.dch, 0 end
         local sw = type(data.sw) == "string" and data.sw ~= "" and data.sw or nil
         if sw ~= st.sw then st.sw, st.sw_since = sw, now() end
         if type(data.mk) == "string" and data.mk ~= "" then make_profile(data.mk) end
@@ -362,13 +366,14 @@ local function force(t)
     st.force_at = t + FORCE_MS
     for _, f in ipairs(FORCE) do
         local path, want = f[1], f[2]
+        if f[3] and st.dch then want = true end
         local got, v = pcall(core.get_setting, path)
         if got and type(v) == type(want) and v ~= want then
             local key = path == "autos.evasion.type" and "evasion" or string.match(path, "[^.]+$")
             local ran, ok = pcall(core.set_setting, path, want)
             ok = ran and ok == true
-            rec("dieu", { s = key, ok = ok })
-            if ok then log(key .. " 끔") else warn_once("force" .. key, key .. "를 못 껐어요") end
+            rec("dieu", { s = key, a = want == true and "on" or nil, ok = ok })
+            if ok then log(key .. (want == true and " 켬" or " 끔")) else warn_once("force" .. key, key .. "를 못 바꿨어요") end
         end
     end
 end

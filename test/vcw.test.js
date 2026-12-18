@@ -11,7 +11,7 @@ const freePort = () => new Promise((ok) => { const s = require('net').createServ
 async function start(env, dir) {
   dir = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'vcw-'));
   const port = await freePort();
-  const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, ...env }, stdio: 'ignore' });
+  const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, VCW_FRESH_MS: '0', ...env }, stdio: 'ignore' });   // 새 캐릭터 5분 간격은 그 시험에서만
   servers.push(srv);
   const base = 'http://127.0.0.1:' + port;
   for (let i = 0; i < 100; i++) { try { await fetch(base + '/health'); return { base, dir, srv }; } catch { await new Promise((r) => setTimeout(r, 50)); } }
@@ -57,6 +57,26 @@ test('스케줄: 자정에도 끊기지 않아요 (A → D → A처럼 몇 분�
       assert.ok(seq.length <= 2 && (seq.length === 1 || seq.join('') === 'DA'), name + ' ' + new Date(mid).toISOString().slice(0, 10) + ' 자정 앞뒤: ' + seq.join(' → '));
     }
   }
+});
+
+test('스케줄: 15레벨 하루 추가 플레이 (형 2026-12-18): 하루 한 번 10~60분, 교대 첫머리, 겹치지 않고 UTC 자정을 안 넘음, 없으면 예전 그대로', () => {
+  const H = 3600e3, mins = new Set(); let full = 0;
+  for (let d = 0; d < 30; d++) for (const name of ['T1', 'T2', 'T9']) for (const n of [1, 4, 25]) {
+    const now = Date.parse('2026-12-19T05:00:00Z') + d * 24 * H, T = [{ name, pc: 1, component: 'x', cars: ['a', 'b', 'c', 'd'] }], who = Array.from({ length: n }, (_, i) => 'w' + i);
+    const base = S.build(T, () => true, now), s = S.build(T, () => true, now, () => who), ex = s.filter((x) => x.min);
+    assert.deepStrictEqual(S.build(T, () => true, now, () => []), base);
+    assert.deepStrictEqual(S.build(T, () => true, now + 3 * H, () => who), s, '그날 안에서는 늘 같아요');
+    assert.ok(Math.abs(s.reduce((a, x) => a + x.hours, 0) - 24) < 1e-9, '합은 24시간');
+    assert.strictEqual(new Set(ex.map((x) => x.car)).size, ex.length, '하루 한 번');
+    if (n < 5) assert.strictEqual(ex.length, n, '모두'); else full += ex.length;
+    ex.forEach((x) => { mins.add(x.min); assert.ok(x.min >= 10 && x.min <= 60 && Math.abs(x.hours * 60 - x.min - 3) < 1e-6 && x.start >= 0 && x.end <= 24); });
+    for (let i = 0; i < 4; i++) { const r = s.find((x) => x.seat === 'ABCD'[i]); assert.ok(r.end === base[i].end && r.start >= base[i].start && r.start - base[i].start <= 3 + 1e-9, '자리 CAR는 늦게 시작할 뿐, 3시간까지'); }
+    for (let m = 0; m < 24 * 60; m += 7) { const t = Date.parse(new Date(now).toISOString().slice(0, 10)) + m * 60e3, h = m / 60; assert.strictEqual(s.filter((x) => [h, h + 24, h - 24].some((y) => x.start <= y && y < x.end)).length, 1, '한 번에 하나'); assert.ok(S.current(s, name, t)); }
+  }
+  assert.ok(mins.size > 45 && Math.min(...mins) <= 11 && Math.max(...mins) >= 59, '10~60분이 고루');
+  assert.ok(full > 0 && full < 25 * 90, '너무 많으면 넘치는 만큼은 그날 쉬어요');
+  const now = Date.parse('2026-12-19T05:00:00Z'), only = S.build([{ name: 'T1', pc: 1, component: 'x', cars: ['', '', '', ''] }], () => true, now, () => ['w']);
+  assert.ok(only.filter((x) => x.car).length === 1 && only.find((x) => x.car).min, '새 캐릭터가 없어도 추가 플레이는 해요');
 });
 
 test('스케줄: 한 PC에서 같은 5분 칸에 교대 시작은 15개까지', () => {
@@ -592,6 +612,63 @@ test('끄기 · 맞추기를 다시 보내요: 안 됐거나 그대로면 1분 �
   assert.ok(!(await tick()).ops.some((o) => o.op === 'terminate'), '꺼지면 더 안 보내요');
   const evs = (await all(L)).events.map((e) => e.text);
   assert.ok(evs.some((e) => /끄기 \(다시 2\)/.test(e)), '최근 일에 다시 끄기');
+});
+
+test('15레벨 하루 추가 플레이 서버 (형 2026-12-18): 다음 UTC 날부터, 심장은 하나만, 시간이 되면 끄고 그다음 자리 CAR, 워커는 시간에만 계속', async () => {
+  const first = await start({ OPEN_ACCESS: '1' }), { dir } = first; first.srv.kill();
+  const H = 3600e3, D = Date.parse('2026-12-20T00:00:00Z'), iso = (t) => new Date(t).toISOString(), names = ['P1', 'P2', 'P3', 'P4'];
+  const C = (n, x) => ({ name: 'P' + n, violet_id: n, secret: '', state: 'NEW', level: 5, made_at: iso(D), home: 'T1', letter: 'ABCDEFGHIJ'[n - 1], ...x }), w = { state: 'WAIT', level: 15, wait_track: 'T1' };
+  const cars = [1, 2, 3, 4].map((n) => C(n)).concat(C(5, { ...w, at15: iso(D - 1 * H) }), C(6, { ...w, at15: iso(D + 1 * H) }), C(7, { ...w, at15: iso(D - 50 * H) }), C(8, { ...w, at15: iso(D - 2 * H), stopped_at: iso(D) }), C(9, { ...w, at15: iso(D - 2 * H), attention: { at: iso(D), why: 'x' } }));
+  // 새로 짠(고장) 때가 P7이 15를 찍은 뒤 → P7은 쉬어요. P6은 오늘 찍어서 내일부터
+  const put = (f, x) => fs.writeFileSync(path.join(dir, f + '.json'), JSON.stringify(x));
+  put('pcs', [{ name: '1', no: 1 }]); put('components', [{ name: '10.1.1.1:9000', a: '10.1.1.1', b: '9000' }]);
+  put('tracks', [{ name: 'T1', pc: 1, slot: 1, cars: names, component: '10.1.1.1:9000', waits: ['P5', 'P6'], entered: 9, restarted_at: iso(D - 30 * H) }]); put('cars', cars);
+  const plan = S.build([{ name: 'T1', pc: 1, component: 'x', cars: names }], () => true, D + H, () => ['P5']), x = plan.find((r) => r.min), after = plan.find((r) => r.seat !== '+' && Math.abs(r.start - x.end) < 1e-9);
+  const clock = (t) => ({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', NODE_OPTIONS: '--require "' + path.join(__dirname, 'tools', 'clock.js').replace(/\\/g, '/') + '"', FAKE_NOW: String(Math.round(t)) });
+  const on = new Set([Number(after.car.slice(1))]);   // 그 자리 CAR가 켜져 있던 채로 시작
+  const tick = async (L) => (await post('lua/tower', { pc: 1, v: '0.3.1', listed: true, settings: [{ id: 1, name: 'VCW 육성' }], proxies: [{ id: 71, ip: '10.1.1.1', port: 9000 }], profiles: Array.from({ length: 9 }, (_, i) => ({ id: i + 1, name: '1-1-' + 'ABCDEFGHI'[i], running: on.has(i + 1), proxy_id: 71, settings_profile_id: 1 })) }, L, 'luatok')).body.ops.map((o) => o.op + ' ' + o.car);
+  const ask = async (L, id, x) => (await post('lua/worker', { profile_id: id, v: '0.6.7', stage: 'field', level: 15, job: 100, map: 10001021, ch: 3, sx: 0, pl: 0, pf: '육성 1-1', ...x }, L, 'luatok')).body;
+  const s1 = await start(clock(D + x.start * H + 60e3), dir), A = s1.base;
+  assert.deepStrictEqual((await all(A)).schedule.filter((r) => r.min).map((r) => [r.car, r.min]), [['P5', x.min]], '오늘은 P5만 (P6은 내일부터, P7 고장 전, P8 허가 대기, P9 확인 필요)');
+  assert.deepStrictEqual(await tick(A), ['terminate ' + after.car], '켜져 있는 자리 CAR부터 끄고, 꺼질 때까지 안 켜요');
+  on.clear();
+  assert.deepStrictEqual(await tick(A), ['launch P5']); on.add(5);
+  assert.deepStrictEqual(await tick(A), [], '켜진 뒤에는 그대로');
+  let r = await ask(A, 5); assert.ok(r.cmd === 'run' && new RegExp('추가 플레이 ' + x.min + '분').test(r.note), JSON.stringify(r));
+  assert.ok(r.dch === false, '전직한 캐릭터는 디유 채널 설정 끔');
+  assert.strictEqual((await ask(A, Number(after.car.slice(1)), { level: 5 })).cmd, 'stop', '자리 CAR는 기다려요');
+  assert.strictEqual((await ask(A, 6)).cmd, 'stop', '오늘 15를 찍은 CAR는 안 달려요');
+  await post('hunt/set', { on: true, own: '*' }, A); r = await ask(A, 5); assert.ok(r.hunt && r.hunt.map && r.hunt.pf === '육성 1-1', '사냥터는 서버가 정해요');
+  const ev1 = (await all(A)).events.map((e) => e.text); assert.ok(ev1.some((e) => /^1-1-E 켜기 · 15레벨 추가 플레이 \d+분$/.test(e)), ev1.join('\n'));
+  assert.ok(car(await all(A), 'P5').state === 'WAIT' && car(await all(A), 'P5').run_since && !car(await all(A), 'P5').ext_run);
+  // 추가 플레이 중에 체크를 누르면: 그 게임부터 끄고, 꺼지면 체크로
+  await post('cars/checkrun', { names: ['P5'] }, A); assert.strictEqual((await ask(A, 5)).cmd, 'stop', '체크를 누르면 추가 플레이는 멈춰요');
+  assert.deepStrictEqual(await tick(A), ['terminate P5']); await post('cars/retry', { names: ['P5'], what: 'check' }, A); assert.strictEqual((await ask(A, 5)).cmd, 'run', '거두면 다시');
+  await new Promise((ok) => setTimeout(ok, 150)); s1.srv.kill(); await new Promise((ok) => s1.srv.once('exit', ok));
+  // 시간이 지남: P5를 끄고, 꺼진 뒤 그 자리 CAR
+  const B2 = (await start(clock(D + x.end * H + 60e3), dir)).base;
+  assert.strictEqual((await ask(B2, 5)).cmd, 'stop');
+  assert.deepStrictEqual(await tick(B2), ['terminate P5']); on.clear();
+  assert.deepStrictEqual(await tick(B2), ['launch ' + after.car]);
+  assert.ok(!(await all(B2)).events.some((e) => e.kind === 'gone'), 'VCW가 끈 것이라 "꺼짐"이 아니에요');
+});
+
+test('새 캐릭터는 5분에 하나씩 (형 2026-12-18): 모든 PC를 합쳐서, 키우던 캐릭터는 바로', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_FRESH_MS: '700' })).base, N = 12, ids = Array.from({ length: N }, (_, i) => i + 1);
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
+  await post('components/upsert', { rows: [1, 2, 3].map((i) => ({ line: '10.1.1.' + i + ':9000:u:pw' })) }, L);
+  let profiles = ids.map((id) => ({ id, name: 'g' + id + '***@x.com', running: false, game: 'classic', proxy_id: 0, settings_profile_id: 1 })); const proxies = [1, 2, 3].map((i) => ({ id: 70 + i, ip: '10.1.1.' + i, port: 9000 }));
+  const tick = async () => (await post('lua/tower', { pc: 1, v: '0.3.1', listed: true, settings: [{ id: 1, name: 'VCW 육성' }], proxies, profiles }, L, 'luatok')).body.ops, launches = async () => (await tick()).filter((o) => o.op === 'launch').map((o) => o.car);
+  await tick(); await post('racer/import', { what: 'profiles' }, L); await post('tracks/build', { pc: 1, count: 3 }, L);
+  const v = await all(L), now3 = v.tracks.map((t) => S.current(v.schedule, t.name, Date.now()).car);
+  await post('cars/level', { name: now3[2], level: 7 }, L);
+  profiles = profiles.map((p) => { const c = car(v, 'P' + p.id), t = v.tracks.find((y) => y.name === c.home); return { ...p, name: c.label, proxy_id: proxies.find((y) => t.component.startsWith(y.ip)).id }; });
+  assert.deepStrictEqual((await launches()).sort(), [now3[0], now3[2]].sort(), '새 캐릭터는 하나, 키우던 캐릭터는 바로');
+  assert.ok(Date.parse((await all(L)).fresh_at) > Date.now());
+  assert.deepStrictEqual(await launches(), []);
+  await new Promise((r) => setTimeout(r, 750));
+  assert.deepStrictEqual(await launches(), [now3[1]], '간격이 지나면 다음 새 캐릭터');
+  assert.ok(!(await all(L)).cars.some((c) => c.attention));
 });
 
 test('스스로 꺼지면 기다렸다(형: 1분 30초) 다시 켜요', async () => {
@@ -1150,6 +1227,9 @@ test('사냥터 서버: 서버가 TRACK마다 자기 설정 프로필을 만들�
   assert.doesNotMatch(car(await all(L), a).hunt_why, /바꾸는 중/, '워커가 바뀐 경로 칸을 보고하면');
   assert.strictEqual((await rep(z)).hunt, undefined, '시범이 아닌 봇은 없음');
   assert.strictEqual((await rep(a, { job: 0 })).hunt, undefined, '전직 전은 없음');
+  // 디유 채널 설정 (워커 0.6.7): 전직 전 + 자기 프로필일 때만 켜요
+  assert.strictEqual((await rep(a, { job: 0 })).dch, true); assert.strictEqual((await rep(a)).dch, false, '전직 뒤에는 꺼요'); assert.strictEqual((await rep(a, { job: 0, pf: 'VCW 육성' })).dch, false, '같이 쓰는 프로필이면 꺼요');
+  assert.ok(!('dch' in await rep(a, { job: undefined })) && !('dch' in await rep(a, { stage: 'login', job: 0 })), '직업을 모르거나 로그인 화면이면 말 안 해요');
   assert.strictEqual((await rep(a, { v: '0.5.0' })).hunt, undefined, '옛 워커에는 안 보냄');
   assert.match(car(await all(L), a).hunt_why, /워커 0\.6\.1이 필요해요 \(지금 0\.5\.0\)/, '이유가 남아요');
   await rep(a);

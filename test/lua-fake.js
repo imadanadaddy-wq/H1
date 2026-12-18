@@ -365,6 +365,19 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     const dsent = D.sent.filter((r) => /lua\/worker/.test(r.url)).map((r) => r.body).join(' ');
     ok(/"k":"dieu"/.test(dsent) && !/party_spread/.test(dsent), '서버에는 껐다는 기록만 (다른 디유 설정은 안 보냄)');
 
+    console.log('--- 워커 디유 채널 옮기기: 전직 전에는 켜고, 전직 뒤에는 꺼요 (0.6.7, 서버 답 dch)');
+    let dch; const HOP = 'G_set["lua.classic_farm.channel_hop_crowded"]', SPR = 'G_set["lua.classic_farm.channel_spread_own"]';
+    const C1 = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), [], () => ({ body: JSON.stringify({ ok: true, cmd: 'run', rec: true, ...(dch === undefined ? {} : { dch }) }) }));
+    C1.doLua('G.current = { id = 1, name = "x" }; G_pf = { id = 1, name = "육성 1-1" }; ' + HOP + ' = true; ' + SPR + ' = true');
+    await C1.tick(2, 1000); ok(C1.get(HOP) === false && C1.get(SPR) === false, '서버 답을 받기 전에는 예전처럼 꺼요');
+    dch = true; await C1.tick(2, 16000); await C1.tick(2, 1000);
+    ok(C1.get(HOP) === true && C1.get(SPR) === true, '전직 전(dch = true)이면 바로 둘 다 켜요');
+    ok(C1.get('G_set["lua.classic_farm.own_party"]') === false && C1.get('G_set["autos.evasion.type"]') === 1 && C1.get('G_set["lua.classic_farm.quests_after_island"]') === false, '디유 파티 · Evasion · 고르지 않은 퀘스트는 그대로 꺼 둬요');
+    C1.doLua(HOP + ' = false'); await C1.tick(2, 11000); ok(C1.get(HOP) === true, '꺼지면 10초 안에 다시 켜요');
+    dch = undefined; await C1.tick(2, 16000); await C1.tick(2, 11000); ok(C1.get(HOP) === true, '서버가 말이 없으면(직업을 모름) 그대로 둬요');
+    dch = false; await C1.tick(2, 16000); await C1.tick(2, 1000); ok(C1.get(HOP) === false && C1.get(SPR) === false, '1차 전직하면(dch = false) 바로 꺼요');
+    await C1.tick(2, 16000); ok(/"a":"on"/.test(C1.sent.map((r) => r.body).join(' ')), '켰다는 기록도 보내요');
+
     console.log('--- 워커 디유 auto_quest 되돌리기 (0.6.4: 끄면 사냥도 멈춰요)');
     const mkQ = (x) => { const Q = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), [], () => ({ body: JSON.stringify({ ok: true, cmd: 'run' }) })); Q.doLua('G.current = { id = 1, name = "x" }; G.player.level = 12; G.player.job = 100; ' + x); return Q; };
     const AQ = 'G_set["lua.classic_farm.auto_quest"]', QS = 'G_set["lua.classic_farm.quest_stops"]';
