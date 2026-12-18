@@ -696,6 +696,7 @@ html { color-scheme: dark; }
       <div class="head"><div><h2>행동 기록</h2><p class="sub">워커 0.2.1이 15초 보고에 붙여 보내는 맵 · 게임 단계 · NPC 대화 · 알림창 · 창 · 레벨 · 죽음 · 큰 피해 · 회피 동작 · 1분 기록(레벨 · 경험치 · 메소 · HP/MP). 한국 날짜별 파일, 30일 보관, 지난 날짜는 압축(.gz). 다른 사람 이름 · 채팅은 안 적어요. 사냥 · 메소 · 성장 통계용.</p></div><button type="button" class="btn" id="log-toggle">끄기</button></div>
       <div id="log-days" data-live style="margin-top:10px"></div>
     </div>
+    <div class="card dl-row"><div><b>VCW WORKER 루아 <span id="dl-worker-v" data-live></span></b><small>vcw_worker.lua · 받을 때 서버 토큰이 들어가요 · Violet에 올리고, 옛 VCW WORKER가 따로 있으면 그건 꺼 주세요</small></div><a class="btn sm" href="/api/worker" download>받기</a></div>
     <div class="card dl-row"><div><b>WinRAR</b><small>압축 프로그램 · 공식 사이트</small></div><a class="btn sm" href="https://www.win-rar.com/download.html" target="_blank" rel="noopener noreferrer">공식 사이트</a></div>
     <div class="card dl-row"><div><b>MapleTile</b><small>창 자동 배치 · 직접 받기</small></div><a class="btn sm dl-host" href="/dl/MapleTile.zip" download>받기</a></div>
     <div class="card dl-row"><div><b>24122024</b><small>보안 프로그램 · 직접 받기 · 형이 올린 파일</small></div><a class="btn sm dl-host" href="/dl/24122024.rar" download>받기</a></div>
@@ -1226,6 +1227,7 @@ function drawLogs(v) {
   const L = v.raw.logs || { rec: true, days: [] };
   $('log-toggle').textContent = L.rec ? '끄기' : '켜기';
   $('log-toggle').classList.toggle('danger', L.rec);
+  $('dl-worker-v').textContent = (v.raw.lua || {}).worker || '';
   $('log-days').replaceChildren(...(L.days.length ? L.days.map((d) => { const r = el('div', 'row'); r.style.marginBottom = '6px';
     r.append(el('b', '', d.day), el('span', 'sub', kb(d.size) + (d.gz ? ' · 압축' : ' · 오늘 쌓는 중')), btn('받기', '', () => getLog(d.day))); return r; })
     : [el('p', 'sub', L.rec ? '아직 기록이 없어요 (워커 0.2.1을 올리면 쌓여요)' : '행동 기록이 꺼져 있어요')]));

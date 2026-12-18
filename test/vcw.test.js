@@ -869,6 +869,10 @@ test('에이전트 (형 2026-12-17): 살아 있고 로그인 · 온라인이면 
   const py = zip.readAsText('vcw-agent/vcw_agent.py');
   assert.ok(py.includes('TOKEN = "luatok"') && !py.includes('__VCW_LUA_TOKEN__'));
   assert.ok(zip.getEntry('vcw-agent/violet_web.py') && zip.getEntry('vcw-agent/start_agent.cmd'));
+  // 워커 루아 받기 (형 2026-12-19): 토큰 줄만 다르고 나머지는 리포 그대로
+  const wf = await fetch(L + '/api/worker'), wlua = (await wf.text()).replace(/\r\n/g, '\n').split('\n'), repo = fs.readFileSync(path.join(__dirname, '..', 'lua', 'vcw_worker.lua'), 'utf8').replace(/\r\n/g, '\n').split('\n');
+  assert.ok(wf.status === 200 && /vcw_worker\.lua/.test(wf.headers.get('content-disposition')));
+  const diff = wlua.filter((x, i) => x !== repo[i]); assert.ok(wlua.length === repo.length && diff.length === 1 && /^local TOKEN\s*=\s*"luatok"/.test(diff[0]));
 });
 
 test('같은 번호 에이전트 (12-18: PC 2에 PC 1용 키트): 번갈아 오면 경고 한 번, 상태 · 켜기는 먼저 쪽에만, 다시 켠 것은 경고 없음, 번호 없는 받기는 거절', async () => {

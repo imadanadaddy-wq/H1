@@ -61,6 +61,7 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 
 ## 새 PC 설치 · 헬퍼 (형 2026-12-17)
 - **구조:** 형(관리자) → 총괄 Claude Code (형 PC) → PC마다 서포터 Claude Code → 에이전트.
+- **워커 루아 받기 (형 2026-12-19):** DOWNLOAD 탭의 「VCW WORKER 루아」(`GET /api/worker`). 리포의 `lua/vcw_worker.lua`에 루아 토큰을 끼워 보내요.
 - **설치 키트:** PC 탭의 그 PC 줄에서 「설치 키트 받기」로 `GET /api/kit?pc=N`을 받아요. 번호가 없으면 주지 않아요. DOWNLOAD 탭에는 두지 않아요 (번호를 잘못 깔지 않게). zip을 풀고 `INSTALL.cmd`를 두 번 누르면 돼요.
   - 프로그램: VC++ 2013 · 2015-2022, Nexon 런처, FixPing, Discord, 리모트티(창을 띄움)
   - 파일: Violet 런처 `battlement.zip`, MapleTile, 24122024

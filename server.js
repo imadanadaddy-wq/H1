@@ -1589,6 +1589,14 @@ function serveVcwAgent(req, res, url) {
 // 업데이트 파일 (형 2026-12-18 "너무 번거로운데요"): .cmd 하나를 더블클릭하면 새 에이전트 · 헬퍼로. 헬퍼가 0.2.0보다 예전인 PC에 한 번만 필요해요
 const originOf = (req) => (process.env.PUBLIC_URL || ((req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host)).replace(/['"%&|<>^\s]/g, '');
 const fillKit = (f, origin, pc) => crlf(Buffer.from(fs.readFileSync(path.join(KIT_DIR, f), 'utf8').split('__VCW_SERVER__').join(origin).split('__PC__').join(String(pc)), 'utf8'));
+// 워커 루아 받기 (형 2026-12-19 "그 워커 파일 다운로드에도 올려봐요"): 리포의 워커에 루아 토큰을 끼워서. 에이전트 받기처럼 토큰 없이 받아요
+function serveWorker(req, res) {
+  if (!LUA_TOKEN) return send(res, 503, { error: '서버에 루아 토큰(LUA_TOKEN)이 없어요' });
+  const src = fs.readFileSync(path.join(__dirname, 'lua', 'vcw_worker.lua'), 'utf8'), pat = /^(local TOKEN\s*=\s*)""/m;
+  if (!pat.test(src)) return send(res, 500, { error: '워커 파일에 토큰 자리가 없어요' });
+  res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="vcw_worker.lua"', 'Cache-Control': 'no-store' });
+  res.end(crlf(Buffer.from(src.replace(pat, (_, a) => a + JSON.stringify(LUA_TOKEN)), 'utf8')));
+}
 function serveUpdate(req, res, url) {
   const pc = int(url.searchParams.get('pc'), 1, 9999, null);
   if (!pc) return send(res, 400, { error: NO_PC });
@@ -1671,9 +1679,9 @@ http.createServer((req, res) => {
     let url;
     try { url = new URL(req.url, 'http://localhost'); } catch { return send(res, 400, 'bad request', 'text/plain'); }
     if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });
-    if (url.pathname === '/api/agent' || url.pathname === '/api/agent/hub' || url.pathname === '/api/kit' || url.pathname === '/api/update') {
+    if (url.pathname === '/api/agent' || url.pathname === '/api/agent/hub' || url.pathname === '/api/kit' || url.pathname === '/api/update' || url.pathname === '/api/worker') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
-      return url.pathname === '/api/kit' ? serveKit(req, res, url) : url.pathname === '/api/update' ? serveUpdate(req, res, url) : url.pathname === '/api/agent' ? serveVcwAgent(req, res, url) : serveAgent(req, res);
+      return url.pathname === '/api/worker' ? serveWorker(req, res) : url.pathname === '/api/kit' ? serveKit(req, res, url) : url.pathname === '/api/update' ? serveUpdate(req, res, url) : url.pathname === '/api/agent' ? serveVcwAgent(req, res, url) : serveAgent(req, res);
     }
     const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+|\d{4}-\d{2}-\d{2}))?$/);   // 날짜는 행동 기록 받기 (/api/logs/2026-12-17)
     if (m) return api(req, res, m[1], m[2]).catch((e) => fail(res, e));
