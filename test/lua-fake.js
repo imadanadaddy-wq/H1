@@ -287,7 +287,7 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); let recs = [];
     for (let i = 0; i < 40 && !recs.some((x) => x.k === 'cc'); i++) { await sleep(50); recs = (await (await fetch(BASE + '/api/logs/' + day)).text()).split('\n').filter(Boolean).map((l) => JSON.parse(l)); }   // 파일에 붙을 때까지
     ok(recs.some((x) => x.k === 'cc' && x.ok === true && x.ch > 0) && recs.some((x) => x.k === 'route' && x.ok === true && x.m === 10001021) && recs.some((x) => x.k === 'mk' && x.ok === true && x.p === '육성 1-1'), '행동 기록에 CC · 경로 · 프로필 만들기가 됐는지 남아요');
-    ok(v.events.some((e) => /머쉬룸 가든 도착 ch5/.test(e.text)), '최근 일: 머쉬룸 가든 도착');
+    ok(v.events.some((e) => /Mushroom Garden 도착 ch5/.test(e.text)), '최근 일: Mushroom Garden 도착');
     await api('hunt/set', { on: false }); await H.tick(2, 15000); await H.tick(2, 15000);
     ok(H.get(RT) === OLD, '사냥터를 끄면 디유 원래 경로로 되돌려요');
     await api('hunt/set', { on: true }); await H.tick(2, 15000); await H.tick(2, 15000);

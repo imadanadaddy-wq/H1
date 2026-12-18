@@ -881,10 +881,10 @@ test('MAP 탭 (형 2026-12-18): 사냥터를 넣고 · 고치고 · 빼고, 서�
     Hunt.use(Hunt.FIRST.map((m) => (m.key === '15-1' ? { ...m, off: true } : m)));
     assert.strictEqual(Hunt.plan(me(), [], o, 0).hunt.key, '15-2');
     const r = Hunt.plan(me({ hunt: { key: '15-1', ch: 5, here: 5, arr: 0, cc: 0, tried: [] } }), [], o, 0);
-    assert.ok(r.hunt.key === '15-2' && /→ 남던 \(.*있던 맵은 뺐거나 쉼/.test(r.ev), '거기 있던 봇은 다른 맵으로');
+    assert.ok(r.hunt.key === '15-2' && /→ Dungeon, Southern Forest I \(.*있던 맵은 뺐거나 쉼/.test(r.ev), '거기 있던 봇은 다른 맵으로');
     // 형이 이 봇에 정한 맵: 붐비든 말든 그 맵, 넘쳐도 다른 맵으로 안 감. 쉬는 맵이나 레벨이 안 맞으면 서버가 고름
     const stuck = { key: '15-8', ch: 5, cc: 0, tried: [] }, p = Hunt.plan(me({ level: 13, hunt: stuck }), [], { ...o, pin: '15-4' }, 0);
-    assert.ok(p.ans.map === key('15-4') && p.ans.ch === 5 && /^→ 커닝 중간숲 1 \(형이 정함, 13레벨, ch5\)/.test(p.ev), p.ev);
+    assert.ok(p.ans.map === key('15-4') && p.ans.ch === 5 && /^→ Kerning City Middle Forest I \(형이 정함, 13레벨, ch5\)/.test(p.ev), p.ev);
     assert.strictEqual(Hunt.plan(me({ level: 13, hunt: p.hunt }), [], { ...o, pin: '15-4' }, 0).ev, null, '한 번 정하면 그대로');
     const over = Hunt.plan(me({ map: key('15-4'), pl: 5, sx: 5, hunt: { key: '15-4', ch: 5, here: 5, arr: 0, cc: 2, tried: [], got: 1, over: 0 } }), [], { ...o, pin: '15-4' }, 9 * U);
     assert.ok(over.hunt.key === '15-4' && /CC 다시/.test(over.ev), over.ev);
@@ -900,7 +900,7 @@ test('MAP 탭 (형 2026-12-18): 사냥터를 넣고 · 고치고 · 빼고, 서�
     const maps = async () => (await all(L)).hunt.maps;
     const add = { id: 10001010, key: '15-9', lo: 10, hi: 18, max: 3, cc: 1, wait: 5, next: '15-3', memo: '헤네 사냥터1' };
     assert.deepStrictEqual((await put({ map: add })).body.maps[8], { key: '15-9', id: 10001010, name: 'Henesys Hunting Ground I', lo: 10, hi: 18, max: 3, cc: 1, wait: 5, next: '15-3', memo: '헤네 사냥터1' });
-    for (const [b, want] of [[{ map: { ...add, key: '15-10' } }, /이미 15-9로/], [{ map: { ...add, id: 10001060, key: '15-9' } }, /이미 써요/], [{ map: { ...add, id: 10001000, key: 'x' } }, /몹이 있는 맵/], [{ map: { ...add, id: 10001060, key: 'a b' } }, /이름은/],
+    for (const [b, want] of [[{ map: { ...add, key: '15-10' } }, /이미 사냥터에 들어 있어요 \(10~18레벨\)/], [{ map: { ...add, id: 10001060, key: '15-9' } }, /이미 써요/], [{ map: { ...add, id: 10001000, key: 'x' } }, /몹이 있는 맵/], [{ map: { ...add, id: 10001060, key: 'a b' } }, /이름은/],
       [{ map: { ...add, id: 10001060, key: 'x', lo: 20 } }, /레벨/], [{ map: { ...add, id: 10001060, key: 'x', next: '없음' } }, /다음 맵/], [{ old: 'zz' }, /가 없어요/], [{}, /이름이 필요/]]) { const r = await put(b); assert.ok(r.status >= 400 && want.test(r.body.error), JSON.stringify(r.body)); }
     await put({ old: '15-3', map: { id: key('15-3'), key: '서쪽', lo: 11, hi: 15, max: 4, cc: 0, wait: 2, off: true } });
     let m = await maps(); assert.deepStrictEqual(m[2], { key: '서쪽', id: key('15-3'), name: 'A Hill West of Henesys', lo: 11, hi: 15, max: 4, cc: 0, off: true });
@@ -926,7 +926,7 @@ test('사냥터 (형 2026-12-17 · 12-18): 레벨은 입장 조건, 맵은 붐�
   // 처음 맵 + 채널: 지금 채널(5)에 자리가 있으면 그대로 (CC 안 함)
   let r = Hunt.plan(me(), [], o(), 0);
   assert.ok(r.ans.route === '10-17: 10001021' && r.ans.map === 10001021 && r.ans.ch === 5, '디유 경로 칸에 넣을 글: 표 전체 레벨 범위 + 그 맵');
-  assert.ok(!('prof' in r.ans) && !('cc' in r.ans), '설정 프로필은 안 바꿔요'); assert.match(r.ev, /^→ 머쉬룸 가든 \(12레벨, ch5\)/);
+  assert.ok(!('prof' in r.ans) && !('cc' in r.ans), '설정 프로필은 안 바꿔요'); assert.match(r.ev, /^→ Mushroom Garden \(12레벨, ch5\)/);
   const at = (k, ch, x) => ({ name: 'b' + k + '-' + ch, char: 'B' + k + ch, map: id(k), ch, pl: 0, hunt: { key: k, ch, here: ch, arr: 0 }, ...x });
   assert.strictEqual(Hunt.plan(me(), [at('15-1', 1), at('15-2', 1), at('15-4', 1), at('15-5', 1)], o(), 0).hunt.key, '15-3', '우리 봇이 하나씩 있으면 최대 5인 15-3 (덜 참)');
   // 레벨은 최소 입장 조건일 뿐 (형 12-18): 13이 돼도 15-6~8을 먼저 고르지 않아요
@@ -934,7 +934,7 @@ test('사냥터 (형 2026-12-17 · 12-18): 레벨은 입장 조건, 맵은 붐�
   assert.strictEqual(Hunt.plan(me(), L5.map((k) => at(k, 1)), o(), 0).hunt.key, '15-3', '12레벨: 15-6~8(13부터)은 후보가 아님 → 15-3 (1/5)');
   assert.strictEqual(Hunt.plan(me({ level: 13 }), L5.map((k) => at(k, 1)), o(), 0).hunt.key, '15-6', '13레벨: 아무도 없는 15-6');
   r = Hunt.plan(me({ level: 16, map: id('15-1'), hunt: { key: '15-1', ch: 5, here: 5, arr: 0, cc: 0, tried: [] } }), [], o(), 0);
-  assert.strictEqual(r.hunt.key, '15-6', '16레벨: 15-1(10~15) 범위 밖 → 13~17 중 가장 가까운 15-6 (4칸)'); assert.match(r.ev, /머쉬룸 가든 레벨 범위 밖/);
+  assert.strictEqual(r.hunt.key, '15-6', '16레벨: 15-1(10~15) 범위 밖 → 13~17 중 가장 가까운 15-6 (4칸)'); assert.match(r.ev, /Mushroom Garden 레벨 범위 밖/);
   assert.strictEqual(Hunt.plan(me(), [], o({ '15-1': 0 }), 10).hunt.key, '15-2', '포화 표시된 15-1은 빼요');
   // 붐빔 기록 (30분): 붐빔률이 낮은 맵 먼저
   const obs = {}; Hunt.observe(obs, id('15-1'), 7, { sx: 3, pl: 3 }, 0, U); Hunt.observe(obs, id('15-1'), 8, { sx: 0, pl: 0 }, 0, U); Hunt.observe(obs, 100000000, 1, { sx: 9 }, 0, U);
@@ -957,7 +957,7 @@ test('사냥터 (형 2026-12-17 · 12-18): 레벨은 입장 조건, 맵은 붐�
   // 맵에 닿음: 혼자면 사냥, 파티장은 나
   let h = Hunt.plan(me(), [], o(), 0).hunt;
   r = Hunt.plan(me({ map: id('15-1'), hunt: h }), [], o(), 1000);
-  assert.strictEqual(r.ans.why, '사냥 1/2'); assert.strictEqual(r.ev, '머쉬룸 가든 도착 ch5 (1분)', '맵에 처음 닿으면 최근 일에 (디유가 경로를 따랐다는 증거)');
+  assert.strictEqual(r.ans.why, '사냥 1/2'); assert.strictEqual(r.ev, 'Mushroom Garden 도착 ch5 (1분)', '맵에 처음 닿으면 최근 일에 (디유가 경로를 따랐다는 증거)');
   assert.strictEqual(Hunt.plan(me({ map: id('15-1'), hunt: r.hunt }), [], o(), 1500).ev, null, '도착은 한 번만'); assert.strictEqual(r.ans.lead, 'Me'); assert.deepStrictEqual(r.ans.group, []);
   // 낯선 사람 2명 → 넘침 3/2, 2분 기다린 뒤 CC (우리 봇이 없는 채널)
   r = Hunt.plan(me({ map: id('15-1'), hunt: r.hunt, pl: 2, sx: 2 }), [], o(), 2000);
@@ -970,7 +970,7 @@ test('사냥터 (형 2026-12-17 · 12-18): 레벨은 입장 조건, 맵은 붐�
   // CC 2번을 다 쓰면 가장 가까운 맵 (15-1 → 15-3, 1칸), 15-1은 포화 표시. 새 맵의 채널도 같이
   h = { ...r.hunt, cc: 2, ch: 2, here: 2, arr: 0, over: 0 };
   r = Hunt.plan(me({ map: id('15-1'), ch: 2, hunt: h, pl: 2, sx: 2 }), [], o(), 10 * U);
-  assert.ok(r.ans.route === '10-17: 10001020' && r.full === '15-1' && r.ans.ch === 2); assert.match(r.ev, /→ 헤네시스 서쪽 언덕 \(1칸, ch2\)/);
+  assert.ok(r.ans.route === '10-17: 10001020' && r.full === '15-1' && r.ans.ch === 2); assert.match(r.ev, /→ A Hill West of Henesys \(1칸, ch2\)/);
   const move = (k, lv, full) => Hunt.plan(me({ level: lv, map: id(k), hunt: { key: k, cc: 9, ch: 5, tried: [], here: 5, arr: 0, over: 0 }, pl: 9, sx: 9 }), [], o(full), 1000 * U).ans.key;
   assert.strictEqual(move('15-2', 12), '15-5', '남던 → 엘리니아 북쪽 필드 (형이 든 예)');
   assert.strictEqual(move('15-1', 12), '15-3', '머쉬룸 가든 → 힐 웨스트 (형이 든 예)');
@@ -1078,7 +1078,7 @@ test('사냥터 서버: 서버가 TRACK마다 자기 설정 프로필을 만들�
   await post('hunt/map', { old: 'k1', map: { ...m4, key: '15-4', off: true } }, L); assert.notStrictEqual((await rep(z)).hunt.key, '15-4', '쉬게 하면 서버가 고름'); assert.ok((await post('hunt/pin', { car: tz, key: '15-4' }, L)).status >= 400, '쉬는 맵은 못 정함');
   await post('hunt/map', { old: '15-4', map: { ...m4, key: '15-4' } }, L); await post('hunt/pin', { car: tz, key: '' }, L); assert.deepStrictEqual((await all(L)).hunt.pin, {});
   v = await all(L);
-  assert.ok(v.events.some((e) => /사냥터 켬/.test(e.text)) && v.events.some((e) => /→ 남던 \(/.test(e.text)));
+  assert.ok(v.events.some((e) => /사냥터 켬/.test(e.text)) && v.events.some((e) => /→ Dungeon, Southern Forest I \(/.test(e.text)));
   await post('hunt/set', { on: false }, L);
   assert.deepStrictEqual((await rep(a, { rt: 10001021 })).hunt, { back: true, why: '사냥터 꺼짐' }, '끄면 경로를 바꿔 둔 봇은 원래 경로로');
   assert.strictEqual((await rep(z)).hunt, undefined, '안 바꾼 봇은 그대로');
@@ -1091,4 +1091,54 @@ test('사냥터 서버: 서버가 TRACK마다 자기 설정 프로필을 만들�
   await new Promise((r) => setTimeout(r, 60)); await rep(n2, low); await rep(n2, low);
   assert.strictEqual(await bad(), 1, '안 돌아오면 하루 한 번');
   assert.ok(lab === '1-1-A');
+});
+
+test('하루 통계 · 제안 (형 2026-12-18): 맵 효율은 그 맵에 이어 있던 시간만, 15레벨 기록은 레벨 업 기록으로, 제안은 형이 눌러야만', async () => {
+  const Stats = require('../stats.js'), Hunt = require('../hunt.js'), M = 60000, T = Date.parse('2026-12-18T03:00:00Z'), D = '2026-12-18';
+  // 봇 하나가 맵에서 n분: 1분마다 경험치 e
+  const play = (st, car, map, lv, t, n, e, o = {}) => { let eg = o.eg || 0; for (let i = 0; i <= n; i++) st.add({ k: 's', at: t + i * M, m: map, lv, eg: i ? (eg += e) : eg, mg: eg / 2 }, car, car); return { t: t + n * M, eg }; };
+  const st = Stats.make(), good = 10001021, weak = 10002050;   // Mushroom Garden, The Field Up North of Ellinia
+  play(st, 'a', good, 12, T, 60, 160);
+  let r = play(st, 'b', weak, 12, T, 60, 80);
+  // 맵을 옮긴 1분은 어느 맵의 효율에도 안 들어가고(하루 합계에는 들어감), 오래 멈춘 시간도 맵 탓으로 안 셈
+  st.add({ k: 'map', at: r.t + 1000, m: good }, 'b', 'b'); r = play(st, 'b', good, 12, r.t + M, 0, 0, { eg: r.eg + 999 });
+  play(st, 'b', good, 12, r.t, 30, 0, { eg: r.eg });
+  let p = Stats.perf(st.sum(7, T), [good, weak]);
+  assert.ok(p.rows[good].exph === 9600 && p.rows[weak].exph === 4800 && p.rows[good].min === 60 && p.rows[good].mesoh === 4800, JSON.stringify(p.rows));
+  assert.ok(p.rows[good].score === 1 && p.rows[weak].score === .5);
+  assert.strictEqual(st.last.get('b').at - st.last.get('b').up, 30 * M, '경험치가 안 오른 지 30분');
+  // 15레벨 최단 기록: 15가 되면 봇이 바로 멈춰서 1분 기록에는 14까지만. 도중부터 기록된 캐릭터는 뒤로
+  const life = (car, from, mins) => { let t = T; st.add({ k: 's', at: t, m: 1, lv: from, eg: 0 }, car, car); for (let i = 1; i < mins; i++) st.add({ k: 's', at: t + i * M, m: 1, lv: i < 20 ? from : 14, eg: i }, car, car); st.add({ k: 'lv', at: t + mins * M, lv: 15 }, car, car); };
+  life('slow', 1, 200); life('fast', 1, 150); life('mid', 10, 90); st.add({ k: 's', at: T, m: 1, lv: 15, eg: 0 }, 'old', 'old');
+  const rep = Stats.report(st, D);
+  assert.deepStrictEqual(rep.race.map((x) => [x.lab, x.from, x.min]), [['fast', 1, 150], ['slow', 1, 200], ['mid', 10, 90]], '처음부터 기록된 캐릭터끼리 순위, 처음 본 때 이미 15인 것은 빠짐');
+  assert.ok(rep.race[0].to15 === 130 && rep.race[2].to15 === 90 && rep.total.to15 === 3 && rep.prev === null, JSON.stringify(rep.race));
+  assert.strictEqual(rep.cars.find((c) => c.lab === 'fast').lv1, 15);
+  // 혼잡도: 봇마다 1분에 한 번
+  for (let i = 0; i < 40; i++) { st.crowd('a', good, 2, 2, T + i * M); st.crowd('a', good, 9, 2, T + i * M + 5000); }
+  assert.deepStrictEqual(Stats.perf(st.sum(7, T), [good]).rows[good].crowd, { n: 40, avg: 2, over: 1 });
+  // 제안
+  const dens = Stats.density(Hunt.DATA, JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'data', 'geo.json'), 'utf8')));
+  const sug = Stats.suggest(st, { maps: Hunt.FIRST, data: Hunt.DATA, dens, steps: Hunt.steps, tracks: [['1-4', 1]], free: 0, stuck: [{ lab: '1-1-A', lv: 12, map: good, min: 22 }] }, T), by = (k) => sug.filter((x) => x.kind === k);
+  assert.ok(by('look').length === 1 && /1-1-A \(12레벨, Mushroom Garden, 22분째\)/.test(by('look')[0].why) && by('need')[0].title === '캐릭터 1개가 모자라요');
+  assert.ok(by('drop').some((x) => x.map === weak && x.real && /4,800.*Mushroom Garden: 9,600/.test(x.why)) && !by('drop').some((x) => x.map === good), JSON.stringify(by('drop')));
+  assert.ok(by('crowd').some((x) => x.map === good)); assert.ok(by('add').every((x) => !Hunt.FIRST.some((m) => m.id === x.map)), '이미 쓰는 맵은 안 권해요');
+  // 60일만 남겨요
+  for (let i = 0; i < 70; i++) st.add({ k: 's', at: T + i * 864e5, m: good, lv: 12, eg: 0 }, 'x', 'x');
+  assert.strictEqual(Object.keys(st.S.days).length, 60);
+
+  // 서버: stats.json이 없으면 쌓인 행동 기록(압축 포함)에서 되살리고, 저장하고, 다시 켜도 그대로
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vcw-')), now = Date.now(), day = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10), y = now - 864e5; fs.mkdirSync(path.join(dir, 'logs'));
+  const rows = (t, n) => Array.from({ length: n }, (_, i) => JSON.stringify({ at: new Date(t + i * M).toISOString(), k: 's', m: good, lv: 12, eg: i * 100, mg: i, car: 'P1', lab: '1-1-A' })).join('\n') + '\n깨진 줄\n';
+  const y0 = Date.parse(day(y) + 'T00:00:00Z');   // 어제 한국 9시
+  fs.writeFileSync(path.join(dir, 'logs', day(y) + '.jsonl.gz'), require('zlib').gzipSync(rows(y0, 31)));
+  let A = await start({ OPEN_ACCESS: '1', VCW_STATS_MS: '50' }, dir); const get = async (d, b = A.base) => (await fetch(b + '/api/report/' + (d || 'today'))).json();
+  let g = await get(day(y)); assert.ok(g.total.exp === 3000 && g.total.min === 30 && g.maps[0].name === 'Mushroom Garden' && g.maps[0].key === '15-1' && g.maps[0].exph === 6000, JSON.stringify(g.total));
+  g = await get(); assert.ok(g.total === null && g.prev.exp === 3000 && g.today === day(now) && g.rec);
+  const n0 = g.tips.length; assert.ok(n0 > 0 && (await all(A.base)).tips === n0 && (await all(A.base)).hunt.perf[good].exph === 6000);
+  assert.strictEqual((await all(A.base)).hunt.maps.length, 8, '제안만 하고 맵은 그대로');
+  await post('report/hide', { id: g.tips[0].id }, A.base); let h = await get(); assert.ok(h.tips.length === n0 - 1 && h.hidden === 1);
+  await post('report/hide', { all: true }, A.base); assert.strictEqual((await get()).tips.length, n0); assert.strictEqual((await post('report/hide', {}, A.base)).status, 400);
+  assert.ok(fs.existsSync(path.join(dir, 'stats.json'))); A.srv.kill(); fs.rmSync(path.join(dir, 'logs'), { recursive: true });
+  A = await start({ OPEN_ACCESS: '1' }, dir); assert.strictEqual((await get(day(y))).total.exp, 3000, '다시 켜도 그대로');
 });

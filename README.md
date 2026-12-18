@@ -94,14 +94,19 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 ## 화면
 - **시간은 모두 한국 시간** (형 2026-12-17): 위 시계 · 최근 일 · 24시간 막대 · 러닝 시간 · 하루 시작 · `B-월.일`. 시간표 계산과 사본 폴더 이름(`YYYY-MM-DD`)은 UTC 그대로.
 - **CAR 이름은 Violet 프로필 이름** (형 2026-12-17): 자리 이름표(1-1-A) → Violet 프로필 이름 → 서버 이름(`P<번호>`). 서버 안의 키는 `P<번호>` 그대로고, CAR 찾기는 셋 다 돼요. 최근 일에서는 이메일을 가려요.
-MAIN(상태 · PC별 TRACK) · MAP(사냥터 관리 · 맵 찾기) · TRACK(24시간 막대, 자리 넣기, 만들기, 고장) · RACER(자동 TRACK, Violet에서 가져오기, 이름표) · CAR(넣기, 상태, 레벨, RUN 확인 결과, 허가) · COMPONENTS(넣기, 격리, B 표시) · PC(번호, 메모) · 고장(기록, 허가 대기) · DOWNLOAD.
+MAIN(0이 아닌 상태 · 레벨 구간별 봇 수 · PC별 TRACK 한 줄씩) · MAP(내 사냥터를 레벨 구간으로 묶어 보기 · 맵 찾기 · 봇마다 정하기, 누르면 오른쪽에 지도와 설정) · 제안(제안 · 하루 통계) · TRACK(24시간 막대, 자리 넣기, 만들기, 고장) · RACER(자동 TRACK, Violet에서 가져오기, 이름표) · CAR(넣기, 상태, 레벨, RUN 확인 결과, 허가) · COMPONENTS(넣기, 격리, B 표시) · PC(번호, 메모) · 고장(기록, 허가 대기) · DOWNLOAD.
+- **글 쓰는 법** (형 2026-12-18): 사냥터 이름은 영문명(`memo`의 한글은 설정 칸과 찾기에만), 10레벨 전은 "암허스트", 봇 수는 숫자만 색으로(초록 사냥 중 · 주황 가는 중 · 회색 그 전), 뜻이 애매한 말 옆에는 짧은 설명 한 줄.
+- **제안 탭** (형 2026-12-18 "빼는 건 내가 하되 제안 탭을 만들어서 늘 생각하고"): 서버(`stats.js`)가 워커의 행동 기록을 날마다 맵별 · 캐릭터별로 더해서 `stats.json`에 60일 남겨요 (파일이 없으면 행동 기록 30일치로 되살려요).
+  - 제안: 빼기(같은 레벨대 1등 맵의 72% 아래 = 실제 기록, 기록이 없으면 몹이 30% 넘게 드문드문 = 예상) · 넣기(걸어서 이어지고 몹이 비슷한데 20% 넘게 촘촘한 맵, 예상) · 혼잡(최대 인원을 넘은 때가 절반 이상) · 죽음 2번부터 · 경험치가 15분 넘게 안 오르는 봇 · 모자란 캐릭터. **저절로 바꾸는 것은 없고** 형이 버튼을 눌러야 바뀌어요. 숨기기는 7일.
+  - 효율(경험치/시간)은 10레벨부터, 같은 맵에 이어 있던 시간만 세고 경험치가 3분 넘게 안 오른 시간은 빼요. 15레벨 최단 기록은 1레벨부터 기록된 캐릭터끼리 게임한 시간으로.
 첫 화면의 로고를 다섯 번 누르면 들어가요. `OPEN_ACCESS=1`이면 토큰 없이, 아니면 `API_TOKEN`을 물어봐요.
 
 ## 파일
 - `server.js` : Node 서버. 정적 화면(`public/`)과 API
 - `hunt.js` : 사냥터 맵 · 채널 나눠 주기 · CC 판단 (서버가 씀)
 - `public/schedule.js` : 하루 TRACK 스케줄 규칙 (서버 · 화면이 같은 파일)
-- `public/index.html`, `public/dash.js`, `public/map.js`(MAP 탭) : 화면
+- `public/index.html`, `public/dash.js`, `public/map.js`(MAP 탭), `public/report.js`(제안 탭) : 화면
+- `stats.js` : 하루 통계 · 제안 계산
 - `public/data/` : 맵 자료 (`tools/build-maps.js`로 만듦)
 - `lua/` : 타워 · 워커 · 체크 루아 (토큰 칸은 비워 둠)
 - `agent/` : VCW 에이전트 (켜기 담당, Python + Playwright Firefox). 자세한 것은 `agent/README.md`, 시험은 `python agent/test_agent.py`
@@ -115,7 +120,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 하루 한 번(UTC 날짜마다) `DATA_DIR/backups/YYYY-MM-DD/`에 사본을 7일치 남겨요. `backup/restore {day}`로 그날로 되돌리면 지금 것은 `backups/before-restore-<시각>/`에 먼저 남겨요 (3개까지).
 
 ## API (`OPEN_ACCESS`가 아니면 `Authorization: Bearer <API_TOKEN>`)
-- `GET /api/all` : 전체 + 오늘 `schedule` · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health` · `GET /api/logs` : 행동 기록 날짜 목록 · `GET /api/logs/YYYY-MM-DD` : 그날 기록 파일
+- `GET /api/all` : 전체 + 오늘 `schedule` · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health` · `GET /api/logs` : 행동 기록 날짜 목록 · `GET /api/logs/YYYY-MM-DD` : 그날 기록 파일 · `GET /api/report/YYYY-MM-DD`(또는 `today`) : 하루 통계와 제안 · `POST /api/report/hide` `{id}` 제안 7일 숨기기, `{all:true}` 다시 보기
 - `POST /api/pcs/upsert` `{rows:[{no, memo, _from?}]}` · `pcs/delete` `{names}`
 - `POST /api/cars/upsert` `{rows:[{line:"이름:비밀값"}]}` · `cars/delete` · `cars/state` `{names, state}` · `cars/level` `{name, level}` · `cars/check` `{name, result:"RUN"|"HOLD", left:"167:48:04"}` · `cars/permit` `{names}`
 - `POST /api/components/upsert` `{rows:[{line:"A:B:C:D"}|{line:"A:B"}|{name, quarantine_until, b_mark, grade}]}` · `components/delete`

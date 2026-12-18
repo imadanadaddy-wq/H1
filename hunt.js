@@ -28,7 +28,7 @@ const OBS_MIN = 30;      // 봇들이 본 (맵, 채널) 붐빔은 30분 동안 �
 // 디유 경로 칸에 넣을 글 (형 15-7 JSON의 "13-17: 10003051" 꼴). 레벨은 표 전체 범위: 맵마다 자르면 레벨이 오른 순간 갈 곳이 없어져요
 const routeOf = (m) => { const L = live(); return Math.min(m.lo, ...L.map((x) => x.lo)) + '-' + Math.max(m.hi, ...L.map((x) => x.hi)) + ': ' + m.id; };
 
-const nm = (m) => m.memo || m.name;   // 형 12-18 "맵 이름으로 이야기해": 최근 일 · 화면 글에는 번호(15-1) 말고 이름
+const nm = (m) => m.name;   // 형 12-18: 최근 일 · 화면 글에는 번호(15-1) 말고 맵 이름, 이름은 영문명으로 (memo는 형이 적어 두는 글일 뿐)
 const byKey = (k) => live().find((m) => m.key === k) || null;
 const fits = (m, lv) => lv >= m.lo && lv <= m.hi;
 const far = new Map();   // 맵 → { 맵: 칸 수 } (한 번 세면 기억)
@@ -187,4 +187,4 @@ function plan(c, bots, o, now) {
     ev: nm(m) + ' CC ' + m.cc + '번 써도 넘침 → ' + nm(near) + ' (' + hops(m.id, near.id) + '칸' + (nh.ch != null ? ', ch' + nh.ch : '') + ')' };
 }
 
-module.exports = { get MAPS() { return MAPS; }, FIRST, DATA, use, routeOf, WAIT_MIN, FULL_MIN, LAND_MIN, OBS_MIN, hops, observe, crowd, people, pickCh, plan };
+module.exports = { get MAPS() { return MAPS; }, FIRST, DATA, use, routeOf, WAIT_MIN, FULL_MIN, LAND_MIN, OBS_MIN, hops, steps, observe, crowd, people, pickCh, plan };

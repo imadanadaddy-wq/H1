@@ -10,7 +10,7 @@
 /* 2026-12-16 VCW 개편: 허브 시절 화면은 archive/hub-era-2026-12-16/public/ 에 그대로 있어요. 색 · 접속 화면 · 로그인은 그때 것을 가져왔어요 */
 :root { --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
 html, body { margin: 0; background: #0F1318; }
-.gd { --bg: #0F1318; --panel: #161B23; --panel2: #1D242E; --line: #2A323E; --fg: #E9EDF2; --muted: #8B95A5;
+.gd { --bg: #0F1318; --panel: #161B23; --panel2: #1D242E; --line: #2A323E; --fg: #EEF2F7; --muted: #A4AEBD;
   --accent: #4C8DFF; --accent-soft: rgba(76,141,255,.16); --ok: #3FB950; --warn: #E3A33B; --bad: #F05252;
   display: flex; flex-direction: column; gap: 24px; font-family: var(--font); color: var(--fg); background: var(--bg);
   padding: 0 clamp(14px, 3vw, 40px) 40px; min-height: 100vh; font-size: 14px; }
@@ -18,7 +18,13 @@ html, body { margin: 0; background: #0F1318; }
 .gd h3 { font-size: 14px; font-weight: 600; margin: 0; }
 .gd .page { display: flex; flex-direction: column; gap: 18px; }
 .gd .page[hidden] { display: none; }
-.gd .sub { color: var(--muted); font-size: 12.5px; margin: 4px 0 0; }
+.gd .sub { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+/* 짧은 설명 한 줄 (형 12-18 "애매한 말에는 설명 주석을") */
+.gd .tip { color: var(--muted); font-size: 12.5px; line-height: 1.6; margin: 10px 0 0; }
+.gd .tip b { color: var(--fg); font-weight: 600; }
+.gd b.go, .gd .tip b.go { color: var(--ok); } .gd b.way, .gd .tip b.way { color: var(--warn); } .gd b.idle, .gd .tip b.idle { color: var(--muted); }
+.gd .tab .bub { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 700; line-height: 18px; text-align: center; }
+.gd .tab .bub:empty { display: none; }
 .gd .muted { color: var(--muted); }
 .gd .top { display: flex; align-items: center; gap: 18px; padding: 12px 0; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(15,19,24,.92); backdrop-filter: blur(8px); z-index: 5; flex-wrap: wrap; }
 .gd .brand { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 7px; border-radius: 14px; line-height: 1;
@@ -28,9 +34,10 @@ html, body { margin: 0; background: #0F1318; }
 .gd .brand span { display: flex; flex-direction: column; gap: 3px; }
 .gd .brand b { font-size: 1.25rem; font-weight: 800; letter-spacing: .04em; background: linear-gradient(180deg, #fff, #A9C6FF); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .gd .brand small { font-size: .56rem; font-weight: 700; letter-spacing: .32em; color: rgba(150,186,255,.7); }
-.gd .tabs { display: flex; gap: 4px; flex: 1; justify-content: center; flex-wrap: wrap; }
-.gd .tab { appearance: none; background: none; border: 1px solid transparent; border-radius: 10px; padding: 7px 14px; font: inherit; color: var(--muted); cursor: pointer; }
-.gd .tab small { margin-left: 6px; font-size: 12px; opacity: .8; }
+.gd .tabs { display: flex; gap: 2px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.gd .tab { appearance: none; background: none; border: 1px solid transparent; border-radius: 10px; padding: 7px 9px; font: inherit; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.gd .tab small { margin-left: 5px; font-size: 11.5px; opacity: .85; }
+@media (max-width: 1440px) { .gd .tab small { display: none; } }
 .gd .tab:hover { color: var(--fg); }
 .gd .tab[aria-selected="true"] { color: var(--fg); background: var(--accent-soft); border-color: rgba(76,141,255,.6); }
 @media (max-width: 640px) { .gd .tabs { order: 3; flex-basis: 100%; justify-content: flex-start; } .gd .tab small { display: none; } }
@@ -85,19 +92,25 @@ html, body { margin: 0; background: #0F1318; }
 .gd .kpi span { font-size: 12px; color: var(--muted); }
 .gd .kpi b { display: block; font-size: 1.8rem; font-weight: 800; line-height: 1.1; margin-top: 4px; }
 .gd .kpi small { font-size: 11.5px; color: var(--muted); }
-.gd .pcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; }
+.gd .pcs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 14px; }
+.gd .pcs .card { padding: 14px 16px; }
+.gd .pcs .card .head { margin-bottom: 6px; }
 .gd .pcno { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 7px; box-sizing: border-box; border-radius: 8px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 800; }
-.gd .trow { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
-.gd .trow:first-of-type { border-top: 0; }
+.gd .trow { display: grid; grid-template-columns: 38px repeat(4, 50px) minmax(0, 1fr) auto; gap: 5px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
 .gd .tcode { font-weight: 800; font-size: 13px; }
-.gd .tcode small { display: block; font-weight: 500; font-size: 11px; color: var(--muted); }
-.gd .seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-.gd .seat { border: 1px solid var(--line); border-left: 3px solid var(--t, var(--line)); border-radius: 7px; padding: 4px 6px; font-size: 11.5px; min-width: 0; background: var(--bg); }
-.gd .seat b { display: block; font-size: 10.5px; color: var(--muted); }
-.gd .seat span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gd .seat { border: 1px solid var(--line); border-left: 3px solid var(--t, var(--line)); border-radius: 6px; padding: 2px 6px; background: var(--bg); display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.gd .seat small { color: var(--muted); font-size: 11px; }
 .gd .seat.empty { border-style: dashed; color: var(--muted); }
 .gd .seat.now { box-shadow: 0 0 0 1.5px var(--ok), 0 0 9px rgba(63,185,80,.5); }
-.gd .tmeta { font-size: 11.5px; color: var(--muted); margin-top: 5px; }
+.gd .tnow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 5px; }
+.gd .tend { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .gd .trow { grid-template-columns: 34px repeat(4, 42px) minmax(0, 1fr); gap: 4px; } .gd .tend { display: none; } .gd .seat { padding: 2px 4px; } }
+.gd .kline { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-top: 10px; }
+.gd .kline > b { min-width: 52px; font-size: 13px; }
+.gd .kchip { appearance: none; font: inherit; font-size: 13px; color: var(--fg); background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--k, var(--line)); border-radius: 8px; padding: 4px 11px; cursor: pointer; }
+.gd .kchip:hover { border-color: var(--accent); }
+.gd .kchip b { font-size: 16px; margin-left: 7px; font-variant-numeric: tabular-nums; }
+.gd .kchip small { color: var(--muted); margin-left: 6px; font-size: 12px; }
 
 /* TRACK 24시간 막대 */
 .gd .bar { position: relative; height: 30px; border-radius: 8px; background: #11151f; border: 1px solid var(--line); overflow: hidden; margin: 10px 0 2px; }
@@ -164,44 +177,98 @@ html, body { margin: 0; background: #0F1318; }
 .gd .page { scroll-margin-top: 100vh; }
 /* MAP */
 html { color-scheme: dark; }
-.gd .mapcols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; align-items: start; }
-@media (max-width: 1100px) { .gd .mapcols { grid-template-columns: minmax(0, 1fr); } }
+.gd .mapcols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.gd .mapcols.sel { grid-template-columns: minmax(0, 1fr) 430px; }
+.gd .mapcols > .card { padding: 14px 16px; }
+.gd .mapcols:not(.sel) #map-one { display: none; }
+@media (min-width: 1101px) { .gd #map-one { position: sticky; top: 78px; max-height: calc(100vh - 96px); overflow: auto; } }
+@media (max-width: 1100px) { .gd .mapcols.sel { grid-template-columns: minmax(0, 1fr); } }
+.gd .band { border: 1px solid var(--line); border-left: 4px solid var(--k); border-radius: 12px; margin-top: 10px; }
+.gd .band summary { display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; cursor: pointer; list-style: none; white-space: nowrap; overflow: hidden; }
+.gd .band summary::-webkit-details-marker { display: none; }
+.gd .band summary::before { content: "▸"; color: var(--muted); }
+.gd .band[open] summary::before { content: "▾"; }
+.gd .band summary > b { font-size: 20px; font-weight: 800; color: var(--k); font-variant-numeric: tabular-nums; }
+.gd .band summary .nums b { font-size: 16px; margin-right: 7px; font-variant-numeric: tabular-nums; }
+.gd .band summary .names { color: var(--muted); overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+.gd .band[open] summary .names { display: none; }
 .gd tr.pick { cursor: pointer; }
 .gd tr.pick.on td { background: var(--accent-soft); }
 .gd tr.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .gd td.wrap { white-space: normal; min-width: 130px; }
 .gd .find th, .gd .find td { padding-left: 9px; padding-right: 9px; }
 .gd .find td:first-child { white-space: normal; }
-.gd #map-one { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 80px; }
+.gd #map-one { display: flex; flex-direction: column; gap: 11px; scroll-margin-top: 80px; }
+.gd #map-one > * { flex: none; }
+.gd #map-one h2 { font-size: 17px; }
+.gd #map-one .mapsvg { max-height: 215px; }
 .gd #map-one > .sub { margin: 0; }
 .gd .mapsvg { display: block; width: 100%; max-height: 560px; background: #0A0E14; border: 1px solid var(--line); border-radius: 12px; }
-.gd .hcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 12px; }
-.gd .hcard { display: flex; flex-direction: column; gap: 9px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); cursor: pointer; }
+.gd .hcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr)); gap: 8px; padding: 0 10px 10px; }
+.gd .hcard { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 2px 10px; align-content: start; padding: 7px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); cursor: pointer; }
 .gd .hcard:hover { border-color: var(--accent); }
 .gd .hcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .gd .hcard.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .gd .hcard.off { opacity: .6; }
-.gd .hcard .ht { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-.gd .hcard .ht b { display: block; font-size: 19px; line-height: 1.25; }
-.gd .hcard .mapsvg { height: 160px; max-height: none; border-radius: 10px; }
-.gd .hcard .info { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
-.gd .hcard .info b { color: var(--fg); font-size: 14px; }
-.gd .mobs { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
+.gd .hcard .mapsvg, .gd .hcard .nomap { width: 70px; height: 46px; max-height: none; border-radius: 6px; }
+.gd .hcard .nomap { display: grid; place-items: center; font-size: 10.5px; color: var(--muted); background: #0A0E14; border: 1px solid var(--line); }
+.gd .hcard .nm { display: flex; gap: 6px; align-items: baseline; }
+.gd .hcard .nm b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd .hcard .nm span { font-size: 11px; white-space: nowrap; color: var(--warn); }
+.gd .hcard small b { color: var(--fg); font-weight: 700; }
+.gd .hcard small { display: block; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gd .hcard .hbots { grid-column: 1 / -1; margin-top: 3px; }
+.gd .hbots .st { font-size: 11.5px; padding: 1px 8px; }
+.gd .mobs { display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: 13px; }
 .gd .mobs .mobdot { margin-right: 6px; }
 .gd .st { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; background: rgba(139,149,165,.16); color: #B8C1CF; }
 .gd .st.go { background: rgba(63,185,80,.18); color: #6FDD80; }
 .gd .st.way { background: rgba(227,163,59,.18); color: #F2BE62; }
-.gd .hbots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
-.gd .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.gd .hbots { display: flex; flex-wrap: wrap; gap: 4px; }
+.gd .facts { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 8px 12px; }
 .gd .facts span { display: block; font-size: 12px; color: var(--muted); }
-.gd .facts b { font-size: 16px; }
+.gd .facts b { font-size: 14px; }
 .gd .mobdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
-.gd .mapform { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
-.gd .mapform .fields { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
+.gd .mapform { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
+.gd .mapform .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 12px; align-items: end; }
+.gd .mapform .fields .input { width: 100%; padding: 5px 9px; }
+.gd .mapform .fields .wide, .gd .mapform .fields .full { grid-column: 1 / -1; }
+.gd .mapform .fields .memo { grid-column: span 2; }
+.gd .mapform .fields .wide .input { width: 54px; padding: 5px 6px; }
+.gd .mapform .fields .wide .chip { padding: 4px 9px; }
+.gd .mapform .fields .wide .row { gap: 5px; margin-top: 4px; }
 .gd .mapform label { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
 .gd .mapform label > span:first-child { font-size: 12px; color: var(--muted); }
 .gd .chip:disabled { opacity: .55; cursor: default; }
 
+/* 제안 · 하루 통계 (/report.js) */
+.gd .tips { display: flex; flex-direction: column; margin-top: 8px; }
+.gd .tiprow { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.gd .tiprow:first-child { border-top: 0; }
+.gd .tiprow .k { justify-self: start; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: var(--fg); background: color-mix(in srgb, var(--k) 18%, transparent); border: 1px solid color-mix(in srgb, var(--k) 60%, transparent); }
+.gd .tiprow b { font-size: 14.5px; }
+.gd .tiprow b + span { color: var(--muted); font-size: 12.5px; margin-left: 8px; }
+.gd .tiprow p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+@media (max-width: 760px) { .gd .tiprow { grid-template-columns: minmax(0, 1fr); } }
+.gd .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 12px; }
+.gd .stat { border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); padding: 10px 14px; }
+.gd .stat span { display: block; font-size: 12.5px; color: var(--muted); }
+.gd .stat b { display: block; font-size: 24px; font-weight: 700; line-height: 1.3; }
+.gd .stat small { font-size: 12px; color: var(--muted); }
+.gd .repcols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.gd .repcols > div { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+@media (max-width: 1100px) { .gd .repcols { grid-template-columns: minmax(0, 1fr); } }
+.gd .rep td, .gd .rep th { padding: 7px 9px; }
+.gd .rep td:first-child, .gd .rep th:first-child { padding-left: 2px; }
+.gd .rep th { background: none; position: static; }
+.gd .rep .n { text-align: right; }
+.gd .rep td.name { white-space: normal; min-width: 150px; }
+.gd .rep td.name b { font-weight: 600; } .gd .rep td.name small { display: block; color: var(--muted); font-size: 12px; }
+.gd .meter { display: flex; align-items: center; gap: 9px; min-width: 170px; }
+.gd .meter i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--accent); min-width: 2px; }
+.gd .meter i.low { background: #56657C; }
+.gd .meter span { font-size: 13px; }
+.gd .crowd { white-space: nowrap; } .gd .crowd::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--c, var(--line)); }
 .gd details.trail { margin: 2px 0 6px 14px; }
 .gd details.trail summary { cursor: pointer; }
 .gd details.trail div { font-variant-numeric: tabular-nums; padding-left: 12px; }
@@ -222,6 +289,7 @@ html { color-scheme: dark; }
     <nav class="tabs" role="tablist" aria-label="페이지">
       <button class="tab" role="tab" data-tab="main" aria-selected="true">MAIN<small>총괄</small></button>
       <button class="tab" role="tab" data-tab="map" aria-selected="false">MAP<small>사냥터</small></button>
+      <button class="tab" role="tab" data-tab="report" aria-selected="false">제안<small>하루 통계</small><span class="bub" id="tip-n"></span></button>
       <button class="tab" role="tab" data-tab="track" aria-selected="false">TRACK<small>하루 교대</small></button>
       <button class="tab" role="tab" data-tab="racer" aria-selected="false">RACER<small>자동</small></button>
       <button class="tab" role="tab" data-tab="car" aria-selected="false">CAR<small>캐릭터</small></button>
@@ -258,19 +326,18 @@ html { color-scheme: dark; }
   <!-- MAIN -->
   <section id="main" class="page">
     <div class="card">
-      <div class="head"><h2>CAR 상태</h2><span class="sub" id="main-line"></span></div>
-      <p class="sub">NEW → WAIT(15 찍고 72시간) → RUN / HOLD → FINISH → R.FINISH, 또는 KEEP GOING(36까지). 칸을 누르면 CAR 탭에서 그 상태만 보여요.</p>
-      <div class="kpis" id="main-kpis" style="margin-top:12px"></div>
+      <div class="head"><h2>지금</h2><span class="sub" id="main-line"></span></div>
+      <div class="kline" id="main-kpis"></div>
+      <div class="kline" id="main-hunt"></div>
+      <div class="kline"><b>교대</b><span class="sub" id="nostop-line" style="margin:0"></span><button type="button" class="btn sm" id="nostop-toggle">자동 끄기 멈춤</button></div>
+      <p class="tip">사냥터 숫자는 봇 수: <b class="go">초록</b> 사냥 중 · <b class="way">주황</b> 가는 중 · <b class="idle">회색</b> 아직 사냥터 전. 아래 PC 줄: A~D = 교대 순서, 옆 숫자 = 레벨, 초록 테두리 = 지금 게임 중, 점선 = 캐릭터가 없는 자리, 오른쪽 시각 = 다음 캐릭터로 바뀌는 시각.</p>
     </div>
-    <div class="card row" style="justify-content:space-between"><div><b>게임 끄기</b> <span class="sub" id="nostop-line"></span></div><button type="button" class="btn" id="nostop-toggle">끄기 멈춤</button></div>
-    <div class="card row" style="justify-content:space-between"><div><b>사냥터</b> <span class="sub" id="main-hunt"></span></div><button type="button" class="btn" id="main-map">MAP 탭에서 보기</button></div>
-    <div class="head"><h2>PC · TRACK</h2><span class="sub">초록 테두리 = 지금 그 자리 CAR가 달리는 차례 (시간은 모두 한국 시간)</span></div>
     <div class="pcs" id="main-pcs" data-live></div>
     <div class="card">
-      <div class="head"><h2>최근 일</h2><span class="sub">켜기 · 끄기 · 스스로 꺼짐 · 15 · 확인 필요 · 격리 · 타워 끊김 (한국 시간, 새것이 위)</span></div>
-      <div id="main-events" data-live style="margin-top:10px;max-height:340px;overflow:auto"></div>
+      <div class="head"><h2>최근 일</h2></div>
+      <div id="main-events" data-live style="margin-top:8px;max-height:230px;overflow:auto"></div>
     </div>
-    <div class="card">
+    <div class="card" id="main-spare-card">
       <div class="head"><h2>SPARE 묶음</h2><span class="sub">15를 찍었지만 TRACK의 WAIT 4자리에 못 든 CAR, 15 찍은 순서로 4개씩</span></div>
       <div id="main-spares" style="margin-top:10px"></div>
     </div>
@@ -278,42 +345,81 @@ html { color-scheme: dark; }
 
   <!-- MAP (형 2026-12-18): 사냥터 관리. 그리기는 /map.js -->
   <section id="map" class="page" hidden>
-    <div class="card">
-      <div class="head"><div><h2>지금 사냥터</h2><p class="sub" id="hunt-line"></p></div><button type="button" class="btn" id="hunt-toggle">켜기</button></div>
-      <p class="sub">서버가 봇마다 덜 붐비는 사냥터와 채널을 골라 줘요. 설정을 바꾸면 봇들이 15초쯤 뒤부터 따라요.</p>
-      <div class="row" style="margin-top:10px;gap:8px"><span class="st go">사냥 중</span><span class="st way">가는 중</span><span class="sub">카드를 누르면 아래에 큰 지도와 설정이 나와요</span></div>
-      <div class="hcards" id="hunt-rows"></div>
-      <h3 style="margin:16px 0 8px">봇마다 맵</h3>
-      <div class="tablewrap"><table>
-        <thead><tr><th>봇</th><th>레벨</th><th>지금 있는 곳</th><th>상태</th><th>맵 정하기</th></tr></thead>
-        <tbody id="hunt-bots"></tbody>
-      </table></div>
-      <details style="margin-top:10px"><summary class="sub" style="cursor:pointer">대상 봇 · 채널 수</summary>
-        <div class="row" style="margin-top:8px;gap:10px">
-          <label class="sub">서버가 맵을 정할 TRACK (비우면 전부) <input class="input" id="hunt-cars" style="width:260px" placeholder="예: 1-1, 1-3"></label>
-          <label class="sub">자기 프로필을 만들 TRACK (* = 전부) <input class="input" id="hunt-own" style="width:140px" placeholder="예: 1-1, 1-2"></label>
-          <label class="sub">채널 수 <input class="input" type="number" id="hunt-chs" min="1" max="60"></label>
-          <button type="button" class="btn sm" id="hunt-save">저장</button>
-        </div>
-      </details>
-    </div>
-    <div class="mapcols">
+    <div class="mapcols" id="map-cols">
       <div class="card">
-        <div class="head"><h2>맵 찾기</h2><span class="sub" id="map-count"></span></div>
-        <div class="row" style="margin:10px 0">
-          <input class="input" id="map-q" type="search" placeholder="맵, 몹, 번호 (예: 돼지)" aria-label="맵 찾기" style="flex:1;min-width:170px">
-          <select class="input" id="map-area" aria-label="지역"><option value="">섬 빼고 전부</option></select>
-          <select class="input" id="map-sort" aria-label="순서"><option value="lv">몹 레벨 낮은 순</option><option value="exp">경험치 많은 순</option><option value="meso">메소 많은 순</option><option value="cnt">몹 많은 순</option></select>
-          <label class="sub">몹 평균 레벨 <input class="input" type="number" id="map-lo" min="1" max="99" aria-label="몹 평균 레벨 최소"> ~ <input class="input" type="number" id="map-hi" min="1" max="99" aria-label="몹 평균 레벨 최대"></label>
-          <label class="sub"><input type="checkbox" id="map-only"> 사냥터만</label>
+        <div class="head">
+          <div class="chips" role="tablist" id="map-seg">
+            <button type="button" class="chip" role="tab" data-p="now" aria-pressed="true">내 사냥터<em id="map-n"></em></button>
+            <button type="button" class="chip" role="tab" data-p="find" aria-pressed="false">맵 찾기 · 넣기</button>
+            <button type="button" class="chip" role="tab" data-p="bots" aria-pressed="false">봇마다 맵 정하기</button>
+          </div>
+          <div class="row"><span class="sub" id="hunt-line" style="margin:0"></span><button type="button" class="btn sm" id="hunt-toggle">켜기</button></div>
         </div>
-        <p class="sub" style="margin:0 0 10px">경험치 · 메소는 몹 자리마다 한 마리씩 다 잡았을 때, 남은 우리 봇이 최근 30분에 지나가며 본 채널 평균이에요. 몹 수는 12월 16일 패치 기준이에요.</p>
-        <div class="tablewrap find" style="max-height:860px"><table>
-          <thead><tr><th>맵</th><th>몹</th><th>레벨</th><th>수</th><th>경험치</th><th>메소</th><th>남</th></tr></thead>
-          <tbody id="map-rows"></tbody>
-        </table></div>
+        <div id="map-p-now"><p class="tip">숫자는 봇 수: <b class="go">초록</b> 사냥 중 · <b class="way">주황</b> 가는 중. <b>경험치/시간</b> = 우리 봇이 그 맵에서 한 시간에 번 양 (최근 7일). <b>혼잡도</b> = 같은 채널에서 본 다른 사람 수. 맵을 누르면 지도와 설정이 나와요.</p><div id="hunt-rows"></div></div>
+        <div id="map-p-find" hidden>
+          <div class="kline"><b>몹 레벨</b><span class="chips" id="map-lv"></span></div>
+          <div class="row" style="margin:10px 0">
+            <input class="input" id="map-q" type="search" placeholder="맵, 몹, 번호 (예: 돼지)" aria-label="맵 찾기" style="flex:1;min-width:150px">
+            <select class="input" id="map-area" aria-label="지역"><option value="">섬 빼고 전부</option></select>
+            <select class="input" id="map-sort" aria-label="순서"><option value="lv">몹 레벨 낮은 순</option><option value="exp">경험치 많은 순</option><option value="meso">메소 많은 순</option><option value="cnt">몹 많은 순</option></select>
+            <span class="sub" id="map-count" style="margin:0"></span>
+          </div>
+          <div class="tablewrap find" style="max-height:min(560px, 62vh)"><table>
+            <thead><tr><th>맵</th><th>몹</th><th>레벨</th><th>수</th><th>경험치</th><th>메소</th><th>다른 사람</th></tr></thead>
+            <tbody id="map-rows"></tbody>
+          </table></div>
+          <p class="tip"><b>경험치 · 메소</b> = 맵의 몹을 한 번씩 다 잡았을 때. <b>다른 사람</b> = 우리 봇이 최근 30분에 지나가며 본 채널 평균. 초록 글씨는 지금 사냥터로 쓰는 맵이에요.</p>
+        </div>
+        <div id="map-p-bots" hidden>
+          <p class="sub" id="bots-line" style="margin:10px 0 8px"></p>
+          <div class="tablewrap" style="max-height:min(560px, 62vh)"><table>
+            <thead><tr><th>봇</th><th>레벨</th><th>지금</th><th>맵 정하기</th></tr></thead>
+            <tbody id="hunt-bots"></tbody>
+          </table></div>
+          <details style="margin-top:10px"><summary class="sub" style="cursor:pointer">대상 TRACK · 채널 수</summary>
+            <div class="row" style="margin-top:8px;gap:10px">
+              <label class="sub">서버가 맵을 정할 TRACK (비우면 전부) <input class="input" id="hunt-cars" style="width:220px" placeholder="예: 1-1, 1-3"></label>
+              <label class="sub">자기 프로필을 만들 TRACK (* = 전부) <input class="input" id="hunt-own" style="width:130px" placeholder="예: 1-1, 1-2"></label>
+              <label class="sub">채널 수 <input class="input" type="number" id="hunt-chs" min="1" max="60"></label>
+              <button type="button" class="btn sm" id="hunt-save">저장</button>
+            </div>
+          </details>
+        </div>
       </div>
       <div class="card" id="map-one"></div>
+    </div>
+  </section>
+
+  <!-- 제안 · 하루 통계 (형 2026-12-18). 그리기는 /report.js, 계산은 서버의 stats.js -->
+  <section id="report" class="page" hidden>
+    <div class="card">
+      <div class="head"><h2>제안</h2><div class="row"><span class="sub" id="tip-line" style="margin:0"></span><button type="button" class="btn sm" id="tip-all" hidden>숨긴 것 다시 보기</button></div></div>
+      <p class="tip" style="margin-top:4px">서버가 봇 기록을 보고 1분마다 다시 생각해요. 저절로 바꾸는 것은 없고, 형이 누른 것만 바뀌어요.</p>
+      <div class="tips" id="tip-rows"></div>
+    </div>
+    <div class="card">
+      <div class="head"><h2>하루 통계</h2><div class="chips" id="rep-days"></div></div>
+      <div class="stats" id="rep-total"></div>
+      <p class="tip" id="rep-note"></p>
+    </div>
+    <div class="repcols">
+      <div>
+        <div class="card"><h2>맵 순위</h2>
+          <p class="tip" style="margin-top:4px"><b>경험치/시간</b> = 10레벨 넘은 봇이 그 맵에서 한 시간에 번 경험치 (걷거나 멈춘 시간은 뺌). <b>혼잡도</b> = 같은 채널에서 본 다른 사람 평균. 기록이 30분보다 짧으면 흐리게 보여요.</p>
+          <div style="overflow-x:auto"><table class="rep" id="rep-maps"></table></div>
+        </div>
+      </div>
+      <div>
+        <div class="card"><h2>15레벨 최단 기록</h2>
+          <p class="tip" style="margin-top:4px">1레벨에서 15레벨까지 걸린 게임 시간이에요 (꺼져 있던 시간은 뺌). 모든 날짜를 합친 순위예요.</p>
+          <div style="overflow-x:auto"><table class="rep" id="rep-race"></table></div>
+          <p class="sub" id="rep-next"></p>
+        </div>
+        <div class="card"><h2>캐릭터 순위</h2>
+          <p class="tip" style="margin-top:4px">고른 날짜에 번 경험치 순서예요.</p>
+          <div style="overflow-x:auto"><table class="rep" id="rep-cars"></table></div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -585,6 +691,7 @@ const root = document.querySelector('.gd');
 const COL = { NEW: '#6EA0FF', WAIT: '#E3A33B', SPARE: '#C9A36B', RUN: '#3FB950', HOLD: '#F0883E', FINISH: '#A371F7', 'R.FINISH': '#D2A8FF', 'KEEP GOING': '#46BFAE', OUT: '#F05252' };
 const NOTE = { NEW: '15까지 달리는 중', WAIT: '15 찍고 72시간 기다림 (TRACK마다 4개)', SPARE: 'WAIT 4자리에 못 든 15', RUN: '거래 제한 풀림 · 21까지', HOLD: '제한이 남음 (파란 창 시간)',
   FINISH: '21 + 퀘스트 3개', 'R.FINISH': '4개가 함께 퀘스트 1개', 'KEEP GOING': '36까지', OUT: '영구 격리' };
+const SHORT = { NEW: '15까지 키우는 중', WAIT: '15 찍고 72시간 쉼', SPARE: '15 찍고 자리 기다림', RUN: '21까지 키우는 중', HOLD: '거래 제한 남음' };   // MAIN 칸 옆에 붙는 짧은 뜻
 const ui = { tab: 'main', filter: '', search: '', picked: new Set(), cpicked: new Set(), trails: new Set(), agentLog: {}, helperRep: {} };
 
 /* ---------- 작은 도우미 ---------- */
@@ -656,17 +763,18 @@ function drawMain(v) {
   const { raw, count } = v;
   const quar = v.comps.filter((p) => p.quarLeft > 0).length;
   $('main-line').textContent = 'PC ' + raw.pcs.length + '대 · TRACK ' + raw.tracks.length + '개 · CAR ' + raw.cars.length + ' · COMPONENTS ' + raw.components.length + ' (쉬는 ' + freeComps(v).length + ' · 격리 ' + quar + ')';
+  // 0인 칸은 숨겨요 (형 12-18 "간략하게"). 설명은 마우스를 올리면
   const kpi = (key, label, n, note, color) => {
-    const b = el('button', 'kpi'); b.type = 'button'; b.style.setProperty('--k', color);
-    b.append(el('span', '', label), el('b', '', String(n)), el('small', '', note));
+    if (!n) return null;
+    const b = el('button', 'kchip', label); b.type = 'button'; b.style.setProperty('--k', color); b.title = note + ' · 누르면 CAR 탭에서 보여요'; b.append(el('small', '', SHORT[key] || ''), el('b', '', String(n)));
     b.addEventListener('click', () => { ui.filter = key; go('car'); });
     return b;
   };
-  $('main-kpis').replaceChildren(
+  $('main-kpis').replaceChildren(el('b', '', 'CAR'), ...[
     ...S.STATES.map((s) => kpi(s, S.LABEL[s] ? s + ' · ' + S.LABEL[s] : s, count[s] || 0, NOTE[s], COL[s])),
     kpi('due', 'RUN 확인 차례', count.due, '72시간 지난 WAIT', '#E3A33B'),
     kpi('stopped', '허가 대기', count.stopped, '고장 TRACK에서 멈춤', '#F05252'),
-    kpi('attn', '확인 필요', count.attn, '켜기 3번 실패 · 로그인 파란 창', '#F05252'));
+    kpi('attn', '확인 필요', count.attn, '켜기 3번 실패 · 로그인 파란 창', '#F05252')].filter(Boolean));
 
   const byPc = new Map();
   [...raw.tracks].sort(trackOrder).forEach((t) => { const k = t.pc == null ? '' : String(t.pc); if (!byPc.has(k)) byPc.set(k, []); byPc.get(k).push(t); });
@@ -676,30 +784,22 @@ function drawMain(v) {
     const card = el('div', 'card'), p = raw.pcs.find((x) => x.name === no), ts = byPc.get(no) || [];
     const h = el('div', 'head'), name = el('div', 'row');
     name.append(no ? el('span', 'pcno', no) : el('span', 'pcno', '?'), el('h3', '', no ? 'PC ' + no : 'PC 없음'), el('span', 'sub', p && p.memo ? p.memo : ''));
-    const tw = towerTag(p, '타워 ');
-    const ag = (raw.agents || []).find((x) => String(x.pc) === no);
-    const hp = (raw.helpers || []).find((x) => String(x.pc) === no);
-    const hr = el('span', 'sub'); hr.append(tw, document.createTextNode(' · '), agentTag(ag), ...(hp ? [document.createTextNode(' · '), helperTag(hp)] : []), document.createTextNode(' · TRACK ' + ts.length + '개'));
+    const ag = (raw.agents || []).find((x) => String(x.pc) === no), hp = (raw.helpers || []).find((x) => String(x.pc) === no);
+    // 다 괜찮으면 한 마디, 문제가 있는 것만 자세히
+    const tags = [towerTag(p, '타워 '), agentTag(ag), ...(hp ? [helperTag(hp)] : [])], bad = tags.filter((x) => x.className !== 'good'), hr = el('span', 'sub');
+    if (bad.length) bad.forEach((x, i) => { if (i) hr.append(' · '); hr.append(x); }); else hr.append(el('span', 'good', hp ? '타워 · 에이전트 · 헬퍼 정상' : '타워 · 에이전트 정상'));
+    hr.title = tags.map((x) => x.textContent).join(' · ');
+    const going = ts.filter((t) => { const r = v.runningNow.get(t.name), c = r && v.carBy.get(r.car); return c && botFresh(c, v.now); }).length;
+    const gn = el('span', 'sub', '켜진 게임 '); gn.append(el('b', going === ts.length ? 'good' : going ? 'warn' : 'idle', String(going)), ' / ' + ts.length); gn.title = 'TRACK ' + ts.length + '개 중 지금 게임이 켜진 수'; name.append(gn);
     h.append(name, hr);
     card.append(h);
     if (p && p.held) card.append(el('p', 'warn', '에이전트가 없어서 켜기를 기다려요. 이 PC에 에이전트를 깔아 주세요 (PC 탭 → 이 PC 줄의 설치 키트 받기). 켜기 횟수는 세지 않아요'));
     if (ag && ag.dup) card.append(el('p', 'warn', 'PC ' + no + '번으로 연락하는 에이전트가 둘이에요. 다른 PC에 PC ' + no + '번 키트가 깔린 거예요. 그 PC에 맞는 번호의 키트를 PC 탭에서 받아 다시 깔고 재부팅해 주세요. 켜기는 먼저 연락하던 쪽에만 맡겨요'));
     if (ag && ag.note && !ag.lost) card.append(el('p', 'warn', '에이전트: ' + (ag.note === 'login' ? 'Violet 로그인이 필요해요 (그 PC의 Firefox 창에서)' : ag.note === 'firefox' ? 'Firefox 창이 닫혀서 다시 여는 중이에요' : ag.note)));
-    const rep = hp && hp.reports && hp.reports.length ? hp.reports[hp.reports.length - 1] : null;
-    if (rep && Date.now() - new Date(rep.at).getTime() < 864e5) {
-      const d = el('details', 'trail'); d.open = !!ui.helperRep[no]; d.ontoggle = () => { ui.helperRep[no] = d.open; };
-      d.append(el('summary', '', '서포터 보고 · ' + when(rep.at) + (rep.why ? ' · ' + rep.why : '')), ...rep.text.split('\n').map((x) => el('div', '', x)));
-      card.append(d);
-    }
-    if (ag && ag.log && ag.log.length) {
-      const d = el('details', 'trail'); d.open = !!ui.agentLog[no]; d.ontoggle = () => { ui.agentLog[no] = d.open; };
-      d.append(el('summary', '', '에이전트 기록 (' + ag.log.length + '줄)'), ...ag.log.map((x) => el('div', '', x)));
-      card.append(d);
-    }
-    // 리포의 루아와 다른 버전이 이 PC에서 돌면 "다시 올리기" (형 2026-12-17: 낮을 때만이 아니라 다르면. 워커 · 체크는 이 PC TRACK의 CAR가 24시간 안에 보낸 버전)
+    // 리포의 루아와 다른 버전이 이 PC에서 돌면 "다시 올리기" (형 2026-12-17: 낮을 때만이 아니라 다르면. 워커 · 체크는 이 PC TRACK에서 지금 도는 것만: 꺼진 CAR의 옛 버전은 올릴 것이 아니에요)
     const L = raw.lua || {};
     const tn = new Set(ts.map((t) => t.name)), seated = new Set(ts.flatMap((t) => t.cars).filter(Boolean));
-    const mine = raw.cars.filter((c) => (tn.has(c.home) || seated.has(c.name)) && c.seen_at && Date.now() - new Date(c.seen_at).getTime() < 864e5);
+    const mine = raw.cars.filter((c) => (tn.has(c.home) || seated.has(c.name)) && botFresh(c, v.now));
     const old = [];
     if (L.tower && p && p.tower_v && p.tower_v !== L.tower) old.push('타워 ' + p.tower_v + ' → ' + L.tower);
     for (const [k, f, nmK] of [['worker', 'worker_v', '워커 (VCW 육성)'], ['check', 'check_v', '체크 (VCW 체크)']]) {
@@ -709,24 +809,35 @@ function drawMain(v) {
     if (old.length) card.append(el('p', 'warn', '루아 다시 올리기: ' + old.join(' · ')));
     if (!ts.length) card.append(el('p', 'sub', 'TRACK이 없어요'));
     ts.forEach((t) => {
-      const row = el('div', 'trow'), code = el('div', 'tcode', t.code); code.append(el('small', '', t.forming ? '모이는 중' : t.name));
-      const right = el('div'), seats = el('div', 'seats'), run = v.runningNow.get(t.name);
+      const row = el('div', 'trow'), code = el('div', 'tcode', t.code), run = v.runningNow.get(t.name), comp = v.comps.find((x) => x.name === t.component), rc = run && run.car ? v.carBy.get(run.car) : null;
+      code.title = t.name + ' · COMPONENTS ' + (t.component || '없음') + (comp && comp.b_mark ? ' (' + comp.b_mark + ')' : '') + ' · WAIT ' + t.waits.length + '/4';
+      row.append(code);
       t.cars.forEach((n, i) => {
-        const c = n ? v.carBy.get(n) : null, s = el('div', 'seat' + (c ? '' : ' empty') + (run && run.car && run.car === n ? ' now' : ''));
-        if (c) s.style.setProperty('--t', COL[c.state]);
-        s.append(el('b', '', S.SEATS[i] + (c ? ' · ' + c.state + ' ' + (c.level || 0) : '')), el('span', '', c ? nm(c) : '빈자리'));
-        if (c) s.title = nm(c) + ' · ' + c.state + ' · 레벨 ' + (c.level || 0) + (c.stopped_at ? ' · 허가 대기' : '') + (c.attention ? ' · 확인 필요: ' + c.attention.why : '');
-        if (c && c.attention && c.state !== 'OUT') s.style.setProperty('--t', '#F05252');
-        seats.append(s);
+        const c = n ? v.carBy.get(n) : null, s = el('div', 'seat' + (c ? '' : ' empty') + (rc && rc === c ? ' now' : ''));
+        s.append(el('small', '', S.SEATS[i]), el('span', '', c ? String(c.level || 0) : '-'));
+        s.title = c ? nm(c) + ' · ' + c.state + ' · 레벨 ' + (c.level || 0) + (c.stopped_at ? ' · 허가 대기' : '') + (c.attention ? ' · 확인 필요: ' + c.attention.why : '') : S.SEATS[i] + ': 이 자리에 앉힐 캐릭터가 없어요';
+        if (c) s.style.setProperty('--t', c.attention && c.state !== 'OUT' ? '#F05252' : COL[c.state]);
+        row.append(s);
       });
-      const comp = v.comps.find((x) => x.name === t.component);
-      right.append(seats, el('div', 'tmeta', 'COMPONENTS ' + (t.component || '없음') + (comp && comp.b_mark ? ' (' + comp.b_mark + ')' : '') + ' · WAIT ' + t.waits.length + '/4' + (run && run.car ? ' · 지금 ' + run.seat + ' ' + hhmm(run.start) + '~' + hhmm(run.end) : '')));
-      row.append(code, right); card.append(row);
+      // 캐릭터 4개가 다 모여야 TRACK이 돌아요. 일부만 비면 빈자리 시간에만 쉬어요 (형 12-18 "지금 자리 비었음은 먼 소린지 모르겠음")
+      const lack = t.cars.filter((n) => !n).length, [txt, cls, why] = t.forming ? ['캐릭터 ' + lack + '개 부족', 'warn', '4개가 모이면 시작해요'] : rc ? botPlace(v, rc) : ['캐릭터 ' + lack + '개 부족, 지금은 쉼', 'warn', '이 시간을 맡을 캐릭터가 없어서 게임을 안 켜요'], w = el('div', 'tnow ' + cls, txt); w.title = txt + (why ? ': ' + why : '');
+      row.append(w, el('div', 'tend', run && run.car ? '~' + hhmm(run.end) : '')); card.append(row);
     });
+    const rep = hp && hp.reports && hp.reports.length ? hp.reports[hp.reports.length - 1] : null;
+    if (rep && Date.now() - new Date(rep.at).getTime() < 864e5) {
+      const d = el('details', 'trail'); d.open = !!ui.helperRep[no]; d.ontoggle = () => { ui.helperRep[no] = d.open; };
+      d.append(el('summary', 'sub', '서포터 보고 · ' + when(rep.at) + (rep.why ? ' · ' + rep.why : '')), ...rep.text.split('\n').map((x) => el('div', '', x)));
+      card.append(d);
+    }
+    if (ag && ag.log && ag.log.length) {
+      const d = el('details', 'trail'); d.open = !!ui.agentLog[no]; d.ontoggle = () => { ui.agentLog[no] = d.open; };
+      d.append(el('summary', 'sub', '에이전트 기록 (' + ag.log.length + '줄)'), ...ag.log.map((x) => el('div', '', x)));
+      card.append(d);
+    }
     return card;
   }));
 
-  const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', eva: 'warn', lv15: 'good', launch: '', stop: 'muted', check: 'good', track: 'good', make: 'muted', hunt: 'good' };
+  const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', eva: 'warn', lv15: 'good', launch: '', stop: 'muted', check: '', track: '', make: 'muted', hunt: '' };   // 색은 문제(빨강 · 주황)와 15레벨(초록)에만
   const evs = raw.events || [];
   $('main-events').replaceChildren(...(evs.length ? evs.slice(0, 120).map((e) => { const d = el('div'); d.style.marginBottom = '4px'; d.append(el('span', 'sub', when(e.at) + ' '), el('span', EVC[e.kind] || '', e.text));
     if (e.trail && e.trail.length) {   // 워커 0.2.1: 꺼지기 전 2분 (한국 시간)
@@ -737,8 +848,8 @@ function drawMain(v) {
     }
     return d; }) : [el('p', 'sub', '아직 기록이 없어요')]));
   const spares = v.cars.filter((c) => c.state === 'SPARE').sort((a, b) => String(a.at15).localeCompare(String(b.at15)));
-  if (!spares.length) $('main-spares').replaceChildren(el('p', 'sub', '아직 SPARE가 없어요'));
-  else {
+  $('main-spare-card').hidden = !spares.length;
+  if (spares.length) {
     const groups = []; for (let i = 0; i < spares.length; i += 4) groups.push(spares.slice(i, i + 4));
     $('main-spares').replaceChildren(...groups.map((g, k) => {
       const r = el('div', 'row'); r.style.marginBottom = '6px';
@@ -982,21 +1093,57 @@ function drawPcs(v) {
   }));
 }
 
-/* ---------- 사냥터: 한 줄 요약 (관리는 MAP 탭, /map.js) ---------- */
-function drawHunt(v) {
-  const H = v.raw.hunt; if (!H) return;
-  const bots = v.raw.cars.filter((c) => c.hunt && c.seen_at && v.now - new Date(c.seen_at).getTime() < 120000), there = bots.filter((c) => (H.maps.find((m) => m.key === c.hunt.key) || {}).id === c.map);
-  $('main-hunt').textContent = H.on ? '켜짐 · 사냥터 ' + H.maps.filter((m) => !m.off).length + '곳 · 봇 ' + bots.length + '개에 맵을 정해 줌 (도착 ' + there.length + ')' : '꺼짐 (디유가 고른 맵으로 가요)';
-  if (window.drawMap) drawMap();
+/* ---------- 사냥터: 레벨 구간 (관리는 MAP 탭, /map.js) ---------- */
+// 형 12-18 "10~15 13~17 등등 겹치는 노선들을 좀 모아야지": 입장 레벨이 70% 넘게 겹치는 사냥터끼리 한 묶음, 이름은 가장 많이 쓴 구간 (12~17은 13~17로, 17~30 · 18~30은 16~30으로)
+const BANDC = ['#6EA0FF', '#3FB950', '#E3A33B', '#F0883E', '#A371F7', '#46BFAE'];
+function bands(maps) {
+  const n = new Map(), out = [], k = (m) => m.lo + '~' + m.hi, over = (a, b) => Math.max(0, Math.min(a.hi, b.hi) - Math.max(a.lo, b.lo) + 1) / (Math.max(a.hi, b.hi) - Math.min(a.lo, b.lo) + 1);
+  maps.forEach((m) => { const x = n.get(k(m)) || { lo: m.lo, hi: m.hi, n: 0 }; x.n++; n.set(k(m), x); });
+  [...n.values()].sort((a, b) => b.n - a.n || a.lo - b.lo || a.hi - b.hi).forEach((r) => { const g = out.filter((x) => over(x, r) >= .7).sort((a, b) => over(b, r) - over(a, r))[0]; if (g) g.rs.add(k(r)); else out.push({ lo: r.lo, hi: r.hi, name: k(r), rs: new Set([k(r)]) }); });
+  out.sort((a, b) => a.lo - b.lo || a.hi - b.hi).forEach((g, i) => { g.maps = maps.filter((m) => g.rs.has(k(m))); g.color = BANDC[i % BANDC.length]; });
+  return out;
 }
-$('main-map').addEventListener('click', () => go('map'));
+const botFresh = (c, now) => !!(c.seen_at && now - new Date(c.seen_at).getTime() < 120000);
+const preJob = (c) => c.level < 10 || !(c.job >= 100);
+// 지금 어디서 무엇을 하는지: [글, 색, 자세히]. 맵은 영문명, 10레벨 전은 암허스트 (형 12-18)
+function botPlace(v, c) {
+  const maps = (v.raw.hunt || { maps: [] }).maps, m = c.hunt && maps.find((x) => x.key === c.hunt.key), here = maps.find((x) => x.id === c.map);
+  if (!botFresh(c, v.now)) return [c.launch && c.launch.last_at && v.now - new Date(c.launch.last_at).getTime() < 300000 ? '켜는 중' : '연락 없음', 'bad'];
+  if (c.stage !== 'field') return ['로그인 중', 'muted'];
+  const now = here ? here.name : c.map_name || '맵 ' + c.map;
+  if (c.level < 10) return ['암허스트', 'muted', '10레벨 전이라 디유가 키우는 중, 지금 ' + now];
+  if (m) return m.id === c.map ? [m.name, 'good', '사냥 중'] : ['→ ' + m.name, 'warn', '가는 중, 지금 ' + now];
+  return preJob(c) ? ['전직하러 가는 중', 'muted', '지금 ' + now] : [now, '', c.hunt_why || ''];
+}
+// 봇 수는 숫자만, 색으로: 초록 사냥 중 · 주황 가는 중 · 회색 그 전 (형 12-18 "봇10 보단 그냥 숫자만 컬러 바꿔서")
+function botNums(here, way, idle) {
+  const out = [[here, 'go', '사냥 중'], [way, 'way', '가는 중'], [idle, 'idle', '아직 사냥터 전']].filter(([n]) => n).map(([n, c, t]) => { const b = el('b', c, String(n)); b.title = t + ' ' + n; b.setAttribute('aria-label', b.title); return b; });
+  return out.length ? out : [el('b', 'idle', '0')];
+}
+// 혼잡도: 같은 채널에서 본 다른 사람 평균 (형 12-18 "붐빔? 용어 이쁜 걸로, 사람이 많은 정도"). 색과 글자를 같이
+function crowdTag(avg) {
+  if (avg == null) return el('span', 'muted', '아직 모름');
+  const [t, c] = avg < .4 ? ['한산', '#3FB950'] : avg < 1 ? ['보통', '#E3A33B'] : ['붐빔', '#F05252'], s = el('span', 'crowd', t); s.style.setProperty('--c', c); s.title = '다른 사람 평균 ' + avg.toFixed(1) + '명'; return s;
+}
+function drawHunt(v) {
+  $('tip-n').textContent = v.raw.tips || '';
+  const H = v.raw.hunt; if (!H) return;
+  const on = v.raw.cars.filter((c) => c.stage === 'field' && botFresh(c, v.now)), given = on.filter((c) => c.hunt), pre = on.filter((c) => !c.hunt && preJob(c)).length, wait = on.length - given.length - pre;
+  const chip = (label, nums, color, title) => { const b = el('button', 'kchip', label); b.type = 'button'; b.title = title; b.style.setProperty('--k', color); b.append(...botNums(...nums)); b.addEventListener('click', () => go('map')); return b; };
+  $('main-hunt').replaceChildren(el('b', '', '사냥터'), ...(H.on ? [
+    ...(pre ? [chip('암허스트', [0, 0, pre], '#8B95A5', '10레벨 전 · 1차 전직 전: 디유가 키워요')] : []),
+    ...bands(H.maps.filter((m) => !m.off)).map((g) => { const b = given.filter((c) => g.maps.some((m) => m.key === c.hunt.key)), go = b.filter((c) => !g.maps.some((m) => m.key === c.hunt.key && m.id === c.map)).length; return chip(g.name, [b.length - go, go, 0], g.color, g.lo + '~' + g.hi + '레벨 사냥터 ' + g.maps.length + '곳: ' + g.maps.map((m) => m.name).join(', ')); }),
+    ...(wait ? [chip('맵 정하는 중', [0, 0, wait], '#8B95A5', '전직했지만 서버가 아직 맵을 안 준 봇')] : [])] : [el('span', 'sub', '꺼짐 (디유가 고른 맵으로 가요)')]));
+  if (window.drawMap) drawMap();
+  if (window.drawReport) drawReport();
+}
 
 /* ---------- 행동 기록 (DOWNLOAD) ---------- */
 const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
 function drawLogs(v) {
   const ns = !!v.raw.nostop;   // 끄기 멈춤 (형 2026-12-18): 워커 · 타워가 게임을 끄지 않음
-  $('nostop-line').textContent = ns ? '멈춤: 워커 · 타워가 어떤 게임도 끄지 않아요 (프로필 작업용)' : '보통: 차례가 아니거나 확인 필요 · 격리면 워커 · 타워가 꺼요';
-  $('nostop-toggle').textContent = ns ? '다시 끄게 하기' : '끄기 멈춤';
+  $('nostop-line').textContent = ns ? '자동 끄기 멈춤: 차례가 끝나도 게임을 안 꺼요' : '차례가 끝난 게임은 자동으로 꺼요';
+  $('nostop-toggle').textContent = ns ? '자동 끄기 다시 켜기' : '자동 끄기 멈춤';
   $('nostop-toggle').classList.toggle('danger', ns);
   const L = v.raw.logs || { rec: true, days: [] };
   $('log-toggle').textContent = L.rec ? '끄기' : '켜기';
@@ -1015,7 +1162,7 @@ async function getLog(day) {   // 토큰을 실어 받아서 파일로 저장 (�
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   } catch (e) { toast('받기 안 됨: ' + e.message, true); }
 }
-$('nostop-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).nostop; act('worker/nostop', { on }, on ? '끄기 멈춤' : '다시 끄게 함'); });
+$('nostop-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).nostop; act('worker/nostop', { on }, on ? '자동 끄기를 멈췄어요' : '자동 끄기를 다시 켰어요'); });
 $('log-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).logs?.rec; if (on || confirm('행동 기록을 끌까요?\n워커가 기록을 보내지 않고, 쌓인 파일은 그대로 남아요.')) act('logs/set', { on }, on ? '행동 기록 켬' : '행동 기록 끔'); });
 
 /* ---------- 고장 ---------- */
@@ -1056,6 +1203,7 @@ function go(tab) {
   history.replaceState(null, '', '#' + tab);
   if (tab === 'car') { const v = V.view(); if (v) drawCars(v); }
   if (tab === 'map' && window.drawMap) drawMap();
+  if (tab === 'report' && window.drawReport) drawReport();
 }
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
 V.onData(render);
@@ -1136,9 +1284,10 @@ $('dl-all').addEventListener('click', () => {
   toast('받기 시작했어요');
 });
 const hash = (location.hash || '').slice(1);
-go(['main', 'map', 'track', 'racer', 'car', 'comp', 'pc', 'fault', 'dl'].includes(hash) ? hash : 'main');
+go(['main', 'map', 'report', 'track', 'racer', 'car', 'comp', 'pc', 'fault', 'dl'].includes(hash) ? hash : 'main');
 render();
 </script>
 <script src="/map.js"></script>
+<script src="/report.js"></script>
 </body>
 </html>

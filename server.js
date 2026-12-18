@@ -14,6 +14,7 @@ const API_TOKEN = process.env.API_TOKEN || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const S = require('./public/schedule.js');   // 스케줄 규칙 (화면과 같은 파일)
 const Hunt = require('./hunt.js');            // 사냥터 맵 · 채널 나눠 주기 · CC (형 2026-12-17 · 12-18)
+const Stats = require('./stats.js');          // 하루 통계 · 제안 (형 2026-12-18 REPORT 탭)
 // 리포에 있는 루아의 버전 (PC에 올린 루아가 이것보다 낮으면 화면에 "다시 올리기"로 보여요)
 const LUA_LATEST = {};
 for (const k of ['tower', 'worker', 'check']) {
@@ -75,7 +76,7 @@ function takeLog(c, b, now) {
     for (const k of LOG_STR) if (typeof L[k] === 'string') o[k] = L[k].slice(0, 120);
     if (typeof L.ok === 'boolean') o.ok = L.ok;                        // CC · 경로 · 프로필 만들기가 됐는지 (2026-12-18: 빠져 있었음)
     if (typeof L.p === 'string') o.p = L.p.slice(0, 60);              // 만든 설정 프로필 이름
-    trail.push(o);
+    trail.push(o); stats.add(o, c.name, lab);
     const day = kstDay(at);
     if (!logBuf.has(day)) logBuf.set(day, []);
     logBuf.get(day).push(JSON.stringify({ ...o, at: iso(at), car: c.name, lab }));
@@ -120,6 +121,38 @@ function logHousekeep(now = Date.now()) {
       });
     }
   }
+}
+// 하루 통계 (형 2026-12-18): 행동 기록 줄을 받을 때마다 stats.js가 더하고 1분마다 stats.json에. 파일이 없으면 쌓여 있는 행동 기록 30일치로 되살려요
+const STATS_FILE = path.join(DATA_DIR, 'stats.json');
+let stats = Stats.make();
+function loadStats() {
+  try { stats = Stats.make(JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'))); return; } catch { /* 처음이거나 깨짐 → 행동 기록에서 */ }
+  for (const { day, gz } of logDays().reverse()) {
+    try {
+      const b = fs.readFileSync(path.join(LOG_DIR, day + '.jsonl' + (gz ? '.gz' : '')));
+      for (const l of (gz ? zlib.gunzipSync(b) : b).toString('utf8').split('\n')) { if (!l) continue; try { const o = JSON.parse(l); o.at = ms(o.at); if (o.at) stats.add(o, o.car, o.lab); } catch { /* 깨진 줄 */ } }
+    } catch (e) { console.error('stats ' + day + ':', e.message); }
+  }
+}
+function saveStats() { if (!stats.take()) return; try { fs.writeFileSync(STATS_FILE + '.tmp', JSON.stringify(stats.S)); fs.renameSync(STATS_FILE + '.tmp', STATS_FILE); } catch (e) { console.error('stats:', e.message); } }
+// 제안: 늘 지금 기록으로 다시 생각해요 (1분에 한 번). 아무것도 저절로 바꾸지 않고, 빼기 · 넣기는 형이 눌러요. 형이 "나중에"를 누른 것은 7일 동안 숨김
+const TIP_HIDE_MS = 7 * 864e5, STUCK_MIN = 15;
+let dens = null, tipsAt = 0, tipsVal = null;
+function tips(now = Date.now()) {
+  if (tipsVal && now - tipsAt < 60000) return tipsVal;
+  if (!dens) { try { dens = Stats.density(Hunt.DATA, JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'data', 'geo.json'), 'utf8'))); } catch { dens = {}; } }
+  const stuck = db.cars.filter((c) => c.stage === 'field' && c.level >= 10 && c.job >= 100 && now - ms(c.seen_at) < 120000).map((c) => [c, stats.last.get(c.name)])
+    .filter(([, q]) => q && q.eg != null && now - q.at < 180000 && q.at - q.up >= STUCK_MIN * 60000).map(([c, q]) => ({ lab: labelOf(c) || c.name, lv: c.level, map: c.map, min: Math.round((now - q.up) / 60000) }));
+  const x = { maps: Hunt.MAPS, data: Hunt.DATA, dens, stuck, steps: Hunt.steps, tracks: db.tracks.map((t) => [code(t), t.cars.filter((n) => !n).length]).filter(([, n]) => n), free: db.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !seatOf(c.name)).length };
+  const hid = settings.tips_hidden || {}, list = Stats.suggest(stats, x, now), rows = Stats.perf(stats.sum(7, now), Hunt.MAPS.map((m) => m.id)).rows, perf = {};
+  for (const id in rows) { const r = rows[id]; if (r.min || r.crowd) perf[id] = { min: r.min, exph: r.exph, mesoh: r.mesoh, score: r.score != null ? +r.score.toFixed(2) : undefined, crowd: r.crowd }; }
+  tipsAt = now; tipsVal = { list: list.filter((t) => !(now - hid[t.id] < TIP_HIDE_MS)), hidden: list.filter((t) => now - hid[t.id] < TIP_HIDE_MS).length, perf };
+  return tipsVal;
+}
+function reportOf(day, now = Date.now()) {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(day || '') ? day : kstDay(now), r = Stats.report(stats, d), t = tips(now);
+  r.maps.forEach((m) => { const h = Hunt.MAPS.find((x) => x.id === m.id); m.name = (Hunt.DATA.maps[m.id] || {}).n || '맵 ' + m.id; if (h) { m.key = h.key; m.lo = h.lo; m.hi = h.hi; } });
+  return { ...r, today: kstDay(now), rec: settings.rec !== false, tips: t.list, hidden: t.hidden };
 }
 function logDays() {
   let names; try { names = fs.readdirSync(LOG_DIR); } catch { return []; }
@@ -906,7 +939,10 @@ function huntAnswer(c, b, now) {
   if (num(b.job) != null) c.job = b.job;
   if (b.stage === 'field') {
     c.pl = num(b.pl); c.sx = num(b.sx); c.pf = b.pf ? str(b.pf, 60) : null; c.rt = num(b.rt);
-    if (num(b.map) != null && num(b.ch) != null && num(b.sx) != null) Hunt.observe(huntObs, b.map, b.ch, { sx: b.sx, pl: num(b.pl) }, now, HUNT_UNIT);
+    if (num(b.map) != null && num(b.ch) != null && num(b.sx) != null) {
+      Hunt.observe(huntObs, b.map, b.ch, { sx: b.sx, pl: num(b.pl) }, now, HUNT_UNIT);
+      const hm = Hunt.MAPS.find((m) => m.id === b.map); if (hm) stats.crowd(c.name, b.map, b.sx, hm.max, now);   // 하루 통계의 혼잡도
+    }
   }
   if (b.stage !== 'field') return null;
   // 10레벨 전 봇의 디유 경로 칸에 사냥터 맵이 2분 넘게 남아 있으면 (앞 캐릭터의 경로가 프로필에 저장됐는데 워커가 원래대로 못 돌림) → 하루 한 번 알림
@@ -1027,8 +1063,8 @@ function view() {
   const now = Date.now();
   const sched = S.build(db.tracks.filter((t) => !t.forming), (n) => canRun(find('cars', n)), now);
   return {
-    now, terms: S.terms(), profiles: settings.profiles, nostop: !!settings.nostop,
-    hunt: { on: !!(settings.hunt && settings.hunt.on), cars: (settings.hunt && settings.hunt.cars) || [], chs: (settings.hunt && settings.hunt.chs) || 40, maps: Hunt.MAPS, pin: (settings.hunt && settings.hunt.pin) || {}, people: Hunt.people(huntObs, now, HUNT_UNIT), full: huntFull, crowd: Hunt.crowd(huntObs, now, HUNT_UNIT),
+    now, terms: S.terms(), profiles: settings.profiles, nostop: !!settings.nostop, tips: tips(now).list.length,
+    hunt: { on: !!(settings.hunt && settings.hunt.on), cars: (settings.hunt && settings.hunt.cars) || [], chs: (settings.hunt && settings.hunt.chs) || 40, maps: Hunt.MAPS, pin: (settings.hunt && settings.hunt.pin) || {}, people: Hunt.people(huntObs, now, HUNT_UNIT), full: huntFull, crowd: Hunt.crowd(huntObs, now, HUNT_UNIT), perf: tips(now).perf,
       own: ownList(), ownp: db.tracks.filter((t) => ownOn(t)).map((t) => ({ name: ownName(t), made: ownMade(ownName(t)) })) },
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림
     cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret, label: labelOf(c) })),           // 비밀값은 화면에 안 보내요
@@ -1126,15 +1162,15 @@ const ACTIONS = {
     let text;
     if (!b.map) {
       if (!old) throw new Bad('뺄 사냥터 이름이 필요해요');
+      text = '사냥터 뺌: ' + list[i].name;
       list.splice(i, 1); list.forEach((m) => { if (m.next === old) delete m.next; });
       rePin(old);
-      text = '사냥터 ' + old + ' 뺌';
     } else {
       const x = b.map, id = int(x.id, 1, 999999999, null), d = Hunt.DATA.maps[id], key = str(x.key, 12);
       if (!d || !d.m) throw new Bad('몹이 있는 맵 번호가 아니에요 (' + id + ')');
       if (!/^[\w가-힣-]+$/.test(key)) throw new Bad('이름은 글자 · 숫자 · - 로 12자까지예요 (예: 15-9)');
       if (list.some((m, k) => k !== i && m.key === key)) throw new Bad('이름 ' + key + '는 이미 써요', 409);
-      const same = list.find((m, k) => k !== i && m.id === id); if (same) throw new Bad('이 맵은 이미 ' + same.key + '로 들어 있어요', 409);
+      const same = list.find((m, k) => k !== i && m.id === id); if (same) throw new Bad('이 맵은 이미 사냥터에 들어 있어요 (' + same.lo + '~' + same.hi + '레벨)', 409);
       if (old && list[i].id !== id) throw new Bad('맵을 바꾸려면 빼고 새로 넣어 주세요');
       const lo = int(x.lo, 1, 200, null), hi = int(x.hi, 1, 200, null);
       if (!lo || !hi || lo > hi) throw new Bad('레벨을 확인해 주세요 (낮은 쪽부터)');
@@ -1146,9 +1182,9 @@ const ACTIONS = {
       if (x.off) m.off = true;
       if (i < 0) list.push(m); else list[i] = m;
       if (old && old !== key) { rePin(old, key); list.forEach((y) => { if (y.next === old) y.next = key; }); db.cars.forEach((c) => { if (c.hunt && c.hunt.key === old) c.hunt.key = key; }); if (huntFull[old] != null) { huntFull[key] = huntFull[old]; delete huntFull[old]; } saveSoon(); }
-      text = '사냥터 ' + (i < 0 ? '넣음 ' : '고침 ') + (old && old !== key ? old + ' → ' : '') + key + ' ' + d.n + ' (' + lo + '~' + hi + '레벨, 최대 ' + m.max + ', CC ' + m.cc + (m.off ? ', 쉼' : '') + ')';
+      text = '사냥터 ' + (i < 0 ? '넣음: ' : '고침: ') + d.n + ' (' + lo + '~' + hi + '레벨, 최대 ' + m.max + '명, CC ' + m.cc + '번' + (m.off ? ', 쉼' : '') + ')';
     }
-    settings.hunt = { ...settings.hunt, maps: list, pin }; saveSettings(); Hunt.use(list);
+    settings.hunt = { ...settings.hunt, maps: list, pin }; saveSettings(); Hunt.use(list); tipsAt = 0;
     ev('hunt', text, Date.now());
     return { ok: true, maps: list };
   },
@@ -1157,11 +1193,18 @@ const ACTIONS = {
     const car = str(b.car, 12), key = str(b.key, 12), m = key ? Hunt.MAPS.find((x) => x.key === key) : null, pin = { ...(settings.hunt || {}).pin };
     if (!db.tracks.some((t) => code(t) === car)) throw new Bad('TRACK ' + car + '가 없어요', 404);
     if (key && !m) throw new Bad('그 맵은 사냥터에 없어요', 404);
-    if (m && m.off) throw new Bad((m.memo || m.name) + '은(는) 쉬는 중이에요. 먼저 쉼을 풀어 주세요');
+    if (m && m.off) throw new Bad(m.name + ': 쉬는 중이에요. 먼저 쉼을 풀어 주세요');
     if (m) pin[car] = key; else delete pin[car];
     settings.hunt = { ...settings.hunt, pin }; saveSettings();
-    ev('hunt', car + ' 맵: ' + (m ? (m.memo || m.name) + ' (형이 정함)' : '서버가 고름'), Date.now());
+    ev('hunt', car + ' 맵: ' + (m ? m.name + ' (형이 정함)' : '서버가 고름'), Date.now());
     return { ok: true, pin };
+  },
+  // REPORT 탭: 제안 하나를 7일 동안 안 보이게 / 숨긴 것 모두 다시 보이게
+  'report/hide': (b) => {
+    const now = Date.now(), id = str(b.id, 200), hid = Object.fromEntries(Object.entries(settings.tips_hidden || {}).filter(([, t]) => now - t < TIP_HIDE_MS));
+    if (!id && !b.all) throw new Bad('어느 제안인지 필요해요');
+    settings.tips_hidden = b.all ? {} : { ...hid, [id]: now }; saveSettings(); tipsAt = 0;
+    return { ok: true };
   },
   'worker/nostop': (b) => { settings.nostop = !!b.on; saveSettings(); ev('track', '워커 끄기 ' + (settings.nostop ? '멈춤 (워커가 게임을 끄지 않아요)' : '다시 켬'), Date.now()); return { ok: true, nostop: settings.nostop }; },
   'logs/set': (b) => { settings.rec = !!b.on; saveSettings(); ev('track', '행동 기록 ' + (settings.rec ? '켬' : '끔'), Date.now()); return { ok: true, rec: settings.rec }; },
@@ -1202,6 +1245,7 @@ async function api(req, res, col, action) {
   if (col === 'all' && req.method === 'GET') return sendGz(req, res, view());
   if (col === 'schedule' && req.method === 'GET') { const v = view(); return send(res, 200, { now: v.now, blocks: S.blocks(v.schedule, v.now) }); }
   if (col === 'terms' && req.method === 'GET') return send(res, 200, S.terms());
+  if (col === 'report' && req.method === 'GET') return sendGz(req, res, reportOf(action));
   if (col === 'logs' && req.method === 'GET') return action ? serveLog(res, action) : send(res, 200, { rec: settings.rec !== false, days: logDays() });
   const fn = ACTIONS[col + '/' + action];
   if (!fn) return send(res, 404, { error: 'unknown api' });
@@ -1295,6 +1339,9 @@ function fail(res, e) {
 }
 
 init();
+loadStats(); saveStats();
+setInterval(saveStats, Number(process.env.VCW_STATS_MS) || 60000).unref();
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(); if (logBuf.size) flushLogs(); process.exit(0); });   // 다시 배포될 때 마지막 1분을 안 잃게
 backupDaily();
 setInterval(() => backupDaily(), 3600 * 1000).unref();
 logHousekeep();
