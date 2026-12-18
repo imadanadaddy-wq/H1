@@ -829,17 +829,19 @@ test('하루 한 번 데이터 사본, 그날 사본으로 되돌리기 (지금 
 
 const Hunt = require('../hunt.js');
 test('사냥터 (형 2026-12-17 · 12-18): 레벨은 입장 조건, 맵은 붐빔률 → 우리 봇 수 → 가까운 곳, 채널도 같이, 넘치면 나중에 온 봇이 CC, 다 쓰면 가까운 맵', () => {
-  const U = 1000, o = (full = {}, obs = {}) => ({ profiles: Hunt.PROFILES, cc: 'CC', grow: 'VCW 육성', chs: 40, full, obs, unit: U, rnd: () => 0 });
+  const U = 1000, o = (full = {}, obs = {}) => ({ chs: 40, full, obs, unit: U, rnd: () => 0 });
   const me = (x) => ({ name: 'me', char: 'Me', level: 12, job: 130, map: 100000000, ch: 5, pl: 0, sx: 0, ...x });
   const id = (k) => Hunt.MAPS.find((m) => m.key === k).id;
   const L5 = ['15-1', '15-2', '15-3', '15-4', '15-5'];
+  let r0;
   assert.strictEqual(Hunt.plan(me({ job: 0 }), [], o(), 0).ans, null, '전직 전에는 아무것도 안 해요');
   assert.strictEqual(Hunt.plan(me({ level: 9 }), [], o(), 0).ans, null, '10레벨 전에도');
-  assert.deepStrictEqual(Hunt.plan(me({ level: 18, pf: '15-7', hunt: { key: '15-7' } }), [], o(), 0), { hunt: null, ans: { prof: 'VCW 육성', why: '사냥터 레벨 밖(18) → VCW 육성' } }, '18이면 맞는 맵이 없어 육성 프로필로');
-  assert.strictEqual(Hunt.plan(me({ level: 18, pf: 'CC' }), [], o(), 0).ans.prof, 'VCW 육성', 'CC 프로필에 있어도 육성으로');
+  r0 = Hunt.plan(me({ level: 18, hunt: { key: '15-7' } }), [], o(), 0);
+  assert.ok(r0.hunt === null && r0.ans === null && /레벨 밖 \(18레벨/.test(r0.why), '18이면 맞는 맵이 없어 사냥터를 그만둬요');
   // 처음 맵 + 채널: 지금 채널(5)에 자리가 있으면 그대로 (CC 안 함)
   let r = Hunt.plan(me(), [], o(), 0);
-  assert.ok(r.ans.prof === '15-1' && r.ans.ch === 5 && r.ans.cc === 'CC'); assert.match(r.ev, /15-1 Mushroom Garden로 \(12레벨, ch5\)/);
+  assert.ok(r.ans.route === '10-17: 10001021' && r.ans.map === 10001021 && r.ans.ch === 5, '디유 경로 칸에 넣을 글: 표 전체 레벨 범위 + 그 맵');
+  assert.ok(!('prof' in r.ans) && !('cc' in r.ans), '설정 프로필은 안 바꿔요'); assert.match(r.ev, /15-1 Mushroom Garden로 \(12레벨, ch5\)/);
   const at = (k, ch, x) => ({ name: 'b' + k + '-' + ch, char: 'B' + k + ch, map: id(k), ch, pl: 0, hunt: { key: k, ch, here: ch, arr: 0 }, ...x });
   assert.strictEqual(Hunt.plan(me(), [at('15-1', 1), at('15-2', 1), at('15-4', 1), at('15-5', 1)], o(), 0).hunt.key, '15-3', '우리 봇이 하나씩 있으면 최대 5인 15-3 (덜 참)');
   // 레벨은 최소 입장 조건일 뿐 (형 12-18): 13이 돼도 15-6~8을 먼저 고르지 않아요
@@ -866,23 +868,24 @@ test('사냥터 (형 2026-12-17 · 12-18): 레벨은 입장 조건, 맵은 붐�
   const allBusy = Array.from({ length: 40 }, (_, i) => at('15-1', i + 1, { name: 'q' + i, pl: i === 6 ? 0 : 1 }));
   assert.deepStrictEqual(pc(allBusy.filter((b) => b.ch !== 5), {}, {}, {}), { ch: 7, join: true }, '우리 봇이 없는 채널이 없으면 들어가도 최대를 안 넘는 우리 봇 채널 → 파티');
   r = Hunt.plan(me(), L5.map((k) => at(k, 5)), o(), 0);
-  assert.ok(r.ans.prof === '15-3' && r.ans.ch === 1 && r.ans.cc === 'CC' && /CC 1로/.test(r.ans.why), '지금 채널(5)에 우리 봇이 있으면 맵으로 걷기 전에 CC (CC 프로필에서)');
+  assert.ok(r.ans.key === '15-3' && r.ans.route === '10-17: 10001020' && r.ans.ch === 1 && /CC 1로/.test(r.ans.why), '지금 채널(5)에 우리 봇이 있으면 맵과 채널을 같이');
   // 맵에 닿음: 혼자면 사냥, 파티장은 나
   let h = Hunt.plan(me(), [], o(), 0).hunt;
   r = Hunt.plan(me({ map: id('15-1'), hunt: h }), [], o(), 1000);
-  assert.strictEqual(r.ans.why, '사냥 1/2'); assert.strictEqual(r.ans.lead, 'Me'); assert.deepStrictEqual(r.ans.group, []);
-  // 낯선 사람 2명 → 넘침 3/2, 2분 기다린 뒤 CC (우리 봇이 없는 채널, CC 프로필에서)
+  assert.strictEqual(r.ans.why, '사냥 1/2'); assert.strictEqual(r.ev, '15-1 도착 ch5 (1분)', '맵에 처음 닿으면 최근 일에 (디유가 경로를 따랐다는 증거)');
+  assert.strictEqual(Hunt.plan(me({ map: id('15-1'), hunt: r.hunt }), [], o(), 1500).ev, null, '도착은 한 번만'); assert.strictEqual(r.ans.lead, 'Me'); assert.deepStrictEqual(r.ans.group, []);
+  // 낯선 사람 2명 → 넘침 3/2, 2분 기다린 뒤 CC (우리 봇이 없는 채널)
   r = Hunt.plan(me({ map: id('15-1'), hunt: r.hunt, pl: 2, sx: 2 }), [], o(), 2000);
   assert.match(r.ans.why, /넘침 3\/2, 2분 기다림/); assert.strictEqual(r.ans.ch, 5, '기다리는 동안은 지금 채널');
   r = Hunt.plan(me({ map: id('15-1'), hunt: r.hunt, pl: 2, sx: 2 }), [at('15-1', 1)], o(), 2000 + 2 * U);
-  assert.ok(r.ans.ch === 2 && r.ans.cc === 'CC', 'CC: 우리 봇이 있는 채널 1은 건너뜀'); assert.match(r.ev, /넘침 3\/2 → CC 1\/2 ch2/);
+  assert.ok(r.ans.ch === 2 && r.ans.route === '10-17: 10001021', 'CC: 우리 봇이 있는 채널 1은 건너뜀'); assert.match(r.ev, /넘침 3\/2 → CC 1\/2 ch2/);
   assert.match(Hunt.plan(me({ map: id('15-1'), hunt: r.hunt, pl: 2, sx: 2 }), [], o(), 2000 + 3 * U).ans.why, /CC 2로/, '닿을 때까지 같은 CC');
   const gone = Hunt.plan(me({ map: id('15-1'), hunt: r.hunt, pl: 2, sx: 2 }), [at('15-1', 1)], o(), 2000 + 2 * U + 2 * U + 1);
   assert.ok(gone.ans.ch === 3 && gone.hunt.cc === 1, '2분 안에 안 닿은 채널 2는 빼고 다른 채널 3 (넘친 지금 채널 5도 빼고, CC 횟수는 그대로)');
   // CC 2번을 다 쓰면 가장 가까운 맵 (15-1 → 15-3, 1칸), 15-1은 포화 표시. 새 맵의 채널도 같이
   h = { ...r.hunt, cc: 2, ch: 2, here: 2, arr: 0, over: 0 };
   r = Hunt.plan(me({ map: id('15-1'), ch: 2, hunt: h, pl: 2, sx: 2 }), [], o(), 10 * U);
-  assert.ok(r.ans.prof === '15-3' && r.full === '15-1' && r.ans.ch === 2); assert.match(r.ev, /→ 15-3 A Hill West of Henesys \(1칸, ch2\)/);
+  assert.ok(r.ans.route === '10-17: 10001020' && r.full === '15-1' && r.ans.ch === 2); assert.match(r.ev, /→ 15-3 A Hill West of Henesys \(1칸, ch2\)/);
   const move = (k, lv, full) => Hunt.plan(me({ level: lv, map: id(k), hunt: { key: k, cc: 9, ch: 5, tried: [], here: 5, arr: 0, over: 0 }, pl: 9, sx: 9 }), [], o(full), 1000 * U).ans.key;
   assert.strictEqual(move('15-2', 12), '15-5', '남던 → 엘리니아 북쪽 필드 (형이 든 예)');
   assert.strictEqual(move('15-1', 12), '15-3', '머쉬룸 가든 → 힐 웨스트 (형이 든 예)');
@@ -909,7 +912,7 @@ test('사냥터 (형 2026-12-17 · 12-18): 레벨은 입장 조건, 맵은 붐�
   assert.ok(Hunt.plan(me({ level: 13, map: id('15-6'), hunt: eh(), pl: 2, sx: 1 }), [], o(), 10 * U).ans.ch !== 5, '10분 뒤 CC');
 });
 
-test('사냥터 서버: 형이 켜야만, 시범 CAR만, 붐빔 기록, 워커 답에 hunt(채널 · CC 프로필), 없는 프로필이면 안 보냄, 끄면 CC 프로필에서 육성으로', async () => {
+test('사냥터 서버: 형이 켜야만, 시범 CAR만, 붐빔 기록, 워커 답에 hunt(디유 경로 · 채널), 옛 워커에는 안 보냄, 끄면 원래 경로로, 프로필에 저장된 경로 알림', async () => {
   const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base;
   const lua = (body) => post('lua/worker', body, L, 'luatok');
   await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
@@ -920,31 +923,37 @@ test('사냥터 서버: 형이 켜야만, 시범 CAR만, 붐빔 기록, 워커 �
   const ids = { c1: 301, c2: 302 };
   await post('lua/tower', { ...base, profiles: [...base.profiles, { id: 301, name: 'c1***' }, { id: 302, name: 'c2***' }], results: creates.map((o) => ({ op: 'create', key: o.key, car: o.car, ok: true, profile_id: ids[o.car] })) }, L, 'luatok');
   await post('worker/nostop', { on: true }, L);   // 자리 없는 CAR도 "계속"
-  const rep = (n, x) => lua({ profile_id: ids[n], stage: 'field', level: 12, job: 130, map: 100000000, ch: 5, pl: 0, sx: 0, char: n.toUpperCase(), pf: 'VCW 육성', ...x }).then((r) => r.body);
+  const rep = (n, x) => lua({ profile_id: ids[n], stage: 'field', level: 12, job: 130, map: 100000000, ch: 5, pl: 0, sx: 0, char: n.toUpperCase(), pf: 'VCW 육성', v: '0.5.0', ...x }).then((r) => r.body);
   const v0 = await all(L);
-  assert.ok(v0.hunt && v0.hunt.on === false && v0.hunt.maps.length === 8 && v0.hunt.profiles['15-1'] === '15-1' && v0.hunt.cc === 'CC', '화면: 사냥터 꺼짐, 맵 8개, 프로필 이름 = key, CC 프로필');
+  assert.ok(v0.hunt && v0.hunt.on === false && v0.hunt.maps.length === 8, '화면: 사냥터 꺼짐, 맵 8개');
   assert.strictEqual((await rep('c1')).hunt, undefined, '꺼져 있으면 hunt 없음');
   await rep('c2', { map: 10002050, ch: 7, pl: 4, sx: 4 });
   const cr = (await all(L)).hunt.crowd['15-5'];
   assert.ok(cr.seen === 1 && cr.over === 1 && cr.chs[0].ch === 7, '붐빔은 꺼져 있어도 모아요: 15-5 ch7 넘침');
-  assert.strictEqual((await rep('c2', { pf: 'CC' })).hunt.prof, 'VCW 육성', '꺼져 있는데 CC 프로필(디유 꺼짐)이면 육성으로');
-  const s = (await post('hunt/set', { on: true, cars: 'c1, 1-1-A', chs: 40, profiles: ['맵하나'], cc: '' }, L)).body;
-  assert.deepStrictEqual(s.hunt.cars, ['c1', '1-1-A']); assert.deepStrictEqual(s.hunt.profiles, { '15-1': '맵하나' }); assert.strictEqual(s.hunt.cc, 'CC');
+  const s = (await post('hunt/set', { on: true, cars: 'c1, 1-1-A', chs: 40 }, L)).body;
+  assert.deepStrictEqual(s.hunt, { on: true, cars: ['c1', '1-1-A'], chs: 40 });
   const a1 = (await rep('c1')).hunt;
-  assert.ok(a1.prof === '맵하나' && a1.key === '15-1' && a1.ch === 5 && a1.cc === 'CC', '시범 CAR c1: 15-1 프로필(형이 바꾼 이름), 지금 채널 5 그대로');
+  assert.ok(a1.route === '10-17: 10001021' && a1.key === '15-1' && a1.ch === 5 && !a1.prof && !a1.cc, '시범 CAR c1: 디유 경로 = 15-1, 지금 채널 5 그대로, 설정 프로필은 안 바꿈');
+  assert.match(car(await all(L), 'c1').hunt_why, /디유 경로 바꾸는 중/);
+  await rep('c1', { rt: 10001021 });
+  assert.doesNotMatch(car(await all(L), 'c1').hunt_why, /바꾸는 중/, '워커가 바뀐 경로 칸을 보고하면');
   assert.strictEqual((await rep('c2')).hunt, undefined, '시범이 아닌 c2는 없음');
   assert.strictEqual((await rep('c1', { job: 0 })).hunt, undefined, '전직 전은 없음');
-  assert.strictEqual((await rep('c1', { pfs: ['VCW 육성', '15-2'] })).hunt, undefined, 'Violet에 "맵하나" 프로필이 없으면 안 보냄');
-  assert.match(car(await all(L), 'c1').hunt_why, /맵하나.*없어요/, '화면에 이유');
-  assert.strictEqual((await rep('c1', { ch: 9, pfs: ['VCW 육성', '맵하나'] })).hunt, undefined, 'CC가 필요한데 CC 프로필이 없으면 안 보냄');
-  assert.match(car(await all(L), 'c1').hunt_why, /"CC"/);
-  const a2 = (await rep('c1', { ch: 9, pfs: ['VCW 육성', '맵하나', 'CC'] })).hunt;
-  assert.ok(a2.ch === 5 && a2.cc === 'CC' && /CC 5로/.test(a2.why), 'CC 프로필이 있으면: 정한 채널 5로 CC (맵으로 걷기 전에)');
-  await post('hunt/set', { cars: '', profiles: [] }, L);
-  assert.strictEqual((await rep('c2', { pfs: ['VCW 육성', '15-1', '15-2', 'CC'] })).hunt.prof, '15-2', '시범을 비우면 전부: c2는 c1이 간 15-1 말고 15-2 (넘친 15-5도 뒤로)');
+  assert.strictEqual((await rep('c1', { v: '0.4.1' })).hunt, undefined, '옛 워커(0.4.1)에는 안 보냄 (경로 칸을 못 바꿔서)');
+  assert.match(car(await all(L), 'c1').hunt_why, /워커 0\.5\.0이 필요해요 \(지금 0\.4\.1\)/, '화면에 이유');
+  await rep('c1');
+  const a2 = (await rep('c1', { ch: 9 })).hunt;
+  assert.ok(a2.ch === 5 && /CC 5로/.test(a2.why), '정한 채널 5로 CC');
+  await post('hunt/set', { cars: '' }, L);
+  assert.strictEqual((await rep('c2')).hunt.key, '15-2', '시범을 비우면 전부: c2는 c1이 간 15-1 말고 15-2 (넘친 15-5도 뒤로)');
   const v1 = await all(L);
   assert.ok(car(v1, 'c2').hunt.key === '15-2' && v1.events.some((e) => /사냥터 켬/.test(e.text)) && v1.events.some((e) => /15-2 Dungeon, Southern Forest I로/.test(e.text)));
   await post('hunt/set', { on: false }, L);
-  assert.strictEqual((await rep('c1', { pf: 'CC' })).hunt.prof, 'VCW 육성', '끄면 CC 프로필에 남은 봇은 육성으로');
-  assert.strictEqual((await rep('c2', { pf: '15-2' })).hunt, undefined, '맵 프로필에 있는 봇은 그대로 (디유가 사냥)');
+  const off = (await rep('c1', { rt: 10001021 })).hunt;
+  assert.deepStrictEqual(off, { back: true, why: '사냥터 꺼짐' }, '끄면 경로를 바꿔 둔 봇은 원래 경로로');
+  assert.strictEqual((await rep('c2')).hunt, undefined, '안 바꾼 봇은 그대로');
+  assert.ok(!car(await all(L), 'c1').hunt, '서버도 잊어요');
+  // 켜진 게임에서 프로필을 저장하면 바뀐 경로가 같이 저장됨 → 10레벨 전 봇에서 보이면 한 번 알림
+  await rep('c2', { level: 3, job: 0, rt: 10002031 }); await rep('c2', { level: 3, job: 0, rt: 10002031 });
+  assert.strictEqual((await all(L)).events.filter((e) => /사냥터 경로\(10002031\)가 저장돼/.test(e.text)).length, 1, '프로필에 저장된 사냥터 경로는 하루 한 번 알려요');
 });

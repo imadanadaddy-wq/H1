@@ -41,16 +41,16 @@ function core.game_profiles.update(id, ch) return req(function() local p = find(
 function core.game_profiles.launch(id, opt) return req(function() local p = find(id); if not p then return { ok = false, error = "not_found" } end; if p.running then return { ok = false, error = "busy" } end; p.running = true; G.launched[#G.launched + 1] = { id = id, settings = opt and opt.settings_profile_id }; return { ok = true } end) end
 function core.game_profiles.terminate(id) return req(function() local p = find(id); if not p or not p.running then return { ok = false, error = "not_running" } end; p.running = false; return { ok = true } end) end
 function __flush() local q = G.queue; G.queue = {}; for _, r in ipairs(q) do local res = r.fn(); if on_game_profile_result then on_game_profile_result(r.id, res) end end end
-__pfs = { "VCW 육성", "VCW 체크", "VCW 타워", "15-1", "15-2", "15-3", "15-4", "15-5", "15-6", "15-7", "15-8", "CC" }
+__pfs = { "VCW 육성", "VCW 체크", "VCW 타워", "15-1", "15-2", "15-3", "15-4", "15-5", "15-6", "15-7", "15-8" }
 G_pf = { id = 1, name = "VCW 육성" }; G_switch = {}; G_cc = {}; G_ch = 5; G_map = 100000000; G_players = {}; G_party = {}; G_invited = {}
 core.profiles = { list = function() local out = {}; for i, n in ipairs(__pfs) do out[i] = { id = i, name = n, active = (n == G_pf.name) } end; return out end,
   get_active = function() return G_pf end,
   switch = function(n) for i, x in ipairs(__pfs) do if x == n then G_pf = { id = i, name = n }; G_switch[#G_switch + 1] = n; return true end end; return false end }
 core.change_channel = function(ch) G_cc[#G_cc + 1] = ch; if G_cc_block then return false end; G_ch = ch; return true end
--- 설정 (형 15-7 JSON: settings.lua.classic_farm.*): 디유가 켜진 프로필에만 값이 있어요. G_set_log = set_setting 부른 경로
-G_set = { ["lua.classic_farm.channel_hop_crowded"] = true, ["lua.classic_farm.channel_spread_own"] = true, ["lua.classic_farm.party_spread"] = true }; G_set_log = {}
-core.get_setting = function(p) if G_pf.name == "CC" then return nil end; return G_set[p] end
-core.set_setting = function(p, v) G_set_log[#G_set_log + 1] = p; if G_set[p] == nil then return false end; G_set[p] = v; return true end
+-- 설정 (형 15-7 JSON: settings.lua.classic_farm.*): 디유가 켜져 있을 때만 값이 있어요 (G_dieu_off = 꺼짐). G_set_log = set_setting 부른 경로
+G_set = { ["lua.classic_farm.channel_hop_crowded"] = true, ["lua.classic_farm.channel_spread_own"] = true, ["lua.classic_farm.party_spread"] = true, ["lua.classic_farm.farm_custom_route"] = "1-9: 10000, 20000" }; G_set_log = {}
+core.get_setting = function(p) if G_dieu_off then return nil end; return G_set[p] end
+core.set_setting = function(p, v) G_set_log[#G_set_log + 1] = p; if G_dieu_off or G_set[p] == nil then return false end; assert(type(G_set[p]) == type(v), "type mismatch"); G_set[p] = v; return true end
 core.party = { is_in_party = function() return #G_party > 0 end, get_members = function() return G_party end,
   is_member = function(n) for _, m in ipairs(G_party) do if string.lower(m.name) == string.lower(n) then return true end end; return false end,
   invite = function(n) G_invited[#G_invited + 1] = n; return true end, leave = function() G_party = {}; G_left = true; return true end }
@@ -240,65 +240,74 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     ok(t2, '서버가 멈추라고 해서 게임을 끔 (로그인 되풀이 안 함)');
     ok(!W2logs.some((l) => l.startsWith('E ')), '워커 오류 없음');
 
-    console.log('--- 워커 사냥터 (0.4.0)');
+    console.log('--- 워커 사냥터 (0.5.0)');
     await api('worker/nostop', { on: true });   // 차례와 상관없이 (끄기 멈춤)
     await api('hunt/set', { on: true });
     const c2v = v.cars.find((c) => c.name === 'c2').violet_id;
     const hlogs = [], H = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), hlogs);
     H.doLua('G.current = { id = ' + c2v + ', name = "1-1-B" }; G.player.level = 12; G.player.name = "Spear1"; G.profiles[#G.profiles + 1] = { id = ' + c2v + ', running = true }');   // 이 게임도 우리 봇 (세션 이름 c + id)
     for (let i = 0; i < 3; i++) await H.tick(2, 15000);
-    ok(H.get('#G_switch') === 0, '전직 전(직업 0)에는 아무것도 안 해요');
+    const RT = 'G_set["lua.classic_farm.farm_custom_route"]', OLD = H.get(RT);
+    ok(H.get(RT) === '1-9: 10000, 20000', '전직 전(직업 0)에는 디유 경로를 안 건드려요');
     const hb = () => H.sent.filter((r) => /lua\/worker/.test(r.url)).map((r) => JSON.parse(r.body));
-    ok(hb().some((b) => Array.isArray(b.pfs) && b.pfs.includes('15-1') && b.pfs.includes('CC')), '설정 프로필 이름을 보내요 (15-1 ~ 15-8, CC)');
+    ok(!JSON.stringify(hb()).includes('20000'), '디유 원래 경로 글은 서버에 안 보내요');
     H.doLua('G.player.job = 130');
     for (let i = 0; i < 3; i++) await H.tick(2, 15000);
-    ok(H.get('G_pf.name') === '15-1' && H.get('#G_cc') === 0, '전직 뒤 12레벨: 15-1 프로필로 바꿈 (디유가 걸어감), 지금 채널은 모르는 곳이라 그대로 (CC 안 함)');
+    ok(H.get(RT) === '10-17: 10001021' && H.get('#G_cc') === 0, '전직 뒤 12레벨: 디유 경로 칸만 15-1로 (디유가 걸어감), 지금 채널은 모르는 곳이라 그대로 (CC 안 함)');
+    ok(H.get('#G_switch') === 0, '설정 프로필은 안 바꿔요 (디유가 다시 켜지지 않음)');
     H.doLua('G_map = 10001021; G_players = { { name = "Str1" }, { name = "Str2" }, { name = "c' + c2v + '" } }');
     await H.tick(2, 15000);
     const last = hb().at(-1);
-    ok(last.pl === 3 && last.sx === 2 && last.job === 130 && last.pf === '15-1', '맵의 다른 사람 3명 중 우리 봇이 아닌 2명 (이름은 안 보냄)');
+    ok(last.pl === 3 && last.sx === 2 && last.job === 130 && last.rt === 10001021, '맵의 다른 사람 3명 중 우리 봇이 아닌 2명 (이름은 안 보냄)');
     ok(!JSON.stringify(hb()).includes('Str1'), '다른 사람 이름은 서버에 안 가요');
     ok(H.get('#G_cc') === 0, '넘쳐도 2분(시험에선 0.2초)은 기다려요');
     await sleep(350);
-    for (let i = 0; i < 8 && !(H.get('#G_cc') >= 1 && H.get('G_pf.name') === '15-1'); i++) {
+    for (let i = 0; i < 8 && !(H.get('#G_cc') >= 1); i++) {
       await H.tick(2, 15000);
       if (H.get('#G_cc') >= 1) H.doLua('G_players = {}');   // 새 채널에는 아무도 없음
     }
     ok(H.get('#G_cc') === 1 && H.get('G_cc[1]') !== 5 && H.get('G_ch') === H.get('G_cc[1]'), 'CC 한 번 (서버가 정한 빈 채널 ' + H.get('G_cc[1]') + ')');
-    const sw = H.get('table.concat(G_switch, ",")');
-    ok(sw === '15-1,CC,15-1', 'CC는 디유가 꺼진 CC 프로필에서 하고, 닿으면 15-1로 돌아가요 (' + sw + ')');
+    ok(H.get('#G_switch') === 0 && H.get(RT) === '10-17: 10001021', 'CC해도 프로필 · 경로는 그대로 (디유 켜진 채로)');
     v = await all();
     ok(v.events.some((e) => /넘침 4\/2 → CC 1\/2/.test(e.text)), '최근 일: 넘침 → CC 1/2');
+    ok(v.events.some((e) => /15-1 도착 ch5/.test(e.text)), '최근 일: 15-1 도착');
+    await api('hunt/set', { on: false }); await H.tick(2, 15000); await H.tick(2, 15000);
+    ok(H.get(RT) === OLD, '사냥터를 끄면 디유 원래 경로로 되돌려요');
+    await api('hunt/set', { on: true }); await H.tick(2, 15000); await H.tick(2, 15000);
+    ok(/^10-17: \d+$/.test(H.get(RT)), '다시 켜면 다시 바꿔요');
+    H.doLua('G.player.level = 18'); await H.tick(2, 15000); await H.tick(2, 15000);
+    ok(H.get(RT) === OLD, '18레벨(표 밖): 원래 경로로');
+    ok(new Set(H.get('table.concat(G_set_log, ",")').split(',')).size === 3, '바꾼 디유 설정은 채널 두 개와 경로 칸 하나뿐');
     ok(!hlogs.some((l) => l.startsWith('E ')), '사냥터 워커 오류 없음: ' + (hlogs.filter((l) => l.startsWith('E ')).join(' | ') || '-'));
 
     console.log('--- 워커 파티 (서버 답을 손으로)');
-    let ans = { ok: true, cmd: 'run', hunt: { prof: '15-1', lead: 'Spear2', group: ['Spear2'] } };
+    let ans = { ok: true, cmd: 'run', hunt: { route: '10-17: 10001021', lead: 'Spear2', group: ['Spear2'] } };
     const P = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), [], () => ({ body: JSON.stringify(ans) }));
-    P.doLua('G.current = { id = 1, name = "x" }; G.player.name = "Spear1"; G_pf = { id = 4, name = "15-1" }');
+    P.doLua('G.current = { id = 1, name = "x" }; G.player.name = "Spear1"');
     await P.tick(2, 15000); await P.tick(2, 3000);
     ok(P.get('tostring(on_party_invite("spear2", 7))') === 'true', '파티장(우리 봇)의 초대는 받아요 (대소문자 무시)');
     ok(P.get('tostring(on_party_invite("Bob", 8))') === 'nil', '다른 사람 초대는 그대로 둬요 (nil)');
     P.doLua('G_party = { { name = "Spear1" }, { name = "Bob" } }');
     await P.tick(2, 3000);
     ok(P.get('G_left == true'), '파티에 우리 봇이 아닌 사람이 있으면 나가요');
-    ans = { ok: true, cmd: 'run', hunt: { prof: '15-1', lead: 'Spear1', group: ['Spear2'] } };
+    ans = { ok: true, cmd: 'run', hunt: { route: '10-17: 10001021', lead: 'Spear1', group: ['Spear2'] } };
     await P.tick(2, 15000); await P.tick(2, 3000);
     ok(P.get('G_invited[1]') === 'Spear2', '내가 파티장이면 우리 봇을 초대해요');
-    ans = { ok: true, cmd: 'run', hunt: { prof: '15-1', ch: 9, lead: 'Spear1', group: [] } };
-    P.doLua('G_cc_block = true');
+    // CC: 디유가 켜진 채로. 싸우는 중이라 막혀도 경로는 바꿔서 걷게 하고, 20초마다 다시
+    ans = { ok: true, cmd: 'run', hunt: { route: '10-17: 10001020', ch: 9, lead: 'Spear1', group: [] } };
+    P.doLua('G_cc_block = true; G_party = {}');
     await P.tick(2, 15000); await P.tick(2, 3000);
     const n1 = P.get('#G_cc'); await P.tick(2, 3000); const n2 = P.get('#G_cc'); await P.tick(2, 20000);
-    ok(n1 === 1 && n2 === 1 && P.get('#G_cc') === 2 && P.get('G_pf.name') === '15-1', '서버가 CC 프로필을 안 주면(옛 서버) 지금 프로필에서, 막히면 20초 뒤 다시');
-    ans = { ok: true, cmd: 'run', hunt: { prof: '15-1', ch: 11, cc: 'CC', lead: 'Spear1', group: [] } };
-    await P.tick(2, 15000); await P.tick(2, 3000);
-    ok(P.get('G_pf.name') === 'CC', 'CC가 필요하면 먼저 CC 프로필로 (디유가 꺼져서 채널을 두고 다투지 않음)');
-    const k0 = P.get('#G_cc');
-    for (let i = 0; i < 4; i++) await P.tick(2, 3000);   // 12초 동안 막힘 (싸우는 중)
-    const k1 = P.get('#G_cc');
-    ok(k1 - k0 >= 2 && P.get('G_cc[#G_cc]') === 11 && P.get('G_pf.name') === 'CC', 'CC 프로필에서는 막히면 5초마다 다시 (12초에 ' + (k1 - k0) + '번), 그동안 CC 프로필 그대로');
-    P.doLua('G_cc_block = false');
-    for (let i = 0; i < 6 && P.get('G_pf.name') !== '15-1'; i++) await P.tick(2, 3000);
-    ok(P.get('G_ch') === 11 && P.get('G_pf.name') === '15-1', '채널에 닿으면 맵 프로필(15-1)로 돌아가 디유가 다시 사냥');
+    ok(n1 === 1 && n2 === 1 && P.get('#G_cc') === 2, 'CC가 막히면(싸우는 중) 20초 뒤 다시');
+    ok(P.get('G_set["lua.classic_farm.farm_custom_route"]') === '10-17: 10001020', 'CC가 막혀 있어도 경로는 바꿔요 (걷는 동안 CC가 받아들여지게)');
+    P.doLua('G_cc_block = false'); await P.tick(2, 20000);
+    ok(P.get('G_ch') === 9 && P.get('#G_switch') === 0, '풀리면 채널 9로, 프로필은 안 바꿈');
+    ans = { ok: true, cmd: 'run', hunt: { route: 'x; 10001020', lead: 'Spear1', group: [] } };
+    await P.tick(2, 15000); await P.tick(2, 12000);
+    ok(P.get('G_set["lua.classic_farm.farm_custom_route"]') === '10-17: 10001020', '꼴이 다른 경로 글은 안 넣어요');
+    P.doLua('G_dieu_off = true; G_set_log = {}'); ans = { ok: true, cmd: 'run', hunt: { route: '10-17: 10003050', lead: 'Spear1', group: [] } };
+    await P.tick(2, 15000); await P.tick(2, 12000);
+    ok(P.get('#G_set_log') === 0, '디유가 꺼져 있으면 경로 칸을 안 써요');
 
     console.log('--- 워커 디유 채널 옮기기 강제로 끄기 (0.4.1)');
     const D = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), [], () => ({ body: JSON.stringify({ ok: true, cmd: 'run' }) }));
@@ -311,9 +320,9 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === true, '10초 안에는 다시 안 봐요');
     await D.tick(2, 8000);
     ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === false && D.get('#G_set_log') === 3, '다시 켜지면 10초 안에 또 꺼요');
-    D.doLua('G_pf = { id = 12, name = "CC" }; G_set_log = {}');   // CC 프로필: 디유가 꺼져서 값이 없음
+    D.doLua('G_dieu_off = true; G_set_log = {}');   // 디유가 꺼져서 값이 없음
     await D.tick(2, 11000);
-    ok(D.get('#G_set_log') === 0, 'CC 프로필(디유 꺼짐)에서는 아무것도 안 해요');
+    ok(D.get('#G_set_log') === 0, '디유가 꺼져 있으면 아무것도 안 해요');
     const dsent = D.sent.filter((r) => /lua\/worker/.test(r.url)).map((r) => r.body).join(' ');
     ok(/"k":"dieu"/.test(dsent) && !/party_spread/.test(dsent), '서버에는 껐다는 기록만 (다른 디유 설정은 안 보냄)');
   } catch (e) { console.log('FAIL exception', e); fails++; }

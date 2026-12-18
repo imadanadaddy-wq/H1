@@ -1,12 +1,12 @@
-// 사냥터: 맵 · 채널 나눠 주기와 CC (형 2026-12-17 규칙, 12-18 번호 · 레벨 · 채널 배분). 서버가 판단하고 워커 0.4.0이 실행해요.
-// - 표의 레벨은 최소 입장 조건일 뿐 (형 12-18): 레벨이 맞는 맵은 모두 같은 후보. 범위 끝을 넘으면 그 맵은 빠지고, 맞는 맵이 없으면 육성 프로필로.
-// - 맵마다 설정 프로필 하나 (이름 = 표의 key "15-1" 등, 디유 루트 = 그 맵). CC는 디유가 꺼진 "CC" 설정 프로필에서 해요 (디유와 안 부딪히게).
+// 사냥터: 맵 · 채널 나눠 주기와 CC (형 2026-12-17 규칙, 12-18 번호 · 레벨 · 채널 배분). 서버가 판단하고 워커 0.5.0이 실행해요.
+// - 표의 레벨은 최소 입장 조건일 뿐 (형 12-18): 레벨이 맞는 맵은 모두 같은 후보. 범위 끝을 넘으면 그 맵은 빠지고, 맞는 맵이 없으면 디유 원래 경로로.
+// - 설정 프로필은 "VCW 육성" 하나 (형 12-18: 디유가 무거워서 껐다 켜면 죽어요). 맵은 워커가 디유 경로 칸만 바꾸고(route), CC도 디유가 켜진 채로 해요.
 // - 서버가 보는 것: 봇마다 붐빔(그 맵 · 채널의 다른 사람 수), 봇들이 본 (맵, 채널) 붐빔 30분, 우리 봇이 있거나 가기로 한 채널.
 // - 맵을 정할 때 채널도 정해요: 우리 봇이 없는 채널 중 최근에 비었던 곳 → 안 본 곳(무작위) → 남이 있어도 자리가 있는 곳. 최근에 넘쳤던 곳은 빼요.
 //   지금 채널에 자리가 있으면 그대로 (CC 안 함). 없으면 우리 봇이 있는 채널로 가서 파티. 우리 봇끼리 겹치면 나중에 온 봇이 빈 채널로 옮겨요.
 // - 맵이 최대 인원(내 봇 포함)을 넘으면 나중에 온 우리 봇이 CC: 낯선 사람이 있으면 2분(빈 집 10분) 기다린 뒤. CC를 다 쓰면 가장 가까운 맵.
 // 맵 번호는 meowdb로 확인. 칸 수(HOPS)는 GCW가 모은 실제 포탈 연결로 셈 (같은 게임 자료, 형 2026-12-18 "자료는 공유하세요").
-// 15 이후 구간: MAPS에 줄을 더하고(key = Violet 설정 프로필 이름) HOPS에 그 맵의 칸 수를 더하면 같은 규칙으로 돌아요.
+// 15 이후 구간: MAPS에 줄을 더하고 HOPS에 그 맵의 칸 수를 더하면 같은 규칙으로 돌아요.
 const MAPS = [
   { key: '15-1', id: 10001021, name: 'Mushroom Garden', lo: 10, hi: 15, max: 2, cc: 2 },
   { key: '15-2', id: 10002031, name: 'Dungeon, Southern Forest I', lo: 10, hi: 15, max: 2, cc: 2 },
@@ -31,8 +31,9 @@ const WAIT_MIN = 2;      // 형: 빈 집이 아닌 맵은 넘친 상태가 2분 
 const FULL_MIN = 30;     // 우리 봇이 CC를 다 쓰고 떠난 맵은 30분 동안 "포화"로 보고 안 감 (내 기본값)
 const LAND_MIN = 2;      // 정한 채널에 2분 안에 안 닿으면 (전투 중 · 막힘) 다른 채널로
 const OBS_MIN = 30;      // 봇들이 본 (맵, 채널) 붐빔은 30분 동안 써요 (서버 메모리)
-const CC_PROFILE = 'CC'; // 디유가 꺼진 설정 프로필 (워커만 켜짐). 화면에서 이름을 바꿀 수 있어요
-const PROFILES = Object.fromEntries(MAPS.map((m) => [m.key, m.key]));
+// 디유 경로 칸에 넣을 글 (형 15-7 JSON의 "13-17: 10003051" 꼴). 레벨은 표 전체 범위: 맵마다 자르면 레벨이 오른 순간 갈 곳이 없어져요
+const BAND = Math.min(...MAPS.map((m) => m.lo)) + '-' + Math.max(...MAPS.map((m) => m.hi));
+const routeOf = (m) => BAND + ': ' + m.id;
 
 const byKey = (k) => MAPS.find((m) => m.key === k) || null;
 const byId = (id) => MAPS.find((m) => m.id === id) || null;
@@ -99,19 +100,14 @@ function pickCh(m, c, bots, o, now, { stay = false, join = true, tried = [] } = 
   return j != null ? { ch: j, join: true } : null;
 }
 
-// c = 이 봇 { name, char, level, job, map, ch, pl(맵의 다른 사람 수), sx(그중 우리 봇이 아닌 수), pf(지금 설정 프로필), hunt }
-// bots = 최근에 보고한 다른 우리 봇들 (같은 꼴), o = { profiles: {key: 이름}, cc(CC 프로필), grow, chs, full: { key: 시각 }, obs, unit(1분 ms), rnd }
-// 답: { hunt: 이 봇의 새 상태(null = 지움), ans: 워커에 줄 것 | null, full: 포화로 표시할 맵 key, ev: 최근 일에 남길 글 }
-// hunt = { key, at, ch(정한 채널), ch_at, cc(넘쳐서 쓴 CC 수), tried, here, arr, over, why }
+// c = 이 봇 { name, char, level, job, map, ch, pl(맵의 다른 사람 수), sx(그중 우리 봇이 아닌 수), hunt }
+// bots = 최근에 보고한 다른 우리 봇들 (같은 꼴), o = { chs, full: { key: 시각 }, obs, unit(1분 ms), rnd }
+// 답: { hunt: 이 봇의 새 상태(null = 지움), ans: 워커에 줄 것 { route, key, map, ch, lead, group, why } | null, full: 포화로 표시할 맵 key, ev: 최근 일에 남길 글 }
+// hunt = { key, at, ch(정한 채널), ch_at, cc(넘쳐서 쓴 CC 수), tried, got(맵에 닿음), here, arr, over, why }
 function plan(c, bots, o, now) {
   const U = o.unit || 60000, lv = c.level || 0;
-  const prof = (m) => (o.profiles && o.profiles[m.key]) || m.key;
-  const cc = o.cc || CC_PROFILE;
   const ok = MAPS.filter((m) => fits(m, lv));
-  if (!(c.job >= 100) || !ok.length) {   // 사냥터 프로필(CC 포함)에 있으면 육성으로
-    const mine = c.pf && (c.pf === cc || MAPS.some((m) => prof(m) === c.pf));
-    return { hunt: null, ans: mine ? { prof: o.grow, why: '사냥터 레벨 밖(' + lv + ') → ' + o.grow } : null };
-  }
+  if (!(c.job >= 100) || !ok.length) return { hunt: null, ans: null, why: '사냥터 레벨 밖 (' + lv + '레벨, 직업 ' + (c.job || 0) + ')' };   // 디유 원래 경로로
   const full = (k) => o.full[k] != null && now - o.full[k] < FULL_MIN * U;
   const count = (k) => bots.filter((b) => b.hunt && b.hunt.key === k).length;
   const rate = (m) => { let n = 0, over = 0; for (let ch = 1; ch <= (o.chs || 40); ch++) { const x = seen(o.obs, m, ch, now, U); if (x) { n++; if (overOf(m, x)) over++; } } return n ? over / n : 0; };
@@ -127,8 +123,8 @@ function plan(c, bots, o, now) {
     ev = m.key + ' ' + m.name + '로 (' + lv + '레벨' + (cur ? ', ' + cur.key + ' 레벨 범위 밖' : '') + (h.ch != null ? ', ch' + h.ch : '') + ')';
   }
   const m = byKey(h.key);
-  const ans = { prof: prof(m), key: m.key, map: m.id, cc };
-  // 정한 채널로: 워커가 CC 프로필에서 CC (채널은 어디서나 바꿀 수 있어서 맵으로 걷기 전에). 2분 넘게 안 닿으면 다른 채널로
+  const ans = { route: routeOf(m), key: m.key, map: m.id };
+  // 정한 채널로: 워커가 디유가 켜진 채로 CC (싸우는 중이면 거절돼서 20초마다 다시, 맵으로 걷는 동안에도). 2분 넘게 안 닿으면 다른 채널로
   if (h.ch != null && c.ch !== h.ch && now - (h.ch_at || now) > LAND_MIN * U) {
     const old = h.ch;
     if (!h.tried.includes(old)) h.tried.push(old);
@@ -140,6 +136,7 @@ function plan(c, bots, o, now) {
   if (h.ch != null) ans.ch = h.ch;
   if (c.map !== m.id) { delete h.here; return { hunt: h, ans: { ...ans, why: m.key + '로 가는 중' }, ev }; }
   if (h.ch == null) h.ch = c.ch;   // 채널을 못 정했으면 닿은 채널 그대로
+  if (!h.got) { h.got = now; ev = (ev ? ev + ' · ' : '') + m.key + ' 도착 ch' + c.ch + ' (' + Math.round((now - h.at) / U) + '분)'; }   // 디유가 바뀐 경로를 따랐다는 증거
   ans.ch = c.ch;
   if (h.here !== c.ch) { h.here = c.ch; h.arr = now; delete h.over; }
   const mine = bots.filter((b) => b.map === m.id && b.ch === c.ch && b.hunt && b.hunt.key === m.key && b.hunt.here === c.ch);
@@ -179,8 +176,8 @@ function plan(c, bots, o, now) {
     .sort((a, b) => (b.key === m.next) - (a.key === m.next) || hops(m.id, a.id) - hops(m.id, b.id) || rate(a) - rate(b) || count(a.key) - count(b.key) || order(a, b))[0];
   if (!near) { h.cc = 0; h.tried = []; return { hunt: h, full: m.key, ans: { ...ans, why: '갈 맵이 없어 여기서 CC 다시' }, ev: m.key + ' CC ' + m.cc + '번 써도 넘침, 갈 맵이 없어 CC 다시' }; }
   const nh = assign(near, { from: m.key });
-  return { hunt: nh, full: m.key, ans: { prof: prof(near), key: near.key, map: near.id, cc, ...(nh.ch != null ? { ch: nh.ch } : {}), why: m.key + ' → ' + near.key },
+  return { hunt: nh, full: m.key, ans: { route: routeOf(near), key: near.key, map: near.id, ...(nh.ch != null ? { ch: nh.ch } : {}), why: m.key + ' → ' + near.key },
     ev: m.key + ' CC ' + m.cc + '번 써도 넘침 → ' + near.key + ' ' + near.name + ' (' + hops(m.id, near.id) + '칸' + (nh.ch != null ? ', ch' + nh.ch : '') + ')' };
 }
 
-module.exports = { MAPS, HOPS, PROFILES, CC_PROFILE, WAIT_MIN, FULL_MIN, LAND_MIN, OBS_MIN, hops, observe, crowd, pickCh, plan };
+module.exports = { MAPS, HOPS, routeOf, WAIT_MIN, FULL_MIN, LAND_MIN, OBS_MIN, hops, observe, crowd, pickCh, plan };
