@@ -1,6 +1,9 @@
 """violet_web.py - the Violet web panel (game.violet.cx) as the VCW agent uses it: the computer list and the Launch button of a
 named profile card. Taken from the V1 agent (CW agent/violet_read.py, 2026-12-13), which pressed Launch on the real site.
-It only clicks the computer's Open link and the Launch button of a named card. It never types and never touches logins.
+It only clicks the computer's Open button, the List view and the Launch button of a named row, and types only a profile name
+into the search box, one key at a time. It never touches logins.
+12-18 (0.1.4, the site's 12-17 15:40 layout): computers are found by name on cards with an Online/Offline line, the opened page
+is checked ("Computers / 1"), DOM focus instead of mouse clicks (a minimized window), "Sessions 1/207" counts as logged in.
 """
 import re
 import time
@@ -16,25 +19,45 @@ BAN_START = ("Reported suspension", "보고된 정지")
 BAN_END = ("Reported:", "보고 시각")
 HOME_MARKS = ["Your computers", "Running now", "Your games", "My computers", "My Computers", "내 컴퓨터"]
 ACTION_WORDS = {"Launch", "실행", "Edit", "수정", "Delete", "삭제"}
+# Logged in (12-17 15:40 the computer page has none of HOME_MARKS): the header shows "Sessions 1/207", a computer page "Computers / 1"
+SESSIONS = re.compile(r"(Sessions|세션)\s*\d+\s*/\s*\d+")
+CRUMB = re.compile(r"(?:Computers|컴퓨터)\s*/\s*(\S+)")
 
 
 # Find the "card" of every button/link whose text is one of `labels`: climb to the biggest ancestor that still contains
 # exactly one such button. Text-based on purpose: layouts may differ per computer, the words do not.
-# Also returns the card's link to a computer page (…/?computer=ID) when it has one.
-JS_CARDS = """(labels) => {
+# Also returns the card's link to a computer page (…/?computer=ID) when it has one (the 12-17 layout has none: Open is a button).
+# Never climbs into a section heading (HOME_MARKS): with one computer the card would grow into the whole page.
+JS_CARDS = """([labels, stops]) => {
   const sel = 'button, a, [role=button]';
   // a profile card holds one masked e-mail: never climb into a parent that holds two (running neighbours show no Launch)
   const mails = (x) => ((x.innerText || '').match(/[^\\s]*\\*{2,}@[^\\s]*/g) || []).length;
+  const heads = (x) => (x.innerText || '').split('\\n').some((l) => stops.includes(l.trim()));
   // a link wrapping a button counts once: only the innermost element carrying the label is a "button"
   const isBtn = (x) => labels.includes((x.innerText || '').trim()) && ![...x.querySelectorAll(sel)].some((y) => labels.includes((y.innerText || '').trim()));
   return [...document.querySelectorAll(sel)].filter(isBtn).map((b) => {
     let el = b;
-    while (el.parentElement && [...el.parentElement.querySelectorAll(sel)].filter(isBtn).length === 1 && mails(el.parentElement) <= 1) el = el.parentElement;
+    while (el.parentElement && [...el.parentElement.querySelectorAll(sel)].filter(isBtn).length === 1 && mails(el.parentElement) <= 1 && !heads(el.parentElement)) el = el.parentElement;
     const a = b.closest('a[href*="computer="]') || el.querySelector('a[href*="computer="]');
     return { text: el.innerText, href: a ? a.href : '' };
   });
 }"""
 JS_HAS_COMPUTER_LINK = "() => document.querySelectorAll('a[href*=\"computer=\"]').length"
+# 12-18: press the Open button of the computer card whose first line IS `name` (by name, never by position: 12-17 16:35 the
+# running characters' cards were read as computers and the n-th Open was another one). A DOM click: works minimized.
+JS_OPEN_NAMED = """([labels, stops, name]) => {
+  const sel = 'button, a, [role=button]';
+  const heads = (x) => (x.innerText || '').split('\\n').some((l) => stops.includes(l.trim()));
+  const isBtn = (x) => labels.includes((x.innerText || '').trim()) && ![...x.querySelectorAll(sel)].some((y) => labels.includes((y.innerText || '').trim()));
+  const hit = [...document.querySelectorAll(sel)].filter(isBtn).filter((b) => {
+    let el = b;
+    while (el.parentElement && [...el.parentElement.querySelectorAll(sel)].filter(isBtn).length === 1 && !heads(el.parentElement)) el = el.parentElement;
+    return ((el.innerText || '').split('\\n').map((x) => x.trim()).filter(Boolean)[0] || '') === name;
+  });
+  if (hit.length !== 1) return hit.length;
+  hit[0].click();
+  return 1;
+}"""
 
 
 def goto(page, url, tries=4):
@@ -62,18 +85,33 @@ def parse_computer(text):
 
 
 def read_computers(page):
+    """Computer cards only: a card with an Online / Offline line and no character line (" · Lv"): 12-17 16:35 the cards of
+    running characters (TOWERD …) were read as computers."""
     out = []
-    for c in page.evaluate(JS_CARDS, OPEN):
+    for c in page.evaluate(JS_CARDS, [OPEN, HOME_MARKS]):
+        ls = lines(c["text"])
+        if not any(l in ONLINE + OFFLINE for l in ls) or any(" · Lv" in l for l in ls):
+            continue
         item = parse_computer(c["text"]); item["href"] = c["href"]
         out.append(item)
     return out
+
+
+def page_computer(page):
+    """The computer whose page this is ("Computers / 1" at the top), or None when the page shows no such line."""
+    try:
+        got = CRUMB.search(" ".join((page.inner_text("body") or "").split()))
+        return got.group(1) if got else None
+    except Exception:
+        return None
+
 
 def logged_in(page):
     try:
         if page.evaluate(JS_HAS_COMPUTER_LINK) > 0:
             return True
         body = page.inner_text("body")
-        return any(mark in body for mark in HOME_MARKS)
+        return any(mark in body for mark in HOME_MARKS) or bool(SESSIONS.search(" ".join(body.split())))
     except Exception:
         return False
 
@@ -99,18 +137,25 @@ ALWAYS_VISIBLE = """(() => {
   } catch (e) {}
 })()"""
 
-def open_computer(page, base, comp, index):
+def open_computer(page, base, comp):
+    """Open the page of computer comp["name"] and make sure it IS that computer. Raises when it cannot."""
     if comp.get("href"):
         goto(page, comp["href"])
     else:
-        goto(page, base); time.sleep(2)
+        if comp["name"] not in [c["name"] for c in read_computers(page)]:
+            goto(page, base); time.sleep(2)
         # a DOM click, not Playwright's mouse click: a minimized window draws nothing, so the mouse click waits forever for the page to "settle"
-        page.locator(", ".join(f"button:text-is('{w}'), a:text-is('{w}')" for w in OPEN)).nth(index).evaluate("e => e.click()")
+        n = page.evaluate(JS_OPEN_NAMED, [OPEN, HOME_MARKS, comp["name"]])
+        if n != 1:
+            raise RuntimeError("computer '%s': %s Open buttons" % (comp["name"], n))
     # the profile cards are there: a Launch button, or a card's masked e-mail (when every RACER on the page runs, none shows Launch)
     page.wait_for_function("""(labels) => [...document.querySelectorAll('button, a, [role=button]')].some((x) => labels.includes((x.innerText || '').trim()))
                               || /\\*{2,}@/.test(document.body.innerText || '')""", arg=LAUNCH, timeout=25000)
     settle(page)
     time.sleep(1)
+    shown = page_computer(page)
+    if shown is not None and not same_pc(shown, comp["name"]):      # 형: the exact PC, never a neighbour
+        raise RuntimeError("opened computer '%s', not '%s'" % (shown, comp["name"]))
 
 
 LAUNCH_GAP_S = 0.3   # between two Launch presses on one computer page (형 2026-12-12: 파바박, was 1.5)
@@ -211,8 +256,8 @@ def list_view(page):
 
 
 def clear_search(page):
-    box = page.locator(SEARCH).first
-    box.click()
+    # DOM focus, not Playwright's click: 12-17 16:31/16:39 the click waited 30 s on a minimized window ("Locator.click: Timeout")
+    page.locator(SEARCH).first.evaluate("e => e.focus()")
     page.keyboard.press("Control+A")
     page.keyboard.press("Backspace")
 
@@ -221,8 +266,8 @@ def search_launch(page, name, press=True):
     """Search for `name` (typed key by key, never pasted), then press Launch on the one row that IS that name."""
     if not list_view(page):
         return "nosearch"
-    clear_search(page)
-    page.locator(SEARCH).first.press_sequentially(name, delay=40)
+    clear_search(page)                      # leaves the focus in the search box
+    page.keyboard.type(name, delay=40)      # one key at a time (형: never paste, never set the text)
     got = "nocard"
     for _ in range(12):                     # the list filters as you type: wait until the target row is there (up to ~3 s)
         time.sleep(0.25)

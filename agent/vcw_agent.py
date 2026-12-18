@@ -19,7 +19,7 @@ import urllib.request
 
 import violet_web as w
 
-VER = "0.1.3"
+VER = "0.1.4"
 TOKEN = "__VCW_LUA_TOKEN__"      # the VCW download fills this in (or "token" in vcw_agent.json)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TICK_S = 2                       # ask VCW for work every 2 s
@@ -118,6 +118,7 @@ class Agent:
     def __init__(self, s, page):
         self.s, self.page = s, page
         self.login, self.online, self.read_at, self.home = False, False, 0.0, None   # home: our computer page's url when last read
+        self.href = None                                 # our computer page's address (…?computer=146), learned when first opened
         self.results, self.note = [], ""
 
     def read(self):
@@ -126,6 +127,9 @@ class Agent:
         self.read_at, self.home = time.time(), None
         w.goto(p, base); w.settle(p); time.sleep(1)
         comps = w.read_computers(p)
+        if not comps and w.logged_in(p):              # 12-17 15:40: the site showed a computer page at its home address
+            p.evaluate(w.JS_CLICK_TEXT, ["Computers", "컴퓨터"]); w.settle(p)
+            comps = w.read_computers(p)
         if not comps and not w.logged_in(p):
             if self.login:
                 say("Violet login is gone. Log in again in the Firefox window. Page: " + w.seen(p))
@@ -142,7 +146,10 @@ class Agent:
         if was != self.online:
             say(("computer '%s' online" % self.s["computer"]) if self.online else self.note)
         if self.online:
-            w.open_computer(p, base, comps[i], i)
+            comp = dict(comps[i], href=comps[i]["href"] or self.href)
+            w.open_computer(p, base, comp)              # by name, and checked: raises on any other computer's page
+            if "computer=" in p.url:
+                self.href = p.url
             if not w.list_view(p):                      # the List view has the search box the Launch is found with
                 say("no search box on the computer page (List view)")
             self.home = p.url

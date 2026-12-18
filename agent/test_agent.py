@@ -19,13 +19,16 @@ LOGIN = """<body><h1>Sign in</h1><button>Log in</button><script>
 // 형 logs in after a moment: the site then goes to the computer list by itself
 setTimeout(() => { location.href = '/home'; }, 1500);
 </script></body>"""
-HOME = """<body><h1>Computers</h1><h3>Your computers</h3><div class=grid>
-<div class=card><div>2</div><div>Online</div><div>CPU 1%</div><a href="/c?computer=147"><button>Open</button></a></div>
-<div class=card><div>1</div><div>Online</div><div>CPU 1%</div><a href="/c?computer=146"><button>Open</button></a></div></div></body>"""
+# the site's 12-17 15:40 layout: "Sessions 1/207" in the header, a running character's card with its own Open (12-17 16:35 it was
+# read as a computer), computer cards whose Open is a button without a link (the page address is learned after opening it)
+HOME = """<body><div>Sessions 1/207</div><h3>Running now</h3><div class=card><div>TOWERD · Lv 10</div><div>Rogue · 1</div><button>Open</button></div>
+<h3>Your computers</h3><div class=grid>
+<div class=card><div>2</div><div>Online</div><div>CPU 1%</div><button onclick="location.href='/c?computer=147'">Open</button></div>
+<div class=card><div>1</div><div>Online</div><div>CPU 1%</div><button onclick="location.href='/c?computer=146'">Open</button></div></div></body>"""
 # rows: the two shown lines of the Character cell (a running one shows "Beginner · Lv. 3 · <profile name>" and has no Launch)
 ROWS = [["1-1-A", "ab***@x.com"], ["11-1-A", "cd***@x.com"], ["21-1-A", "ef***@x.com"], ["1-1-C", "gh***@x.com"],
         ["Galriius", "Beginner · Lv. 3 · 1-1-E"], ["1-2-A", "ij***@x.com"], ["1-2-A", "kl***@x.com"]]
-COMPUTER_T = """<body><h2>1</h2><div>Online</div><div>Profiles 7</div>
+COMPUTER_T = """<body><div>Sessions 1/207</div><div>Computers / 1</div><div>Online</div><div>Profiles 7</div>
 <div><button id=cards>Cards</button><button id=list>List</button></div><div id=view></div><script>
 const ROWS = %s;
 const running = (r) => r[1].startsWith('Beginner');
@@ -46,7 +49,7 @@ document.getElementById('list').onclick = listView;
 cardsView();
 </script></body>"""
 
-state = {"logged": False, "pressed": [], "ticks": [], "results": [], "given": False}
+state = {"logged": False, "pressed": [], "ticks": [], "results": [], "given": False, "opened": []}
 OPS = [("k1", "1-1-A"), ("k2", "1-1-Z"), ("k3", "1-1-E"), ("k4", "1-2-A"), ("k5", "11-1-A"), ("k6", ""), ("k7", "1-3-E")]
 # 12-17 12:48: VCW renamed a profile to 1-3-E just before handing out its Launch; the page the agent had open was older.
 # Here 1-3-E is on the page only when it is loaded after the Launches were handed out.
@@ -68,7 +71,10 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/home"):
             state["logged"] = True
         if self.path.startswith("/c?computer=146"):
+            state["opened"].append(146)
             return self.page(COMPUTER_T % json.dumps(ROWS + ([RENAMED] if state["given"] else [])) if state["logged"] else LOGIN)
+        if self.path.startswith("/c?computer="):
+            state["opened"].append(self.path); return self.page("<body>Computers / 2</body>")
         return self.page(HOME if state["logged"] else LOGIN)
 
     def do_POST(self):
@@ -108,5 +114,7 @@ assert r["k5"]["ok"] is True, r
 assert r["k6"]["error"] == "noname", r                                        # no Violet profile name: never pressed from the label
 assert r["k7"]["ok"] is True, r                                               # not on the old page: read again once, then found
 assert any("Launch pressed: '1-1-A'" in line for t in state["ticks"] for line in t["log"])
+assert state["opened"] and set(state["opened"]) == {146}, state["opened"]           # only computer 1's page, never 2's
+assert not any("no computer named" in line or "login is gone" in line for t in state["ticks"] for line in t["log"])
 print("OK: login wait, computer 1, List view search typed key by key, Launch only on the exact single row "
       "(1-1-A not 11-1-A/21-1-A), nocard / nolaunch / many / noname reported")
