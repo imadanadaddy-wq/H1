@@ -41,21 +41,33 @@ function core.game_profiles.update(id, ch) return req(function() local p = find(
 function core.game_profiles.launch(id, opt) return req(function() local p = find(id); if not p then return { ok = false, error = "not_found" } end; if p.running then return { ok = false, error = "busy" } end; p.running = true; G.launched[#G.launched + 1] = { id = id, settings = opt and opt.settings_profile_id }; return { ok = true } end) end
 function core.game_profiles.terminate(id) return req(function() local p = find(id); if not p or not p.running then return { ok = false, error = "not_running" } end; p.running = false; return { ok = true } end) end
 function __flush() local q = G.queue; G.queue = {}; for _, r in ipairs(q) do local res = r.fn(); if on_game_profile_result then on_game_profile_result(r.id, res) end end end
-core.profiles = { list = function() return { { id = 1, name = "VCW 육성" }, { id = 2, name = "VCW 체크" }, { id = 3, name = "VCW 타워" } } end }
+__pfs = { "VCW 육성", "VCW 체크", "VCW 타워", "15-1", "15-2", "15-3", "15-4", "15-5", "15-6", "15-7", "15-8", "CC" }
+G_pf = { id = 1, name = "VCW 육성" }; G_switch = {}; G_cc = {}; G_ch = 5; G_map = 100000000; G_players = {}; G_party = {}; G_invited = {}
+core.profiles = { list = function() local out = {}; for i, n in ipairs(__pfs) do out[i] = { id = i, name = n, active = (n == G_pf.name) } end; return out end,
+  get_active = function() return G_pf end,
+  switch = function(n) for i, x in ipairs(__pfs) do if x == n then G_pf = { id = i, name = n }; G_switch[#G_switch + 1] = n; return true end end; return false end }
+core.change_channel = function(ch) G_cc[#G_cc + 1] = ch; if G_cc_block then return false end; G_ch = ch; return true end
+-- 설정 (형 15-7 JSON: settings.lua.classic_farm.*): 디유가 켜진 프로필에만 값이 있어요. G_set_log = set_setting 부른 경로
+G_set = { ["lua.classic_farm.channel_hop_crowded"] = true, ["lua.classic_farm.channel_spread_own"] = true, ["lua.classic_farm.party_spread"] = true }; G_set_log = {}
+core.get_setting = function(p) if G_pf.name == "CC" then return nil end; return G_set[p] end
+core.set_setting = function(p, v) G_set_log[#G_set_log + 1] = p; if G_set[p] == nil then return false end; G_set[p] = v; return true end
+core.party = { is_in_party = function() return #G_party > 0 end, get_members = function() return G_party end,
+  is_member = function(n) for _, m in ipairs(G_party) do if string.lower(m.name) == string.lower(n) then return true end end; return false end,
+  invite = function(n) G_invited[#G_invited + 1] = n; return true end, leave = function() G_party = {}; G_left = true; return true end }
 core.get_active_sessions = function() local out = {}; for _, p in ipairs(G.profiles) do if p.running and p.id ~= 900 then out[#out + 1] = { profile_id = p.id, in_game = true, level = G.levels[p.id] or 1, map_id = 10000, channel_id = 3, character_name = "c" .. p.id } end end; return out end
 core.object_manager = {
   get_local_player = function() local P = G.player; return { is_valid = function() return true end, get_level = function() return P.level end, get_meso = function() return P.meso end, get_name = function() return P.name end,
     get_exp = function() return 500 end, get_exp_percent = function() return 12.5 end, get_health = function() return P.hp or 80 end, get_max_health = function() return 100 end, get_mana = function() return 30 end, get_max_mana = function() return 60 end,
-    get_session_stats = function() return { meso_gained = 777, exp_gained = 999 } end } end,
-  get_current_map = function() return { is_valid = function() return true end, get_id = function() return 100000000 end } end }
-core.get_channel_id = function() return 5 end
+    get_session_stats = function() return { meso_gained = 777, exp_gained = 999 } end, get_job = function() return P.job or 0 end } end,
+  get_current_map = function() return { is_valid = function() return true end, get_id = function() return G_map end, get_players = function() return G_players end } end }
+core.get_channel_id = function() return G_ch end
 core.inventory = {
   get_use_items = function() return G.use end,
   change_slot_position = function(tab, pos, new, cnt) G.dropped = { tab, pos, new, cnt }; __log("DROP " .. tab .. " " .. pos .. " " .. new .. " " .. tostring(cnt)); if G.drop_ok then for _, it in ipairs(G.use) do if it.position == pos then it.count = it.count - (cnt or 1) end end end end }
 function __bluebox(text) return on_dialog({ kind = "bluebox", type = 0, text = text }) end
 `;
 
-function luaState(file, edits, logs) {
+function luaState(file, edits, logs, respond) {   // respond(req) → { status, body }: 서버 대신 답하기
   const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
   const http = [];
   const reg = (name, fn) => { lua.lua_pushjsfunction(L, fn); lua.lua_setglobal(L, to_luastring(name)); };
@@ -79,6 +91,7 @@ function luaState(file, edits, logs) {
   const pump = async () => {
     while (http.length) {
       const r = http.shift(); sent.push(r);
+      if (respond) { const x = respond(r); call('__deliver', [r.id, x.status || 200, x.body]); continue; }
       const res = await fetch(r.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: r.auth }, body: r.body });
       call('__deliver', [r.id, res.status, await res.text()]);
     }
@@ -94,7 +107,7 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
 
 (async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'vcw-lua-'));
-  const srv = spawn(process.execPath, [path.join(REPO, 'server.js')], { env: { ...process.env, PORT, DATA_DIR: data, OPEN_ACCESS: '1', LUA_TOKEN: TOK }, stdio: 'ignore' });
+  const srv = spawn(process.execPath, [path.join(REPO, 'server.js')], { env: { ...process.env, PORT, DATA_DIR: data, OPEN_ACCESS: '1', LUA_TOKEN: TOK, VCW_HUNT_MIN_MS: '100' }, stdio: 'ignore' });
   try {
     for (let i = 0; i < 60; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch { } await sleep(100); }
     const api = async (p, b) => { const r = await fetch(BASE + '/api/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return r.json(); };
@@ -226,6 +239,83 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     ok(a4.attention && /ZZTEST/.test(a4.attention.why) && v.boxes[0].text.includes('ZZTEST'), 'VCW: 확인 필요 + 파란 창 문구 기록');
     ok(t2, '서버가 멈추라고 해서 게임을 끔 (로그인 되풀이 안 함)');
     ok(!W2logs.some((l) => l.startsWith('E ')), '워커 오류 없음');
+
+    console.log('--- 워커 사냥터 (0.4.0)');
+    await api('worker/nostop', { on: true });   // 차례와 상관없이 (끄기 멈춤)
+    await api('hunt/set', { on: true });
+    const c2v = v.cars.find((c) => c.name === 'c2').violet_id;
+    const hlogs = [], H = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), hlogs);
+    H.doLua('G.current = { id = ' + c2v + ', name = "1-1-B" }; G.player.level = 12; G.player.name = "Spear1"; G.profiles[#G.profiles + 1] = { id = ' + c2v + ', running = true }');   // 이 게임도 우리 봇 (세션 이름 c + id)
+    for (let i = 0; i < 3; i++) await H.tick(2, 15000);
+    ok(H.get('#G_switch') === 0, '전직 전(직업 0)에는 아무것도 안 해요');
+    const hb = () => H.sent.filter((r) => /lua\/worker/.test(r.url)).map((r) => JSON.parse(r.body));
+    ok(hb().some((b) => Array.isArray(b.pfs) && b.pfs.includes('15-1') && b.pfs.includes('CC')), '설정 프로필 이름을 보내요 (15-1 ~ 15-8, CC)');
+    H.doLua('G.player.job = 130');
+    for (let i = 0; i < 3; i++) await H.tick(2, 15000);
+    ok(H.get('G_pf.name') === '15-1' && H.get('#G_cc') === 0, '전직 뒤 12레벨: 15-1 프로필로 바꿈 (디유가 걸어감), 지금 채널은 모르는 곳이라 그대로 (CC 안 함)');
+    H.doLua('G_map = 10001021; G_players = { { name = "Str1" }, { name = "Str2" }, { name = "c' + c2v + '" } }');
+    await H.tick(2, 15000);
+    const last = hb().at(-1);
+    ok(last.pl === 3 && last.sx === 2 && last.job === 130 && last.pf === '15-1', '맵의 다른 사람 3명 중 우리 봇이 아닌 2명 (이름은 안 보냄)');
+    ok(!JSON.stringify(hb()).includes('Str1'), '다른 사람 이름은 서버에 안 가요');
+    ok(H.get('#G_cc') === 0, '넘쳐도 2분(시험에선 0.2초)은 기다려요');
+    await sleep(350);
+    for (let i = 0; i < 8 && !(H.get('#G_cc') >= 1 && H.get('G_pf.name') === '15-1'); i++) {
+      await H.tick(2, 15000);
+      if (H.get('#G_cc') >= 1) H.doLua('G_players = {}');   // 새 채널에는 아무도 없음
+    }
+    ok(H.get('#G_cc') === 1 && H.get('G_cc[1]') !== 5 && H.get('G_ch') === H.get('G_cc[1]'), 'CC 한 번 (서버가 정한 빈 채널 ' + H.get('G_cc[1]') + ')');
+    const sw = H.get('table.concat(G_switch, ",")');
+    ok(sw === '15-1,CC,15-1', 'CC는 디유가 꺼진 CC 프로필에서 하고, 닿으면 15-1로 돌아가요 (' + sw + ')');
+    v = await all();
+    ok(v.events.some((e) => /넘침 4\/2 → CC 1\/2/.test(e.text)), '최근 일: 넘침 → CC 1/2');
+    ok(!hlogs.some((l) => l.startsWith('E ')), '사냥터 워커 오류 없음: ' + (hlogs.filter((l) => l.startsWith('E ')).join(' | ') || '-'));
+
+    console.log('--- 워커 파티 (서버 답을 손으로)');
+    let ans = { ok: true, cmd: 'run', hunt: { prof: '15-1', lead: 'Spear2', group: ['Spear2'] } };
+    const P = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), [], () => ({ body: JSON.stringify(ans) }));
+    P.doLua('G.current = { id = 1, name = "x" }; G.player.name = "Spear1"; G_pf = { id = 4, name = "15-1" }');
+    await P.tick(2, 15000); await P.tick(2, 3000);
+    ok(P.get('tostring(on_party_invite("spear2", 7))') === 'true', '파티장(우리 봇)의 초대는 받아요 (대소문자 무시)');
+    ok(P.get('tostring(on_party_invite("Bob", 8))') === 'nil', '다른 사람 초대는 그대로 둬요 (nil)');
+    P.doLua('G_party = { { name = "Spear1" }, { name = "Bob" } }');
+    await P.tick(2, 3000);
+    ok(P.get('G_left == true'), '파티에 우리 봇이 아닌 사람이 있으면 나가요');
+    ans = { ok: true, cmd: 'run', hunt: { prof: '15-1', lead: 'Spear1', group: ['Spear2'] } };
+    await P.tick(2, 15000); await P.tick(2, 3000);
+    ok(P.get('G_invited[1]') === 'Spear2', '내가 파티장이면 우리 봇을 초대해요');
+    ans = { ok: true, cmd: 'run', hunt: { prof: '15-1', ch: 9, lead: 'Spear1', group: [] } };
+    P.doLua('G_cc_block = true');
+    await P.tick(2, 15000); await P.tick(2, 3000);
+    const n1 = P.get('#G_cc'); await P.tick(2, 3000); const n2 = P.get('#G_cc'); await P.tick(2, 20000);
+    ok(n1 === 1 && n2 === 1 && P.get('#G_cc') === 2 && P.get('G_pf.name') === '15-1', '서버가 CC 프로필을 안 주면(옛 서버) 지금 프로필에서, 막히면 20초 뒤 다시');
+    ans = { ok: true, cmd: 'run', hunt: { prof: '15-1', ch: 11, cc: 'CC', lead: 'Spear1', group: [] } };
+    await P.tick(2, 15000); await P.tick(2, 3000);
+    ok(P.get('G_pf.name') === 'CC', 'CC가 필요하면 먼저 CC 프로필로 (디유가 꺼져서 채널을 두고 다투지 않음)');
+    const k0 = P.get('#G_cc');
+    for (let i = 0; i < 4; i++) await P.tick(2, 3000);   // 12초 동안 막힘 (싸우는 중)
+    const k1 = P.get('#G_cc');
+    ok(k1 - k0 >= 2 && P.get('G_cc[#G_cc]') === 11 && P.get('G_pf.name') === 'CC', 'CC 프로필에서는 막히면 5초마다 다시 (12초에 ' + (k1 - k0) + '번), 그동안 CC 프로필 그대로');
+    P.doLua('G_cc_block = false');
+    for (let i = 0; i < 6 && P.get('G_pf.name') !== '15-1'; i++) await P.tick(2, 3000);
+    ok(P.get('G_ch') === 11 && P.get('G_pf.name') === '15-1', '채널에 닿으면 맵 프로필(15-1)로 돌아가 디유가 다시 사냥');
+
+    console.log('--- 워커 디유 채널 옮기기 강제로 끄기 (0.4.1)');
+    const D = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), [], () => ({ body: JSON.stringify({ ok: true, cmd: 'run' }) }));
+    D.doLua('G.current = { id = 1, name = "x" }; G_pf = { id = 1, name = "VCW 육성" }; G_set_log = {}; G_set["lua.classic_farm.channel_hop_crowded"] = true; G_set["lua.classic_farm.channel_spread_own"] = true');
+    await D.tick(2, 1000);
+    ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === false && D.get('G_set["lua.classic_farm.channel_spread_own"]') === false, '워커가 켜지면 디유 channel_hop_crowded · channel_spread_own을 꺼요');
+    ok(D.get('G_set["lua.classic_farm.party_spread"]') === true && D.get('#G_set_log') === 2, '다른 디유 설정은 안 건드려요 (두 개만)');
+    D.doLua('G_set["lua.classic_farm.channel_hop_crowded"] = true');   // 디유가 다시 켬
+    await D.tick(2, 3000);
+    ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === true, '10초 안에는 다시 안 봐요');
+    await D.tick(2, 8000);
+    ok(D.get('G_set["lua.classic_farm.channel_hop_crowded"]') === false && D.get('#G_set_log') === 3, '다시 켜지면 10초 안에 또 꺼요');
+    D.doLua('G_pf = { id = 12, name = "CC" }; G_set_log = {}');   // CC 프로필: 디유가 꺼져서 값이 없음
+    await D.tick(2, 11000);
+    ok(D.get('#G_set_log') === 0, 'CC 프로필(디유 꺼짐)에서는 아무것도 안 해요');
+    const dsent = D.sent.filter((r) => /lua\/worker/.test(r.url)).map((r) => r.body).join(' ');
+    ok(/"k":"dieu"/.test(dsent) && !/party_spread/.test(dsent), '서버에는 껐다는 기록만 (다른 디유 설정은 안 보냄)');
   } catch (e) { console.log('FAIL exception', e); fails++; }
   finally { srv.kill(); }
   console.log(fails ? fails + ' FAILED' : 'ALL OK');

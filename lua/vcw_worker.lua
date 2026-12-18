@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Worker",
-    version = "0.2.1",
+    version = "0.4.1",
     author = "VCW",
-    description = "VCW 워커 (육성 프로필에 스피어맨과 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구와 행동 기록(맵 · NPC · 창 · 레벨 · 죽음 · 1분 기록)을 VCW에 보내고, 차례가 끝났거나 NEW가 15를 찍었거나 확인 필요 · 격리라서 서버가 멈추라고 하면 게임을 꺼요. 캐릭터를 움직이거나 로그인 · 생성하지 않고, 파란 창도 누르지 않아요 (읽기만).",
+    description = "VCW 워커 (육성 · 맵 프로필 · CC 프로필에 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구와 행동 기록을 VCW에 보내고, 서버가 멈추라고 하면 게임을 꺼요. 전직 뒤 사냥터 레벨에는 서버 답대로 맵 프로필 바꾸기 · CC · 우리 봇끼리 파티를 해요 (걷기 · 사냥은 스피어맨). 0.4.0부터 CC는 디유가 꺼진 CC 프로필로 바꿨다가 CC하고 돌아와요. 0.4.1부터 디유의 채널 옮기기 두 개를 강제로 꺼요(채널은 서버가 나눠 줌). 로그인 · 생성 · 파란 창 누르기는 안 해요.",
     load = true,
 }
 local VERSION = plugin.version   -- 불러올 때 붙잡아 둠 (2026-12-17: 게임이 닫힐 때 보고에 다른 버전 값이 실려 온 적이 있어서)
@@ -21,6 +21,15 @@ local LOG_MAX  = 120           -- 행동 기록: 못 보낸 줄은 이만큼까�
 -- 형 (2026-12-17) 0.2.1 행동 기록: 꺼짐 원인 · 사냥 · 메소 · 성장 통계용. 바뀔 때만 한 줄씩 들고 있다가 15초 보고에 붙여요 (요청 수는 그대로).
 --   적는 것: 맵 이동, 게임 단계, NPC 대화 · 알림창 · 창 열림/닫힘, 레벨 업, 죽음, 큰 피해(HP 50% 아래), 회피 동작(사람 수만), 1분 기록.
 --   안 적는 것: 다른 사람 이름 · 채팅(초대 · 거래 알림창 글도 빼요), 계정. 읽기만 하고 아무것도 누르거나 바꾸지 않아요. 서버가 rec=false로 답하면 안 적어요.
+-- 형 (2026-12-17) 0.3.0 사냥터: 판단은 서버(hunt.js), 워커는 답(hunt)대로만. 보내는 것은 직업 · 지금 설정 프로필 · 맵의 다른 사람 수와
+--   그중 우리 봇(이 Violet 계정의 게임)이 아닌 수 · 파티 인원. 다른 사람 이름은 안 보내요. 하는 것: 설정 프로필 바꾸기(맵마다 하나,
+--   디유가 그 맵으로 걸어감) → CC(core.change_channel, 막히면 20초 뒤 다시) → 같은 맵 · 채널 우리 봇끼리 파티(먼저 온 봇이 파티장).
+-- 형 (2026-12-18) 0.4.0 채널 나눠 주기: 서버가 맵과 함께 채널(ch)을 정해요. 디유와 부딪히지 않게 CC는 디유가 꺼진 설정 프로필(cc, 기본 "CC")에서:
+--   CC 프로필로 바꿈 → 싸움이 끝나 change_channel이 받아들여질 때까지 5초마다 다시 → 정한 채널에 닿으면 맵 프로필(prof)로 돌아감.
+--   채널은 어디서나 바꿀 수 있어서 맵으로 걷기 전에 해요. 프로필을 바꾸면 이 루아도 다시 켜져서, 할 일은 서버 답(hunt)에만 있어요.
+-- 형 (2026-12-18) 0.4.1: "워커를 켜면 디유의 저걸 강제로 끄게": 디유(classic_farm)의 채널 옮기기 두 개를 10초마다 보고 켜져 있으면 꺼요
+--   (채널은 서버가 나눠 줘요). 경로는 형이 준 프로필 JSON(settings.lua.classic_farm.*) 그대로 core.set_setting. 이 두 값만 보고,
+--   서버에는 껐다는 기록만 보내요 (디유의 다른 설정은 읽지도 보내지도 않아요). 프로필에 저장은 안 해서 켤 때마다 다시 꺼요.
 
 local json = {}
 do
@@ -106,7 +115,14 @@ do
     json.decode = function(s) return (parse(s, 1)) end
 end
 
-local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0 }
+local PFS_MS   = 300000        -- 사냥터: Violet 설정 프로필 이름을 5분마다 보내요 (서버가 맵 프로필이 있는지 봄)
+local ACT_MS   = 2000          -- 사냥터: 서버 답대로 할 일이 있는지 보는 간격
+local SWITCH_MS = 30000        -- 사냥터: 같은 설정 프로필로 바꾸기를 다시 해 보는 간격 (바꾸는 중이면 거절돼서)
+local CC_TRY_MS = 5000         -- 사냥터 0.4.0: CC 프로필에서 change_channel이 거절되면(싸우는 중 등) 다시 해 보는 간격
+local CC_WAIT_MS = 15000       -- 사냥터 0.4.0: 받아들여진 CC가 닿기를 기다리는 시간 (그동안 다시 안 보냄)
+local DIEU_OFF = { "lua.classic_farm.channel_hop_crowded", "lua.classic_farm.channel_spread_own" }   -- 0.4.1: 강제로 끌 디유 설정
+local DIEU_MS  = 10000         -- 0.4.1: 디유 채널 옮기기가 다시 켜졌는지 보는 간격
+local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0, pfs_at = 0, act_at = 0, pf_at = 0, pf_to = nil, cc_at = 0, inv_at = 0, dieu_at = 0 }
 local function now() return core.get_system_time().epoch end
 local function log(m) core.log("[VCW 워커] " .. m) end
 local function warn_once(k, m) if not st.warned[k] then st.warned[k] = true; core.log_warning("[VCW 워커] " .. m) end end
@@ -177,7 +193,19 @@ local function report(stage, me)
             local map = core.object_manager.get_current_map()
             if map and map:is_valid() then b.map = map:get_id() end
             b.ch = core.get_channel_id()
+            pcall(function()   -- 사냥터 (0.3.0)
+                b.job = p:get_job()
+                local pf = core.profiles.get_active(); b.pf = pf and pf.name or nil
+                local mine, sx, pl = {}, 0, map and map:is_valid() and map:get_players() or {}
+                for _, x in ipairs(core.get_active_sessions() or {}) do if x.character_name then mine[string.lower(x.character_name)] = true end end
+                for _, x in ipairs(pl) do if not mine[string.lower(tostring(x.name))] then sx = sx + 1 end end
+                b.pl, b.sx, b.pt = #pl, sx, #(core.party.get_members() or {})
+            end)
         end
+    end
+    if now() >= st.pfs_at then
+        local ok, list = pcall(core.profiles.list)
+        if ok and type(list) == "table" then st.pfs_at = now() + PFS_MS; b.pfs = {}; for i, x in ipairs(list) do b.pfs[i] = x.name end end
     end
     local n = #st.lines
     if n > 0 then b.log = st.lines; b.now = now() end
@@ -191,6 +219,7 @@ local function report(stage, me)
         local ok, data = pcall(json.decode, resp.body)
         if not ok or type(data) ~= "table" then return core.log_error("[VCW 워커] 서버 답을 못 읽었어요") end
         if data.rec == false and st.rec then st.rec = false; st.lines = {}; log("행동 기록 끔 (서버)") elseif data.rec == true and not st.rec then st.rec = true; log("행동 기록 켬 (서버)") end
+        st.hunt = type(data.hunt) == "table" and data.hunt or nil
         if data.cmd == "stop" then
             st.stops = st.stops + 1
             log("서버: 멈춤 (" .. tostring(data.why) .. ") " .. st.stops .. "/" .. STOP_AFTER)
@@ -218,9 +247,75 @@ function on_dialog(dialog)
     return nil
 end
 
+-- ---------- 사냥터 (0.4.0): 서버 답 hunt = { prof, ch, cc, lead, group, why } ----------
+local function low(s) return string.lower(tostring(s or "")) end
+local function to_profile(t, name, why)   -- 설정 프로필 바꾸기 (비동기: true = 받아들여짐. 바뀌면 이 루아도 다시 켜져요)
+    if st.pf_to == name and t < st.pf_at then return end
+    st.pf_to, st.pf_at = name, t + SWITCH_MS
+    if core.profiles.switch(name) then rec("pf", { p = name }); log("설정 프로필 → " .. name .. " (" .. tostring(why) .. ")")
+    else warn_once("pf" .. name, "설정 프로필 '" .. name .. "'로 못 바꿨어요 (없거나 바꾸는 중)") end
+end
+local function hunt(t)
+    local h = st.hunt
+    if not h or t < st.act_at then return end
+    st.act_at = t + ACT_MS
+    local pf = core.profiles.get_active()
+    local pfn = pf and pf.name or nil
+    local ch = core.get_channel_id()
+    if h.ch and ch and h.ch ~= ch then   -- 정한 채널로: 디유가 꺼진 CC 프로필에서 (서버가 cc를 안 주면 지금 프로필에서)
+        if h.cc and pfn ~= h.cc then return to_profile(t, h.cc, "CC " .. h.ch .. " 준비") end
+        if t >= st.cc_at then
+            local ok = core.change_channel(h.ch)
+            st.cc_at = t + (ok and CC_WAIT_MS or (h.cc and CC_TRY_MS or 20000))
+            rec("cc", { ch = h.ch, ok = ok })
+            if ok then log("CC → " .. h.ch .. " (" .. tostring(h.why) .. ")") end
+        end
+        return
+    end
+    if h.prof and pfn ~= h.prof then return to_profile(t, h.prof, h.why) end   -- 맵 프로필로 (CC 뒤에는 디유가 다시 켜져 새 채널에서 사냥)
+    local p = player()
+    if not p then return end
+    local me, group = low(p:get_name()), {}
+    for _, n in ipairs(h.group or {}) do group[low(n)] = true end
+    if core.party.is_in_party() then   -- 같은 맵 · 채널 우리 봇이 아닌 사람이 파티에 있으면 나감 (CC · 맵 이동 뒤)
+        for _, m in ipairs(core.party.get_members() or {}) do
+            local n = low(m.name)
+            if n ~= me and not group[n] then core.party.leave(); rec("pty", { a = "leave" }); return end
+        end
+    end
+    if h.lead and low(h.lead) == me and t >= st.inv_at then   -- 파티장: 아직 안 들어온 우리 봇을 하나씩 초대
+        for _, n in ipairs(h.group or {}) do
+            if not core.party.is_member(n) then st.inv_at = t + 15000; core.party.invite(n); rec("pty", { a = "invite" }); break end
+        end
+    end
+end
+-- 파티 초대: 서버가 정한 파티장(우리 봇)이면 받고, 다른 사람은 그대로 둬요 (nil = 게임 · 다른 스크립트가 하던 대로)
+function on_party_invite(inviter)
+    local h = st.hunt
+    if h and h.lead and low(inviter) == low(h.lead) then rec("pty", { a = "join" }); return true end
+    return nil
+end
+
+-- 0.4.1: 디유 채널 옮기기 강제로 끄기 (디유가 꺼진 CC 프로필에서는 값이 없어서 그냥 지나가요)
+local function dieu_off(t)
+    if t < st.dieu_at then return end
+    st.dieu_at = t + DIEU_MS
+    for _, path in ipairs(DIEU_OFF) do
+        local got, v = pcall(core.get_setting, path)
+        if got and v == true then
+            local key = string.match(path, "[^.]+$")
+            local ran, ok = pcall(core.set_setting, path, false)
+            rec("dieu", { s = key, ok = ran and ok == true })
+            if ran and ok then log("디유 " .. key .. " 끔 (채널은 서버가 나눠 줘요)") else warn_once("dieu" .. key, "디유 " .. key .. "를 못 껐어요") end
+        end
+    end
+end
+
 function on_tick(stage)
     local t = now()
+    dieu_off(t)
     look(stage, t)
+    if stage == core.stage.FIELD then hunt(t) end
     st.stage = stage
     if st.busy or t < st.next_at then return end
     st.next_at = t + EVERY_MS

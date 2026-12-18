@@ -220,6 +220,21 @@ html, body { margin: 0; background: #0F1318; }
       <div class="kpis" id="main-kpis" style="margin-top:12px"></div>
     </div>
     <div class="card row" style="justify-content:space-between"><div><b>게임 끄기</b> <span class="sub" id="nostop-line"></span></div><button type="button" class="btn" id="nostop-toggle">끄기 멈춤</button></div>
+    <div class="card">
+      <div class="head"><div><h2>사냥터 (15 구간)</h2><p class="sub">형 2026-12-17 규칙 · 12-18 번호 · 채널 나눠 주기 · 워커 0.4.0. 레벨은 최소 입장 조건 (맞는 맵은 모두 같은 후보). 맵마다 설정 프로필 하나(디유 루트 = 그 맵 · Evasion Disable · 디유 파티 · 채널 옮기기 끔 · 워커 켬). 맵은 붐빔률 → 우리 봇 수 → 가까운 곳, 채널은 우리 봇 없는 곳(최근 빈 곳 → 안 본 곳), 없으면 우리 봇 채널로 가서 파티. CC는 디유가 꺼진 CC 프로필에서. 최대를 넘으면 나중에 온 봇이 2분(빈 집 10분) 기다렸다 CC, 다 쓰면 가장 가까운 맵(15-7 ↔ 15-8 먼저), 떠난 맵은 30분 포화.</p></div><button type="button" class="btn" id="hunt-toggle">켜기</button></div>
+      <div class="row" style="margin-top:8px;gap:10px;flex-wrap:wrap">
+        <label class="sub">시범 CAR (비우면 전부) <input class="input" id="hunt-cars" style="width:200px" placeholder="예: 1-1-B"></label>
+        <label class="sub">채널 수 <input class="input" type="number" id="hunt-chs" min="1" max="60" style="width:70px"></label>
+        <label class="sub">CC 프로필 <input class="input" id="hunt-cc" style="width:90px"></label>
+        <label class="sub">맵 프로필 이름 (표 순서, 쉼표) <input class="input" id="hunt-pfs" style="width:300px"></label>
+        <button type="button" class="btn sm" id="hunt-save">저장</button>
+      </div>
+      <p class="sub" id="hunt-line" style="margin-top:6px"></p>
+      <div class="tablewrap" style="margin-top:8px"><table>
+        <thead><tr><th>프로필</th><th>맵</th><th>번호</th><th>레벨</th><th>최대</th><th>CC</th><th>붐빔 (30분)</th><th>지금 우리 봇 (채널 · 남/전체 · 상태)</th></tr></thead>
+        <tbody id="hunt-rows" data-live></tbody>
+      </table></div>
+    </div>
     <div class="head"><h2>PC · TRACK</h2><span class="sub">초록 테두리 = 지금 그 자리 CAR가 달리는 차례 (시간은 모두 한국 시간)</span></div>
     <div class="pcs" id="main-pcs" data-live></div>
     <div class="card">
@@ -641,7 +656,7 @@ function drawMain(v) {
     return card;
   }));
 
-  const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', eva: 'warn', lv15: 'good', launch: '', stop: 'muted', check: 'good', track: 'good', make: 'muted' };
+  const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', eva: 'warn', lv15: 'good', launch: '', stop: 'muted', check: 'good', track: 'good', make: 'muted', hunt: 'good' };
   const evs = raw.events || [];
   $('main-events').replaceChildren(...(evs.length ? evs.slice(0, 120).map((e) => { const d = el('div'); d.style.marginBottom = '4px'; d.append(el('span', 'sub', when(e.at) + ' '), el('span', EVC[e.kind] || '', e.text));
     if (e.trail && e.trail.length) {   // 워커 0.2.1: 꺼지기 전 2분 (한국 시간)
@@ -895,6 +910,33 @@ function drawPcs(v) {
   }));
 }
 
+/* ---------- 사냥터 (MAIN) ---------- */
+function drawHunt(v) {
+  const H = v.raw.hunt; if (!H) return;
+  $('hunt-toggle').textContent = H.on ? '끄기' : '켜기';
+  $('hunt-toggle').classList.toggle('danger', H.on);
+  const fill = (id, val) => { if (document.activeElement !== $(id)) $(id).value = val; };
+  const pfs = H.maps.map((m) => H.profiles[m.key] || m.key);
+  fill('hunt-cars', H.cars.join(', ')); fill('hunt-chs', H.chs); fill('hunt-cc', H.cc); fill('hunt-pfs', pfs.join(', '));
+  const need = [...pfs, H.cc], missing = H.seen ? need.filter((p) => !H.seen.includes(p)) : [];
+  $('hunt-line').textContent = (H.on ? '켜짐' + (H.cars.length ? ' · 시범 ' + H.cars.join(', ') + '만' : ' · 모든 CAR') : '꺼짐 (워커가 아무것도 안 해요, CC 프로필에 남은 봇은 육성으로)')
+    + (H.seen ? (missing.length ? ' · Violet에 없는 프로필: ' + missing.join(', ') : ' · Violet에 맵 프로필 ' + pfs.length + '개 · CC 프로필 있음') : ' · 워커 보고 전이라 Violet 프로필은 아직 몰라요');
+  const fresh = v.raw.cars.filter((c) => c.hunt && c.seen_at && v.now - new Date(c.seen_at).getTime() < 120000);
+  $('hunt-rows').replaceChildren(...H.maps.map((m, i) => {
+    const tr = el('tr'), full = H.full[m.key] != null ? Math.ceil((H.full[m.key] + 30 * 60000 - v.now) / 60000) : 0;
+    const cr = (H.crowd || {})[m.key];
+    const crowd = cr && cr.seen ? Math.round(cr.rate * 100) + '% · ' + cr.seen + '채널 (넘침 ' + cr.over + ')' : '아직 못 봄';
+    const bots = fresh.filter((c) => c.hunt.key === m.key).map((c) => (c.label || c.name) + (c.map === m.id ? ' ch' + c.ch : ' (가는 중' + (c.hunt.ch != null ? ', ch' + c.hunt.ch : '') + ')')
+      + (c.map === m.id && c.pl != null ? ' · 남 ' + (c.sx ?? '?') + '/' + c.pl : '') + (c.hunt_why ? ' · ' + c.hunt_why : ''));
+    [m.key + (pfs[i] !== m.key ? ' (' + pfs[i] + ')' : ''), m.name + (full > 0 ? ' · 포화 ' + full + '분' : ''), m.id, m.lo + '-' + m.hi, m.max, m.cc + (m.wait ? ' (' + m.wait + '분)' : '') + (m.next ? ' → ' + m.next : ''), crowd, bots.join(' / ') || '-']
+      .forEach((x) => tr.append(el('td', '', String(x))));
+    if (cr && cr.chs.length) tr.title = '채널마다 최근 남 수: ' + cr.chs.map((x) => 'ch' + x.ch + ' ' + x.sx + (x.over ? '(넘침)' : '')).join(', ');
+    return tr;
+  }));
+}
+$('hunt-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).hunt?.on; if (!on || confirm('사냥터를 켤까요?\n워커 0.4.0이 서버 답대로 맵 프로필 바꾸기 · 채널 나눠 받기(CC 프로필에서 CC) · 파티를 해요' + ($('hunt-cars').value.trim() ? ' (시범: ' + $('hunt-cars').value.trim() + ')' : ' (모든 CAR)'))) act('hunt/set', { on, cars: $('hunt-cars').value }, on ? '사냥터 켬' : '사냥터 끔'); });
+$('hunt-save').addEventListener('click', () => act('hunt/set', { cars: $('hunt-cars').value, chs: Number($('hunt-chs').value) || 40, cc: $('hunt-cc').value.trim(), profiles: $('hunt-pfs').value.split(',').map((x) => x.trim()) }, '사냥터 설정 저장'));
+
 /* ---------- 행동 기록 (DOWNLOAD) ---------- */
 const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
 function drawLogs(v) {
@@ -951,7 +993,7 @@ function render() {
   root.classList.toggle('need-login', V.status() === 'login');
   root.classList.toggle('need-gate', V.status() === 'gate');
   const v = V.view(); if (!v) { if (V.status() === 'error') toast('서버에서 자료를 못 읽었어요', true); return; }
-  [drawMain, drawTrack, drawRacer, drawCars, drawViolet, drawComps, drawPcs, drawFaults, drawLogs].forEach((f) => { try { f(v); } catch (e) { console.error(f.name, e); } });
+  [drawMain, drawHunt, drawTrack, drawRacer, drawCars, drawViolet, drawComps, drawPcs, drawFaults, drawLogs].forEach((f) => { try { f(v); } catch (e) { console.error(f.name, e); } });
 }
 function go(tab) {
   ui.tab = tab;

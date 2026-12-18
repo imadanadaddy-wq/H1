@@ -60,6 +60,20 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
   - 서포터 규칙은 `helper/CLAUDE.md`, 허락된 명령은 `helper/claude-settings.json`(키트 안에서는 `.claude/settings.json`)이에요. 허락된 명령: `helper_ctl.py` status · log · restart, tasklist. 파일 고치기는 막혀 있어요.
   - 시험: `python helper/test_helper.py`
 
+## 사냥터 15 구간 (형 2026-12-17 규칙 · 12-18 번호 · 채널 나눠 주기, 워커 0.4.1)
+- 워커 0.4.1 (형 12-18 "워커를 켜면 디유의 저걸 강제로 끄게"): 워커가 켜져 있으면 10초마다 디유의 `lua.classic_farm.channel_hop_crowded` · `lua.classic_farm.channel_spread_own`을 보고 켜져 있으면 `core.set_setting`으로 꺼요. 프로필에 저장은 안 해서 켤 때마다 다시 꺼요. 이 두 값만 보고, 서버에는 껐다는 기록(`dieu`)만 보내요.
+- 판단은 서버(`hunt.js`), 워커는 답(`hunt`)대로만. 전직(직업 100 이상) 뒤, 표의 레벨이 맞는 맵만. MAIN 탭 "사냥터"에서 켜기/끄기 · 시범 CAR · 채널 수(기본 40) · CC 프로필 이름 · 맵 프로필 이름.
+- **레벨은 최소 입장 조건일 뿐** (형 12-18, 앞으로도): 레벨이 맞는 맵은 모두 같은 후보. 범위 끝을 넘으면 그 맵은 빠지고(16이면 15-6~15-8만), 맞는 맵이 없으면(18부터) "VCW 육성"으로 돌아가요.
+- 맵 8곳 (번호는 meowdb로 확인, 설정 프로필 이름 = key): 15-1 Mushroom Garden · 15-2 Dungeon, Southern Forest I · 15-3 A Hill West of Henesys (최대 5) · 15-4 Kerning City Middle Forest I · 15-5 The Field Up North of Ellinia (최대 4) — 모두 10~15 · 15-6 An Empty House (CC 3번, 누가 오면 10분) · 15-7/15-8 Middle Forest II/III (서로 먼저) — 모두 13~17. 나머지 최대 2, CC 2번.
+- 15 이후 구간은 `hunt.js`의 `MAPS`에 줄(key = 설정 프로필 이름, lo/hi, max, cc)과 `HOPS`에 칸 수를 더하면 같은 규칙으로 돌아요.
+- 맵마다 Violet 설정 프로필 하나: 디유 루트에 그 맵 하나 + Evasion Disable + 디유 파티 끔 + 디유 채널 옮기기(`channel_hop_crowded` · `channel_spread_own`) 끔 + **vcw_worker.lua 켬**. 그리고 **CC 프로필**(기본 이름 `CC`): vcw_worker.lua만 켜고 디유는 꺼요.
+- 서버가 보는 것: 봇마다 붐빔(그 맵 · 채널의 다른 사람 수), 모든 봇이 본 (맵, 채널) 붐빔 30분(서버 메모리, 켜기와 상관없이 모음), 우리 봇이 있거나 가기로 한 채널. 맵마다 붐빔률 = 본 채널 중 넘친(남 + 우리 봇 하나 > 최대) 비율.
+- 맵 고르기: 레벨이 맞고 포화가 아닌 맵 중 붐빔률 → 우리 봇 수 / 최대 → 지금 맵에서 가까운 곳 → 표 순서. 맵을 정할 때 채널도 정해요: 지금 채널에 자리가 있으면 그대로, 아니면 우리 봇이 없는 채널 중 최근에 빈 곳 → 안 본 곳(무작위) → 남이 있어도 자리가 있는 곳 (최근에 넘친 곳은 빼요). 없으면 우리 봇이 있고 들어가도 최대를 안 넘는 채널로 → 파티(먼저 온 봇이 파티장).
+- CC: 워커가 디유가 꺼진 CC 프로필로 바꿔요 → 싸움이 끝나 `core.change_channel`이 받아들여질 때까지 5초마다 → 정한 채널에 닿으면 맵 프로필로 돌아가요(디유가 다시 켜져 그 채널에서 걸어가 사냥). 채널은 어디서나 바꿀 수 있어서 맵으로 걷기 전에 해요. 2분 안에 안 닿으면 다른 채널로.
+- 우리 봇끼리 같은 채널에 겹치면 나중에 온 봇이 빈 채널로 옮겨요(CC 횟수는 안 셈). 최대 인원(내 봇 포함)을 넘으면 나중에 온 봇이, 낯선 사람이 있으면 2분(빈 집 10분) 이어진 뒤 CC (우리 봇끼리만이면 바로).
+- CC를 다 써도 넘치면 가장 가까운 맵 (15-7 ↔ 15-8 먼저, 칸 수는 GCW가 모은 실제 포탈 연결, 같으면 붐빔률 → 우리 봇 수 → 표 순서). 떠난 맵은 30분 "포화"로 안 감.
+- 워커가 보내는 것: 직업 · 지금 설정 프로필 · 맵의 다른 사람 수와 그중 우리 봇(이 Violet 계정 게임의 캐릭터)이 아닌 수 · 파티 인원 · 5분마다 설정 프로필 이름. 다른 사람 이름은 안 보내요. Violet에 필요한 프로필(맵, CC가 필요하면 CC)이 없으면 서버가 안 보내고 화면에 이유를 적어요. 사냥터를 끄거나 시범에서 빼면 CC 프로필에 남은 봇은 육성으로 돌려보내요.
+
 ## 화면
 - **시간은 모두 한국 시간** (형 2026-12-17): 위 시계 · 최근 일 · 24시간 막대 · 러닝 시간 · 하루 시작 · `B-월.일`. 시간표 계산과 사본 폴더 이름(`YYYY-MM-DD`)은 UTC 그대로.
 - **CAR 이름은 Violet 프로필 이름** (형 2026-12-17): 자리 이름표(1-1-A) → Violet 프로필 이름 → 서버 이름(`P<번호>`). 서버 안의 키는 `P<번호>` 그대로고, CAR 찾기는 셋 다 돼요. 최근 일에서는 이메일을 가려요.
@@ -68,6 +82,7 @@ MAIN(상태 · PC별 TRACK) · TRACK(24시간 막대, 자리 넣기, 만들기, 
 
 ## 파일
 - `server.js` : Node 서버. 정적 화면(`public/`)과 API
+- `hunt.js` : 사냥터 맵 · 채널 나눠 주기 · CC 판단 (서버가 씀)
 - `public/schedule.js` : 하루 TRACK 스케줄 규칙 (서버 · 화면이 같은 파일)
 - `public/index.html`, `public/dash.js` : 화면
 - `lua/` : 타워 · 워커 · 체크 루아 (토큰 칸은 비워 둠)
@@ -95,7 +110,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/cars/quarantine` `{names, why?}` : 격리 (위와 같음) · `quarantine/words` `{words:[...]}` : 격리 문구 (3글자 이상, 대소문자 무시)
 - 루아 (`OPEN_ACCESS`여도 늘 `Authorization: Bearer <LUA_TOKEN>` 필요, 타워가 받는 일에 계정 비번이 있어서):
   - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate · norelaunch)을 받아요. 같은 key는 한 번만 (다시 할 땐 새 key). 만들기 · rename은 타워 0.3.0부터, norelaunch(VCW CAR 프로필의 Violet 자동 다시 켜기 끄기, 켜져 있어도)는 0.3.1부터. 이미 꺼진 게임 끄기(not_running)는 된 것으로
-  - `POST /api/lua/worker` : 워커가 레벨 · 맵 · 메소를 보내고 `run` / `stop`을 받아요 (차례 끝 · 15 · 허가 대기 · 확인 필요 · OUT이면 stop, 로그인 파란 창 글은 `box`로)
+  - `POST /api/lua/worker` : 워커가 레벨 · 맵 · 메소를 보내고 `run` / `stop`을 받아요 (차례 끝 · 15 · 허가 대기 · 확인 필요 · OUT이면 stop, 로그인 파란 창 글은 `box`로). 0.3.0부터 `job · pf · pl · sx · pt · pfs`도 보내고, 사냥터가 켜져 있으면 `hunt:{prof, key, map, ch, cc, lead, group, why}`를 받아요 (0.4.0은 `cc` 프로필에서 CC)
   - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR / BOX(로그인 파란 창 글)
 - `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
 - `GET /api/agent?pc=N` : VCW 에이전트 zip. 루아 토큰과 PC 번호가 들어 있어요. 형 결정으로 받을 때 토큰을 묻지 않아요
@@ -104,9 +119,10 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/helper/tick` : 헬퍼 연락 (루아 토큰 필요). 보내는 것: `{pc, v, alive, starts_30m, claude}`(`peek: true`면 보기만). 받는 것: `{agent:{v, ago_s, login, online, ready, lost, note}, wake?}`
 - `POST /api/helper/report` : 서포터 보고 `{pc, why, text}` (루아 토큰 필요)
 - `POST /api/helpers/wake` : 서포터 깨우기 `{pc, why}` (화면에서)
+- `POST /api/hunt/set` `{on?, cars?:"1-1-B, c3", chs?, cc?:"CC", profiles?:[표 순서]}` : 사냥터 · `POST /api/worker/nostop` `{on}` : 끄기 멈춤 (워커 · 타워가 게임을 안 끔, 프로필 작업용)
 
 ## 환경 변수
-`PORT`, `DATA_DIR`, `API_TOKEN`, `OPEN_ACCESS`(1이면 토큰 없이), `LUA_TOKEN`(루아용, 없으면 `HUB_LUA_TOKEN`), `HUB_LUA_TOKEN`(레거시 에이전트 받기용). 시험용: `VCW_RETRY_MS`(켜기 재시도 간격, 기본 5분), `VCW_OK_RUN_MS`(잘 켜진 걸로 보는 시간, 기본 10분), `VCW_OP_RETRY_MS`(끄기 · 맞추기 다시 보내기 첫 간격, 기본 1분), `VCW_GONE_WAIT_MS`(스스로 꺼진 뒤 다시 켜기까지, 기본 1분 30초), `VCW_LOG_FLUSH_MS`(행동 기록을 파일에 붙이는 간격, 기본 3초), `VCW_AGENT_OK_MS`(에이전트가 살아 있다고 보는 시간, 기본 30초), `VCW_AGENT_ANSWER_MS`(받은 켜기에 답을 기다리는 시간, 기본 90초).
+`PORT`, `DATA_DIR`, `API_TOKEN`, `OPEN_ACCESS`(1이면 토큰 없이), `LUA_TOKEN`(루아용, 없으면 `HUB_LUA_TOKEN`), `HUB_LUA_TOKEN`(레거시 에이전트 받기용). 시험용: `VCW_RETRY_MS`(켜기 재시도 간격, 기본 5분), `VCW_OK_RUN_MS`(잘 켜진 걸로 보는 시간, 기본 10분), `VCW_OP_RETRY_MS`(끄기 · 맞추기 다시 보내기 첫 간격, 기본 1분), `VCW_GONE_WAIT_MS`(스스로 꺼진 뒤 다시 켜기까지, 기본 1분 30초), `VCW_LOG_FLUSH_MS`(행동 기록을 파일에 붙이는 간격, 기본 3초), `VCW_AGENT_OK_MS`(에이전트가 살아 있다고 보는 시간, 기본 30초), `VCW_AGENT_ANSWER_MS`(받은 켜기에 답을 기다리는 시간, 기본 90초), `VCW_HUNT_MIN_MS`(사냥터 규칙의 1분, 기본 60초).
 
 ## 로컬 실행
 ```bash

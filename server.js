@@ -13,6 +13,7 @@ const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH |
 const API_TOKEN = process.env.API_TOKEN || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const S = require('./public/schedule.js');   // 스케줄 규칙 (화면과 같은 파일)
+const Hunt = require('./hunt.js');            // 사냥터 맵 · 채널 나눠 주기 · CC (형 2026-12-17 · 12-18)
 // 리포에 있는 루아의 버전 (PC에 올린 루아가 이것보다 낮으면 화면에 "다시 올리기"로 보여요)
 const LUA_LATEST = {};
 for (const k of ['tower', 'worker', 'check']) {
@@ -839,7 +840,48 @@ function workerTick(b, now = Date.now()) {
   if (Array.isArray(b.log) && settings.rec !== false) takeLog(c, b, now);
   const rec = settings.rec !== false;
   const r = workerAnswer(c, now);
-  return { ...r, rec };
+  const hunt = r.cmd === 'run' ? huntAnswer(c, b, now) : null;
+  return { ...r, rec, ...(hunt ? { hunt } : {}) };
+}
+// 사냥터 (워커 0.4.0, 형 2026-12-18): 보고에 직업 · 설정 프로필 · 맵의 사람 수(이름 없이)가 오면 hunt.js가 맵 · 채널을 정해요.
+// 모든 봇의 (맵, 채널) 붐빔은 켜기와 상관없이 30분 모아요 (서버 메모리). 판단은 형이 켜야만 (settings.hunt.on), 시범 CAR를 적으면 그 CAR만.
+// CC는 디유가 꺼진 CC 설정 프로필에서 (워커가 바꿨다가 15-N으로 돌아감). 포화 표시 · 붐빔은 서버 메모리에만 (다시 켜지면 비움)
+const HUNT_UNIT = Number(process.env.VCW_HUNT_MIN_MS) || 60 * 1000, HUNT_FRESH_MS = 60 * 1000;
+const huntFull = {}, huntObs = {};
+let huntSeen = null;   // 워커가 본 Violet 설정 프로필 이름 (5분마다)
+const huntProfiles = () => { const p = (settings.hunt && settings.hunt.profiles) || {}; return Object.fromEntries(Hunt.MAPS.map((m) => [m.key, str(p[m.key], 60) || m.key])); };
+const huntCc = () => str(settings.hunt && settings.hunt.cc, 60) || Hunt.CC_PROFILE;
+function huntAnswer(c, b, now) {
+  if (num(b.job) != null) c.job = b.job;
+  if (b.stage === 'field') {
+    c.pl = num(b.pl); c.sx = num(b.sx); c.pf = b.pf ? str(b.pf, 60) : null;
+    if (num(b.map) != null && num(b.ch) != null && num(b.sx) != null) Hunt.observe(huntObs, b.map, b.ch, { sx: b.sx, pl: num(b.pl) }, now, HUNT_UNIT);
+  }
+  if (Array.isArray(b.pfs)) huntSeen = { at: now, names: new Set(b.pfs.map((x) => str(x, 60))) };
+  if (b.stage !== 'field') return null;
+  const H = settings.hunt || {}, cc = huntCc(), grow = settings.profiles.grow;
+  const pilot = arr(H.cars);
+  if (!H.on || c.job == null || (pilot.length && !pilot.includes(c.name) && !pilot.includes(labelOf(c)))) {
+    // CC 프로필(디유 꺼짐)에 남아 있으면 육성으로 돌려보내요 (사냥터를 끈 뒤 · 시범에서 뺀 뒤)
+    if (c.pf && c.pf === cc) { delete c.hunt; c.hunt_why = '사냥터 꺼짐 → ' + grow; saveSoon(); return { prof: grow, why: c.hunt_why }; }
+    return null;
+  }
+  const bots = db.cars.filter((x) => x !== c && now - ms(x.seen_at) < HUNT_FRESH_MS && ((x.stage === 'field' && x.map != null) || x.hunt));
+  const out = Hunt.plan(c, bots, { profiles: huntProfiles(), cc, grow, chs: H.chs || 40, full: huntFull, obs: huntObs, unit: HUNT_UNIT }, now);
+  if (out.hunt) c.hunt = out.hunt; else delete c.hunt;
+  if (out.full) huntFull[out.full] = now;
+  if (out.ev) ev('hunt', who(c) + ' ' + out.ev, now);
+  const a = out.ans;
+  // Violet에 없는 설정 프로필이면 안 보내요 (CC가 필요할 때는 CC 프로필도). CC 프로필에 갇히지 않게 그때는 육성으로
+  const need = a ? [a.prof, a.ch != null && a.ch !== c.ch ? a.cc : null].filter(Boolean) : [];
+  const miss = huntSeen ? need.filter((p) => !huntSeen.names.has(p)) : [];
+  if (miss.length) {
+    c.hunt_why = 'Violet에 설정 프로필 "' + miss.join('", "') + '"이 없어요'; saveSoon();
+    return c.pf && c.pf === cc ? { prof: grow, why: c.hunt_why } : null;
+  }
+  c.hunt_why = a ? a.why : null;
+  saveSoon();
+  return a;
 }
 function workerAnswer(c, now) {
   // 형 (2026-12-18): 프로필 작업 동안 워커가 게임을 끄지 않게. 켜 두면 어떤 경우에도 "계속"이라고만 답해요
@@ -937,6 +979,7 @@ function view() {
   const sched = S.build(db.tracks.filter((t) => !t.forming), (n) => canRun(find('cars', n)), now);
   return {
     now, terms: S.terms(), profiles: settings.profiles, nostop: !!settings.nostop,
+    hunt: { on: !!(settings.hunt && settings.hunt.on), cars: (settings.hunt && settings.hunt.cars) || [], chs: (settings.hunt && settings.hunt.chs) || 40, cc: huntCc(), profiles: huntProfiles(), maps: Hunt.MAPS, full: huntFull, crowd: Hunt.crowd(huntObs, now, HUNT_UNIT), seen: huntSeen ? [...huntSeen.names] : null },
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림
     cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret, label: labelOf(c) })),           // 비밀값은 화면에 안 보내요
     components: db.components.map(({ c, d, ...p }) => ({ ...p, has_login: !!(c && d) })), // 프록시 아이디 · 비번도
@@ -1014,6 +1057,18 @@ const ACTIONS = {
   // 체크 켜기 (형이 누른 CAR): 다음 타워 연락 때 체크 설정 프로필로 한 번 켜요
   'cars/checkrun': (b) => { const at = iso(Date.now()); names(b.names).forEach((n) => { need('cars', n, 'CAR').check_req = at; }); save('cars'); return { ok: true }; },
   // 다시: 프로필 만들기 · 켜기가 안 됐을 때 형이 눌러서 한 번 더 (한 번만 규칙은 그대로, 사람이 다시 허락하는 것)
+  // 사냥터 (형 2026-12-17 · 12-18): 켜기/끄기, 시범 CAR(이름 또는 자리 코드, 비우면 전부), 채널 수, CC 프로필 이름, 맵 프로필 이름(표 순서, 비우면 key 그대로)
+  'hunt/set': (b) => {
+    const H = { ...(settings.hunt || {}) };
+    if (b.on != null) H.on = !!b.on;
+    if (b.cars != null) H.cars = names(String(b.cars).split(/[\s,]+/)).slice(0, 50);
+    if (b.chs != null) H.chs = int(b.chs, 1, 60, 40);
+    if (b.cc != null) H.cc = str(b.cc, 60) || Hunt.CC_PROFILE;
+    if (Array.isArray(b.profiles)) { const P = {}; Hunt.MAPS.forEach((m, i) => { const n = str(b.profiles[i], 60); if (n && n !== m.key) P[m.key] = n; }); H.profiles = P; }
+    settings.hunt = H; saveSettings();
+    ev('hunt', '사냥터 ' + (H.on ? '켬' : '끔') + (H.cars && H.cars.length ? ' (시범: ' + H.cars.join(', ') + ')' : ''), Date.now());
+    return { ok: true, hunt: H };
+  },
   'worker/nostop': (b) => { settings.nostop = !!b.on; saveSettings(); ev('track', '워커 끄기 ' + (settings.nostop ? '멈춤 (워커가 게임을 끄지 않아요)' : '다시 켬'), Date.now()); return { ok: true, nostop: settings.nostop }; },
   'logs/set': (b) => { settings.rec = !!b.on; saveSettings(); ev('track', '행동 기록 ' + (settings.rec ? '켬' : '끔'), Date.now()); return { ok: true, rec: settings.rec }; },
   'cars/retry': (b) => { names(b.names).forEach((n) => { const c = need('cars', n, 'CAR'); if (b.what === 'launch') { delete c.launch; delete c.tries; delete c.attention; delete c.gone_at; } else if (b.what === 'check') delete c.check_req; else { delete c.make; delete c.upd; } }); save('cars'); return { ok: true }; },
