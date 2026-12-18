@@ -501,7 +501,7 @@ let violetSnap = null;
 const CREATE_CAP = 25, HOUR = 3600 * 1000, RETRY_CREATE_MS = 15 * 60 * 1000;
 // 켜기 재시도 (형 2026-12-17: Violet 서버가 안 아픈 선에서): 차례인 CAR가 꺼져 있으면 5분마다, 한 차례에 3번까지. 그래도 안 되면 "확인 필요"
 // 10분 넘게 켜져 있었으면 그 켜기는 잘 된 것 → 나중에 꺼지면 다시 3번
-const RETRY_MS = Number(process.env.VCW_RETRY_MS) || 5 * 60 * 1000, OK_RUN_MS = Number(process.env.VCW_OK_RUN_MS) || 10 * 60 * 1000, MAX_TRIES = 3;
+const RETRY_MS = Number(process.env.VCW_RETRY_MS) || 5 * 60 * 1000, OK_RUN_MS = Number(process.env.VCW_OK_RUN_MS) || 10 * 60 * 1000, MAX_TRIES = 3, SOFT_RETRY_MS = Math.min(45 * 1000, RETRY_MS), SOFT_TRIES = 5;
 // 끄기 · 맞추기 · 이름 바꾸기가 아직 필요하면 다시 보내요: 안 됐거나(busy 등) · 타워가 못 받았거나 · 했는데도 그대로일 때.
 // 1분, 2분, … 10분 간격, 타워는 같은 key를 한 번만 하니까 새 key (예전엔 한 번만 보내서 끄기가 안 되면 다음 CAR가 못 켜졌음)
 const OP_RETRY_MS = Number(process.env.VCW_OP_RETRY_MS) || 60 * 1000;
@@ -617,6 +617,12 @@ function towerResult(r, now) {
   if (!slot || !c[slot] || (r.key && c[slot].key !== r.key)) return;
   if (r.op === 'terminate' && !r.ok && r.error === 'not_running') r = { ...r, ok: true };   // 이미 꺼져 있었음 = 된 것
   Object.assign(c[slot], { ok: !!r.ok, error: r.ok ? null : str(r.error, 80), done_at: iso(now) });
+  // Launch 버튼이 아직 없음 (방금 끈 게임이 꺼지는 중, 2026-12-18 13:39): 누른 적이 없으니 횟수에 안 세고 45초 뒤 다시 (한 차례에 5번까지, 그 뒤엔 보통대로)
+  if (r.op === 'launch' && !r.ok && /nolaunch$/.test(str(r.error, 80)) && c.tries && (c.tries.soft || 0) < SOFT_TRIES) {
+    c.tries.soft = (c.tries.soft || 0) + 1; c.tries.n = Math.max(0, (c.tries.n || 0) - 1); c.tries.last_at = iso(now - RETRY_MS + SOFT_RETRY_MS);
+    ev('launch', who(c) + ' 켜기 버튼이 아직 없어요 (꺼지는 중) → ' + secs(SOFT_RETRY_MS) + ' 뒤 다시', now);
+    return;
+  }
   if (!r.ok) ev('bad', who(c) + ' ' + ({ create: '만들기', update: '맞추기', rename: '이름 바꾸기', launch: '켜기', terminate: '끄기', norelaunch: '자동 다시 켜기 끄기' }[r.op]) + ' 안 됨: ' + str(r.error, 80), now);
   else if (r.op === 'create') ev('make', who(c) + ' 프로필 만듦', now);
   if (r.op === 'create' && r.ok && num(r.profile_id) != null) c.violet_id = r.profile_id;
@@ -744,19 +750,6 @@ function towerTick(b, now = Date.now()) {
       if (!mine) { c.gone_at = iso(now); ev('gone', who(c) + ' 게임이 꺼짐 (켜진 지 ' + Math.round((now - ms(c.run_since)) / 60000) + '분, VCW가 끈 게 아님)' + (cur && cur.car === n ? ' → ' + secs(GONE_WAIT_MS) + ' 뒤 다시 켜요' : ''), now, takeTrail(n)); }
       delete c.run_since;
     }
-    // 자기 프로필 붙이기 (형 2026-12-18 "타워가 알아서 프로필을 배정"): 사냥터 대상인데 옛 워커나 같이 쓰는 프로필로 켜져 있으면 타워가 한 번 껐다가 바로 다시 켜요.
-    // 같은 이유로는 6시간에 한 번만 (다시 켜도 그대로면 되풀이하지 않게). 끄기 멈춤이 켜져 있으면 안 꺼요
-    if (cur) {
-      const c = find('cars', cur.car), prof = hasProfile(c) ? profiles.get(c.violet_id) : null, why = prof && prof.running && c.run_since ? ownSwap(c, t, setName, now) : null;
-      const was = why && c.swaps ? c.swaps[why] : null, done = was && was.run !== c.run_since && now - ms(was.at) < 6 * HOUR;
-      const o = why && !done && !settings.nostop ? opSend(c, 'stop', 'stop|' + c.name + '|swap|' + c.run_since, now) : null;
-      if (o) {
-        c.swaps = { ...(c.swaps || {}), [why]: { run: c.run_since, at: iso(now) } };
-        if (c.tries) { c.tries.n = 0; c.tries.last_at = null; }   // 일부러 끈 것이라 켜기 횟수에 안 셈, 바로 다시 켬
-        ops.push({ op: 'terminate', key: o.key, car: c.name, label: labelOf(c) || code(t), profile_id: c.violet_id });
-        ev('stop', who(c) + ' 껐다 켜기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · ' + why, now);
-      }
-    }
     // 차례가 아닌데 켜져 있는 이 TRACK의 CAR는 끄고, 다 꺼진 뒤에 차례인 CAR를 켜요 (심장은 한 번에 하나)
     let other = false;
     for (const n of t.cars.filter(Boolean)) {
@@ -857,31 +850,31 @@ function workerTick(b, now = Date.now()) {
   const rec = settings.rec !== false;
   const r = workerAnswer(c, now);
   const hunt = r.cmd === 'run' ? huntAnswer(c, b, now) : null;
-  const mk = r.cmd === 'run' ? ownMake(c, b, now) : null;
-  return { ...r, rec, ...(hunt ? { hunt } : {}), ...(mk ? { mk } : {}) };
+  const mk = r.cmd === 'run' ? ownMake(c, b, now) : null, sw = r.cmd === 'run' ? ownAttach(c, b) : null;
+  return { ...r, rec, ...(hunt ? { hunt } : {}), ...(mk ? { mk } : {}), ...(sw ? { sw } : {}) };
 }
 // 자기 설정 프로필 (형 2026-12-18 "서버가 프로필을 만들고 부여하세요"): 같은 프로필을 쓰는 게임은 설정이 같이 바뀌어서, 봇마다 디유 경로가 다르려면 프로필이 따로여야 해요.
 // TRACK마다 하나 ("육성 1-1", 게임은 TRACK에 한 번에 하나). 없으면 육성 프로필로 켜진 그 TRACK 봇의 워커에게 지금 설정을 그 이름으로 복사하게 하고(mk → core.profiles.save_as),
-// 타워 목록에 보이면 그 TRACK CAR에 붙여요(타워 update, 꺼져 있을 때). 사냥터 대상이면 타워가 껐다 켜서 바로 붙여요(ownSwap). 대상 TRACK은 settings.hunt.own (기본 1-1만, "*" = 전부)
+// 타워 목록에 보이면 그 TRACK CAR에 붙여요(타워 update, 꺼져 있을 때). 켜져 있는 사냥터 대상은 워커가 게임을 안 끄고 바로 바꿔요(sw → core.profiles.switch, 디유가 한 번 다시 켜져서 마을에 있을 때, 처음 한 번만. 형 12-18 "껐다 켜지 않아도 붙일 수 있잖아요"). 대상 TRACK은 settings.hunt.own (기본 1-1만, "*" = 전부)
 const OWN_RETRY_MS = 5 * 60 * 1000, OWN_TRIES = 3, ownAsk = new Map();
 const ownList = () => (settings.hunt && Array.isArray(settings.hunt.own) ? settings.hunt.own : ['1-1']);
 const ownOn = (t) => ownList().includes('*') || ownList().includes(code(t));
 const ownName = (t) => '육성 ' + code(t);
-const HUNT_V = '0.6.1';   // 사냥터를 하는 워커 (Evasion · 디유 파티를 스스로 끄는 것부터)
+const HUNT_V = '0.6.1', ATTACH_V = '0.6.2';   // 사냥터를 하는 워커 (Evasion · 디유 파티를 스스로 끄는 것부터) / 자기 프로필을 켜진 채로 붙이는 워커
 const huntPilot = (c) => { const p = arr((settings.hunt || {}).cars), s = seatOf(c.name); return !p.length || p.includes(c.name) || p.includes(labelOf(c)) || !!(s && p.includes(code(s.track))); };
-// 껐다 켜야 하는 이유 | null: 사냥터가 켜져 있고 그 TRACK · 시범 대상이고 게임 안에 있을 때만
-function ownSwap(c, t, setName, now) {
-  if (!(settings.hunt && settings.hunt.on) || !ownOn(t) || !huntPilot(c) || c.stage !== 'field' || now - ms(c.seen_at) > 2 * 60 * 1000 || ms(c.seen_at) < ms(c.run_since)) return null;   // 이번에 켜진 뒤의 보고로만
-  if (!towerAtLeast(c.worker_v, HUNT_V)) return '새 워커(' + HUNT_V + ')로';
-  return setName === ownName(t) && c.pf && c.pf !== setName ? '설정 프로필 "' + setName + '" 붙이기' : null;
-}
 const ownMade = (name) => !!violetSnap && violetSnap.settings.some((x) => x.name === name);
+// 켜진 채로 붙일 자기 프로필 이름 | null (사냥터가 켜져 있고 대상이고, 프로필이 만들어져 있고, 아직 육성 프로필일 때만)
+function ownAttach(c, b) {
+  const s = seatOf(c.name);
+  if (!s || !(settings.hunt && settings.hunt.on) || !ownOn(s.track) || !huntPilot(c) || b.stage !== 'field' || !towerAtLeast(b.v, ATTACH_V)) return null;
+  return b.pf === settings.profiles.grow && ownMade(ownName(s.track)) ? ownName(s.track) : null;
+}
 function ownMake(c, b, now) {
   const s = seatOf(c.name), grow = settings.profiles.grow;
   if (!s || !ownOn(s.track) || b.stage !== 'field' || !towerAtLeast(b.v, HUNT_V)) return null;
   if (!violetSnap || now - ms(violetSnap.at) > 2 * 60 * 1000 || !ownMade(grow)) return null;   // 목록이 오래됐거나 비었으면 안 만들어요 (같은 이름이 둘 생기지 않게)
   const name = ownName(s.track), q = ownAsk.get(name);
-  if (ownMade(name)) { if (q) { ownAsk.delete(name); ev('make', '설정 프로필 "' + name + '" 만들어짐 → 타워가 ' + code(s.track) + '에 붙여요', now); } return null; }
+  if (ownMade(name)) { if (q) { ownAsk.delete(name); ev('make', '설정 프로필 "' + name + '" 만들어짐 → ' + code(s.track) + '에 붙여요', now); } return null; }
   if (b.pf !== grow || (q && now - q.at < OWN_RETRY_MS)) return null;
   if (q && q.n >= OWN_TRIES) { if (!q.gave) { q.gave = true; ev('attn', '설정 프로필 "' + name + '"을 ' + OWN_TRIES + '번 만들어도 안 생겨요 → 행동 기록의 mk를 봐 주세요', now); } return null; }
   ownAsk.set(name, { at: now, n: (q ? q.n : 0) + 1 });
@@ -911,7 +904,7 @@ function huntAnswer(c, b, now) {
   if (!H.on || c.job == null || !huntPilot(c)) return back('사냥터 꺼짐');
   if (!towerAtLeast(b.v, HUNT_V)) return back('', '워커 ' + HUNT_V + '이 필요해요 (지금 ' + (b.v || '?') + ')');
   const s = seatOf(c.name), own = s && ownOn(s.track) ? ownName(s.track) : null;   // 같이 쓰는 프로필이면 다른 봇 경로까지 바뀌니까 안 보내요
-  if (!own || c.pf !== own) return back('자기 프로필 아님', own ? '자기 프로필 "' + own + '"로 켜지면 시작해요 (지금 ' + (c.pf || '?') + ')' : '자기 프로필을 쓰는 TRACK이 아니에요');
+  if (!own || c.pf !== own) return back('자기 프로필 아님', own ? '자기 프로필 "' + own + '"로 바뀌면 시작해요 (마을에 가면 바꿔요, 지금 ' + (c.pf || '?') + ')' : '자기 프로필을 쓰는 TRACK이 아니에요');
   const bots = db.cars.filter((x) => x !== c && now - ms(x.seen_at) < HUNT_FRESH_MS && ((x.stage === 'field' && x.map != null) || x.hunt));
   const out = Hunt.plan(c, bots, { chs: H.chs || 40, full: huntFull, obs: huntObs, unit: HUNT_UNIT }, now);
   if (out.hunt) c.hunt = out.hunt; else delete c.hunt;

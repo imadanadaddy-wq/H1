@@ -61,7 +61,7 @@ core.object_manager = {
   get_local_player = function() local P = G.player; return { is_valid = function() return true end, get_level = function() return P.level end, get_meso = function() return P.meso end, get_name = function() return P.name end,
     get_exp = function() return 500 end, get_exp_percent = function() return 12.5 end, get_health = function() return P.hp or 80 end, get_max_health = function() return 100 end, get_mana = function() return 30 end, get_max_mana = function() return 60 end,
     get_session_stats = function() return { meso_gained = 777, exp_gained = 999 } end, get_job = function() return P.job or 0 end } end,
-  get_current_map = function() return { is_valid = function() return true end, get_id = function() return G_map end, get_players = function() return G_players end } end }
+  get_current_map = function() return { is_valid = function() return true end, get_id = function() return G_map end, is_town = function() return G_town == true end, get_players = function() return G_players end } end }
 core.get_channel_id = function() return G_ch end
 core.inventory = {
   get_use_items = function() return G.use end,
@@ -332,6 +332,19 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     P.doLua('G_dieu_off = true; G_set_log = {}'); ans = { ok: true, cmd: 'run', hunt: { pf: 'VCW 육성', route: '10-17: 10003050', lead: 'Spear1', group: [] } };
     await P.tick(2, 15000); await P.tick(2, 12000);
     ok(P.get('#G_set_log') === 0, '디유가 꺼져 있으면 경로 칸을 안 써요');
+
+    console.log('--- 워커 자기 프로필로 바꾸기 (0.6.2, 게임은 안 꺼요)');
+    const mkA = () => { const A = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), [], () => ({ body: JSON.stringify({ ok: true, cmd: 'run', sw: '15-1' }) })); A.doLua('G.current = { id = 1, name = "x" }'); return A; };
+    const A1 = mkA();
+    await A1.tick(2, 15000); await A1.tick(2, 60000);
+    ok(A1.get('#G_switch') === 0, '사냥터(마을이 아님)에서는 기다려요');
+    A1.doLua('G_town = true'); await A1.tick(2, 3000);
+    ok(A1.get('table.concat(G_switch, ",")') === '15-1' && !A1.get('__terminated'), '마을에 가면 바꿔요, 게임은 안 꺼요');
+    await A1.tick(2, 60000); await A1.tick(2, 60000);
+    ok(A1.get('#G_switch') === 1, '한 번만');
+    const A2 = mkA();
+    await A2.tick(2, 15000); await A2.tick(2, 500000); ok(A2.get('#G_switch') === 0, '10분 전에는 기다림');
+    await A2.tick(2, 120000); ok(A2.get('#G_switch') === 1, '10분 동안 마을에 안 가면 그 자리에서');
 
     console.log('--- 워커 디유 채널 옮기기 · 파티 · Evasion 강제로 끄기 (0.4.1 · 0.6.1)');
     const D = luaState(path.join(REPO, 'lua/vcw_worker.lua'), cfgW(), [], () => ({ body: JSON.stringify({ ok: true, cmd: 'run' }) }));

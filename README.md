@@ -60,10 +60,11 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
   - 서포터 규칙은 `helper/CLAUDE.md`, 허락된 명령은 `helper/claude-settings.json`(키트 안에서는 `.claude/settings.json`)이에요. 허락된 명령: `helper_ctl.py` status · log · restart, tasklist. 파일 고치기는 막혀 있어요.
   - 시험: `python helper/test_helper.py`
 
-## 사냥터 15 구간 (형 2026-12-17 규칙 · 12-18 번호 · 채널 나눠 주기, 워커 0.6.1)
+## 사냥터 15 구간 (형 2026-12-17 규칙 · 12-18 번호 · 채널 나눠 주기, 워커 0.6.2)
 - **자기 설정 프로필** (워커 0.6.0, 형 12-18 "하나가 바뀌면 모두가 바뀐다" · "서버가 프로필을 만들고 부여하세요"): 같은 설정 프로필을 쓰는 게임은 설정이 같이 바뀌어서, TRACK마다 자기 프로필 `육성 <자리>`(예: 육성 1-1)을 하나씩 써요. TRACK에는 게임이 한 번에 하나라 계정 4개가 같이 써도 돼요.
   - 만들기: VCW 육성으로 켜진 그 TRACK 봇의 워커에게 서버가 `mk`로 이름을 주면, 워커가 지금 설정을 그 이름으로 복사해요(`core.profiles.save_as`, Violet 안에서만). 5분마다 3번까지, 그래도 안 생기면 알림.
-  - 붙이기: 타워 목록에 보이면 그 TRACK CAR의 설정 프로필을 타워가 바꿔요(꺼져 있을 때). 사냥터가 켜져 있고 대상이면 타워가 게임을 한 번 껐다 켜서 바로 붙여요. 워커가 0.6.1보다 옛것이어도 한 번 껐다 켜요. 같은 이유로는 6시간에 한 번만, 끄기 멈춤이 켜져 있으면 안 꺼요.
+  - 붙이기: 타워 목록에 보이면 그 TRACK CAR의 설정 프로필을 타워가 바꿔요(꺼져 있을 때). 켜져 있는 사냥터 대상은 서버가 `sw`로 이름을 주면 워커 0.6.2가 게임을 안 끄고 `core.profiles.switch`로 바꿔요 (형 12-18 "껐다 켜지 않아도 붙일 수 있잖아요"). 디유가 한 번 다시 켜져서 마을에서 바꾸고, 10분 동안 마을에 안 가면 그 자리에서 바꿔요. 처음 한 번만이에요.
+  - Violet에서 워커 파일을 바꾸면 켜진 게임에도 바로 적용돼요 (12-18 13:25 실제 확인, 디유는 안 꺼짐).
   - 워커 0.6.1이 10초마다 디유 파티(`lua.classic_farm.own_party`)와 Violet Evasion(`autos.evasion.type` = 1 Disable)도 꺼요 (형 12-18 "육성에서 그걸 끄는 것도 너가"). Evasion의 GM 칸(`evade_gm`)은 안 건드려요.
   - 대상 TRACK은 MAIN "사냥터"의 "자기 프로필 TRACK" (기본 1-1만, `*` = 전부). 자기 프로필로 켜진 봇에만 맵 · 채널을 지시해요.
   - 형이 VCW 육성을 나중에 고쳐도 이미 만든 복사본은 안 바뀌어요. SDK에 설정 프로필을 지우는 함수가 없어서 아직 손으로 맞춰야 해요.
@@ -119,7 +120,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/cars/quarantine` `{names, why?}` : 격리 (위와 같음) · `quarantine/words` `{words:[...]}` : 격리 문구 (3글자 이상, 대소문자 무시)
 - 루아 (`OPEN_ACCESS`여도 늘 `Authorization: Bearer <LUA_TOKEN>` 필요, 타워가 받는 일에 계정 비번이 있어서):
   - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate · norelaunch)을 받아요. 같은 key는 한 번만 (다시 할 땐 새 key). 만들기 · rename은 타워 0.3.0부터, norelaunch(VCW CAR 프로필의 Violet 자동 다시 켜기 끄기, 켜져 있어도)는 0.3.1부터. 이미 꺼진 게임 끄기(not_running)는 된 것으로
-  - `POST /api/lua/worker` : 워커가 레벨 · 맵 · 메소를 보내고 `run` / `stop`을 받아요 (차례 끝 · 15 · 허가 대기 · 확인 필요 · OUT이면 stop, 로그인 파란 창 글은 `box`로). 0.3.0부터 `job · pf · pl · sx · pt`(0.5.0부터 `rt`)도 보내고, 사냥터가 켜져 있으면 `hunt:{pf, route, key, map, ch, lead, group, why}`를, 사냥터가 끝나면 `hunt:{back:true, why}`를 받아요 (워커 0.6.1부터). 자기 설정 프로필을 만들어야 하면 `mk:"육성 1-1"`
+  - `POST /api/lua/worker` : 워커가 레벨 · 맵 · 메소를 보내고 `run` / `stop`을 받아요 (차례 끝 · 15 · 허가 대기 · 확인 필요 · OUT이면 stop, 로그인 파란 창 글은 `box`로). 0.3.0부터 `job · pf · pl · sx · pt`(0.5.0부터 `rt`)도 보내고, 사냥터가 켜져 있으면 `hunt:{pf, route, key, map, ch, lead, group, why}`를, 사냥터가 끝나면 `hunt:{back:true, why}`를 받아요 (워커 0.6.1부터). 자기 설정 프로필을 만들어야 하면 `mk:"육성 1-1"`, 그 프로필로 바꿔야 하면 `sw:"육성 1-1"`
   - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR / BOX(로그인 파란 창 글)
 - `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
 - `GET /api/agent?pc=N` : VCW 에이전트 zip. 루아 토큰과 PC 번호가 들어 있어요. 형 결정으로 받을 때 토큰을 묻지 않아요

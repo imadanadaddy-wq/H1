@@ -654,6 +654,18 @@ test('에이전트 (형 2026-12-17): 살아 있고 로그인 · 온라인이면 
   await agent({});
   assert.strictEqual(car(await all(L), runner.name).launch.error, '에이전트 답 없음');
 
+  // 4-2) Launch 버튼이 아직 없음(꺼지는 중): 누른 적이 없으니 횟수에 안 세고 금방 다시
+  await post('cars/retry', { names: [runner.name], what: 'launch' }, L);
+  await agent({}); await tick();
+  const g4 = (await agent({})).body.ops[0];
+  await agent({ results: [{ key: g4.key, car: g4.car, ok: false, error: 'nolaunch' }] });
+  v = await all(L);
+  assert.ok(car(v, runner.name).tries.n === 0 && !car(v, runner.name).attention, '켜기 횟수에 안 세요');
+  assert.ok(v.events.some((e) => e.kind === 'launch' && /켜기 버튼이 아직 없어요/.test(e.text)) && !v.events.some((e) => /안 됨: 에이전트: nolaunch/.test(e.text)));
+  await wait(250); await agent({}); await tick();
+  const g5 = (await agent({})).body.ops[0];
+  assert.ok(g5 && g5.key !== g4.key, '금방 다시');
+
   // 5) 연락이 끊기면(30초, 시험은 0.5초) 타워로
   await wait(600);
   await tick();
@@ -934,7 +946,7 @@ test('사냥터 서버: 서버가 TRACK마다 자기 설정 프로필을 만들�
   assert.ok(v0.hunt.on === false && v0.hunt.maps.length === 8 && v0.hunt.own.join() === '1-1', '화면: 사냥터 꺼짐, 맵 8개, 자기 프로필은 1-1부터');
   assert.deepStrictEqual(v0.hunt.ownp, [{ name: '육성 1-1', made: false }]);
   const P = { [a]: '육성 1-1', [z]: '육성 1-2' };
-  const rep = (n, x) => lua({ profile_id: ids[n], stage: 'field', level: 12, job: 130, map: 100000000, ch: 5, pl: 0, sx: 0, char: n.toUpperCase(), pf: P[n], v: '0.6.1', ...x }).then((r) => r.body);
+  const rep = (n, x) => lua({ profile_id: ids[n], stage: 'field', level: 12, job: 130, map: 100000000, ch: 5, pl: 0, sx: 0, char: n.toUpperCase(), pf: P[n], v: '0.6.2', ...x }).then((r) => r.body);
   // 1) 만들기: 육성으로 켜진 1-1 봇에게 복사하라고. 같은 이름은 다시 안 시킴, 1-2는 대상이 아님, 옛 워커 · 로그인 화면은 안 시킴
   const shared = { pf: 'VCW 육성', level: 5, job: 0 };
   assert.strictEqual((await rep(a, { ...shared, v: '0.5.0' })).mk, undefined, '옛 워커에는 안 시켜요');
@@ -962,7 +974,13 @@ test('사냥터 서버: 서버가 TRACK마다 자기 설정 프로필을 만들�
   const s = (await post('hunt/set', { on: true, cars: a + ', 9-9-A', chs: 40, own: '*' }, L)).body;
   assert.deepStrictEqual(s.hunt, { on: true, cars: [a, '9-9-A'], chs: 40, own: ['*'] });
   assert.strictEqual((await rep(a, { pf: 'VCW 육성' })).hunt, undefined, '같이 쓰는 프로필이면 안 보내요 (다른 봇 경로까지 바뀌니까)');
-  assert.match(car(await all(L), a).hunt_why, /"육성 1-1"로 켜지면 시작해요 \(지금 VCW 육성\)/);
+  assert.match(car(await all(L), a).hunt_why, /"육성 1-1"로 바뀌면 시작해요 \(마을에 가면 바꿔요, 지금 VCW 육성\)/);
+  // 켜진 채로 붙이기: 사냥터가 켜져 있고 대상일 때만 sw, 바뀌면 더 안 시킴. 타워는 게임을 안 꺼요
+  assert.strictEqual((await rep(a, { pf: 'VCW 육성' })).sw, '육성 1-1', '만들어진 자기 프로필로 바꾸라고');
+  assert.strictEqual((await rep(a, { pf: 'VCW 육성', v: '0.6.1' })).sw, undefined, '옛 워커에는 안 시켜요');
+  assert.strictEqual((await rep(a)).sw, undefined, '이미 자기 프로필이면 없음');
+  assert.strictEqual((await rep(z, { pf: 'VCW 육성' })).sw, undefined, '시범이 아니면 없음');
+  assert.ok((await rep(a, { v: '0.6.1' })).hunt.route, '맵 지시는 0.6.1에도 가요');
   const a1 = (await rep(a)).hunt;
   assert.ok(a1.pf === '육성 1-1' && a1.route === '10-17: 10001021' && a1.key === '15-1' && a1.ch === 5, '자기 프로필로 켜진 시범 봇: 디유 경로 = 15-1, 지금 채널 그대로');
   assert.match(car(await all(L), a).hunt_why, /디유 경로 바꾸는 중/);
@@ -992,65 +1010,4 @@ test('사냥터 서버: 서버가 TRACK마다 자기 설정 프로필을 만들�
   await new Promise((r) => setTimeout(r, 60)); await rep(n2, low); await rep(n2, low);
   assert.strictEqual(await bad(), 1, '안 돌아오면 하루 한 번');
   assert.ok(lab === '1-1-A');
-});
-
-test('자기 프로필 붙이기: 타워가 알아서 껐다 켜요 (옛 워커 → 새 워커 → 프로필 만들기 → 붙이기), 사냥터 꺼짐 · 끄기 멈춤이면 안 끔, 되풀이 안 함', async () => {
-  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base;
-  const cars = ['c1', 'c2', 'c3', 'c4'], ids = Object.fromEntries(cars.map((n, i) => [n, 301 + i]));
-  await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
-  await post('cars/upsert', { rows: cars.map((n) => ({ line: n + ':p' })) }, L);
-  await post('components/upsert', { rows: [{ line: '10.1.1.1:9000:u:pw' }] }, L);
-  await post('tracks/build', { pc: 1, count: 1 }, L);
-  let settings = [{ id: 1, name: 'VCW 육성' }], profiles = [{ id: 900, name: 'tower', running: true }];
-  const P = (id) => profiles.find((p) => p.id === id);
-  // 가짜 타워: 시킨 일을 바로 해요
-  const tower = async () => {
-    const all = []; let results = [];
-    for (let k = 0; k < 8; k++) {   // 결과를 보낼 때 또 시킨 일도 이어서
-     const ops = (await post('lua/tower', { pc: 1, v: '0.3.1', listed: true, settings, profiles, proxies: [{ id: 71, ip: '10.1.1.1', port: 9000 }], results }, L, 'luatok')).body.ops;
-     if (!ops.length) break;
-     all.push(...ops); results = [];
-     for (const o of ops) {
-      const sid = o.settings ? settings.find((s) => s.name === o.settings).id : null;
-      if (o.op === 'create') profiles.push({ id: ids[o.car], name: o.pname, running: false, proxy_id: 71, settings_profile_id: sid });
-      if (o.op === 'update') { assert.ok(!P(o.profile_id).running, '꺼져 있을 때만 바꿔요'); P(o.profile_id).settings_profile_id = sid; }
-      if (o.op === 'launch') { P(o.profile_id).running = true; }
-      if (o.op === 'terminate') P(o.profile_id).running = false;
-      results.push({ op: o.op, key: o.key, car: o.car, ok: true, profile_id: o.profile_id || ids[o.car] });
-     }
-    }
-    return all;
-  };
-  let run; for (let i = 0; i < 6 && !run; i++) run = (await tower()).find((o) => o.op === 'launch');
-  const me = run.car;
-  let v = '0.3.0';
-  const rep = async () => (await post('lua/worker', { profile_id: ids[me], stage: 'field', level: 12, job: 130, map: 100000000, ch: 5, pl: 0, sx: 0, char: 'Me', v, pf: settings.find((s) => s.id === P(ids[me]).settings_profile_id).name }, L, 'luatok')).body;
-  const ends = (ops) => ops.filter((o) => o.op === 'terminate').length;
-  await tower(); await rep();
-  assert.strictEqual(ends(await tower()), 0, '사냥터가 꺼져 있으면 안 꺼요');
-  await post('worker/nostop', { on: true }, L); await post('hunt/set', { on: true }, L);
-  assert.strictEqual(ends(await tower()), 0, '끄기 멈춤이면 안 꺼요');
-  await post('worker/nostop', { on: false }, L);
-  let ops = await tower();
-  assert.ok(ends(ops) === 1 && ops.some((o) => o.car === me), '옛 워커 → 한 번 끔');
-  v = '0.6.1';
-  for (let i = 0; i < 3 && !P(ids[me]).running; i++) await tower();
-  assert.ok(P(ids[me]).running, '일부러 끈 것이라 5분 · 1분 30초를 안 기다리고 바로 켜요');
-  await tower();
-  assert.strictEqual((await rep()).mk, '육성 1-1', '새 워커가 프로필을 만들어요');
-  assert.strictEqual(ends(await tower()), 0, '만들어지기 전에는 안 꺼요');
-  settings = [...settings, { id: 5, name: '육성 1-1' }];
-  ops = await tower(); if (!ends(ops)) { await rep(); ops = await tower(); }
-  assert.strictEqual(ends(ops), 1, '만들어지면 한 번 끔');
-  for (let i = 0; i < 3 && !P(ids[me]).running; i++) await tower();
-  assert.ok(P(ids[me]).running && P(ids[me]).settings_profile_id === 5, '"육성 1-1"을 붙여서 다시 켬');
-  await tower();
-  const h = (await rep()).hunt;
-  assert.ok(h.pf === '육성 1-1' && h.route === '10-17: 10001021', '이제 맵을 지시해요');
-  for (let i = 0; i < 3; i++) { await rep(); assert.strictEqual(ends(await tower()), 0, '다시 안 꺼요'); }
-  const a = await all(L);
-  assert.ok(!car(a, me).attention && a.events.filter((e) => /껐다 켜기/.test(e.text)).length === 2 && !a.events.some((e) => /VCW가 끈 게 아님/.test(e.text)), '껐다 켜기 두 번 (새 워커, 붙이기)');
-  // 파일을 안 바꿔서 다시 켜도 옛 워커면: 6시간 안에는 또 안 꺼요
-  v = '0.3.0'; await rep();
-  assert.strictEqual(ends(await tower()), 0, '같은 이유로 되풀이하지 않아요');
 });

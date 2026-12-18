@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Worker",
-    version = "0.6.1",
+    version = "0.6.2",
     author = "VCW",
-    description = "VCW 워커 (VCW 육성 · 육성 1-1 같은 자기 프로필에 디유와 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구와 행동 기록을 VCW에 보내고, 서버가 멈추라고 하면 게임을 꺼요. 전직 뒤 사냥터 레벨에는 서버 답대로 디유 경로 칸 바꾸기 · CC · 우리 봇끼리 파티를 해요 (걷기 · 사냥은 디유). 설정 프로필은 안 바꾸고, 서버가 만들라고 하면 지금 설정을 새 프로필로 복사해요. 디유의 채널 옮기기 두 개 · 디유 파티 · Violet Evasion을 강제로 꺼요(채널 · 파티는 서버가 나눠 줌). 로그인 · 생성 · 파란 창 누르기는 안 해요.",
+    description = "VCW 워커 (VCW 육성 · 육성 1-1 같은 자기 프로필에 디유와 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구와 행동 기록을 VCW에 보내고, 서버가 멈추라고 하면 게임을 꺼요. 전직 뒤 사냥터 레벨에는 서버 답대로 디유 경로 칸 바꾸기 · CC · 우리 봇끼리 파티를 해요 (걷기 · 사냥은 디유). 서버가 시키면 지금 설정을 새 프로필로 복사하고, 처음 한 번 자기 프로필로 바꿔요(사냥 중 맵 · CC 때는 안 바꿈). 디유의 채널 옮기기 두 개 · 디유 파티 · Violet Evasion을 강제로 꺼요(채널 · 파티는 서버가 나눠 줌). 로그인 · 생성 · 파란 창 누르기는 안 해요.",
     load = true,
 }
 local VERSION = plugin.version   -- 불러올 때 붙잡아 둠 (2026-12-17: 게임이 닫힐 때 보고에 다른 버전 값이 실려 온 적이 있어서)
@@ -38,6 +38,8 @@ local LOG_MAX  = 120           -- 행동 기록: 못 보낸 줄은 이만큼까�
 --   서버에는 껐다는 기록만 보내요 (디유의 다른 설정은 읽지도 보내지도 않아요). 프로필에 저장은 안 해서 켤 때마다 다시 꺼요.
 -- 형 (2026-12-18) 0.6.1 "육성에서 그걸 끄는 것도 너가 해야지": 디유 파티(own_party)와 Violet Evasion(autos.evasion.type = 1 Disable)도 같은 방법으로 꺼요.
 --   Evasion의 GM 칸(evade_gm)은 형이 말한 적이 없어서 안 건드려요.
+-- 형 (2026-12-18) 0.6.2 "껐다 켜지 않아도 프로필을 붙일 수 있잖아요": 서버가 sw = "육성 1-1"이라고 답하면 게임을 안 끄고 그 프로필로 바꿔요 (처음 한 번).
+--   바꾸면 디유와 이 루아가 한 번 다시 켜져서, 마을에 있을 때 바꾸고 10분 동안 마을에 안 가면 그 자리에서 바꿔요.
 
 local json = {}
 do
@@ -133,8 +135,10 @@ local FORCE    = {             -- 형이 강제로 맞추라고 한 설정 (0.4.
     { "lua.classic_farm.channel_hop_crowded", false }, { "lua.classic_farm.channel_spread_own", false },
     { "lua.classic_farm.own_party", false }, { "autos.evasion.type", 1 },   -- 1 = Disable
 }
+local TOWN_WAIT_MS = 600000   -- 0.6.2: 자기 프로필로 바꾸려고 마을을 기다리는 시간
+local SWITCH_MS = 30000        -- 0.6.2: 프로필 바꾸기가 거절되면(바꾸는 중 등) 다시 해 보는 간격
 local FORCE_MS = 10000         -- 다시 켜졌는지 보는 간격
-local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0, act_at = 0, cc_at = 0, inv_at = 0, force_at = 0, rt_at = 0, rt_to = nil, made = {} }
+local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0, act_at = 0, cc_at = 0, inv_at = 0, force_at = 0, rt_at = 0, rt_to = nil, made = {}, sw = nil, sw_since = 0, sw_at = 0 }
 local function now() return core.get_system_time().epoch end
 local function log(m) core.log("[VCW 워커] " .. m) end
 local function warn_once(k, m) if not st.warned[k] then st.warned[k] = true; core.log_warning("[VCW 워커] " .. m) end end
@@ -240,6 +244,8 @@ local function report(stage, me)
         if not ok or type(data) ~= "table" then return core.log_error("[VCW 워커] 서버 답을 못 읽었어요") end
         if data.rec == false and st.rec then st.rec = false; st.lines = {}; log("행동 기록 끔 (서버)") elseif data.rec == true and not st.rec then st.rec = true; log("행동 기록 켬 (서버)") end
         st.hunt = type(data.hunt) == "table" and data.hunt or nil
+        local sw = type(data.sw) == "string" and data.sw ~= "" and data.sw or nil
+        if sw ~= st.sw then st.sw, st.sw_since = sw, now() end
         if type(data.mk) == "string" and data.mk ~= "" then make_profile(data.mk) end
         if data.cmd == "stop" then
             st.stops = st.stops + 1
@@ -321,6 +327,18 @@ local function hunt(t)
         end
     end
 end
+local function attach(t)   -- 0.6.2: 자기 설정 프로필로 (게임은 안 꺼요). 바뀌면 이 루아도 다시 켜지고, 서버는 더 안 시켜요
+    if not st.sw or t < st.sw_at then return end
+    local pf = core.profiles.get_active()
+    if pf and pf.name == st.sw then st.sw = nil return end
+    local map = core.object_manager.get_current_map()
+    local town = map and map:is_valid() and map:is_town()
+    if not town and t - st.sw_since < TOWN_WAIT_MS then return end
+    st.sw_at = t + SWITCH_MS
+    local ok = core.profiles.switch(st.sw) == true
+    rec("sw", { p = st.sw, m = st.map, ok = ok })
+    if ok then log("설정 프로필 → " .. st.sw .. (town and " (마을)" or " (10분 동안 마을에 안 감)")) end
+end
 -- 파티 초대: 서버가 정한 파티장(우리 봇)이면 받고, 다른 사람은 그대로 둬요 (nil = 게임 · 다른 스크립트가 하던 대로)
 function on_party_invite(inviter)
     local h = st.hunt
@@ -349,7 +367,7 @@ function on_tick(stage)
     local t = now()
     force(t)
     look(stage, t)
-    if stage == core.stage.FIELD then hunt(t) end
+    if stage == core.stage.FIELD then attach(t); hunt(t) end
     st.stage = stage
     if st.busy or t < st.next_at then return end
     st.next_at = t + EVERY_MS
