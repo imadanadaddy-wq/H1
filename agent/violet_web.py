@@ -289,7 +289,7 @@ JS_STOPPED_ROWS = "(words) => { const stopped = " + JS_STOPPED + r""";
   for (const r of rows) { const u = stopped(r, words); if (!u) continue; const name = ((r.innerText || '').split(/[\n\t]/).map((x) => x.trim()).filter(Boolean)[0] || ''); if (name && !name.includes('*')) out.push({ name, until: u }); }
   return { rows: rows.length, stopped: out };
 }"""
-JS_ROW_LAUNCH = "([labels, name, press, words]) => { const stopped = " + JS_STOPPED + """;
+JS_ROW_LAUNCH = "([labels, name, press, words, note]) => { const stopped = " + JS_STOPPED + """;
   // Returns "pressed" | "nocard" (no row IS that name) | "many" (two or more) | "stopped <end time>" | "nolaunch" (its row has no Launch: running?) | "disabled".
   const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
   const rows = [...document.querySelectorAll('tr, [role=row]')].filter(vis).filter((r) => !r.querySelector('th, [role=columnheader]'));
@@ -300,7 +300,7 @@ JS_ROW_LAUNCH = "([labels, name, press, words]) => { const stopped = " + JS_STOP
   const until = stopped(hit[0], words);
   if (until) return 'stopped ' + until;
   const b = [...hit[0].querySelectorAll('button, a, [role=button]')].find((x) => labels.includes((x.innerText || '').trim()));
-  if (!b) return 'nolaunch';
+  if (!b) return note ? 'nolaunch ' + (hit[0].innerText || '').replace(/\\s+/g, ' ').trim() : 'nolaunch';
   if (b.disabled || b.getAttribute('aria-disabled') === 'true') return 'disabled';
   if (!press) return 'pressed';
   // the whole pointer sequence, not only click(): some buttons start on pointerdown/mousedown and ignore a bare click
@@ -344,8 +344,9 @@ def stopped_rows(page, words=()):
     return got
 
 
-def search_launch(page, name, press=True, words=()):
-    """Search for `name` (typed key by key, never pasted), then press Launch on the one row that IS that name. Never on a stopped account."""
+def search_launch(page, name, press=True, words=(), note=False):
+    """Search for `name` (typed key by key, never pasted), then press Launch on the one row that IS that name. Never on a stopped account.
+    note (0.1.8, the check on the day a quarantine ends): "nolaunch" comes with what the row says, so VCW can show 형 why there is no button."""
     words = [str(x).lower() for x in words]
     if not list_view(page):
         return "nosearch"
@@ -354,11 +355,11 @@ def search_launch(page, name, press=True, words=()):
     got = "nocard"
     for _ in range(12):                     # the list filters as you type: wait until the target row is there (up to ~3 s)
         time.sleep(0.25)
-        got = page.evaluate(JS_ROW_LAUNCH, [LAUNCH, name, False, words])
+        got = page.evaluate(JS_ROW_LAUNCH, [LAUNCH, name, False, words, note])
         if got != "nocard":
             break
     if got == "pressed" and press:
-        got = page.evaluate(JS_ROW_LAUNCH, [LAUNCH, name, True, words])
+        got = page.evaluate(JS_ROW_LAUNCH, [LAUNCH, name, True, words, note])
     time.sleep(0.5)
     clear_search(page)                      # leave the list unfiltered
     return got

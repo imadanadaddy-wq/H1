@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.3.1",
+    version = "0.4.0",
     author = "VCW",
-    description = "VCW 타워 (PC마다 하나): VCW CAR로 게임 프로필을 만들고 (1시간 25개까지, 서버가 나눠 줌), 이름을 자리 코드(1-1-A)로 맞추고, 지금 차례인 CAR를 켜고, 차례가 끝난 CAR를 꺼요. VCW CAR 프로필의 Violet 자동 다시 켜기는 꺼요 (0.3.1). 판단은 VCW 서버가, 타워는 받은 일만. 같은 일은 key마다 한 번만 (다시 할 땐 서버가 새 key).",
+    description = "VCW 타워 (PC마다 하나): VCW CAR로 게임 프로필을 만들고 (1시간 25개까지, 서버가 나눠 줌), 이름을 자리 코드(1-1-A)로 맞추고, 지금 차례인 CAR를 켜고, 차례가 끝난 CAR를 꺼요. VCW CAR 프로필의 Violet 자동 다시 켜기는 꺼요 (0.3.1). 영구정지로 확인된 계정의 게임 프로필은 서버가 시키면 지워요 (0.4.0). 판단은 VCW 서버가, 타워는 받은 일만. 같은 일은 key마다 한 번만 (다시 할 땐 서버가 새 key).",
     load = true,
 }
 local VERSION = plugin.version   -- 불러올 때 붙잡아 둠 (2026-12-17: 게임이 닫힐 때 보고에 다른 버전 값이 실려 온 적이 있어서)
@@ -16,7 +16,7 @@ local OP_GAP   = 1200          -- Violet: 요청은 한 번에 5개, 그 뒤 1�
 -- ================================================================
 -- 보내는 것: 이 계정의 게임 프로필(id · 이름 · 켜짐 · 프록시 id · 설정 프로필 id), 프록시(id · 주소 · 포트), 설정 프로필(id · 이름),
 -- 켜진 게임(프로필 id · 레벨 · 맵 · 채널 · 캐릭터 이름), 지난 일의 결과. 이메일 · 비번은 Violet이 읽게 해 주지 않아 보낼 수도 없어요.
--- 받는 것: 할 일(create · update · launch · terminate). 계정 이메일 · 비번은 create에서 core.game_profiles.create로만 가고 기록하지 않아요.
+-- 받는 것: 할 일(create · update · rename · launch · terminate · norelaunch · delete). 계정 이메일 · 비번은 create에서 core.game_profiles.create로만 가고 기록하지 않아요.
 
 local json = {}
 do
@@ -171,6 +171,13 @@ local function run(op)
             opt = { settings_profile_id = sid }
         end
         local req, why = core.game_profiles.launch(op.profile_id, opt)
+        if not req then return result(op, false, why) end
+        st.pending[req] = { op = op }
+    elseif op.op == "delete" then   -- 0.4.0 (형 2026-12-18 "정지 계정은 VCW와 Violet 모두에서 삭제"): 되돌릴 수 없어서, 번호와 이름이 둘 다 서버가 말한 그 프로필이고 꺼져 있을 때만
+        local p = core.game_profiles.get(op.profile_id)
+        if not p then return result(op, true) end   -- 이미 없음
+        if p.is_current or p.running or not op.pname or op.pname == "" or p.name ~= op.pname then return result(op, false, "not_that_profile") end
+        local req, why = core.game_profiles.delete(op.profile_id)
         if not req then return result(op, false, why) end
         st.pending[req] = { op = op }
     elseif op.op == "terminate" then

@@ -269,6 +269,9 @@ html { color-scheme: dark; }
 .gd .meter i.low { background: #56657C; }
 .gd .meter span { font-size: 13px; }
 .gd .crowd { white-space: nowrap; } .gd .crowd::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--c, var(--line)); }
+.gd .rc { padding: 8px 0; border-top: 1px solid var(--line); }
+.gd .rc:first-child { border-top: 0; }
+.gd .rc .box { margin: 6px 0; padding: 8px 10px; border-left: 3px solid #F05252; white-space: pre-wrap; overflow-wrap: anywhere; }
 .gd details.trail { margin: 2px 0 6px 14px; }
 .gd details.trail summary { cursor: pointer; }
 .gd details.trail div { font-variant-numeric: tabular-nums; padding-left: 12px; }
@@ -652,6 +655,11 @@ html { color-scheme: dark; }
         <div id="box-list" data-live style="margin-top:10px;max-height:220px;overflow:auto"></div>
       </div>
     </div>
+    <div class="card">
+      <div class="head"><h2>격리된 계정</h2><span class="sub" id="out-line"></span></div>
+      <p class="sub">COMPONENTS 격리가 풀리는 날, 그 COMPONENTS로 한 번만 로그인해 봐요. 영구정지면 VCW와 Violet에서 지우고, 로그인되면 바로 끄고 허가 대기로 옮겨요. 처음 보는 안내 글이면 지우지 않고 여기서 물어봐요.</p>
+      <div id="out-list" data-live style="margin-top:10px"></div>
+    </div>
     <div class="tablewrap">
       <table>
         <thead><tr><th>때 (한국)</th><th>TRACK</th><th>COMPONENTS</th><th>B 표시</th><th>영구 격리</th><th>허가 대기</th><th>새 CAR</th><th>새 COMPONENTS</th><th>이유</th></tr></thead>
@@ -691,7 +699,7 @@ const root = document.querySelector('.gd');
 const COL = { NEW: '#6EA0FF', WAIT: '#E3A33B', SPARE: '#C9A36B', RUN: '#3FB950', HOLD: '#F0883E', FINISH: '#A371F7', 'R.FINISH': '#D2A8FF', 'KEEP GOING': '#46BFAE', OUT: '#F05252' };
 const NOTE = { NEW: '15까지 달리는 중', WAIT: '15 찍고 72시간 기다림 (TRACK마다 4개)', SPARE: 'WAIT 4자리에 못 든 15', RUN: '거래 제한 풀림 · 21까지', HOLD: '제한이 남음 (파란 창 시간)',
   FINISH: '21 + 퀘스트 3개', 'R.FINISH': '4개가 함께 퀘스트 1개', 'KEEP GOING': '36까지', OUT: '영구 격리' };
-const SHORT = { NEW: '15까지 키우는 중', WAIT: '15 찍음, 하루 10~60분', SPARE: '15 찍고 자리 기다림', RUN: '21까지 키우는 중', HOLD: '거래 제한 남음' };   // MAIN 칸 옆에 붙는 짧은 뜻
+const SHORT = { NEW: '15까지 키우는 중', WAIT: '15 찍음, 72시간까지 하루 10~60분', SPARE: '15 찍고 자리 기다림', RUN: '21까지 키우는 중', HOLD: '거래 제한 남음' };   // MAIN 칸 옆에 붙는 짧은 뜻
 const ui = { tab: 'main', filter: '', search: '', picked: new Set(), cpicked: new Set(), trails: new Set(), agentLog: {}, helperRep: {} };
 
 /* ---------- 작은 도우미 ---------- */
@@ -730,7 +738,7 @@ function seatable(v, cur) {
 }
 /* 쉬는 COMPONENTS (서버와 같은 순서: 깨끗한 것 먼저, B 표시는 맨 뒤) */
 function freeComps(v) {
-  return v.comps.filter((p) => !p.track && p.quarLeft <= 0)
+  return v.comps.filter((p) => !p.track && p.quarLeft <= 0 && !p.held)
     .sort((a, b) => (a.b_mark ? 1 : 0) - (b.b_mark ? 1 : 0) || String(a.made_at).localeCompare(String(b.made_at)) || a.name.localeCompare(b.name));
 }
 const freeNew = (v) => v.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !c.track);
@@ -913,7 +921,7 @@ function drawCars(v) {
   $('car-chips').replaceChildren(chip('', '전체', v.cars.length), ...S.STATES.map((s) => chip(s, s, v.count[s] || 0)), chip('due', 'RUN 확인 차례', v.count.due), chip('stopped', '허가 대기', v.count.stopped), chip('attn', '확인 필요', v.count.attn));
   fill($('car-to'), S.STATES.map((s) => [s, s + (S.LABEL[s] ? ' · ' + S.LABEL[s] : '')]));
   const f = ui.filter, q = ui.search.toLowerCase();
-  let rows = v.cars.filter((c) => !f || (f === 'attn' ? !!c.attention && c.state !== 'OUT' : f === 'stopped' ? !!c.stopped_at : f === 'due' ? c.state === 'WAIT' && c.left72 != null && c.left72 <= 0 : c.state === f));
+  let rows = v.cars.filter((c) => !f || (f === 'attn' ? S.asks(c) : f === 'stopped' ? !!c.stopped_at : f === 'due' ? c.state === 'WAIT' && c.left72 != null && c.left72 <= 0 : c.state === f));
   if (q) rows = rows.filter((c) => c.name.toLowerCase().includes(q) || (c.label || '').toLowerCase().includes(q) || (c.pname || '').toLowerCase().includes(q) || (c.track && (c.track.code + '-' + c.seat).toLowerCase().includes(q)));
   rows.sort((a, b) => S.STATES.indexOf(a.state) - S.STATES.indexOf(b.state) || String(a.made_at).localeCompare(String(b.made_at)) || a.name.localeCompare(b.name));
   $('car-picked').textContent = ui.picked.size + '개 고름';
@@ -932,7 +940,7 @@ function drawCars(v) {
       btn('HOLD', '', () => { const t = prompt(nm(c) + ': 파란 창의 남은 시간 (예: 167:48:04)'); if (t) act('cars/check', { name: c.name, result: 'HOLD', left: t }, nm(c) + ' → HOLD'); })] : '';
     const memo = el('span');
     if (c.stopped_at) memo.append(el('span', 'flag bad', '허가 대기'), el('span', 'sub', ' ' + (c.stopped_why || '')));
-    if (c.state === 'OUT' && c.out_at) memo.append(el('span', 'sub', '격리 ' + when(c.out_at)));
+    if (c.state === 'OUT' && c.out_at) { const [t, cls] = rcText(v, c); memo.append(el('span', 'sub', '격리 ' + when(c.out_at) + ' · '), el('span', cls, t)); }
     if (c.checked_at) memo.append(el('span', 'sub', ' 확인 ' + when(c.checked_at)));
     if (!c.has_secret) memo.append(el('span', 'flag', '비밀값 없음'));
     const nameCell = el('b', '', nm(c));
@@ -1040,7 +1048,7 @@ function drawComps(v) {
   $('comp-rows').replaceChildren(...rows.map((p) => {
     const cb = el('input'); cb.type = 'checkbox'; cb.checked = ui.cpicked.has(p.name);
     cb.addEventListener('change', () => { if (cb.checked) ui.cpicked.add(p.name); else ui.cpicked.delete(p.name); $('comp-picked').textContent = ui.cpicked.size + '개 고름'; });
-    const now = p.track ? p.track.code + ' 에서 씀' : p.quarLeft > 0 ? el('span', 'bad', '격리') : '쉼 · 대체 ' + order.get(p.name) + '번째';
+    const now = p.track ? p.track.code + ' 에서 씀' : p.quarLeft > 0 ? el('span', 'bad', '격리') : p.held ? el('span', 'warn', '격리된 계정 확인에 쓸 차례') : '쉼 · 대체 ' + order.get(p.name) + '번째';
     const acts = el('span');
     if (p.quarLeft > 0) acts.append(btn('격리 풀기', '', () => { if (confirm(p.name + ' 격리를 지금 풀까요? (B 표시는 그대로)')) act('components/upsert', { rows: [{ name: p.name, quarantine_until: null }] }, '격리를 풀었어요'); }));
     if (p.b_mark) acts.append(btn('B 지우기', '', () => { if (confirm(p.name + '의 ' + p.b_mark + ' 표시를 지울까요? 대체 순서가 앞으로 가요.')) act('components/upsert', { rows: [{ name: p.name, b_mark: '' }] }, 'B 표시를 지웠어요'); }));
@@ -1184,6 +1192,28 @@ $('nostop-toggle').addEventListener('click', () => { const on = !((V.view() || {
 $('log-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).logs?.rec; if (on || confirm('행동 기록을 끌까요?\n워커가 기록을 보내지 않고, 쌓인 파일은 그대로 남아요.')) act('logs/set', { on }, on ? '행동 기록 켬' : '행동 기록 끔'); });
 
 /* ---------- 고장 ---------- */
+// 격리된 계정의 해제일 확인 (형 2026-12-18): 지금 어디까지 왔는지 [글, 색]
+function rcText(v, c) {
+  const r = c.rc, by = v.comps.find((p) => r && p.name === r.comp), due = r ? Math.max(new Date(r.due).getTime(), by && by.quarantine_until ? new Date(by.quarantine_until).getTime() : 0) : 0;
+  if (c.violet_id == null) return ['Violet에 프로필이 없어요', 'sub'];
+  if (!r) return ['그때 쓰던 COMPONENTS를 몰라서 확인 못 해요', 'sub'];
+  if (r.at) return ['지금 로그인해 보는 중', 'warn'];
+  if (r.end === 'delete') return [r.wait || '지우는 중', 'warn'];
+  if (r.end === 'ask') return ['영구정지인지 봐 주세요', 'bad'];
+  if (r.end) return [r.why, 'bad'];
+  return due > v.now ? [(r.still ? '아직 정지, ' : '') + when(due) + '에 확인' + (r.miss ? ' (' + r.miss + '번 못 켬)' : ''), 'sub'] : [r.wait || '곧 확인해요', 'warn'];
+}
+function rcRow(v, c) {
+  const row = el('div', 'rc'), top = el('div', 'row'), [t, cls] = rcText(v, c), r = c.rc || {}, ask = r.end === 'ask';
+  top.append(el('b', '', nm(c)), el('span', 'sub', '레벨 ' + (c.level || 0) + (r.comp ? ' · ' + r.comp : '')), el('span', cls, t)); row.append(top);
+  if (ask || r.end === 'unclear') {
+    if (ask) row.append(el('p', 'box', r.text || r.why));
+    const b = el('div', 'row');
+    if (ask) b.append(btn('영구정지 맞음, 지우기', 'danger', () => { if (confirm(nm(c) + '를 VCW와 Violet에서 모두 지울까요?\nViolet 프로필은 되돌릴 수 없어요.' + (r.text ? '\n앞으로 같은 글이 나오는 계정은 묻지 않고 지워요.' : ''))) act('cars/recheck', { name: c.name, what: 'delete' }, nm(c) + ' 지워요'); }));
+    b.append(btn('다시 확인', '', () => act('cars/recheck', { name: c.name, what: 'again' }, nm(c) + ' 다시 확인해요'))); row.append(b);
+  }
+  return row;
+}
 function drawFaults(v) {
   const { raw } = v;
   const ts = [...raw.tracks].sort(trackOrder);
@@ -1194,6 +1224,9 @@ function drawFaults(v) {
   const stopped = v.cars.filter((c) => c.stopped_at);
   if (!stopped.length) $('stopped-list').replaceChildren(el('p', 'sub', '허가 대기 CAR가 없어요'));
   else $('stopped-list').replaceChildren(...stopped.map((c) => { const r = el('div', 'row'); r.style.marginBottom = '6px'; r.append(pill(c.state), el('b', '', nm(c)), el('span', 'sub', (c.stopped_why || '') + ' · ' + when(c.stopped_at)), btn('허가', '', () => act('cars/permit', { names: [c.name] }, nm(c) + ' 허가했어요'))); return r; }));
+  const outs = v.cars.filter((c) => c.state === 'OUT').sort((a, b) => S.asks(b) - S.asks(a) || String((a.rc || {}).due || '9').localeCompare(String((b.rc || {}).due || '9')));
+  $('out-line').textContent = outs.length ? outs.length + '개' : '';
+  $('out-list').replaceChildren(...(outs.length ? outs.map((c) => rcRow(v, c)) : [el('p', 'sub', '격리된 계정이 없어요')]));
   const attn = v.cars.filter((c) => c.attention && c.state !== 'OUT');
   $('attn-line').textContent = attn.length ? attn.length + '개' : '';
   $('attn-list').replaceChildren(...(attn.length ? attn.map((c) => { const r = el('div', 'row'); r.style.marginBottom = '6px';
@@ -1204,7 +1237,7 @@ function drawFaults(v) {
   $('box-list').replaceChildren(...(bx.length ? bx.map((b) => { const d = el('div'); d.style.marginBottom = '6px'; d.append(el('span', 'sub', when(b.at) + ' · ' + (b.label || ln(b.car)) + ' '), el('span', '', b.text)); return d; }) : [el('p', 'sub', '아직 로그인 파란 창 기록이 없어요 (워커 0.2.0부터)')]));
   const fs = raw.faults || [];
   if (!fs.length) return $('fault-rows').replaceChildren(emptyRow(9, '고장 기록이 없어요'));
-  $('fault-rows').replaceChildren(...fs.map((f) => tr([td(when(f.at)), td(f.track || ''), td(f.component || ''), td(f.b_mark || ''), td(f.out ? el('span', 'bad', ln(f.out)) : ''), td(f.stopped.map(ln).join(', ')), td(f.new_cars.map(ln).join(', ')), td(f.new_component || el('span', 'muted', '없음')), td(f.why || '')])));
+  $('fault-rows').replaceChildren(...fs.map((f) => tr([td(when(f.at)), td(f.track || ''), td(f.component || ''), td(f.b_mark || ''), td(f.out ? el('span', 'bad', v.carBy.get(f.out) ? ln(f.out) : f.out_label || f.out) : ''), td(f.stopped.map(ln).join(', ')), td(f.new_cars.map(ln).join(', ')), td(f.new_component || el('span', 'muted', '없음')), td((f.why || '') + (f.after ? ' → ' + f.after : ''))])));
 }
 
 /* ---------- 그리기 · 탭 ---------- */

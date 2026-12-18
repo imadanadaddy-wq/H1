@@ -5,7 +5,7 @@
 // - CAR 하나의 하루 러닝은 5시간 30분~6시간 30분 사이 랜덤, 넷의 합은 늘 24시간 (TRACK은 쉬지 않아요).
 // - TRACK의 하루는 UTC 0시 ~ 다음 날 0시 (TERMS.start, 화면에서 바꿀 수 있음). A 시작은 TRACK마다 같은 시각이라 자정에도 끊기지 않아요.
 // - NEW가 15를 찍고 빠지면 새 CAR가 그 자리(A~D)를 이어받아 그 칸의 남은 시간을 달려요: 스케줄은 자리 기준이라 따로 할 일이 없어요.
-// 형 (2026-12-18) "15레벨 달성 후에도 그다음 날 UTC 이후에는 하루에 10분에서 60분 사이로 플레이를 더하세요": EXTRA · addExtras.
+// 형 (2026-12-18) "15레벨 달성 후에도 그다음 날 UTC 이후에는 하루에 10분에서 60분 사이로 플레이를 더하세요" · "72시간이 될 때까지만": EXTRA · addExtras.
 // 예전 3교대(ENTRY, 7~9시간) 규칙은 archive/hub-era-2026-12-16/public/schedule.js 에 그대로 있어요.
 (function (root) {
   const H = 3600 * 1000;
@@ -21,6 +21,9 @@
   const WAIT_MS = 72 * H;                                  /* 15를 찍고 72시간 */
   /* 15를 찍은 CAR의 하루 추가 플레이: min~max분 랜덤, login = 켜고 들어가는 시간(분), cap = 한 교대에서 추가 플레이가 쓰는 최대 시간 (교대의 절반쯤) */
   const EXTRA = { min: 10, max: 60, login: 3, cap: 3, states: ['WAIT', 'SPARE', 'HOLD'] };
+
+  /* 형이 봐야 하는 CAR: 확인 필요, 또는 격리 해제일 확인에서 정해 줘야 하는 것 */
+  const asks = (c) => (c.state === 'OUT' ? !!c.rc && ['ask', 'unclear'].includes(c.rc.end) : !!c.attention);
 
   function setTerms(t) {
     if (!t) return;
@@ -74,10 +77,12 @@
   }
 
   /* 추가 플레이를 교대 첫머리에 끼워요: 그때는 어차피 게임이 바뀌고, 심장은 한 번에 CAR 하나라 겹치지 않아요. 그 자리 CAR는 그만큼 늦게 시작해요.
-     언제 · 몇 분은 TRACK + 날짜 + CAR로 정해져서 하루에 한 번뿐이고, UTC 자정을 넘을 수 있는 교대에는 안 넣어요 */
+     언제 · 몇 분은 TRACK + 날짜 + CAR로 정해져서 하루에 한 번뿐이고, UTC 자정을 넘을 수 있는 교대에는 안 넣어요.
+     names = CAR 이름, 또는 { car, until }: until = 72시간이 되는 때(오늘 UTC 몇 시). 그 전에 다 끝나는 교대에만 넣고, 없으면 그날은 쉬어요 */
   function addExtras(rows, names, day) {
-    const spots = rows.filter((r) => r.start + EXTRA.cap <= 24);
-    const list = names.map((car) => {
+    const all = rows.filter((r) => r.start + EXTRA.cap <= 24);
+    const list = names.map((x) => {
+      const car = x.car || x, spots = x.until == null ? all : all.filter((r) => r.start + EXTRA.cap <= x.until);
       const R = seeded(rows[0].track + '|' + day + '|' + car);
       return { car, at: spots[Math.floor(R() * spots.length)], min: EXTRA.min + Math.floor(R() * (EXTRA.max - EXTRA.min + 1)), k: R() };
     }).sort((a, b) => a.k - b.k);
@@ -93,7 +98,7 @@
     });
   }
 
-  /* 오늘(UTC) 스케줄 전체. canRun(name) = 지금 달릴 수 있는 CAR인지 (서버 · 화면이 같은 규칙으로 넘겨요), extras(track) = 오늘 추가 플레이할 CAR 이름들 */
+  /* 오늘(UTC) 스케줄 전체. canRun(name) = 지금 달릴 수 있는 CAR인지 (서버 · 화면이 같은 규칙으로 넘겨요), extras(track) = 오늘 추가 플레이할 CAR들 (이름 또는 { car, until }) */
   function build(tracks, canRun, now, extras) {
     const day = new Date(now).toISOString().slice(0, 10);
     const out = [], used = new Map();   /* PC마다 5분 칸별 교대 시작 수 */
@@ -127,6 +132,6 @@
     return schedule.find((s) => s.track === track && [h, h + 24, h - 24].some((x) => s.start <= x && x < s.end)) || null;
   }
 
-  const api = { setTerms, terms, build, blocks, current, lengths, seeded, SHIFT, SEATS, STARTS, STATES, LABEL, RUNNING, WAIT_MS, EXTRA };
+  const api = { setTerms, terms, build, blocks, current, lengths, seeded, SHIFT, SEATS, STARTS, STATES, LABEL, RUNNING, WAIT_MS, EXTRA, asks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.VCWSchedule = api;
 })(this);

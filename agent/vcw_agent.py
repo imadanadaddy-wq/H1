@@ -15,6 +15,7 @@ VCW helper on this PC can see it is alive, restart it, and never start a second 
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -23,7 +24,7 @@ import uuid
 
 import violet_web as w
 
-VER = "0.1.7"
+VER = "0.1.8"
 TOKEN = "__VCW_LUA_TOKEN__"      # the VCW download fills this in (or "token" in vcw_agent.json)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TICK_S = 2                       # ask VCW for work every 2 s
@@ -215,6 +216,9 @@ class Agent:
         search box, and Launch is pressed only on the ONE row that IS that name (1-1-A never presses 11-1-A). ok = pressed; the game
         takes a while to come up (VCW sees it in the tower's list)."""
         name = str(op.get("profile") or "").strip()     # the Violet profile name only: never guessed from a label
+        # 0.1.8, recheck = the one login on the day a quarantine ends (형 2026-12-18): VCW's words do not hold it back, only an end time still ahead
+        check = bool(op.get("recheck"))
+        press = lambda: w.search_launch(self.page, name, words=() if check else self.words, note=check)
         try:
             if not name:
                 got = "noname"
@@ -224,16 +228,18 @@ class Agent:
                 fresh = not self.at_home()
                 if fresh:                             # open our computer page afresh
                     self.read()
-                got = "login" if not self.login else "offline" if not self.online else w.search_launch(self.page, name, words=self.words)
+                got = "login" if not self.login else "offline" if not self.online else press()
                 if got == "nocard" and not fresh:     # 12-17 12:48: VCW had just renamed the profile and our page was older: read it again, once
                     self.read()
-                    got = "login" if not self.login else "offline" if not self.online else w.search_launch(self.page, name, words=self.words)
+                    got = "login" if not self.login else "offline" if not self.online else press()
         except Exception as exc:
             got = "error: " + str(exc).splitlines()[0][:100]
             self.read_at = 0                          # read the page again next time
-        ok = got == "pressed"
+        ok, text = got == "pressed", None
+        if got.startswith("nolaunch "):
+            got, text = "nolaunch", re.sub(r"\S+@\S+", "***", got[9:])[:300]
         say(("Launch pressed: '%s'" % name) if ok else ("Launch NOT pressed: '%s' (%s)" % (name, got)))
-        self.results.append({"key": op.get("key"), "car": op.get("car"), "ok": ok, "error": None if ok else got})
+        self.results.append({"key": op.get("key"), "car": op.get("car"), "ok": ok, "error": None if ok else got, **({"text": text} if text else {})})
         time.sleep(w.LAUNCH_GAP_S)
 
     def report(self):

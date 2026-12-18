@@ -40,6 +40,8 @@ end
 function core.game_profiles.update(id, ch) return req(function() local p = find(id); if not p then return { ok = false, error = "not_found" } end; for k, v in pairs(ch) do p[k] = v end; return { ok = true, profile_id = id } end) end
 function core.game_profiles.launch(id, opt) return req(function() local p = find(id); if not p then return { ok = false, error = "not_found" } end; if p.running then return { ok = false, error = "busy" } end; p.running = true; G.launched[#G.launched + 1] = { id = id, settings = opt and opt.settings_profile_id }; return { ok = true } end) end
 function core.game_profiles.terminate(id) return req(function() local p = find(id); if not p or not p.running then return { ok = false, error = "not_running" } end; p.running = false; return { ok = true } end) end
+function core.game_profiles.get(id) local p = find(id); if p then return { id = p.id, name = p.name, running = p.running, is_current = p.id == 900 } end end
+function core.game_profiles.delete(id) return req(function() for i, p in ipairs(G.profiles) do if p.id == id then if p.running then return { ok = false, error = "running" } end; table.remove(G.profiles, i); return { ok = true } end end; return { ok = false, error = "not_found" } end) end
 function __flush() local q = G.queue; G.queue = {}; for _, r in ipairs(q) do local res = r.fn(); if on_game_profile_result then on_game_profile_result(r.id, res) end end end
 __pfs = { "VCW 육성", "VCW 체크", "VCW 타워", "15-1", "15-2", "15-3", "15-4", "15-5", "15-6", "15-7", "15-8" }
 G_pf = { id = 1, name = "VCW 육성" }; G_switch = {}; G_saved = {}; G_store = {}; G_cc = {}; G_ch = 5; G_map = 100000000; G_players = {}; G_party = {}; G_invited = {}
@@ -191,6 +193,17 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     ok(T.get('G.profiles[' + ri + '].name') === want, 'norelaunch: 이름 · 프록시는 그대로');
     T.doLua('G.profiles[' + ri + '].running = false');
     for (let i = 0; i < 10; i++) await T.tick(2, 1000);
+
+    // 타워 0.4.0 지우기: 번호와 이름이 둘 다 맞고 꺼져 있을 때만, 이미 없으면 된 것
+    let give = null; const TD = luaState(path.join(REPO, 'lua/vcw_tower.lua'), cfg(1), [], () => { const ops = give ? [give] : []; give = null; return { body: JSON.stringify({ ok: true, ops }) }; });
+    TD.doLua('G.profiles[#G.profiles + 1] = { id = 990, name = "9-9-A", running = false }; G.profiles[#G.profiles + 1] = { id = 991, name = "9-9-B", running = true }');
+    const left = () => TD.get('#G.profiles'), cnt = left();
+    const del = async (id, pname) => { const n = TD.sent.length; give = { op: 'delete', key: 'del-' + n, car: 'x', label: 'x', profile_id: id, pname }; for (let i = 0; i < 25; i++) await TD.tick(2, 1000); return TD.sent.slice(n).flatMap((r) => JSON.parse(r.body).results || []).find((r) => r.op === 'delete') || {}; };
+    let dr = await del(990, '9-9-B'); ok(dr.ok === false && left() === cnt, 'delete: 이름이 다르면 안 지움 (' + dr.error + ')');
+    dr = await del(991, '9-9-B'); ok(dr.ok === false && left() === cnt, 'delete: 켜져 있으면 안 지움');
+    dr = await del(900, TD.get('G.profiles[1].name')); ok(dr.ok === false && left() === cnt, 'delete: 타워 자기 프로필은 안 지움');
+    dr = await del(990, '9-9-A'); ok(dr.ok === true && left() === cnt - 1 && TD.get('G.profiles[#G.profiles].id') === 991, 'delete: 그 프로필만 지움');
+    dr = await del(990, '9-9-A'); ok(dr.ok === true && left() === cnt - 1, 'delete: 이미 없으면 된 것');
 
     console.log('--- 체크 (HOLD)');
     const clogs = [], C = luaState(path.join(REPO, 'lua/vcw_check.lua'), cfgC(), clogs);
