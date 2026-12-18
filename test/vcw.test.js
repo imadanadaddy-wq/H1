@@ -1423,6 +1423,9 @@ test('문제가 있는 게임은 저절로 껐다 켜기 (형 2026-12-18, 1-8-H)
   on(bad, false); await tick(); await tick(); on(bad, true); await tick();
   await pass(850, cur, login); c = await me(bad); assert.ok(!c.kill && c.attention && /^3번 껐다 켜도/.test(c.attention.why), JSON.stringify(c.attention));
   on(bad, false); await tick(); assert.deepStrictEqual((await tick())('launch'), []);
+  // 형이 직접 켜면 확인 필요여도 안 끄고(타워 · 워커), 들어가면 풀려요
+  on(bad, true); await tick(); assert.deepStrictEqual((await tick())('terminate'), []); assert.strictEqual((await talk(bad, { stage: 'login', level: undefined })).body.cmd, 'run');
+  assert.ok((await me(bad)).attention); assert.strictEqual((await talk(bad)).body.cmd, 'run'); assert.ok(!(await me(bad)).attention);
   // 4. 셋이 같이 로그인에서 멈춤: 더 오래(시험 1.5초) 기다렸다가 하나씩
   await post('cars/power', { name: bad, what: 'on' }, L); await tick(); on(bad, true); await tick();
   const many = { [bad]: { stage: 'login', level: undefined }, [ok1]: { stage: 'login', level: undefined }, [ok2]: { stage: 'login', level: undefined } };

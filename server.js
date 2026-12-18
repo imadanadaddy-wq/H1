@@ -714,14 +714,20 @@ function sickOf(c, now, k = 1) {   // k: 기준 시간에 곱하는 값
   const [why, from, lim] = heard < ms(c.run_since) ? ['루아가 안 켜짐', since, SICK[0]] : now - Math.max(heard, since) >= SICK[1] * k ? ['응답 없음', Math.max(heard, since), SICK[1]] : c.login_at ? ['로그인 화면에서 멈춤', Math.max(ms(c.login_at), since), SICK[2]] : [null];
   return why && now - from >= lim * k ? { why, ms: now - from } : null;
 }
+// 형이 직접 켠 게임 (12-19 1-8-H: "확인 필요"라 형이 켜자마자 VCW가 껐음): VCW가 켠 지 4분 안에 켜진 게 아니거나, VCW가 켰던 것은 이미 끈 뒤.
+// 차례인 동안은 확인 필요여도 안 끄고, 들어가면 확인 필요를 풀어요. 차례가 아니면 예전처럼 꺼요 (심장은 한 번에 하나)
+const byHand = (c) => { const r = ms(c.run_since), l = c.launch ? ms(c.launch.at) : 0, s = c.stop ? ms(c.stop.at) : 0; return !!r && (r - l > 4 * 60000 || (s > l && s < r)); };
 function fixSick(c, no, canLaunch, now) {
+  if (byHand(c) && !(ms(c.work_at) >= ms(c.run_since))) return;
   const s = settings.nostop ? null : sickOf(c, now); if (!s || !canLaunch || now - (fixedAt.get(no) || 0) < SICK[4]) return;
   const on = db.cars.filter((x) => x !== c && x.run_since), here = on.filter((x) => x.launch && x.launch.pc === no), h = pcHeard.get(no);
   if (here.length && !(h && now - h.at < 60000)) return;
   if (on.length && !on.some((x) => x.stage === 'field' && x.work_at && now - ms(x.work_at) < 120000)) return;
   if (here.filter((x) => sickOf(x, now, 1 / 3)).length >= 2 && s.ms < SICK[3]) return;   // 같이 멈춘 것: 시작이 조금씩 달라서 다른 게임은 기준의 1/3만 지나도 셈
   const n = c.fix && now - ms(c.fix.at) < FIX_MEMORY_MS ? c.fix.n : 0, why = s.why + ' (' + Math.round(s.ms / 60000) + '분)';
-  if (n >= FIX_MAX) { delete c.fix; c.attention = { at: iso(now), why: FIX_MAX + '번 껐다 켜도 ' + why }; return ev('attn', who(c) + ' 확인 필요 · ' + c.attention.why, now); }
+  if (n >= FIX_MAX) { delete c.fix; const p = violetSnap && violetSnap.profiles.find((x) => x.id === c.violet_id), q = p && violetSnap.settings.find((x) => x.id === p.settings_profile_id);
+    // 12-19 1-8-H: 설정 프로필 "육성 1-8"에서 루아 둘이 꺼져 있었음 (켤 때마다 똑같이 로그인 화면에서 멈춤)
+    c.attention = { at: iso(now), why: FIX_MAX + '번 껐다 켜도 ' + why + (/루아/.test(s.why) ? '. Violet 설정 프로필' + (q ? ' "' + q.name + '"' : '') + '에서 루아가 켜져 있는지 봐 주세요' : '') }; return ev('attn', who(c) + ' 확인 필요 · ' + c.attention.why, now); }
   fixedAt.set(no, now); c.fix = { n: n + 1, at: iso(now), why }; c.kill = { at: iso(now), why }; delete c.tries; delete c.gone_at;
   ev('fix', who(c) + ' ' + why + ' → 저절로 껐다 켜요 (' + (n + 1) + '/' + FIX_MAX + ')', now, takeTrail(c.name));
 }
@@ -1120,7 +1126,7 @@ function towerTick(b, now = Date.now()) {
     // 차례인 CAR가 확인 필요면 꺼요 (로그인을 되풀이하지 않게). 차례가 아닌 것 · 격리된 것은 위에서 껐어요 (두 군데서 보내면 연락마다 끄기가 나가서)
     for (const n of cur ? [cur.car] : []) {
       const c = find('cars', n), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
-      if (settings.nostop || !prof || !prof.running || shut(c) || !c.attention) continue;
+      if (settings.nostop || !prof || !prof.running || shut(c) || !c.attention || byHand(c)) continue;
       const key = 'stop|' + n + '|attn|' + c.attention.at;
       const o = opSend(c, 'stop', key, now);
       if (o) { ops.push({ op: 'terminate', key: o.key, car: n, label: labelOf(c) || n, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · 확인 필요', now); }
@@ -1175,6 +1181,7 @@ function workerTick(b, now = Date.now()) {
   const c = carByVid(b.profile_id);
   if (!c) return { ok: true, cmd: 'run', note: 'VCW에 없는 프로필이에요 (보고만 받아요)' };
   if (b.stage !== 'field' || num(b.level) != null) c.work_at = iso(now);
+  if (b.stage === 'field' && num(b.level) != null && c.attention && byHand(c)) { ev('track', who(c) + ' 형이 직접 켜서 들어감 → 확인 필요 풀림', now); delete c.attention; }
   if (b.stage === 'field') delete c.login_at; else if (!c.login_at) c.login_at = iso(now);   // 로그인 화면이 이어진 시간
   if (c.launch && c.launch.pc) pcHear(c.launch.pc, now);
   seen(c, b, now);
@@ -1264,7 +1271,7 @@ function workerAnswer(c, now) {
   if (settings.nostop) return { ok: true, cmd: 'run', note: '끄기 멈춤 (형 설정)' };
   if (rcOn(c)) return { ok: true, cmd: 'run', note: '격리 해제일 확인 중' };
   if (c.state === 'OUT') return { ok: true, cmd: 'stop', why: '격리 (OUT)' };
-  if (c.attention) return { ok: true, cmd: 'stop', why: '확인 필요: ' + c.attention.why };
+  if (c.attention && !byHand(c)) return { ok: true, cmd: 'stop', why: '확인 필요: ' + c.attention.why };
   if (checking(c)) return { ok: true, cmd: 'run', note: '체크 중' };
   const s = seatOf(c.name), t = trackOf(c, now);
   if (!t) return { ok: true, cmd: 'stop', why: c.state + ', TRACK 자리 없음' };
