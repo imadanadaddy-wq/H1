@@ -219,6 +219,7 @@ html, body { margin: 0; background: #0F1318; }
       <p class="sub">NEW → WAIT(15 찍고 72시간) → RUN / HOLD → FINISH → R.FINISH, 또는 KEEP GOING(36까지). 칸을 누르면 CAR 탭에서 그 상태만 보여요.</p>
       <div class="kpis" id="main-kpis" style="margin-top:12px"></div>
     </div>
+    <div class="card row" style="justify-content:space-between"><div><b>게임 끄기</b> <span class="sub" id="nostop-line"></span></div><button type="button" class="btn" id="nostop-toggle">끄기 멈춤</button></div>
     <div class="head"><h2>PC · TRACK</h2><span class="sub">초록 테두리 = 지금 그 자리 CAR가 달리는 차례 (시간은 모두 한국 시간)</span></div>
     <div class="pcs" id="main-pcs" data-live></div>
     <div class="card">
@@ -897,6 +898,10 @@ function drawPcs(v) {
 /* ---------- 행동 기록 (DOWNLOAD) ---------- */
 const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
 function drawLogs(v) {
+  const ns = !!v.raw.nostop;   // 끄기 멈춤 (형 2026-12-18): 워커 · 타워가 게임을 끄지 않음
+  $('nostop-line').textContent = ns ? '멈춤: 워커 · 타워가 어떤 게임도 끄지 않아요 (프로필 작업용)' : '보통: 차례가 아니거나 확인 필요 · 격리면 워커 · 타워가 꺼요';
+  $('nostop-toggle').textContent = ns ? '다시 끄게 하기' : '끄기 멈춤';
+  $('nostop-toggle').classList.toggle('danger', ns);
   const L = v.raw.logs || { rec: true, days: [] };
   $('log-toggle').textContent = L.rec ? '끄기' : '켜기';
   $('log-toggle').classList.toggle('danger', L.rec);
@@ -914,6 +919,7 @@ async function getLog(day) {   // 토큰을 실어 받아서 파일로 저장 (�
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   } catch (e) { toast('받기 안 됨: ' + e.message, true); }
 }
+$('nostop-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).nostop; act('worker/nostop', { on }, on ? '끄기 멈춤' : '다시 끄게 함'); });
 $('log-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).logs?.rec; if (on || confirm('행동 기록을 끌까요?\n워커가 기록을 보내지 않고, 쌓인 파일은 그대로 남아요.')) act('logs/set', { on }, on ? '행동 기록 켬' : '행동 기록 끔'); });
 
 /* ---------- 고장 ---------- */

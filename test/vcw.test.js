@@ -266,6 +266,13 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   assert.strictEqual((await lua('worker', { profile_id: ids[other], level: 1 })).body.cmd, 'stop', '차례가 아니면 멈춤');
   r = (await lua('tower', { ...withPx, profiles: prof({ [runner]: true, [other]: true }) })).body;
   assert.deepStrictEqual(r.ops.map((o) => o.op + ':' + o.car), ['terminate:' + other], '차례 아닌 CAR는 끄고, 차례인 CAR는 이미 켜져 있음');
+  // 끄기 멈춤 (형 2026-12-18, 프로필 작업용): 워커는 늘 계속, 타워도 끄기를 안 보내요. 풀면 다시 꺼요
+  await post('worker/nostop', { on: true }, L);
+  assert.strictEqual((await lua('worker', { profile_id: ids[other], level: 1 })).body.cmd, 'run', '끄기 멈춤: 차례가 아니어도 계속');
+  assert.ok(!(await lua('tower', { ...withPx, profiles: prof({ [runner]: true, [other]: true }) })).body.ops.some((o) => o.op === 'terminate'), '끄기 멈춤: 타워도 안 꺼요');
+  assert.strictEqual((await all(L)).nostop, true, '화면에 멈춤 표시');
+  await post('worker/nostop', { on: false }, L);
+  assert.strictEqual((await lua('worker', { profile_id: ids[other], level: 1 })).body.cmd, 'stop', '풀면 다시 멈춤');
   // 15를 찍으면 WAIT, 자리는 c5가 이어받고, 워커는 멈춤, 타워는 끄기 + c5 만들기
   const w = (await lua('worker', { profile_id: ids[runner], level: 15 })).body;
   let v = await all(L);

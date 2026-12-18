@@ -747,7 +747,7 @@ function towerTick(b, now = Date.now()) {
       if (prof && prof.running && !(cur && cur.car === n)) {
         other = true;
         const key = 'stop|' + n + '|' + day + '|' + (cur ? cur.seat + '|' + cur.car : 'none');
-        const o = opSend(c, 'stop', key, now);
+        const o = settings.nostop ? null : opSend(c, 'stop', key, now);   // 끄기 멈춤 (형 2026-12-18): 안 꺼요
         if (o) { ops.push({ op: 'terminate', key: o.key, car: n, label: code(t), profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · 차례 아님 (' + code(t) + ' 지금 ' + (cur ? cur.seat : '없음') + ')', now); }
       }
     }
@@ -780,7 +780,7 @@ function towerTick(b, now = Date.now()) {
     // 확인 필요 · 격리된 CAR가 켜져 있으면 꺼요 (로그인을 되풀이하지 않게)
     for (const n of t.cars.filter(Boolean)) {
       const c = find('cars', n), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
-      if (!prof || !prof.running || !(c.attention || c.state === 'OUT')) continue;
+      if (settings.nostop || !prof || !prof.running || !(c.attention || c.state === 'OUT')) continue;
       const key = 'stop|' + n + '|attn|' + (c.attention ? c.attention.at : c.out_at);
       const o = opSend(c, 'stop', key, now);
       if (o) { ops.push({ op: 'terminate', key: o.key, car: n, label: labelOf(c) || n, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · ' + (c.attention ? '확인 필요' : '격리'), now); }
@@ -792,7 +792,7 @@ function towerTick(b, now = Date.now()) {
   for (const c of db.cars) {
     if (!c.launch || !drives.has(c.launch.pc) || runnerCars.has(c.name) || c.check_req || seatOf(c.name)) continue;
     const prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
-    if (prof && prof.running) {
+    if (prof && prof.running && !settings.nostop) {
       const key = 'stop|' + c.name + '|left|' + c.state + '|' + (c.at15 || '');
       const o = opSend(c, 'stop', key, now);
       if (o) { ops.push({ op: 'terminate', key: o.key, car: c.name, label: c.state, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · TRACK을 떠남 (' + c.state + ')', now); }
@@ -842,6 +842,8 @@ function workerTick(b, now = Date.now()) {
   return { ...r, rec };
 }
 function workerAnswer(c, now) {
+  // 형 (2026-12-18): 프로필 작업 동안 워커가 게임을 끄지 않게. 켜 두면 어떤 경우에도 "계속"이라고만 답해요
+  if (settings.nostop) return { ok: true, cmd: 'run', note: '끄기 멈춤 (형 설정)' };
   if (c.state === 'OUT') return { ok: true, cmd: 'stop', why: '격리 (OUT)' };
   if (c.attention) return { ok: true, cmd: 'stop', why: '확인 필요: ' + c.attention.why };
   if (c.check_req) return { ok: true, cmd: 'run', note: '체크 중' };
@@ -934,7 +936,7 @@ function view() {
   const now = Date.now();
   const sched = S.build(db.tracks.filter((t) => !t.forming), (n) => canRun(find('cars', n)), now);
   return {
-    now, terms: S.terms(), profiles: settings.profiles,
+    now, terms: S.terms(), profiles: settings.profiles, nostop: !!settings.nostop,
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림
     cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret, label: labelOf(c) })),           // 비밀값은 화면에 안 보내요
     components: db.components.map(({ c, d, ...p }) => ({ ...p, has_login: !!(c && d) })), // 프록시 아이디 · 비번도
@@ -1012,6 +1014,7 @@ const ACTIONS = {
   // 체크 켜기 (형이 누른 CAR): 다음 타워 연락 때 체크 설정 프로필로 한 번 켜요
   'cars/checkrun': (b) => { const at = iso(Date.now()); names(b.names).forEach((n) => { need('cars', n, 'CAR').check_req = at; }); save('cars'); return { ok: true }; },
   // 다시: 프로필 만들기 · 켜기가 안 됐을 때 형이 눌러서 한 번 더 (한 번만 규칙은 그대로, 사람이 다시 허락하는 것)
+  'worker/nostop': (b) => { settings.nostop = !!b.on; saveSettings(); ev('track', '워커 끄기 ' + (settings.nostop ? '멈춤 (워커가 게임을 끄지 않아요)' : '다시 켬'), Date.now()); return { ok: true, nostop: settings.nostop }; },
   'logs/set': (b) => { settings.rec = !!b.on; saveSettings(); ev('track', '행동 기록 ' + (settings.rec ? '켬' : '끔'), Date.now()); return { ok: true, rec: settings.rec }; },
   'cars/retry': (b) => { names(b.names).forEach((n) => { const c = need('cars', n, 'CAR'); if (b.what === 'launch') { delete c.launch; delete c.tries; delete c.attention; delete c.gone_at; } else if (b.what === 'check') delete c.check_req; else { delete c.make; delete c.upd; } }); save('cars'); return { ok: true }; },
   // 격리 (형 2026-12-17): 계정이 정지된 CAR → OUT, COMPONENTS 7일 격리, 같은 TRACK은 허가 대기, TRACK은 새로 채움
