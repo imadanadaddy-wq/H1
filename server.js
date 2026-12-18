@@ -56,7 +56,7 @@ function backupDaily(now = Date.now()) {
 // 지난 날짜는 .jsonl.gz로 압축, 30일 지나면 지워요. CAR마다 마지막 2분은 메모리에만 두고, 게임이 꺼지면 최근 일에 붙여요.
 const LOG_DIR = path.join(DATA_DIR, 'logs'), LOG_DAYS = 30, TRAIL_MS = 2 * 60 * 1000;
 const LOG_FLUSH_MS = Number(process.env.VCW_LOG_FLUSH_MS) || 3000;
-const LOG_NUM = ['m', 'from', 'lv', 'exp', 'ep', 'meso', 'hp', 'mp', 'mg', 'eg', 'd', 'npc', 'ty', 'u', 'n'], LOG_STR = ['k', 's', 'x', 'w', 'e'];
+const LOG_NUM = ['m', 'from', 'lv', 'exp', 'ep', 'meso', 'hp', 'mp', 'mg', 'eg', 'd', 'npc', 'ty', 'u', 'n', 'ch'], LOG_STR = ['k', 's', 'x', 'w', 'e', 'a'];
 const trails = new Map();   // CAR 이름 → 마지막 2분 줄
 let logBuf = new Map(), logTimer = null;
 const kstDay = (t) => kst(t).toISOString().slice(0, 10);
@@ -73,6 +73,8 @@ function takeLog(c, b, now) {
     const at = Math.min(now, num(L.t) != null ? L.t + off : now), o = { at };
     for (const k of LOG_NUM) if (num(L[k]) != null) o[k] = L[k];
     for (const k of LOG_STR) if (typeof L[k] === 'string') o[k] = L[k].slice(0, 120);
+    if (typeof L.ok === 'boolean') o.ok = L.ok;                        // CC · 경로 · 프로필 만들기가 됐는지 (2026-12-18: 빠져 있었음)
+    if (typeof L.p === 'string') o.p = L.p.slice(0, 60);              // 만든 설정 프로필 이름
     trail.push(o);
     const day = kstDay(at);
     if (!logBuf.has(day)) logBuf.set(day, []);
