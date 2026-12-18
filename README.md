@@ -35,6 +35,8 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - **왜 바꿨나:** 타워의 SDK 켜기는 그 게임이 도는 PC에서만 돼요. 12-17 09:36에는 아무도 안 건드렸는데 그 연결이 끊겨 `no_computer`가 났어요.
 - **타워가 계속 하는 일:** 계정 전체로 되는 일이에요. 목록, 만들기·고치기·이름, 끄기, 그리고 설정 프로필을 바꿔 켜는 체크 켜기.
 - **답이 없을 때:** 넘긴 켜기에 답이 없으면 안 된 것으로 봐요(받고 90초, 못 받고 30초). 그 뒤는 늘 쓰던 재시도 규칙(5분마다 3번)이에요.
+- **같은 번호가 둘일 때 (12-18, 에이전트 0.1.5부터):** PC 2에 PC 1용 키트가 깔려 둘이 번갈아 연락한 일이 있었어요. 에이전트는 켤 때마다 새 `id`를 보내고, 둘이 번갈아 오면 최근 일 · PC 카드 · PC 탭에 경고가 떠요. 상태와 켜기는 먼저 연락하던 쪽 것만 써요. 0.1.4 이하 둘은 구별하지 못해요
+- **Firefox 창이 닫히면 (0.1.5부터):** 에이전트가 스스로 다시 열어요. 세 번 못 열면 멈추고, 헬퍼가 에이전트를 다시 켜요
 - **화면과 최근 일:** PC 카드와 PC 탭에 에이전트 상태와 최근 기록 줄이 보여요. 최근 일에는 연락, 로그인 풀림, 오프라인, 끊김(2분)이 남아요.
 
 ## 총괄 타워 하나 (형 2026-12-17)
@@ -46,7 +48,7 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 
 ## 새 PC 설치 · 헬퍼 (형 2026-12-17)
 - **구조:** 형(관리자) → 총괄 Claude Code (형 PC) → PC마다 서포터 Claude Code → 에이전트.
-- **설치 키트:** PC 탭의 「설치 키트 받기」로 `GET /api/kit?pc=N`을 받아요. zip을 풀고 `INSTALL.cmd`를 두 번 누르면 돼요.
+- **설치 키트:** PC 탭의 그 PC 줄에서 「설치 키트 받기」로 `GET /api/kit?pc=N`을 받아요. 번호가 없으면 주지 않아요. DOWNLOAD 탭에는 두지 않아요 (번호를 잘못 깔지 않게). zip을 풀고 `INSTALL.cmd`를 두 번 누르면 돼요.
   - 프로그램: VC++ 2013 · 2015-2022, Nexon 런처, FixPing, Discord, 리모트티(창을 띄움)
   - 파일: Violet 런처 `battlement.zip`, MapleTile, 24122024
   - 그 밖에: Python 3.12, Playwright Firefox, 에이전트, 헬퍼, Claude Code, 시작 프로그램 등록
@@ -128,7 +130,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
   - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate · norelaunch)을 받아요. 같은 key는 한 번만 (다시 할 땐 새 key). 만들기 · rename은 타워 0.3.0부터, norelaunch(VCW CAR 프로필의 Violet 자동 다시 켜기 끄기, 켜져 있어도)는 0.3.1부터. 이미 꺼진 게임 끄기(not_running)는 된 것으로
   - `POST /api/lua/worker` : 워커가 레벨 · 맵 · 메소를 보내고 `run` / `stop`을 받아요 (차례 끝 · 15 · 허가 대기 · 확인 필요 · OUT이면 stop, 로그인 파란 창 글은 `box`로). 0.3.0부터 `job · pf · pl · sx · pt`(0.5.0부터 `rt`)도 보내고, 사냥터가 켜져 있으면 `hunt:{pf, route, key, map, ch, lead, group, why}`를, 사냥터가 끝나면 `hunt:{back:true, why}`를 받아요 (워커 0.6.1부터). 자기 설정 프로필을 만들어야 하면 `mk:"육성 1-1"`, 그 프로필로 바꿔야 하면 `sw:"육성 1-1"`
   - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR / BOX(로그인 파란 창 글)
-- `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
+- `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, id, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
 - `GET /api/agent?pc=N` : VCW 에이전트 zip. 루아 토큰과 PC 번호가 들어 있어요. 형 결정으로 받을 때 토큰을 묻지 않아요
 - `GET /api/agent/hub` : 예전 허브용 에이전트 (레거시)
 - `GET /api/kit?pc=N` : 새 PC 설치 키트 zip. 에이전트 받기처럼 토큰을 묻지 않아요

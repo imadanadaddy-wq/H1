@@ -16,14 +16,17 @@ import os
 import sys
 import time
 import urllib.request
+import uuid
 
 import violet_web as w
 
-VER = "0.1.4"
+VER = "0.1.5"
 TOKEN = "__VCW_LUA_TOKEN__"      # the VCW download fills this in (or "token" in vcw_agent.json)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TICK_S = 2                       # ask VCW for work every 2 s
 READ_S = 60                      # look at the computer list again every 60 s
+ID = uuid.uuid4().hex[:12]       # new at every start: lets VCW see two agents that use the same PC number
+REOPEN_S = [2, 10, 30]           # Firefox window closed: waits before each try to open it again (the old one lets go of its profile)
 HOME_S = 90                      # Launch is pressed right on the computer page if we read it less than 90 s ago
 LOG = []                         # lines since the last report (VCW shows them on the PC card)
 LOG_FILE = os.path.join(HERE, "agent.log")
@@ -187,12 +190,66 @@ class Agent:
         time.sleep(w.LAUNCH_GAP_S)
 
     def report(self):
-        body = {"pc": self.s["pc"], "v": VER, "computer": self.s["computer"], "login": self.login, "online": self.online,
+        body = {"pc": self.s["pc"], "v": VER, "id": ID, "computer": self.s["computer"], "login": self.login, "online": self.online,
                 "note": self.note, "results": list(self.results), "log": list(LOG)}
         res = call(self.s, body)
         del self.results[:len(body["results"])]        # sent: not again
         del LOG[:len(body["log"])]
         return res
+
+
+def open_browser(pw, s):
+    """Our own Firefox (not the one in the Start menu) with the Violet login kept in ./firefox-profile."""
+    # background throttling off; a minimized window is "hidden" to the site, so the page always reports itself visible
+    prefs = {"dom.min_background_timeout_value": 0, "dom.timeout.enable_budget_timer_throttling": False,
+             "dom.timeout.background_throttling_max_budget": -1, "widget.windows.window_occlusion_tracking.enabled": False}
+    ctx = pw.firefox.launch_persistent_context(s.get("profile_dir") or os.path.join(HERE, "firefox-profile"), headless=bool(s.get("headless")),
+                                               viewport={"width": 1400, "height": 900}, firefox_user_prefs=prefs)
+    ctx.add_init_script(w.ALWAYS_VISIBLE)
+    return ctx, (ctx.pages[0] if ctx.pages else ctx.new_page())
+
+
+def first_page(a):
+    w.goto(a.page, a.s["url"]); w.settle(a.page)
+    if not w.logged_in(a.page):
+        say("Log in to Violet in the Firefox window (this program never handles passwords).")
+        a.note = "login"
+
+
+def closed(page):
+    """True when the Firefox window (or its tab) is gone, not when the page is only loading."""
+    try:
+        page.evaluate("1")
+        return False
+    except Exception as exc:
+        return page.is_closed() or any(x in str(exc).lower() for x in ("has been closed", "connection closed", "crashed"))
+
+
+def reopen(pw, s, a, ctx):
+    """12-18: someone closed the window and the agent went on without it, saying "login OK" and pressing nothing. Open it again;
+    after three failed tries give up loudly (the helper then starts the whole agent again)."""
+    say("the Firefox window was closed: opening it again")
+    a.login, a.online, a.home, a.read_at, a.note = False, False, None, 0.0, "firefox"
+    try:
+        a.report()                                    # VCW must not hand out a Launch meanwhile
+    except Exception:
+        pass
+    for i, wait in enumerate(REOPEN_S):
+        try:
+            ctx.close()
+        except Exception:
+            pass
+        time.sleep(wait)
+        try:
+            ctx, a.page = open_browser(pw, s)
+            a.note = ""
+            first_page(a)
+            say("Firefox window is open again")
+            return ctx
+        except Exception as exc:
+            a.note = "firefox"
+            say("opening Firefox failed (%d/%d): %s" % (i + 1, len(REOPEN_S), str(exc).splitlines()[0][:120]))
+    raise RuntimeError("Firefox could not be opened again")
 
 
 def main(s=None, stop=None):
@@ -211,23 +268,16 @@ def main(s=None, stop=None):
     say("VCW agent %s - PC %s - Violet computer '%s' - %s" % (VER, s["pc"], s["computer"], s["server"]))
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
-        # background throttling off; a minimized window is "hidden" to the site, so the page always reports itself visible
-        prefs = {"dom.min_background_timeout_value": 0, "dom.timeout.enable_budget_timer_throttling": False,
-                 "dom.timeout.background_throttling_max_budget": -1, "widget.windows.window_occlusion_tracking.enabled": False}
-        ctx = pw.firefox.launch_persistent_context(s.get("profile_dir") or os.path.join(HERE, "firefox-profile"), headless=bool(s.get("headless")),
-                                                   viewport={"width": 1400, "height": 900}, firefox_user_prefs=prefs)
-        ctx.add_init_script(w.ALWAYS_VISIBLE)
-        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        ctx, page = open_browser(pw, s)
         a = Agent(s, page)
-        w.goto(page, s["url"]); w.settle(page)
-        if not w.logged_in(page):
-            say("Log in to Violet in the Firefox window (this program never handles passwords).")
-            a.note = "login"
-        fails = 0
+        first_page(a)
+        fails, dup = 0, False
         while not (stop and stop()):
             try:
+                if closed(a.page):
+                    ctx = reopen(pw, s, a, ctx)
                 if not a.login:                       # waiting for 형's login: only look, never move the page while someone types
-                    if w.logged_in(page):
+                    if w.logged_in(a.page):
                         a.login, a.read_at = True, 0
                         say("Violet login OK")
                 if a.login and time.time() - a.read_at > READ_S:
@@ -247,6 +297,10 @@ def main(s=None, stop=None):
                         say("VCW does not answer: " + str(exc)[:120])
                     time.sleep(5)
                     continue
+                if bool(res.get("dup")) != dup:
+                    dup = not dup
+                    say(("VCW: another agent also runs as PC %s. One of the two PCs has the wrong kit: get that PC's own kit on the PC tab"
+                         if dup else "VCW: only one agent runs as PC %s now") % s["pc"])
                 ops = [o for o in res.get("ops") or [] if o.get("op") == "launch"]
                 for op in ops:
                     a.launch(op)

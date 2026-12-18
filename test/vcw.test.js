@@ -682,6 +682,36 @@ test('에이전트 (형 2026-12-17): 살아 있고 로그인 · 온라인이면 
   assert.ok(zip.getEntry('vcw-agent/violet_web.py') && zip.getEntry('vcw-agent/start_agent.cmd'));
 });
 
+test('같은 번호 에이전트 (12-18: PC 2에 PC 1용 키트): 번갈아 오면 경고 한 번, 상태 · 켜기는 먼저 쪽에만, 다시 켠 것은 경고 없음, 번호 없는 받기는 거절', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_AGENT_OK_MS: '500' })).base;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await post('pcs/upsert', { rows: [{ no: 1 }, { no: 2 }] }, L);
+  const agent = async (pc, id, body) => (await post('agent/tick', { pc, id, v: '0.1.5', computer: String(pc), login: true, online: true, ...body }, L, 'luatok')).body;
+  const ag = async (pc) => (await all(L)).agents.find((a) => a.pc === pc);
+  const warns = async (pc) => (await all(L)).events.filter((e) => e.text.startsWith('PC ' + pc + '번으로 연락하는 에이전트가 둘')).length;
+
+  // 다시 켠 에이전트 (앞의 것은 안 돌아옴): 경고 없고, 앞의 것이 조용해지면 담당이 됨
+  await agent(2, 'old1'); await agent(2, 'new1', { login: false, online: false, note: 'login' });
+  assert.ok((await ag(2)).login, '앞의 것이 방금까지 있었으면 아직 그 상태');
+  await wait(600);
+  assert.ok(!(await agent(2, 'new1', { login: false, online: false, note: 'login' })).dup);
+  assert.ok(!(await ag(2)).login && !(await ag(2)).dup); assert.strictEqual(await warns(2), 0);
+  // 로그인 안 된 쪽만 있다가 켤 수 있는 쪽이 오면 바로 그쪽
+  await agent(2, 'new2'); assert.ok((await ag(2)).ready && !(await ag(2)).dup);
+
+  // 둘이 함께 돌면: 앞의 것이 다시 온 순간부터 경고 (한 번만), 상태는 먼저 쪽 것 그대로
+  await agent(1, 'a'); assert.ok(!(await agent(1, 'b', { login: false, online: false, note: 'login', log: ['hi'] })).dup);
+  assert.ok((await agent(1, 'a')).dup);
+  for (let i = 0; i < 3; i++) { assert.ok((await agent(1, 'b', { login: false, online: false, note: 'login', log: ['b' + i] })).dup); await agent(1, 'a'); }
+  const a1 = await ag(1);
+  assert.ok(a1.dup && a1.ready && a1.login && a1.note === ''); assert.ok(a1.log.includes('(다른 에이전트) b2'));
+  assert.strictEqual(await warns(1), 1);
+  assert.ok(!(await all(L)).events.some((e) => /PC 1 에이전트: Violet 로그인 풀림/.test(e.text)), '로그인이 깜빡이는 줄이 쌓이지 않음');
+  assert.ok(!(await ag(2)).dup, 'PC 2는 상관없음');
+
+  for (const p of ['/api/kit', '/api/agent', '/api/kit?pc=']) assert.strictEqual((await fetch(L + p)).status, 400, p + ' 번호 없이는 안 줘요');
+});
+
 test('총괄 타워 (형 2026-12-17): 타워가 없는 PC의 TRACK도 PC 1 타워가 맡고, 켜기는 그 PC 에이전트로만, 에이전트가 없으면 횟수 안 세고 기다려요', async () => {
   const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_AGENT_OK_MS: '500' })).base;
   const lua = (p, body) => post('lua/' + p, body, L, 'luatok');

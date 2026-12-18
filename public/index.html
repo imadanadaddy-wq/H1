@@ -572,9 +572,8 @@ html { color-scheme: dark; }
     <div class="card dl-row"><div><b>FixPing</b><small>핑 최적화 · 공식 설치파일</small></div><a class="btn sm" href="https://fixping.com/download/FixPingSetup.exe" target="_blank" rel="noopener noreferrer">받기</a></div>
     <div class="card dl-row"><div><b>리모트티</b><small>원격 접속 · 직접 받기 · 형이 올린 파일</small></div><a class="btn sm dl-host" href="/dl/RemoteT_install.exe" download>받기</a></div>
     <div class="card dl-row"><div><b>battlement</b><small>직접 받기 · 형이 올린 파일 (battlement.exe)</small></div><a class="btn sm dl-host" href="/dl/battlement.zip" download>받기</a></div>
-    <div class="card dl-row"><div><b>새 PC 설치 키트</b><small>PC 1용 · 프로그램 · Violet 런처 · 에이전트 · 헬퍼 한 번에 (다른 PC는 PC 탭의 "설치 키트 받기") · 토큰이 들어 있어요</small></div><a class="btn sm" href="/api/kit?pc=1" download>받기</a></div>
+    <div class="card dl-row"><div><b>새 PC 설치 키트 · 에이전트</b><small>PC마다 번호가 달라요 · PC 탭의 그 PC 줄에서 받아요 (다른 번호의 키트를 깔면 그 PC를 못 켜요)</small></div><button type="button" class="btn sm" id="dl-to-pc">PC 탭으로</button></div>
     <div class="card dl-row"><div><b>Nexon 런처 설치 파일</b><small>직접 받기 · NEXON 서명 · V1 때 올린 파일</small></div><a class="btn sm dl-host" href="/dl/NexonLauncherSetup.exe" download>받기</a></div>
-    <div class="card dl-row"><div><b>VCW 에이전트</b><small>켜기 담당 · PC 1용 (다른 PC는 PC 탭의 "에이전트 받기") · 토큰이 들어 있어요</small></div><a class="btn sm" href="/api/agent?pc=1" download>받기</a></div>
     <div class="card dl-row"><div><b>에이전트 (예전 허브용)</b><small>레거시 · 받을 때 서버 토큰이 들어가요</small></div><a class="btn sm" href="/api/agent/hub" download>받기</a></div>
   </section>
 </div>
@@ -683,8 +682,9 @@ function drawMain(v) {
     const hr = el('span', 'sub'); hr.append(tw, document.createTextNode(' · '), agentTag(ag), ...(hp ? [document.createTextNode(' · '), helperTag(hp)] : []), document.createTextNode(' · TRACK ' + ts.length + '개'));
     h.append(name, hr);
     card.append(h);
-    if (p && p.held) card.append(el('p', 'warn', '에이전트가 없어서 켜기를 기다려요. 이 PC에 에이전트를 깔아 주세요 (PC 탭 → 에이전트 받기). 켜기 횟수는 세지 않아요'));
-    if (ag && ag.note && !ag.lost) card.append(el('p', 'warn', '에이전트: ' + (ag.note === 'login' ? 'Violet 로그인이 필요해요 (그 PC의 Firefox 창에서)' : ag.note)));
+    if (p && p.held) card.append(el('p', 'warn', '에이전트가 없어서 켜기를 기다려요. 이 PC에 에이전트를 깔아 주세요 (PC 탭 → 이 PC 줄의 설치 키트 받기). 켜기 횟수는 세지 않아요'));
+    if (ag && ag.dup) card.append(el('p', 'warn', 'PC ' + no + '번으로 연락하는 에이전트가 둘이에요. 다른 PC에 PC ' + no + '번 키트가 깔린 거예요. 그 PC에 맞는 번호의 키트를 PC 탭에서 받아 다시 깔고 재부팅해 주세요. 켜기는 먼저 연락하던 쪽에만 맡겨요'));
+    if (ag && ag.note && !ag.lost) card.append(el('p', 'warn', '에이전트: ' + (ag.note === 'login' ? 'Violet 로그인이 필요해요 (그 PC의 Firefox 창에서)' : ag.note === 'firefox' ? 'Firefox 창이 닫혀서 다시 여는 중이에요' : ag.note)));
     const rep = hp && hp.reports && hp.reports.length ? hp.reports[hp.reports.length - 1] : null;
     if (rep && Date.now() - new Date(rep.at).getTime() < 864e5) {
       const d = el('details', 'trail'); d.open = !!ui.helperRep[no]; d.ontoggle = () => { ui.helperRep[no] = d.open; };
@@ -957,6 +957,8 @@ function agentTag(a) {
   if (!a) return el('span', 'muted', '에이전트 없음');
   const t = '에이전트 v' + (a.v || '?') + ' · ' + ago(a.at, Date.now());
   if (a.lost || Date.now() - new Date(a.at).getTime() > 60000) return el('span', 'bad', t + ' · 끊김');
+  if (a.dup) return el('span', 'bad', t + ' · 같은 번호 에이전트가 둘');
+  if (a.note === 'firefox') return el('span', 'warn', t + ' · Firefox 다시 여는 중');
   if (!a.login) return el('span', 'warn', t + ' · Violet 로그인 필요');
   if (!a.online) return el('span', 'warn', t + ' · 컴퓨터 ' + (a.computer || '?') + ' 오프라인');
   return el('span', 'good', t + ' · 켜기 담당' + (a.queue ? ' (' + a.queue + '개 처리 중)' : ''));
@@ -1128,6 +1130,7 @@ $('login-form').addEventListener('submit', async (ev) => {
 $('logout-btn').addEventListener('click', () => A.logout());
 (() => { const e = $('utc-clock'); const tick = () => { e.textContent = '한국 ' + new Date(Date.now() + KST).toISOString().slice(11, 19); }; tick(); setInterval(tick, 1000); })();
 /* DOWNLOAD: 「전체 받기」는 직접 받기(같은 서버) 항목만 차례로 */
+$('dl-to-pc').addEventListener('click', () => go('pc'));
 $('dl-all').addEventListener('click', () => {
   document.querySelectorAll('#dl a.dl-host').forEach((a, i) => setTimeout(() => { const l = document.createElement('a'); l.href = a.getAttribute('href'); l.setAttribute('download', ''); document.body.appendChild(l); l.click(); l.remove(); }, i * 500));
   toast('받기 시작했어요');

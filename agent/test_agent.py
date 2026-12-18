@@ -1,7 +1,8 @@
 """VCW agent, one round against a fake Violet site and a fake VCW (both on localhost), headless Firefox.
 Checks: it waits for the login without moving the page, finds computer "1" (not "2"), opens it, switches to the List view,
 types the name into the search box, and presses Launch only on the row that IS that name (형 2026-12-17: 1-1-A never 11-1-A),
-says nocard / many / nolaunch when there is no single target, and reports each result with its key.
+says nocard / many / nolaunch when there is no single target, and reports each result with its key. Then the Firefox window is
+closed (12-18: someone closed it and the agent went on without one): it opens it again and the next Launch works.
 The fake search matches by "contains" like the real one, so typing 1-1-A leaves 1-1-A, 11-1-A and 21-1-A.
 Run: python agent/test_agent.py"""
 import json
@@ -49,7 +50,7 @@ document.getElementById('list').onclick = listView;
 cardsView();
 </script></body>"""
 
-state = {"logged": False, "pressed": [], "ticks": [], "results": [], "given": False, "opened": []}
+state = {"logged": False, "pressed": [], "ticks": [], "results": [], "given": False, "opened": [], "closed": False, "again": False}
 OPS = [("k1", "1-1-A"), ("k2", "1-1-Z"), ("k3", "1-1-E"), ("k4", "1-2-A"), ("k5", "11-1-A"), ("k6", ""), ("k7", "1-3-E")]
 # 12-17 12:48: VCW renamed a profile to 1-3-E just before handing out its Launch; the page the agent had open was older.
 # Here 1-3-E is on the page only when it is loaded after the Launches were handed out.
@@ -85,7 +86,10 @@ class H(BaseHTTPRequestHandler):
         if body["login"] and body["online"] and not state["given"]:      # 형's VCW hands out the Launches once the agent is ready
             state["given"] = True
             ops = [{"op": "launch", "key": k, "car": "P" + k, "profile": n, "label": "1-1-A"} for k, n in OPS]
-        out = json.dumps({"ok": True, "ops": ops}).encode("utf-8")
+        if state["closed"] and body["login"] and body["online"] and not state["again"]:   # the window was closed and is open again
+            state["again"] = True
+            ops = [{"op": "launch", "key": "k8", "car": "Pk8", "profile": "11-1-A", "label": "11-1-A"}]
+        out = json.dumps({"ok": True, "ops": ops, **({"dup": True} if state["closed"] else {})}).encode("utf-8")
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(out)
 
 
@@ -96,15 +100,31 @@ _sleep = time.sleep
 time.sleep = lambda s: _sleep(min(s, 0.2))                 # the site waits are for the real site (one time module for all)
 A.TICK_S = 0.3
 end = time.time() + 90
+windows, _open = [], A.open_browser
+
+
+def opened(pw, s):
+    windows.append(_open(pw, s))
+    return windows[-1]
+
+
+def stop():
+    if len(state["results"]) >= len(OPS) and not state["closed"]:
+        state["closed"] = True
+        windows[0][0].close()                              # 형 closes the Firefox window
+    return any(x["key"] == "k8" for x in state["results"]) or time.time() > end
+
+
+A.open_browser = opened
 with tempfile.TemporaryDirectory() as prof:
     s = {"server": base, "url": base + "/", "pc": 1, "computer": "1", "token": "tok", "headless": True, "profile_dir": prof}
-    A.main(s, stop=lambda: len(state["results"]) >= len(OPS) or time.time() > end)
+    A.main(s, stop=stop)
 _sleep(0.5)
 srv.shutdown()
 
 assert state["ticks"][0]["login"] is False, state["ticks"][0]                 # reported "no login" while 형 had not logged in yet
 assert any(t["login"] and t["online"] and t["computer"] == "1" for t in state["ticks"])
-assert state["pressed"] == ["1-1-A#0", "11-1-A#1", "1-3-E#7"], state["pressed"]  # exactly the named rows: 1-1-A (not 11-1-A, 21-1-A), 11-1-A, 1-3-E
+assert state["pressed"] == ["1-1-A#0", "11-1-A#1", "1-3-E#7", "11-1-A#1"], state["pressed"]  # exactly the named rows: 1-1-A (not 11-1-A, 21-1-A), 11-1-A, 1-3-E
 r = {x["key"]: x for x in state["results"]}
 assert r["k1"]["ok"] is True and r["k1"]["car"] == "Pk1", r
 assert r["k2"]["error"] == "nocard", r                                        # no such profile
@@ -116,5 +136,12 @@ assert r["k7"]["ok"] is True, r                                               # 
 assert any("Launch pressed: '1-1-A'" in line for t in state["ticks"] for line in t["log"])
 assert state["opened"] and set(state["opened"]) == {146}, state["opened"]           # only computer 1's page, never 2's
 assert not any("no computer named" in line or "login is gone" in line for t in state["ticks"] for line in t["log"])
+assert r["k8"]["ok"] is True and len(windows) == 2, (r, len(windows))          # window closed: opened again once, and it can launch
+lines = [line for t in state["ticks"] for line in t["log"]]
+assert any("window was closed" in x for x in lines) and any("open again" in x for x in lines), lines
+assert any(t["note"] == "firefox" and not t["login"] for t in state["ticks"])   # VCW hears it at once and hands out nothing meanwhile
+assert len({t["id"] for t in state["ticks"]}) == 1 and state["ticks"][0]["id"]   # one id for this run
+assert sum("another agent also runs as PC 1" in x for x in lines) == 1, lines    # said once, not every 2 s
 print("OK: login wait, computer 1, List view search typed key by key, Launch only on the exact single row "
-      "(1-1-A not 11-1-A/21-1-A), nocard / nolaunch / many / noname reported")
+      "(1-1-A not 11-1-A/21-1-A), nocard / nolaunch / many / noname reported, "
+      "closed Firefox window opened again")

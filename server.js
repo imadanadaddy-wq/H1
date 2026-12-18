@@ -512,6 +512,18 @@ const GONE_WAIT_MS = Number(process.env.VCW_GONE_WAIT_MS) || 90 * 1000;
 // 아니면 예전처럼 타워로. 끄기 · 목록 · 만들기 · 고치기는 계정 전체로 되니까 그대로 타워. 체크 켜기는 설정 프로필을 바꿔 켜야 해서 타워
 const AGENT_OK_MS = Number(process.env.VCW_AGENT_OK_MS) || 30 * 1000, AGENT_ANSWER_MS = Number(process.env.VCW_AGENT_ANSWER_MS) || 90 * 1000;
 const agents = new Map(), agentQ = new Map();   // PC 번호 → 에이전트 상태 / 아직 결과가 안 온 켜기
+// 같은 PC 번호로 연락하는 에이전트가 둘인지 (12-18: PC 2에 PC 1용 키트가 깔려 둘이 번갈아 연락). 에이전트 0.1.5부터 켤 때마다 새 id를 보내고,
+// 다른 id가 다녀간 뒤에 앞의 id가 또 오면 둘이 함께 도는 것 (다시 켠 것은 앞의 id가 안 돌아와요). 0.1.4 이하는 id가 없어서 모두 'old' 하나로 봐요
+const AGENT_DUP_MS = 60 * 1000, agentIds = new Map();   // PC 번호 → { last: 마지막 id, at: Map(id → 때), dup: 마지막으로 겹친 때 }
+const agentDup = (pc, now) => { const m = agentIds.get(pc); return !!(m && m.dup && now - m.dup < AGENT_DUP_MS); };
+function agentSeen(pc, id, now) {
+  const m = agentIds.get(pc) || { last: id, at: new Map(), dup: 0 }, was = agentDup(pc, now);
+  if (m.last !== id && now - (m.at.get(id) || 0) < AGENT_DUP_MS) m.dup = now;
+  m.last = id; m.at.set(id, now);
+  for (const [k, t] of m.at) if (now - t > AGENT_DUP_MS) m.at.delete(k);
+  agentIds.set(pc, m);
+  if (!was && agentDup(pc, now)) ev('agent', 'PC ' + pc + '번으로 연락하는 에이전트가 둘이에요: 다른 PC에 PC ' + pc + '번 키트가 깔렸어요 (그 PC 번호의 키트를 다시 깔고 재부팅)', now);
+}
 const agentReady = (pc, now) => { const a = agents.get(pc); return !!(a && now - a.at < AGENT_OK_MS && a.login && a.online); };
 const secs = (t) => { const s = Math.round(t / 1000), m = Math.floor(s / 60); return ((m ? m + '분 ' : '') + (s % 60 ? (s % 60) + '초' : '')).trim() || '0초'; };
 function opSend(c, slot, base, now) {
@@ -559,11 +571,14 @@ function agentSweep(pc, now) {
 function agentTick(b, now = Date.now()) {
   const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요');
   if (!find('pcs', String(pc))) return { ok: true, ops: [], note: 'VCW에 PC ' + pc + '번이 없어요 (PC 탭에서 넣어 주세요)' };
-  const prev = agents.get(pc);
-  const a = { at: now, v: str(b.v, 12), login: !!b.login, online: !!b.online, computer: str(b.computer, 40), note: str(b.note, 160),
-    log: [...(prev ? prev.log : []), ...arr(b.log).slice(-40).map((x) => str(x, 200))].slice(-40) };
+  const prev = agents.get(pc), id = str(b.id, 40) || 'old';
+  agentSeen(pc, id, now);
+  // 둘이면 켜기 담당은 하나만: 먼저 연락하던 쪽 (30초 조용하거나, 그쪽은 못 켜는데 이쪽은 켤 수 있으면 이쪽으로)
+  const mine = !prev || prev.id === id || now - prev.at >= AGENT_OK_MS || (b.login && b.online && !(prev.login && prev.online)), dup = agentDup(pc, now);
+  const log = [...(prev ? prev.log : []), ...arr(b.log).slice(-40).map((x) => str((mine || !dup ? '' : '(다른 에이전트) ') + x, 200))].slice(-40);
+  const a = mine ? { id, at: now, v: str(b.v, 12), login: !!b.login, online: !!b.online, computer: str(b.computer, 40), note: str(b.note, 160), log } : { ...prev, log };
   const tag = 'PC ' + pc + ' 에이전트';
-  if (!prev || prev.lost) ev('agent', tag + ' 연락' + (prev ? ' (다시)' : '') + ' · v' + a.v, now);
+  if (!mine) { /* 상태는 담당 에이전트 것만 */ } else if (!prev || prev.lost) ev('agent', tag + ' 연락' + (prev ? ' (다시)' : '') + ' · v' + a.v, now);
   else {
     if (prev.login && !a.login) ev('agent', tag + ': Violet 로그인 풀림 → 켜기는 타워로 (Firefox 창에서 다시 로그인)', now);
     if (!prev.login && a.login) ev('agent', tag + ': Violet 로그인 됨', now);
@@ -578,10 +593,10 @@ function agentTick(b, now = Date.now()) {
   }
   agentQ.set(pc, q);
   agentSweep(pc, now);
-  const give = agentReady(pc, now) ? agentQ.get(pc).filter((x) => !x.given_at) : [];
+  const give = mine && agentReady(pc, now) ? agentQ.get(pc).filter((x) => !x.given_at) : [];
   give.forEach((x) => { x.given_at = now; });
   if (arr(b.results).length) save('cars');
-  return { ok: true, ops: give.map((x) => x.op) };
+  return { ok: true, ops: give.map((x) => x.op), ...(dup ? { dup: true } : {}) };
 }
 // 헬퍼 (형 2026-12-17: PC마다 서포터 Claude Code, 정말 문제가 있을 때만): 감시 스크립트가 1분마다 연락하고, 에이전트를 VCW가 어떻게
 // 보는지 받아 가요. 총괄이 "헬퍼 깨우기"를 누르면 다음 연락 때 그 PC의 서포터가 깨어나고, 서포터 보고는 최근 일 + PC 카드에
@@ -1023,7 +1038,7 @@ function view() {
     events: db.events.slice(0, 200),
     schedule: sched,
     helpers: [...helpers].map(([pc, h]) => ({ pc, at: iso(h.at), v: h.v, alive: h.alive, starts: h.starts, claude: h.claude, lost: !!h.lost, waking: h.waking || null, asked: helperWake.has(pc), reports: h.reports || [] })),
-    agents: [...agents].map(([pc, a]) => ({ pc, at: iso(a.at), v: a.v, login: a.login, online: a.online, computer: a.computer, note: a.note, lost: !!a.lost, ready: agentReady(pc, now), queue: (agentQ.get(pc) || []).length, log: a.log.slice(-20) })),
+    agents: [...agents].map(([pc, a]) => ({ pc, at: iso(a.at), v: a.v, login: a.login, online: a.online, computer: a.computer, note: a.note, lost: !!a.lost, ready: agentReady(pc, now), dup: agentDup(pc, now), queue: (agentQ.get(pc) || []).length, log: a.log.slice(-20) })),
     lua: LUA_LATEST, backups: backups(), logs: { rec: settings.rec !== false, days: logDaysCached() }, violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
     creates: { hour: (settings.creates || []).filter((t) => now - t < HOUR).length, cap: CREATE_CAP, next_at: (settings.creates || []).length ? iso(Math.min(...settings.creates) + HOUR) : null },
   };
@@ -1201,6 +1216,7 @@ function agentEntries(pc) {   // [zip 안 이름, 내용]: 에이전트 파일�
   const out = AGENT_FILES.map((f) => { let b = fs.readFileSync(path.join(AGENT_DIR, f)); if (f === 'vcw_agent.py') b = Buffer.from(b.toString('utf8').split('__VCW_LUA_TOKEN__').join(LUA_TOKEN), 'utf8'); return [f, f.endsWith('.cmd') ? crlf(b) : b]; });
   return [...out, ['vcw_agent.json', Buffer.from(JSON.stringify({ pc }, null, 1) + '\n', 'utf8')]];
 }
+const NO_PC = 'PC 번호가 필요해요 (PC 탭의 그 PC 줄에서 받아 주세요)';   // 번호가 없으면 1번으로 주지 않아요 (12-18: PC 2에 PC 1용이 깔림)
 function sendZip(res, name, entries) {
   const zip = new AdmZip();
   for (const [n, b] of entries) zip.addFile(n, b);
@@ -1210,7 +1226,8 @@ function sendZip(res, name, entries) {
 }
 function serveVcwAgent(req, res, url) {
   if (!LUA_TOKEN) return send(res, 503, { error: '서버에 루아 토큰(LUA_TOKEN)이 없어요' });
-  const pc = int(url.searchParams.get('pc'), 1, 9999, 1);
+  const pc = int(url.searchParams.get('pc'), 1, 9999, null);
+  if (!pc) return send(res, 400, { error: NO_PC });
   try { sendZip(res, 'vcw-agent-pc' + pc + '.zip', agentEntries(pc).map(([n, b]) => ['vcw-agent/' + n, b])); } catch (e) { return fail(res, e); }
 }
 // 새 PC 설치 키트 (형 2026-12-17: 빈 PC에 Violet · 에이전트 · 헬퍼와 필요한 파일 전부): INSTALL.cmd + setup.ps1 + 에이전트 + 헬퍼.
@@ -1218,7 +1235,8 @@ function serveVcwAgent(req, res, url) {
 const KIT_DIR = path.join(__dirname, 'kit'), HELPER_DIR = path.join(__dirname, 'helper');
 function serveKit(req, res, url) {
   if (!LUA_TOKEN) return send(res, 503, { error: '서버에 루아 토큰(LUA_TOKEN)이 없어요' });
-  const pc = int(url.searchParams.get('pc'), 1, 9999, 1);
+  const pc = int(url.searchParams.get('pc'), 1, 9999, null);
+  if (!pc) return send(res, 400, { error: NO_PC });
   const origin = process.env.PUBLIC_URL || ((req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host);
   const top = 'vcw-kit-pc' + pc + '/';
   const fill = (b) => Buffer.from(b.toString('utf8').split('__VCW_SERVER__').join(origin.replace(/'/g, '')).split('__PC__').join(String(pc)), 'utf8');
