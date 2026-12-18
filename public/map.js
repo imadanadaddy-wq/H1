@@ -134,7 +134,7 @@
     t.append(th, tb); const tw = el('div', 'tablewrap'); tw.append(t);
     const ways = el('div', 'chips'); m.to.forEach((id) => { const x = D.maps[id]; if (!x) return; const b = el('button', 'chip', at(id) + (x.t ? ' (마을)' : '')); b.type = 'button'; b.disabled = !x.m; if (x.m) b.addEventListener('click', () => pick(id)); ways.append(b); });
     const near = h.maps.filter((x) => x.id !== sel && d[x.id] != null).sort((a, b) => d[a.id] - d[b.id]).slice(0, 4).map((x) => nm(x) + ' ' + d[x.id] + '칸');
-    box.replaceChildren(head, legend, sh, facts, form(u, m, d), tw, el('h3', '', '이어진 맵'), ways, el('p', 'sub', near.length ? '가까운 사냥터: ' + near.join(', ') : '지금 사냥터에서 걸어서 이어지지 않아요'));
+    box.replaceChildren(head, legend, sh, ...(G && G[sel] && G[sel].old ? [el('p', 'sub', '옛 버전 그림이에요. 몹 자리 점은 지금과 조금 다를 수 있어요 (위의 몹 수는 최신이에요)')] : []), facts, form(u, m, d), tw, el('h3', '', '이어진 맵'), ways, el('p', 'sub', near.length ? '가까운 사냥터: ' + near.join(', ') : '지금 사냥터에서 걸어서 이어지지 않아요'));
   }
 
   /* ---- 넣기 · 고치기 ---- */

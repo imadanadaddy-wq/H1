@@ -160,6 +160,8 @@ html, body { margin: 0; background: #0F1318; }
 .gd .subpage[hidden] { display: none; }
 .gd .kpi.static { cursor: default; }
 
+/* #map 같은 주소로 열면 브라우저가 그 칸까지 내려가서 제목이 가려졌어요 → 늘 맨 위에서 시작 */
+.gd .page { scroll-margin-top: 100vh; }
 /* MAP */
 html { color-scheme: dark; }
 .gd .mapcols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; align-items: start; }
@@ -305,7 +307,7 @@ html { color-scheme: dark; }
           <label class="sub">몹 평균 레벨 <input class="input" type="number" id="map-lo" min="1" max="99" aria-label="몹 평균 레벨 최소"> ~ <input class="input" type="number" id="map-hi" min="1" max="99" aria-label="몹 평균 레벨 최대"></label>
           <label class="sub"><input type="checkbox" id="map-only"> 사냥터만</label>
         </div>
-        <p class="sub" style="margin:0 0 10px">경험치 · 메소는 몹 자리마다 한 마리씩 다 잡았을 때, 남은 우리 봇이 최근 30분에 지나가며 본 채널 평균이에요.</p>
+        <p class="sub" style="margin:0 0 10px">경험치 · 메소는 몹 자리마다 한 마리씩 다 잡았을 때, 남은 우리 봇이 최근 30분에 지나가며 본 채널 평균이에요. 몹 수는 12월 16일 패치 기준이에요.</p>
         <div class="tablewrap find" style="max-height:860px"><table>
           <thead><tr><th>맵</th><th>몹</th><th>레벨</th><th>수</th><th>경험치</th><th>메소</th><th>남</th></tr></thead>
           <tbody id="map-rows"></tbody>
@@ -1131,7 +1133,7 @@ $('dl-all').addEventListener('click', () => {
   toast('받기 시작했어요');
 });
 const hash = (location.hash || '').slice(1);
-go(['main', 'map', 'track', 'car', 'comp', 'pc', 'fault', 'dl'].includes(hash) ? hash : 'main');
+go(['main', 'map', 'track', 'racer', 'car', 'comp', 'pc', 'fault', 'dl'].includes(hash) ? hash : 'main');
 render();
 </script>
 <script src="/map.js"></script>

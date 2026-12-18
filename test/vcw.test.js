@@ -877,7 +877,10 @@ test('MAP 탭 (형 2026-12-18): 사냥터를 넣고 · 고치고 · 빼고, 서�
     assert.strictEqual(m[8].next, '서쪽', '이름을 바꾸면 "다 차면 갈 맵"도 따라가요');
     await put({ old: '서쪽' }); m = await maps(); assert.ok(m.length === 8 && !m[7].next && m[7].key === '15-9');
     await post('hunt/set', { chs: 30 }, L); assert.strictEqual((await maps()).length, 8, '다른 설정을 저장해도 표는 그대로');
-    const js = await fetch(L + '/data/maps.json'); assert.ok(js.ok && Object.keys((await js.json()).maps).length === 295);
+    const js = await fetch(L + '/data/maps.json'); assert.ok(js.ok && Object.keys((await js.json()).maps).length === 304);
+    // 12-18 교차 확인: 플로리나는 배로 가서 걸어서는 안 이어지고, 길은 서로 이어져 있어요
+    assert.strictEqual(Hunt.hops(10001020, 10007020), 99); assert.strictEqual(Hunt.hops(10007000, 10007042), 6);
+    for (const [id, m] of Object.entries(Hunt.DATA.maps)) { for (const [mob] of m.m || []) assert.ok(Hunt.DATA.mobs[mob], id + ' 몹 ' + mob); if (+id >= 10007000 && +id < 10008000) for (const to of m.to) assert.ok(Hunt.DATA.maps[to].to.includes(+id), id + ' ↔ ' + to); }
   }
 });
 test('사냥터 (형 2026-12-17 · 12-18): 레벨은 입장 조건, 맵은 붐빔률 → 우리 봇 수 → 가까운 곳, 채널도 같이, 넘치면 나중에 온 봇이 CC, 다 쓰면 가까운 맵', () => {
