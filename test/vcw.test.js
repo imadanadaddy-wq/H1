@@ -912,48 +912,84 @@ test('사냥터 (형 2026-12-17 · 12-18): 레벨은 입장 조건, 맵은 붐�
   assert.ok(Hunt.plan(me({ level: 13, map: id('15-6'), hunt: eh(), pl: 2, sx: 1 }), [], o(), 10 * U).ans.ch !== 5, '10분 뒤 CC');
 });
 
-test('사냥터 서버: 형이 켜야만, 시범 CAR만, 붐빔 기록, 워커 답에 hunt(디유 경로 · 채널), 옛 워커에는 안 보냄, 끄면 원래 경로로, 프로필에 저장된 경로 알림', async () => {
-  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base;
+test('사냥터 서버: 서버가 TRACK마다 자기 설정 프로필을 만들고 붙임, 자기 프로필로 켜진 봇에만 맵 지시, 시범 · 옛 워커 · 끄기 · 남은 경로 알림', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_HUNT_MIN_MS: '20' })).base;
   const lua = (body) => post('lua/worker', body, L, 'luatok');
+  const cars = Array.from({ length: 8 }, (_, i) => 'c' + (i + 1)), ids = Object.fromEntries(cars.map((n, i) => [n, 301 + i]));
   await post('pcs/upsert', { rows: [{ no: 1 }] }, L);
-  await post('cars/upsert', { rows: ['c1:p1', 'c2:p2'].map((line) => ({ line })) }, L);
-  // 타워가 프로필을 만든 것으로 (CAR에 Violet 프로필 id가 붙음)
-  const base = { pc: 1, v: '0.3.1', listed: true, settings: [{ id: 1, name: 'VCW 육성' }], proxies: [], profiles: [{ id: 900, name: 'tower', running: true }] };
-  const creates = (await post('lua/tower', base, L, 'luatok')).body.ops.filter((o) => o.op === 'create');
-  const ids = { c1: 301, c2: 302 };
-  await post('lua/tower', { ...base, profiles: [...base.profiles, { id: 301, name: 'c1***' }, { id: 302, name: 'c2***' }], results: creates.map((o) => ({ op: 'create', key: o.key, car: o.car, ok: true, profile_id: ids[o.car] })) }, L, 'luatok');
-  await post('worker/nostop', { on: true }, L);   // 자리 없는 CAR도 "계속"
-  const rep = (n, x) => lua({ profile_id: ids[n], stage: 'field', level: 12, job: 130, map: 100000000, ch: 5, pl: 0, sx: 0, char: n.toUpperCase(), pf: 'VCW 육성', v: '0.5.0', ...x }).then((r) => r.body);
-  const v0 = await all(L);
-  assert.ok(v0.hunt && v0.hunt.on === false && v0.hunt.maps.length === 8, '화면: 사냥터 꺼짐, 맵 8개');
-  assert.strictEqual((await rep('c1')).hunt, undefined, '꺼져 있으면 hunt 없음');
-  await rep('c2', { map: 10002050, ch: 7, pl: 4, sx: 4 });
+  await post('cars/upsert', { rows: cars.map((n) => ({ line: n + ':p' })) }, L);
+  await post('components/upsert', { rows: [{ line: '10.1.1.1:9000:u:pw' }, { line: '10.1.1.2:9000:u:pw' }] }, L);
+  await post('tracks/build', { pc: 1, count: 2 }, L);
+  let settings = [{ id: 1, name: 'VCW 육성' }], profiles = [{ id: 900, name: 'tower', running: true }];
+  const proxies = [{ id: 71, ip: '10.1.1.1', port: 9000 }, { id: 72, ip: '10.1.1.2', port: 9000 }];
+  const tower = async (x) => (await post('lua/tower', { pc: 1, v: '0.3.1', listed: true, settings, proxies, profiles, ...x }, L, 'luatok')).body;
+  const make = []; for (let ops = (await tower()).ops; ops.some((o) => o.op === 'create');) {   // 만들기는 한 번에 5개씩
+    const cs = ops.filter((o) => o.op === 'create'); make.push(...cs);
+    profiles = [...profiles, ...cs.map((o) => ({ id: ids[o.car], name: o.pname, running: false, proxy_id: o.ip === '10.1.1.1' ? 71 : 72, settings_profile_id: 1 }))];
+    ops = (await tower({ results: cs.map((o) => ({ op: 'create', key: o.key, car: o.car, ok: true, profile_id: ids[o.car] })) })).ops;
+  }
+  assert.strictEqual(make.length, 8); assert.ok(make.every((o) => o.settings === 'VCW 육성'), '자기 프로필이 아직 없으면 육성으로');
+  await post('worker/nostop', { on: true }, L);   // 차례가 아닌 CAR도 "계속"
+  const v0 = await all(L), a = v0.tracks[0].cars[0], z = v0.tracks[1].cars[0], lab = car(v0, a).label;
+  assert.ok(v0.hunt.on === false && v0.hunt.maps.length === 8 && v0.hunt.own.join() === '1-1', '화면: 사냥터 꺼짐, 맵 8개, 자기 프로필은 1-1부터');
+  assert.deepStrictEqual(v0.hunt.ownp, [{ name: '육성 1-1', made: false }]);
+  const P = { [a]: '육성 1-1', [z]: '육성 1-2' };
+  const rep = (n, x) => lua({ profile_id: ids[n], stage: 'field', level: 12, job: 130, map: 100000000, ch: 5, pl: 0, sx: 0, char: n.toUpperCase(), pf: P[n], v: '0.6.0', ...x }).then((r) => r.body);
+  // 1) 만들기: 육성으로 켜진 1-1 봇에게 복사하라고. 같은 이름은 다시 안 시킴, 1-2는 대상이 아님, 옛 워커 · 로그인 화면은 안 시킴
+  const shared = { pf: 'VCW 육성', level: 5, job: 0 };
+  assert.strictEqual((await rep(a, { ...shared, v: '0.5.0' })).mk, undefined, '옛 워커에는 안 시켜요');
+  assert.strictEqual((await rep(a, { ...shared, stage: 'login' })).mk, undefined, '게임에 들어온 뒤에만');
+  assert.strictEqual((await rep(a, shared)).mk, '육성 1-1');
+  assert.strictEqual((await rep(a, shared)).mk, undefined, '5분 안에는 다시 안 시켜요 (같은 이름이 둘 생기지 않게)');
+  assert.strictEqual((await rep(z, shared)).mk, undefined, '1-2는 아직 대상이 아니에요');
+  // 2) 붙이기: 타워 목록에 보이면 그 TRACK의 CAR 프로필에 (꺼져 있을 때), 다른 TRACK은 그대로
+  assert.ok(!(await tower()).ops.some((o) => o.op === 'update'), '만들어지기 전에는 그대로');
+  settings = [...settings, { id: 5, name: '육성 1-1' }];
+  profiles = profiles.map((p) => (p.id === ids[a] ? { ...p, running: true } : p));
+  const ups = (await tower()).ops.filter((o) => o.op === 'update');
+  assert.deepStrictEqual(ups.map((o) => o.car).sort(), v0.tracks[0].cars.filter((n) => n !== a).sort(), '1-1의 CAR 중 꺼져 있는 것만');
+  assert.ok(ups.every((o) => o.settings === '육성 1-1'));
+  profiles = profiles.map((p) => ({ ...p, running: p.id === 900 }));
+  assert.ok((await tower()).ops.some((o) => o.op === 'update' && o.car === a && o.settings === '육성 1-1'), '켜져 있던 CAR는 꺼진 뒤에');
+  assert.strictEqual((await rep(a, shared)).mk, undefined);
+  let v = await all(L);
+  assert.ok(v.hunt.ownp[0].made && v.events.some((e) => /"육성 1-1" 만들기/.test(e.text)) && v.events.some((e) => /"육성 1-1" 만들어짐/.test(e.text)));
+  // 3) 사냥터: 꺼져 있으면 없음, 붐빔은 모음
+  assert.strictEqual((await rep(a)).hunt, undefined, '꺼져 있으면 hunt 없음');
+  await rep(z, { map: 10002050, ch: 7, pl: 4, sx: 4 });
   const cr = (await all(L)).hunt.crowd['15-5'];
   assert.ok(cr.seen === 1 && cr.over === 1 && cr.chs[0].ch === 7, '붐빔은 꺼져 있어도 모아요: 15-5 ch7 넘침');
-  const s = (await post('hunt/set', { on: true, cars: 'c1, 1-1-A', chs: 40 }, L)).body;
-  assert.deepStrictEqual(s.hunt, { on: true, cars: ['c1', '1-1-A'], chs: 40 });
-  const a1 = (await rep('c1')).hunt;
-  assert.ok(a1.route === '10-17: 10001021' && a1.key === '15-1' && a1.ch === 5 && !a1.prof && !a1.cc, '시범 CAR c1: 디유 경로 = 15-1, 지금 채널 5 그대로, 설정 프로필은 안 바꿈');
-  assert.match(car(await all(L), 'c1').hunt_why, /디유 경로 바꾸는 중/);
-  await rep('c1', { rt: 10001021 });
-  assert.doesNotMatch(car(await all(L), 'c1').hunt_why, /바꾸는 중/, '워커가 바뀐 경로 칸을 보고하면');
-  assert.strictEqual((await rep('c2')).hunt, undefined, '시범이 아닌 c2는 없음');
-  assert.strictEqual((await rep('c1', { job: 0 })).hunt, undefined, '전직 전은 없음');
-  assert.strictEqual((await rep('c1', { v: '0.4.1' })).hunt, undefined, '옛 워커(0.4.1)에는 안 보냄 (경로 칸을 못 바꿔서)');
-  assert.match(car(await all(L), 'c1').hunt_why, /워커 0\.5\.0이 필요해요 \(지금 0\.4\.1\)/, '화면에 이유');
-  await rep('c1');
-  const a2 = (await rep('c1', { ch: 9 })).hunt;
+  const s = (await post('hunt/set', { on: true, cars: a + ', 9-9-A', chs: 40, own: '*' }, L)).body;
+  assert.deepStrictEqual(s.hunt, { on: true, cars: [a, '9-9-A'], chs: 40, own: ['*'] });
+  assert.strictEqual((await rep(a, { pf: 'VCW 육성' })).hunt, undefined, '같이 쓰는 프로필이면 안 보내요 (다른 봇 경로까지 바뀌니까)');
+  assert.match(car(await all(L), a).hunt_why, /"육성 1-1"로 켜지면 시작해요 \(지금 VCW 육성\)/);
+  const a1 = (await rep(a)).hunt;
+  assert.ok(a1.pf === '육성 1-1' && a1.route === '10-17: 10001021' && a1.key === '15-1' && a1.ch === 5, '자기 프로필로 켜진 시범 봇: 디유 경로 = 15-1, 지금 채널 그대로');
+  assert.match(car(await all(L), a).hunt_why, /디유 경로 바꾸는 중/);
+  await rep(a, { rt: 10001021 });
+  assert.doesNotMatch(car(await all(L), a).hunt_why, /바꾸는 중/, '워커가 바뀐 경로 칸을 보고하면');
+  assert.strictEqual((await rep(z)).hunt, undefined, '시범이 아닌 봇은 없음');
+  assert.strictEqual((await rep(a, { job: 0 })).hunt, undefined, '전직 전은 없음');
+  assert.strictEqual((await rep(a, { v: '0.5.0' })).hunt, undefined, '옛 워커에는 안 보냄');
+  assert.match(car(await all(L), a).hunt_why, /워커 0\.6\.0이 필요해요 \(지금 0\.5\.0\)/, '이유가 남아요');
+  await rep(a);
+  const a2 = (await rep(a, { ch: 9 })).hunt;
   assert.ok(a2.ch === 5 && /CC 5로/.test(a2.why), '정한 채널 5로 CC');
   await post('hunt/set', { cars: '' }, L);
-  assert.strictEqual((await rep('c2')).hunt.key, '15-2', '시범을 비우면 전부: c2는 c1이 간 15-1 말고 15-2 (넘친 15-5도 뒤로)');
-  const v1 = await all(L);
-  assert.ok(car(v1, 'c2').hunt.key === '15-2' && v1.events.some((e) => /사냥터 켬/.test(e.text)) && v1.events.some((e) => /15-2 Dungeon, Southern Forest I로/.test(e.text)));
+  const b1 = (await rep(z)).hunt;
+  assert.ok(b1.key === '15-2' && b1.pf === '육성 1-2', '시범을 비우면 전부: 앞 봇이 간 15-1 말고 15-2 (넘친 15-5도 뒤로)');
+  v = await all(L);
+  assert.ok(v.events.some((e) => /사냥터 켬/.test(e.text)) && v.events.some((e) => /15-2 Dungeon, Southern Forest I로/.test(e.text)));
   await post('hunt/set', { on: false }, L);
-  const off = (await rep('c1', { rt: 10001021 })).hunt;
-  assert.deepStrictEqual(off, { back: true, why: '사냥터 꺼짐' }, '끄면 경로를 바꿔 둔 봇은 원래 경로로');
-  assert.strictEqual((await rep('c2')).hunt, undefined, '안 바꾼 봇은 그대로');
-  assert.ok(!car(await all(L), 'c1').hunt, '서버도 잊어요');
-  // 켜진 게임에서 프로필을 저장하면 바뀐 경로가 같이 저장됨 → 10레벨 전 봇에서 보이면 한 번 알림
-  await rep('c2', { level: 3, job: 0, rt: 10002031 }); await rep('c2', { level: 3, job: 0, rt: 10002031 });
-  assert.strictEqual((await all(L)).events.filter((e) => /사냥터 경로\(10002031\)가 저장돼/.test(e.text)).length, 1, '프로필에 저장된 사냥터 경로는 하루 한 번 알려요');
+  assert.deepStrictEqual((await rep(a, { rt: 10001021 })).hunt, { back: true, why: '사냥터 꺼짐' }, '끄면 경로를 바꿔 둔 봇은 원래 경로로');
+  assert.strictEqual((await rep(z)).hunt, undefined, '안 바꾼 봇은 그대로');
+  assert.ok(!car(await all(L), a).hunt, '서버도 잊어요');
+  // 4) 앞 캐릭터의 경로가 자기 프로필에 남음 → 새 캐릭터(10레벨 전)에서 원래대로(back), 2분(시험 40ms) 넘게 남아 있으면 한 번 알림
+  const n2 = v.tracks[0].cars[1]; P[n2] = '육성 1-1'; const low = { level: 3, job: 0, rt: 10002031 };
+  assert.strictEqual((await rep(n2, low)).hunt.back, true);
+  const bad = async () => (await all(L)).events.filter((e) => /사냥터 경로\(10002031\)가 저장돼/.test(e.text)).length;
+  assert.strictEqual(await bad(), 0, '바로는 안 알려요 (워커가 되돌리는 중)');
+  await new Promise((r) => setTimeout(r, 60)); await rep(n2, low); await rep(n2, low);
+  assert.strictEqual(await bad(), 1, '안 돌아오면 하루 한 번');
+  assert.ok(lab === '1-1-A');
 });

@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Worker",
-    version = "0.5.0",
+    version = "0.6.0",
     author = "VCW",
-    description = "VCW 워커 (VCW 육성 프로필에 디유와 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구와 행동 기록을 VCW에 보내고, 서버가 멈추라고 하면 게임을 꺼요. 전직 뒤 사냥터 레벨에는 서버 답대로 디유 경로 칸 바꾸기 · CC · 우리 봇끼리 파티를 해요 (걷기 · 사냥은 디유). 설정 프로필은 안 바꿔요. 디유의 채널 옮기기 두 개를 강제로 꺼요(채널은 서버가 나눠 줌). 로그인 · 생성 · 파란 창 누르기는 안 해요.",
+    description = "VCW 워커 (VCW 육성 · 육성 1-1 같은 자기 프로필에 디유와 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구와 행동 기록을 VCW에 보내고, 서버가 멈추라고 하면 게임을 꺼요. 전직 뒤 사냥터 레벨에는 서버 답대로 디유 경로 칸 바꾸기 · CC · 우리 봇끼리 파티를 해요 (걷기 · 사냥은 디유). 설정 프로필은 안 바꾸고, 서버가 만들라고 하면 지금 설정을 새 프로필로 복사해요. 디유의 채널 옮기기 두 개를 강제로 꺼요(채널은 서버가 나눠 줌). 로그인 · 생성 · 파란 창 누르기는 안 해요.",
     load = true,
 }
 local VERSION = plugin.version   -- 불러올 때 붙잡아 둠 (2026-12-17: 게임이 닫힐 때 보고에 다른 버전 값이 실려 온 적이 있어서)
@@ -27,8 +27,12 @@ local LOG_MAX  = 120           -- 행동 기록: 못 보낸 줄은 이만큼까�
 -- 형 (2026-12-18) 0.4.0 채널 나눠 주기: 서버가 맵과 함께 채널(ch)을 정해요.
 -- 형 (2026-12-18) 0.5.0 "CC 프로필은 싫다, 디유가 무거워서 껐다 켜다가 죽는다": 설정 프로필을 바꾸지 않아요. 디유를 켜 둔 채 CC하고, 맵은 디유 경로 칸
 --   (형 15-7 JSON의 lua.classic_farm.farm_custom_route, "13-17: 10003051" 꼴) 하나만 core.set_setting으로 바꿔요 (형이 허락한 세 번째 디유 설정).
---   처음 값은 이 게임 안에서만 기억했다가 사냥터가 끝나면(back) 되돌려요. 프로필에 저장은 안 해요. 서버에는 지금 경로의 맵 번호(rt)만 보내요.
+--   서버에는 지금 경로의 맵 번호(rt)만 보내요.
 --   디유가 켜진 채로 바뀐 경로를 바로 따르는지는 시범 봇으로 확인해야 해요 (서버 최근 일의 "도착").
+-- 형 (2026-12-18) 0.6.0 "하나가 바뀌면 모두가 바뀐다" · "서버가 프로필을 만들고 부여하세요": 같은 설정 프로필을 쓰는 게임은 설정이 같이 바뀌어요.
+--   서버가 mk = "육성 1-1"이라고 답하면 지금 설정을 그 이름으로 복사해요 (core.profiles.save_as, Violet 안에서만. 서버로는 이름과 됐는지만).
+--   사냥터 답은 그 프로필(hunt.pf)로 켜져 있을 때만 해요. 디유 원래 경로는 프로필 저장소(core.settings.storage)에 적어 둬서,
+--   바뀐 경로가 프로필에 남아 다음 캐릭터가 물려받아도 원래대로 돌려요.
 -- 형 (2026-12-18) 0.4.1: "워커를 켜면 디유의 저걸 강제로 끄게": 디유(classic_farm)의 채널 옮기기 두 개를 10초마다 보고 켜져 있으면 꺼요
 --   (채널은 서버가 나눠 줘요). 경로는 형이 준 프로필 JSON(settings.lua.classic_farm.*) 그대로 core.set_setting. 이 두 값(과 0.5.0의 경로 칸)만 보고,
 --   서버에는 껐다는 기록만 보내요 (디유의 다른 설정은 읽지도 보내지도 않아요). 프로필에 저장은 안 해서 켤 때마다 다시 꺼요.
@@ -122,9 +126,10 @@ local CC_TRY_MS = 20000        -- 사냥터: change_channel이 거절되면(싸�
 local CC_WAIT_MS = 15000       -- 사냥터: 받아들여진 CC가 닿기를 기다리는 시간 (그동안 다시 안 보냄)
 local ROUTE    = "lua.classic_farm.farm_custom_route"   -- 0.5.0: 디유 경로 칸
 local ROUTE_MS = 10000         -- 0.5.0: 경로 칸이 그대로인지 보는 간격
+local KEEP_OLD, KEEP_OUR = "vcw_worker.route_old", "vcw_worker.route_our"   -- 0.6.0: 디유 원래 경로 · 우리가 넣은 경로 (프로필 저장소)
 local DIEU_OFF = { "lua.classic_farm.channel_hop_crowded", "lua.classic_farm.channel_spread_own" }   -- 0.4.1: 강제로 끌 디유 설정
 local DIEU_MS  = 10000         -- 0.4.1: 디유 채널 옮기기가 다시 켜졌는지 보는 간격
-local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0, act_at = 0, cc_at = 0, inv_at = 0, dieu_at = 0, rt_at = 0, rt_to = nil, rt_old = nil }
+local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0, act_at = 0, cc_at = 0, inv_at = 0, dieu_at = 0, rt_at = 0, rt_to = nil, made = {} }
 local function now() return core.get_system_time().epoch end
 local function log(m) core.log("[VCW 워커] " .. m) end
 local function warn_once(k, m) if not st.warned[k] then st.warned[k] = true; core.log_warning("[VCW 워커] " .. m) end end
@@ -185,6 +190,16 @@ local PRIVATE = { "invit", "trade", "party", "guild", "buddy", "friend", "whispe
 local function private(text) local l = string.lower(text); for _, w in ipairs(PRIVATE) do if string.find(l, w, 1, true) then return true end end return false end
 
 local function get_route() local got, v = pcall(core.get_setting, ROUTE); if got and type(v) == "string" then return v end end
+local function ours(cur) return cur ~= nil and cur == core.settings.storage.get(KEEP_OUR) end
+local function make_profile(name)   -- 0.6.0: 지금 설정을 새 설정 프로필로 복사 (이미 있거나 사냥터 경로가 들어 있으면 안 해요)
+    if st.made[name] or ours(get_route()) then return end
+    for _, x in ipairs(core.profiles.list() or {}) do if x.name == name then return end end
+    local ran, ok = pcall(core.profiles.save_as, name)
+    ok = ran and ok == true
+    st.made[name] = ok or nil
+    rec("mk", { p = name, ok = ok })
+    if ok then log("설정 프로필 '" .. name .. "' 만들기를 보냈어요") else core.log_warning("[VCW 워커] 설정 프로필 '" .. name .. "'을 못 만들었어요") end
+end
 local function report(stage, me)
     local b = { profile_id = me.id, v = VERSION, stage = stage == core.stage.FIELD and "field" or stage == core.stage.LOGIN and "login" or "other" }
     local box = st.box
@@ -220,6 +235,7 @@ local function report(stage, me)
         if not ok or type(data) ~= "table" then return core.log_error("[VCW 워커] 서버 답을 못 읽었어요") end
         if data.rec == false and st.rec then st.rec = false; st.lines = {}; log("행동 기록 끔 (서버)") elseif data.rec == true and not st.rec then st.rec = true; log("행동 기록 켬 (서버)") end
         st.hunt = type(data.hunt) == "table" and data.hunt or nil
+        if type(data.mk) == "string" and data.mk ~= "" then make_profile(data.mk) end
         if data.cmd == "stop" then
             st.stops = st.stops + 1
             log("서버: 멈춤 (" .. tostring(data.why) .. ") " .. st.stops .. "/" .. STOP_AFTER)
@@ -247,7 +263,7 @@ function on_dialog(dialog)
     return nil
 end
 
--- ---------- 사냥터 (0.5.0): 서버 답 hunt = { route, map, ch, lead, group, why } 또는 { back = true, why } ----------
+-- ---------- 사냥터 (0.6.0): 서버 답 hunt = { pf, route, map, ch, lead, group, why } 또는 { back = true, why } ----------
 local function low(s) return string.lower(tostring(s or "")) end
 local function set_route(t, want, why)   -- 디유 경로 칸만 바꿔요 (디유는 켜진 채로). 이미 같으면 그대로
     if st.rt_to == want and t < st.rt_at then return end
@@ -255,9 +271,11 @@ local function set_route(t, want, why)   -- 디유 경로 칸만 바꿔요 (디�
     local cur = get_route()
     if cur == want then return end
     if cur == nil then return warn_once("route", "디유 경로 칸이 안 보여요 (디유가 꺼져 있나요?)") end
-    if st.rt_old == nil then st.rt_old = cur end
+    local store, old = core.settings.storage, not ours(cur)
+    if old then store.set(KEEP_OLD, cur) end
     local ran, ok = pcall(core.set_setting, ROUTE, want)
     ok = ran and ok == true
+    if ok then store.set(KEEP_OUR, want) end
     rec("route", { m = tonumber(string.match(want, ": (%d+)$")), ok = ok })
     if ok then log("디유 경로 바꿈 (" .. tostring(why) .. ")") else warn_once("route", "디유 경로 칸을 못 바꿨어요") end
 end
@@ -265,7 +283,13 @@ local function hunt(t)
     local h = st.hunt
     if not h or t < st.act_at then return end
     st.act_at = t + ACT_MS
-    if h.back then if st.rt_old then set_route(t, st.rt_old, "원래대로, " .. tostring(h.why)) end return end
+    if h.back then   -- 우리가 넣은 경로일 때만 원래 글로
+        local old = core.settings.storage.get(KEEP_OLD)
+        if type(old) == "string" and ours(get_route()) then set_route(t, old, "원래대로, " .. tostring(h.why)) end
+        return
+    end
+    local pf = core.profiles.get_active()
+    if h.pf and not (pf and pf.name == h.pf) then return end   -- 같이 쓰는 프로필이면 안 건드려요
     local ch = core.get_channel_id()
     local away = h.ch and ch and h.ch ~= ch
     if away and t >= st.cc_at then   -- 정한 채널로 (경로를 바꾸기 전에 한 번, 막히면 걷는 동안 다시)

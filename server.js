@@ -673,7 +673,7 @@ function towerTick(b, now = Date.now()) {
   violetSnap = { at: iso(now), pc, v: str(b.v, 12),
     profiles: arr(b.profiles).slice(0, 2000).map((x) => ({ id: Number(x.id), name: str(x.name, 120), running: !!x.running, proxy_id: Number(x.proxy_id || 0), settings_profile_id: Number(x.settings_profile_id || 0), current: opt(x.current), game: x.game ? str(x.game, 10) : null })),
     proxies: arr(b.proxies).slice(0, 5000).map((x) => ({ id: Number(x.id), ip: str(x.ip, 64), port: Number(x.port), managed: opt(x.managed), auth: opt(x.auth) })),
-    settings: arr(b.settings).slice(0, 200).map((x) => ({ id: Number(x.id), name: str(x.name, 60) })) };
+    settings: arr(b.settings).slice(0, 3000).map((x) => ({ id: Number(x.id), name: str(x.name, 60) })) };
   // 없어진 프로필은 떼고, 이름이 계정 ID와 같은 프로필은 새로 만들지 않고 이어요 (같은 이름이 둘이면 애매해서 안 이음)
   const byName = new Map();
   violetSnap.profiles.forEach((x) => { const k = pkey(x.name); if (k && !k.includes('***')) byName.set(k, byName.has(k) ? null : x.id); });
@@ -714,6 +714,7 @@ function towerTick(b, now = Date.now()) {
   for (const t of tracks) {
     const comp = t.component ? find('components', t.component) : null;
     const px = comp ? { ip: comp.a, port: Number(comp.b), user: comp.c || '', pass: comp.d || '' } : {};
+    const setName = ownOn(t) && settingsId(ownName(t)) ? ownName(t) : grow;   // 자기 설정 프로필이 만들어졌으면 그걸로, 아니면 육성
     const unfit = new Set();   // 프록시 · 설정 프로필이 아직 TRACK과 다른 CAR는 켜지 않아요 (다른 심장으로 켜지지 않게)
     t.cars.forEach((n, i) => {
       const c = n ? find('cars', n) : null; if (!c) return;
@@ -721,13 +722,13 @@ function towerTick(b, now = Date.now()) {
       if (!hasProfile(c)) return;   // 만들기는 위에서 (한도 안에서, 자리에 앉은 CAR 먼저)
       const prof = profiles.get(c.violet_id);   // 이름 · 프록시 · 설정 프로필이 TRACK과 다르면 고치기 (원하는 모양마다 한 번, 꺼져 있을 때만)
       const wantProxy = comp ? proxyId(px.ip, px.port) : 0;
-      const wantSet = settingsId(grow);
+      const wantSet = settingsId(setName);
       const off = Number(prof.proxy_id || 0) !== Number(wantProxy || -1) || Number(prof.settings_profile_id || 0) !== Number(wantSet);
       if (off) unfit.add(n);
       if (wantSet && (off || !nameOk(prof, label)) && !prof.running) {
-        const key = 'update|' + n + '|' + (comp ? comp.name : '') + '|' + grow + '|' + label;
+        const key = 'update|' + n + '|' + (comp ? comp.name : '') + '|' + setName + '|' + label;
         const o = opSend(c, 'upd', key, now);
-        if (o) ops.push({ op: 'update', key: o.key, car: n, label, pname: label, profile_id: c.violet_id, settings: grow, ...px });
+        if (o) ops.push({ op: 'update', key: o.key, car: n, label, pname: label, profile_id: c.violet_id, settings: setName, ...px });
       }
     });
     // 켜져 있던 게임이 VCW가 끄지 않았는데 꺼지면 최근 일에 남기고, 차례면 1분 30초 뒤에 다시 켜요 (튕김 · 다른 스크립트가 끔 · 정지 등, 2026-12-17)
@@ -841,11 +842,32 @@ function workerTick(b, now = Date.now()) {
   const rec = settings.rec !== false;
   const r = workerAnswer(c, now);
   const hunt = r.cmd === 'run' ? huntAnswer(c, b, now) : null;
-  return { ...r, rec, ...(hunt ? { hunt } : {}) };
+  const mk = r.cmd === 'run' ? ownMake(c, b, now) : null;
+  return { ...r, rec, ...(hunt ? { hunt } : {}), ...(mk ? { mk } : {}) };
 }
-// 사냥터 (워커 0.5.0, 형 2026-12-18): 보고에 직업 · 맵의 사람 수(이름 없이)가 오면 hunt.js가 맵 · 채널을 정해요.
+// 자기 설정 프로필 (형 2026-12-18 "서버가 프로필을 만들고 부여하세요"): 같은 프로필을 쓰는 게임은 설정이 같이 바뀌어서, 봇마다 디유 경로가 다르려면 프로필이 따로여야 해요.
+// TRACK마다 하나 ("육성 1-1", 게임은 TRACK에 한 번에 하나). 없으면 육성 프로필로 켜진 그 TRACK 봇의 워커에게 지금 설정을 그 이름으로 복사하게 하고(mk → core.profiles.save_as),
+// 타워 목록에 보이면 그 TRACK CAR에 붙여서(타워 update, 꺼져 있을 때) 다음에 켤 때부터 써요. 대상 TRACK은 settings.hunt.own (기본 1-1만, "*" = 전부)
+const OWN_RETRY_MS = 5 * 60 * 1000, OWN_TRIES = 3, ownAsk = new Map();
+const ownList = () => (settings.hunt && Array.isArray(settings.hunt.own) ? settings.hunt.own : ['1-1']);
+const ownOn = (t) => ownList().includes('*') || ownList().includes(code(t));
+const ownName = (t) => '육성 ' + code(t);
+const ownMade = (name) => !!violetSnap && violetSnap.settings.some((x) => x.name === name);
+function ownMake(c, b, now) {
+  const s = seatOf(c.name), grow = settings.profiles.grow;
+  if (!s || !ownOn(s.track) || b.stage !== 'field' || !towerAtLeast(b.v, '0.6.0')) return null;
+  if (!violetSnap || now - ms(violetSnap.at) > 2 * 60 * 1000 || !ownMade(grow)) return null;   // 목록이 오래됐거나 비었으면 안 만들어요 (같은 이름이 둘 생기지 않게)
+  const name = ownName(s.track), q = ownAsk.get(name);
+  if (ownMade(name)) { if (q) { ownAsk.delete(name); ev('make', '설정 프로필 "' + name + '" 만들어짐 → ' + code(s.track) + '을 다음에 켤 때부터 써요', now); } return null; }
+  if (b.pf !== grow || (q && now - q.at < OWN_RETRY_MS)) return null;
+  if (q && q.n >= OWN_TRIES) { if (!q.gave) { q.gave = true; ev('attn', '설정 프로필 "' + name + '"을 ' + OWN_TRIES + '번 만들어도 안 생겨요 → 행동 기록의 mk를 봐 주세요', now); } return null; }
+  ownAsk.set(name, { at: now, n: (q ? q.n : 0) + 1 });
+  ev('make', who(c) + ' "' + grow + '"을 복사해 설정 프로필 "' + name + '" 만들기', now);
+  return name;
+}
+// 사냥터 (워커 0.6.0, 형 2026-12-18): 보고에 직업 · 맵의 사람 수(이름 없이)가 오면 hunt.js가 맵 · 채널을 정해요.
 // 모든 봇의 (맵, 채널) 붐빔은 켜기와 상관없이 30분 모아요 (서버 메모리). 판단은 형이 켜야만 (settings.hunt.on), 시범 CAR를 적으면 그 CAR만.
-// 설정 프로필은 안 바꿔요 (디유가 다시 켜지면 오래 걸리고 죽어서). 워커가 디유 경로 칸만 바꾸고(route), 사냥터가 아니면 원래 경로로(back). rt = 지금 경로 칸의 맵
+// 설정 프로필은 안 바꿔요 (디유가 다시 켜지면 오래 걸리고 죽어서). 자기 설정 프로필로 켜진 봇에만 보내고(pf), 워커가 디유 경로 칸만 바꿔요(route). 사냥터가 아니면 원래 경로로(back). rt = 지금 경로 칸의 맵
 const HUNT_UNIT = Number(process.env.VCW_HUNT_MIN_MS) || 60 * 1000, HUNT_FRESH_MS = 60 * 1000;
 const huntFull = {}, huntObs = {};
 let huntDirty = 0;   // 설정 프로필에 사냥터 경로가 저장된 걸 마지막으로 알린 때
@@ -856,13 +878,18 @@ function huntAnswer(c, b, now) {
     if (num(b.map) != null && num(b.ch) != null && num(b.sx) != null) Hunt.observe(huntObs, b.map, b.ch, { sx: b.sx, pl: num(b.pl) }, now, HUNT_UNIT);
   }
   if (b.stage !== 'field') return null;
-  // 10레벨 전 봇의 디유 경로 칸에 사냥터 맵이 들어 있으면 육성 프로필에 저장된 것 (누가 켜진 게임에서 프로필을 저장함) → 하루 한 번 알림
-  if (b.level < 10 && !c.hunt && Hunt.MAPS.some((m) => m.id === c.rt) && now - huntDirty > 24 * 3600 * 1000) { huntDirty = now; ev('attn', '설정 프로필 "' + (c.pf || '?') + '"에 사냥터 경로(' + c.rt + ')가 저장돼 있어요 → 디유 경로 칸을 원래대로 고쳐 저장해 주세요 (' + who(c) + ')', now); }
+  // 10레벨 전 봇의 디유 경로 칸에 사냥터 맵이 2분 넘게 남아 있으면 (앞 캐릭터의 경로가 프로필에 저장됐는데 워커가 원래대로 못 돌림) → 하루 한 번 알림
+  if (b.level < 10 && Hunt.MAPS.some((m) => m.id === c.rt)) {
+    if (!c.rt_bad) c.rt_bad = now;
+    else if (now - c.rt_bad > 2 * HUNT_UNIT && now - huntDirty > 24 * 3600 * 1000) { huntDirty = now; ev('attn', '설정 프로필 "' + (c.pf || '?') + '"에 사냥터 경로(' + c.rt + ')가 저장돼 있어요 → 디유 경로 칸을 원래대로 고쳐 저장해 주세요 (' + who(c) + ')', now); }
+  } else delete c.rt_bad;
   const H = settings.hunt || {};
-  const back = (why) => { if (c.hunt || c.hunt_why) { delete c.hunt; c.hunt_why = null; saveSoon(); } return c.rt != null && towerAtLeast(b.v, '0.5.0') ? { back: true, why } : null; };
+  const back = (why, say = null) => { if (c.hunt || c.hunt_why !== say) { delete c.hunt; c.hunt_why = say; saveSoon(); } return c.rt != null && towerAtLeast(b.v, '0.6.0') ? { back: true, why } : null; };
   const pilot = arr(H.cars);
   if (!H.on || c.job == null || (pilot.length && !pilot.includes(c.name) && !pilot.includes(labelOf(c)))) return back('사냥터 꺼짐');
-  if (!towerAtLeast(b.v, '0.5.0')) { delete c.hunt; c.hunt_why = '워커 0.5.0이 필요해요 (지금 ' + (b.v || '?') + ')'; saveSoon(); return null; }
+  if (!towerAtLeast(b.v, '0.6.0')) return back('', '워커 0.6.0이 필요해요 (지금 ' + (b.v || '?') + ')');
+  const s = seatOf(c.name), own = s && ownOn(s.track) ? ownName(s.track) : null;   // 같이 쓰는 프로필이면 다른 봇 경로까지 바뀌니까 안 보내요
+  if (!own || c.pf !== own) return back('자기 프로필 아님', own ? '자기 프로필 "' + own + '"로 켜지면 시작해요 (지금 ' + (c.pf || '?') + ')' : '자기 프로필을 쓰는 TRACK이 아니에요');
   const bots = db.cars.filter((x) => x !== c && now - ms(x.seen_at) < HUNT_FRESH_MS && ((x.stage === 'field' && x.map != null) || x.hunt));
   const out = Hunt.plan(c, bots, { chs: H.chs || 40, full: huntFull, obs: huntObs, unit: HUNT_UNIT }, now);
   if (out.hunt) c.hunt = out.hunt; else delete c.hunt;
@@ -872,7 +899,7 @@ function huntAnswer(c, b, now) {
   if (!a) return back(out.why);
   c.hunt_why = a.why + (c.rt !== a.map ? ' · 디유 경로 바꾸는 중' : '');
   saveSoon();
-  return a;
+  return { ...a, pf: own };
 }
 function workerAnswer(c, now) {
   // 형 (2026-12-18): 프로필 작업 동안 워커가 게임을 끄지 않게. 켜 두면 어떤 경우에도 "계속"이라고만 답해요
@@ -970,7 +997,8 @@ function view() {
   const sched = S.build(db.tracks.filter((t) => !t.forming), (n) => canRun(find('cars', n)), now);
   return {
     now, terms: S.terms(), profiles: settings.profiles, nostop: !!settings.nostop,
-    hunt: { on: !!(settings.hunt && settings.hunt.on), cars: (settings.hunt && settings.hunt.cars) || [], chs: (settings.hunt && settings.hunt.chs) || 40, maps: Hunt.MAPS, full: huntFull, crowd: Hunt.crowd(huntObs, now, HUNT_UNIT) },
+    hunt: { on: !!(settings.hunt && settings.hunt.on), cars: (settings.hunt && settings.hunt.cars) || [], chs: (settings.hunt && settings.hunt.chs) || 40, maps: Hunt.MAPS, full: huntFull, crowd: Hunt.crowd(huntObs, now, HUNT_UNIT),
+      own: ownList(), ownp: db.tracks.filter((t) => ownOn(t)).map((t) => ({ name: ownName(t), made: ownMade(ownName(t)) })) },
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림
     cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret, label: labelOf(c) })),           // 비밀값은 화면에 안 보내요
     components: db.components.map(({ c, d, ...p }) => ({ ...p, has_login: !!(c && d) })), // 프록시 아이디 · 비번도
@@ -1048,12 +1076,13 @@ const ACTIONS = {
   // 체크 켜기 (형이 누른 CAR): 다음 타워 연락 때 체크 설정 프로필로 한 번 켜요
   'cars/checkrun': (b) => { const at = iso(Date.now()); names(b.names).forEach((n) => { need('cars', n, 'CAR').check_req = at; }); save('cars'); return { ok: true }; },
   // 다시: 프로필 만들기 · 켜기가 안 됐을 때 형이 눌러서 한 번 더 (한 번만 규칙은 그대로, 사람이 다시 허락하는 것)
-  // 사냥터 (형 2026-12-17 · 12-18): 켜기/끄기, 시범 CAR(이름 또는 자리 코드, 비우면 전부), 채널 수
+  // 사냥터 (형 2026-12-17 · 12-18): 켜기/끄기, 시범 CAR(이름 또는 자리 코드, 비우면 전부), 채널 수, 자기 설정 프로필을 쓸 TRACK("1-1, 1-2", "*" = 전부)
   'hunt/set': (b) => {
-    const { on, cars, chs } = settings.hunt || {}, H = { on, cars, chs };
+    const { on, cars, chs, own } = settings.hunt || {}, H = { on, cars, chs, own };
     if (b.on != null) H.on = !!b.on;
     if (b.cars != null) H.cars = names(String(b.cars).split(/[\s,]+/)).slice(0, 50);
     if (b.chs != null) H.chs = int(b.chs, 1, 60, 40);
+    if (b.own != null) H.own = names(String(b.own).split(/[\s,]+/)).slice(0, 500);
     settings.hunt = H; saveSettings();
     ev('hunt', '사냥터 ' + (H.on ? '켬' : '끔') + (H.cars && H.cars.length ? ' (시범: ' + H.cars.join(', ') + ')' : ''), Date.now());
     return { ok: true, hunt: H };
