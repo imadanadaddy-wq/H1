@@ -1292,6 +1292,7 @@ test('사냥터 서버: 서버가 TRACK마다 자기 설정 프로필을 만들�
   assert.ok(cr.seen === 1 && cr.over === 1 && cr.chs[0].ch === 7, '붐빔은 꺼져 있어도 모아요: 15-5 ch7 넘침');
   const s = (await post('hunt/set', { on: true, cars: a + ', 9-9-A', chs: 40, own: '*' }, L)).body;
   assert.deepStrictEqual(s.hunt, { on: true, cars: [a, '9-9-A'], chs: 40, own: ['*'] });
+  assert.strictEqual((await post('hunt/set', { party: false }, L)).body.hunt.party, false);   // 이 시험은 흩어지는 규칙 (파티는 아래 시험에서)
   assert.strictEqual((await rep(a, { pf: 'VCW 육성' })).hunt, undefined, '같이 쓰는 프로필이면 안 보내요 (다른 봇 경로까지 바뀌니까)');
   assert.match(car(await all(L), a).hunt_why, /"육성 1-1"로 바뀌면 시작해요 \(마을에 가면 바꿔요, 지금 VCW 육성\)/);
   // 켜진 채로 붙이기: 사냥터가 켜져 있고 대상일 때만 sw, 바뀌면 더 안 시킴. 타워는 게임을 안 꺼요
@@ -1589,4 +1590,72 @@ test('이동 · 사냥 시간 (형 2026-12-19): 맵에 머문 시간을 사냥 �
     assert.deepStrictEqual(g.rows.map((x) => [x.d, x.lab, x.v]), [[D, '1-1-A', [null, [10, 0, 0, 0], [10, 1.7, .3, 0]]]], (i + 1) + '번째 켰을 때'); assert.strictEqual(r.total.exp, 2000); A.srv.kill();
   }
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'stats.json'), 'utf8')).tv, 1);
+});
+
+test('파티 (형 2026-12-20): 파티장이 하나, 파티원은 맵 · 채널을 따라가고, 잠깐 없어져도 그대로, 서로 옮기지 않음', () => {
+  const U = 1000, id = (k) => Hunt.MAPS.find((m) => m.key === k).id, full = {}, obs = {}, B = [];
+  const bot = (name, x) => { const b = { name, char: name.toUpperCase(), level: 12, job: 100, map: 100000000, ch: 5, pl: 0, sx: 0, pt: 0, at: 0, ...x }; B.push(b); return b; };
+  const go = (b, now, x) => { const r = Hunt.plan(b, B.filter((y) => y !== b && y.hunt && now - y.at < U), { chs: 40, full, obs, unit: U, rnd: () => 0, party: true, ...x }, now); if (r.hunt) b.hunt = r.hunt; else delete b.hunt; b.at = now; if (r.full) full[r.full] = now; return r; };
+  const land = (b) => { b.map = Hunt.MAPS.find((m) => m.key === b.hunt.key).id; if (b.hunt.ch != null) b.ch = b.hunt.ch; };
+  assert.deepStrictEqual(Hunt.MAPS.map((m) => [m.key, Hunt.capOf(m)]), [['15-1', 2], ['15-2', 2], ['15-3', 3], ['15-4', 2], ['15-5', 3], ['15-6', 2], ['15-7', 2], ['15-8', 2]], '파티 인원은 맵 크기대로');
+  assert.deepStrictEqual([Hunt.capOf({ max: 5, pt: 1 }), Hunt.capOf({ max: 2, pt: 3 }), Hunt.capOf({ max: 1 })], [1, 2, 1]);
+  // 첫 봇은 혼자, 둘째는 그 파티로, 셋째는 2인 맵이 찼으니 새 파티
+  const a = bot('a'), b = bot('b'), c = bot('c'); let r = go(a, 0); assert.ok(a.hunt.p === 'a' && r.ans.lead === 'A' && !r.ans.group.length && a.hunt.key === '15-1'); land(a); assert.match(go(a, 1).ans.why, /짝 기다림/);
+  b.ch = 9; r = go(b, 2); assert.ok(b.hunt.p === 'a' && r.ans.lead === 'A' && r.ans.ch === a.ch && r.ans.map === id('15-1') && /파티에 합침/.test(r.ev), JSON.stringify(r));
+  r = go(a, 3); assert.deepStrictEqual([r.ans.lead, r.ans.group, r.ans.inv], ['A', ['B'], []], '아직 안 온 봇은 초대하지 않아요');
+  land(b); go(b, 4); r = go(a, 5); assert.ok(r.ans.inv[0] === 'B' && r.ans.ch === a.ch && /파티장 2\/2/.test(r.ans.why), '와 있고 파티가 없으면 초대'); b.pt = a.pt = 2; assert.deepStrictEqual(go(a, 6).ans.inv, [], '들어왔으면 그만');
+  go(c, 7); assert.ok(c.hunt.p === 'c' && c.hunt.key !== '15-1'); B.splice(B.indexOf(c), 1);
+  // 상점에 간 파티원: 자리도 파티도 그대로
+  b.map = 100000000; r = go(b, 8); assert.ok(b.hunt.p === 'a' && r.ans.lead === 'A'); assert.deepStrictEqual(go(a, 9).ans.group, ['B'], '상점에 가도 파티원');
+  land(b); go(b, 10);
+  // 모르는 사람이 와서 넘침: 파티장만 정하고 파티원은 따라가요
+  for (const x of [a, b]) { x.sx = 1; x.pl = 2; } const ch0 = a.ch; go(a, 11); assert.ok(go(b, 12).ans.ch === ch0, '파티원이 먼저 옮기지 않아요'); r = go(a, 11 + 2 * U); go(b, 12 + 2 * U);
+  assert.ok(a.hunt.ch !== ch0 && b.hunt.ch === a.hunt.ch && a.hunt.cc === 1, '2분 뒤 같은 채널로 함께'); for (const x of [a, b]) { x.sx = 0; x.pl = 1; land(x); }
+  // 파티장이 안 보임: 8분은 그대로, 그 뒤 이어받음. 돌아온 파티장은 파티원으로
+  let t = 5 * U; go(a, t); go(b, t + 1); r = go(b, t + 2 * U); assert.ok(b.hunt.p === 'a' && r.ans.lead === 'A' && /기다림/.test(r.ans.why), r.ans.why); go(b, t + 8 * U); assert.strictEqual(b.hunt.p, 'a');
+  r = go(b, t + 10.1 * U); assert.ok(b.hunt.p === 'b' && r.ans.lead === 'B' && /이어받음/.test(r.ev) && b.hunt.key === '15-1'); t += 10.2 * U;
+  r = go(a, t); assert.ok(a.hunt.p === 'b' && r.ans.lead === 'B', '돌아오면 이어받은 봇의 파티원으로 (게임 안에서는 아직 같은 파티)');
+  // 레벨이 맵을 넘으면 그 봇만 나와요. 파티장이 넘으면 다른 봇이 이어받아요
+  go(b, t + 1); a.level = 16; r = go(a, t + 2); assert.ok(a.hunt.p === 'a' && a.hunt.key === '15-6', JSON.stringify(a.hunt)); assert.ok(b.hunt.p === 'b' && go(b, t + 3).ans.group.length === 0);
+  // 혼자인 둘: 나중에 온 쪽만 옮겨요 (서로 자리를 바꾸지 않게)
+  B.length = 0; const x = bot('x', { hunt: { key: '15-1', ch: 5, at: 0, p: 'x', cc: 0, tried: [] } }), y = bot('y', { hunt: { key: '15-3', ch: 7, at: 10, p: 'y', cc: 0, tried: [] } }); land(x); land(y); x.at = y.at = 6 * U;
+  go(x, 6 * U); go(y, 6 * U + 1); go(x, 6 * U + 2); assert.ok(x.hunt.p === 'x' && y.hunt.p === 'x' && y.hunt.key === '15-1' && x.hunt.key === '15-1');
+  // 형이 정한 맵이 다르면 안 묶고, 파티 1(안 함)인 맵도 안 묶어요. 끄면 예전처럼 흩어져요
+  go(y, 6 * U + 3, { pin: '15-5' }); assert.ok(y.hunt.p === 'y' && y.hunt.key === '15-5');
+  try { Hunt.use(Hunt.FIRST.map((m) => ({ ...m, pt: 1 }))); B.length = 0; const p = bot('p'), q = bot('q'); go(p, 0); go(q, 1); assert.ok(p.hunt.p === 'p' && q.hunt.p === 'q'); } finally { Hunt.use(null); }
+  B.length = 0; const m1 = bot('m1'), m2 = bot('m2'); go(m1, 0, { party: false }); go(m2, 1, { party: false }); assert.ok(!m1.hunt.p && m1.hunt.key !== m2.hunt.key);
+});
+
+test('랜덤 직업 · 파티 서버 (형 2026-12-20): 직업 육성 프로필이 있으면 새 캐릭터마다 뽑아 만들고, TRACK 프로필도 직업마다, 같은 맵 · 채널로 파티', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base, ids = {}, names = Array.from({ length: 8 }, (_, i) => 'n' + (i + 1)); names.forEach((n, i) => { ids[n] = 101 + i; });
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, L); await post('cars/upsert', { rows: names.map((n) => ({ line: n + ':pw' })) }, L);
+  await post('components/upsert', { rows: [{ line: '10.1.1.1:9000:u:pw' }, { line: '10.1.1.2:9000:u:pw' }] }, L); await post('tracks/build', { pc: 1, count: 2 }, L);
+  let settings = [{ id: 1, name: 'VCW 육성' }], profiles = [{ id: 900, name: 'tower', running: true }]; const proxies = [{ id: 71, ip: '10.1.1.1', port: 9000 }, { id: 72, ip: '10.1.1.2', port: 9000 }], idOf = (n) => (settings.find((x) => x.name === n) || {}).id;
+  const tower = async (x) => (await post('lua/tower', { pc: 1, v: '0.3.1', listed: true, settings, proxies, profiles, ...x }, L, 'luatok')).body.ops;
+  assert.ok((await all(L)).hunt.jobs.every((j) => !j.pf && !j.n), '직업 프로필이 없으면 예전 그대로');
+  settings = [...settings, { id: 2, name: 'VCW 육성 워리어' }, { id: 3, name: 'VCW 육성 궁수' }, { id: 4, name: 'VCW 육성 도적' }];
+  assert.strictEqual((await post('jobs/set', { jobs: { 도적: 0 } }, L)).status, 200); assert.ok((await post('jobs/set', { jobs: { 요리사: 1 } }, L)).status >= 400);
+  const make = []; for (let ops = await tower(); ops.some((o) => o.op === 'create');) { const cs = ops.filter((o) => o.op === 'create'); make.push(...cs);
+    profiles = [...profiles, ...cs.map((o) => ({ id: ids[o.car], name: o.pname, running: false, proxy_id: o.ip === '10.1.1.1' ? 71 : 72, settings_profile_id: idOf(o.settings) }))]; ops = await tower({ results: cs.map((o) => ({ op: 'create', key: o.key, car: o.car, ok: true, profile_id: ids[o.car] })) }); }
+  let v = await all(L); const pf = { 전사: 'VCW 육성 워리어', 궁수: 'VCW 육성 궁수' };
+  assert.ok(make.length === 8 && make.every((o) => pf[car(v, o.car).job_k] === o.settings), '뽑은 직업의 육성 프로필로 만들어요 (전사 = 워리어, 비율 0인 도적은 안 나옴): ' + make.map((o) => o.settings)); assert.ok(!v.hunt.jobs.find((j) => j.k === '도적').n && v.hunt.jobs.reduce((s, j) => s + j.n, 0) === 8);
+  await tower(); assert.ok((await all(L)).cars.every((c) => c.job_k === car(v, c.name).job_k), '한 번 뽑으면 그대로');
+  // TRACK 프로필: 직업마다 따로 복사하고, 자기 직업 것만 붙여요
+  await post('worker/nostop', { on: true }, L); await post('hunt/set', { on: true, own: '*' }, L); v = await all(L);
+  const a = v.tracks[0].cars[0], z = v.tracks[1].cars[0], own = (n) => '육성 ' + car(v, n).label.slice(0, 3) + ' ' + car(v, n).job_k, job = (n) => (car(v, n).job_k === '궁수' ? 310 : 110);
+  const rep = async (n, x) => (await post('lua/worker', { profile_id: ids[n], stage: 'field', level: 12, job: job(n), map: 100000000, ch: 5, pl: 0, sx: 0, pt: 0, pb: false, char: n.toUpperCase(), pf: own(n), v: '0.7.0', ...x }, L, 'luatok')).body;
+  assert.ok(v.hunt.ownp.every((x) => / (전사|궁수)$/.test(x.name)), JSON.stringify(v.hunt.ownp));
+  assert.strictEqual((await rep(a, { pf: 'VCW 육성', level: 5, job: 0 })).mk, undefined, '다른 직업의 육성 프로필로 켜졌으면 복사하지 않아요');
+  for (const n of [a, z]) { assert.strictEqual((await rep(n, { pf: pf[car(v, n).job_k], level: 5, job: 0 })).mk, own(n)); settings = [...settings, { id: 50 + settings.length, name: own(n) }]; }
+  const ups = (await tower()).filter((o) => o.op === 'update'); assert.ok(ups.length >= 2 && ups.every((o) => o.settings === own(o.car)), '꺼져 있는 CAR에는 자기 TRACK · 자기 직업 프로필만: ' + ups.map((o) => o.settings));
+  assert.strictEqual((await rep(a, { pf: pf[car(v, a).job_k] })).sw, own(a));
+  // 파티: 직업이 달라도 같은 맵 · 채널로
+  const h1 = (await rep(a)).hunt, h2 = (await rep(z, { ch: 9 })).hunt; assert.ok(h1.lead === a.toUpperCase() && h2.lead === h1.lead && h2.map === h1.map && h2.ch === h1.ch && h2.pf === own(z), JSON.stringify([h1, h2]));
+  await rep(z, { map: h1.map, ch: h1.ch, pl: 1 }); assert.deepStrictEqual((await rep(a, { map: h1.map, ch: h1.ch, pl: 1 })).hunt.inv, [z.toUpperCase()], '둘 다 도착하면 파티장에게만 초대를 시켜요'); assert.strictEqual((await rep(z, { map: h1.map, ch: h1.ch, pl: 1 })).hunt.inv, undefined);
+  await rep(z, { map: h1.map, ch: h1.ch, pl: 1, pt: 2 }); assert.deepStrictEqual((await rep(a, { map: h1.map, ch: h1.ch, pl: 1, pt: 2, pb: true })).hunt.inv, []);
+  // 실제 직업이 다르면 맞추고 알려요
+  await rep(a, { job: 200 }); v = await all(L); assert.ok(car(v, a).job_k === '마법사' && v.events.some((e) => /실제는 마법사/.test(e.text)));
+  // 파티 끄기 · 맵마다 인원
+  assert.strictEqual((await post('hunt/set', { party: false }, L)).body.hunt.party, false); assert.strictEqual((await all(L)).hunt.party, false);
+  const m0 = (await all(L)).hunt.maps[2]; assert.strictEqual((await post('hunt/map', { old: m0.key, map: { ...m0, pt: 4 } }, L)).body.maps[2].pt, 4); assert.ok(/파티 인원/.test((await post('hunt/map', { old: m0.key, map: { ...m0, pt: 6 } }, L)).body.error));
 });

@@ -114,7 +114,10 @@
         </div>
       </div>
       <div class="card">
-        <div class="head"><h2>TRACK마다의 설정 프로필</h2><button type="button" class="btn sm" id="own-all">전부 다시 복사</button></div>
+        <h2>새 캐릭터 직업</h2>
+        <p class="tip" id="job-tip"></p>
+        <div id="job-rows" data-live></div>
+        <div class="head" style="margin-top:22px"><h2>TRACK마다의 설정 프로필</h2><button type="button" class="btn sm" id="own-all">전부 다시 복사</button></div>
         <p class="tip">Violet에서 <b id="own-grow">VCW 육성</b>만 고치면 돼요. TRACK마다 쓰는 것은 그걸 복사한 거예요. <span id="own-line"></span></p>
         <details class="fold" style="margin-top:10px"><summary id="own-sum"></summary><div id="own-rows" data-live></div></details>
         <p class="sub" id="own-unused" style="margin-top:8px"></p>
@@ -179,7 +182,7 @@
   <section id="p-map" class="page" hidden>
     <div class="head">
       <div class="seg" role="tablist" aria-label="MAP 화면"><button type="button" role="tab" data-go="map/now">내 사냥터<em id="map-n"></em></button><button type="button" role="tab" data-go="map/find">맵 찾기 · 넣기</button><button type="button" role="tab" data-go="map/bots">봇마다 정하기</button></div>
-      <div class="row"><span class="sub" id="hunt-line"></span><button type="button" class="btn sm" id="hunt-toggle">켜기</button></div>
+      <div class="row"><span class="sub" id="hunt-line"></span><button type="button" class="btn sm" id="party-toggle" title="같은 맵 · 채널로 모아서 파티를 해요. 인원은 맵 설정의 「파티 인원」">파티 켜기</button><button type="button" class="btn sm" id="hunt-toggle">켜기</button></div>
     </div>
     <div class="mapcols" id="map-cols">
       <div class="card">

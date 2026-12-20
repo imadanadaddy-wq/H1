@@ -38,10 +38,12 @@
   }
   const steps = (a) => { const d = { [a]: 0 }, q = [a]; for (let i = 0; i < q.length; i++) for (const y of (D.maps[q[i]] || { to: [] }).to) if (d[y] == null) { d[y] = d[q[i]] + 1; q.push(y); } return d; };
 
+  const ptOf = (m) => Math.min(m.pt || (m.max >= 3 ? 3 : 2), m.max);   // hunt.js capOf와 같음
   /* ---- 지금 사냥터 ---- */
   function drawNow(v) {
     const h = H(), fresh = v.raw.cars.filter((c) => c.hunt && c.seen_at && v.now - new Date(c.seen_at).getTime() < 120000);
     $('hunt-toggle').textContent = h.on ? '사냥터 끄기' : '사냥터 켜기'; $('hunt-toggle').classList.toggle('danger', !!h.on);
+    $('party-toggle').textContent = h.party ? '파티 끄기' : '파티 켜기'; $('party-toggle').classList.toggle('danger', !!h.party);
     const put = (id, val) => { if (document.activeElement !== $(id)) $(id).value = val; };
     put('hunt-cars', h.cars.join(', ')); put('hunt-chs', h.chs); put('hunt-own', h.own.join(', '));
     const todo = h.ownp.filter((x) => !x.made);
@@ -73,7 +75,7 @@
       { k: 'exph', t: '경험치/시간', get: (m) => perfOf(m.id).exph || null, d: -1, cell: (m) => { const p = perfOf(m.id); return p.exph ? meter(p.exph / top, n0(p.exph), p.min < 30 ? '#56657C' : '') : el('span', 'muted', '기록 없음'); }, hint: '우리 봇이 한 시간에 번 양 (최근 7일)' },
       { k: 'meso', t: '메소/시간', get: (m) => perfOf(m.id).mesoh || null, d: -1, n: 1, cell: (m) => (perfOf(m.id).mesoh ? n0(perfOf(m.id).mesoh) : '') },
       { k: 'crowd', t: '혼잡도', get: crowd, cell: (m) => (crowd(m) == null ? el('span', 'muted', '아직 모름') : [crowdTag(crowd(m)), el('span', 'sub', ' ' + crowd(m).toFixed(1) + '명')]), hint: '같은 채널에서 본 다른 사람 평균' },
-      { k: 'max', t: '최대 인원', get: (m) => m.max, n: 1, d: -1 }, { k: 'min', t: '기록', get: (m) => perfOf(m.id).min || null, d: -1, n: 1, cell: (m) => (perfOf(m.id).min ? hours(perfOf(m.id).min) : '') }] });
+      { k: 'max', t: '최대 인원', get: (m) => m.max, n: 1, d: -1 }, { k: 'pt', t: '파티', get: ptOf, n: 1, d: -1, cell: (m) => (ptOf(m) > 1 ? ptOf(m) + '인' : '안 함') }, { k: 'min', t: '기록', get: (m) => perfOf(m.id).min || null, d: -1, n: 1, cell: (m) => (perfOf(m.id).min ? hours(perfOf(m.id).min) : '') }] });
   }
   function card(m, g, h, v, bots) {
     const cr = h.crowd[m.key], full = h.full[m.key] != null ? Math.ceil((h.full[m.key] + 30 * 60000 - v.now) / 60000) : 0, d = D && D.maps[m.id], own = m.lo + '~' + m.hi;
@@ -84,7 +86,8 @@
     c.title = nm(m) + (m.memo ? ' (' + m.memo + ')' : '') + '\n' + own + '레벨, 한 채널에 최대 ' + m.max + '명' + (p.min ? '\n기록 ' + hours(p.min) : '') + (cr && cr.chs.length ? '\n채널마다 최근 다른 사람: ' + cr.chs.map((x) => 'ch' + x.ch + ' ' + x.sx + '명' + (x.over ? '(넘침)' : '')).join(', ') : '');
     c.append(thumb(m.id, d), t);
     const mine = bots.filter((b) => b.hunt.key === m.key);
-    if (mine.length) { const box = el('div', 'hbots'); mine.forEach((b) => { const on = b.map === m.id, x = el('span', 'st ' + (on ? 'go' : 'way'), (on ? '' : '→ ') + (b.label || b.name)); x.title = b.level + '레벨 · ' + (on ? 'ch' + b.ch + (b.sx ? ' · 다른 사람 ' + b.sx + '명' : '') : '가는 중, 지금 ' + at(b.map)) + (b.hunt_why ? ' · ' + b.hunt_why : ''); box.append(x); }); c.append(box); }
+    if (mine.length) { const box = el('div', 'hbots'), team = new Map(), many = (b) => b.hunt.p && mine.filter((y) => y.hunt.p === b.hunt.p).length > 1;   // 같은 파티는 테두리로 묶어요
+      [...mine].sort((p, q) => many(q) - many(p) || String(p.hunt.p).localeCompare(String(q.hunt.p))).forEach((b) => { const on = b.map === m.id, x = el('span', 'st ' + (on ? 'go' : 'way'), (on ? '' : '→ ') + (b.label || b.name)); x.title = b.level + '레벨 · ' + (on ? 'ch' + b.ch + (b.sx ? ' · 다른 사람 ' + b.sx + '명' : '') : '가는 중, 지금 ' + at(b.map)) + (b.hunt_why ? ' · ' + b.hunt_why : ''); if (!many(b)) return box.append(x); if (!team.has(b.hunt.p)) { const g = el('span', 'team'); g.title = '파티'; team.set(b.hunt.p, g); box.append(g); } team.get(b.hunt.p).append(x); }); c.append(box); }
     c.tabIndex = 0; c.setAttribute('role', 'button'); c.setAttribute('aria-label', nm(m) + ' 자세히'); c.addEventListener('click', () => pick(m.id)); c.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(m.id); });
     return c;
   }
@@ -183,6 +186,7 @@
     const f = el('form', 'mapform'), hs = H().maps, x = u || { key: nextKey(last.lo, last.hi), lo: last.lo, hi: last.hi, max: 2, cc: 2 };
     const field = (label, node, hint) => { const l = el('label'); l.append(el('span', '', label), node); if (hint) l.title = hint; return l; };
     const num = (k, v, a, b) => { const i = el('input', 'input'); i.type = 'number'; i.name = k; i.value = v; i.min = a; i.max = b; i.required = true; return i; };
+    const pt = el('select', 'input'); pt.name = 'pt'; [['0', '맵 크기대로'], ['1', '안 함'], ['2', '2인'], ['3', '3인'], ['4', '4인'], ['5', '5인'], ['6', '6인']].forEach(([v2, t]) => { const o = el('option', '', t); o.value = v2; pt.append(o); }); pt.value = String(x.pt || 0);
     const key = el('input', 'input'); key.name = 'key'; key.value = x.key; key.maxLength = 12; key.required = true;
     const memo = el('input', 'input'); memo.name = 'memo'; memo.value = x.memo || ''; memo.maxLength = 40; memo.placeholder = '안 적어도 돼요';
     const range = el('span', 'row'), lo = num('lo', x.lo, 1, 200), hi = num('hi', x.hi, 1, 200); let typed = !!u; key.addEventListener('input', () => { typed = true; });
@@ -193,8 +197,8 @@
     const off = el('input'); off.type = 'checkbox'; off.name = 'off'; off.checked = !!x.off;
     const line = el('div', 'fields');
     const lvf = el('div', 'wide'); lvf.append(el('span', 'sub', '입장 레벨 (이 레벨의 봇만 보내요)'), range); mark();
-    line.append(lvf, field('최대 인원', num('max', x.max, 1, 20)), field('기다림 (분)', num('wait', x.wait || 2, 1, 60)), field('CC 횟수', num('cc', x.cc, 0, 10)), field('그래도 차면 갈 맵', next), field('메모', memo), field('번호', key, '서버가 맵을 구별하는 짧은 이름'));
-    next.parentNode.className = 'full'; memo.parentNode.className = 'memo';
+    line.append(lvf, field('최대 인원', num('max', x.max, 1, 20)), field('파티 인원', pt, '우리 봇끼리 몇 명까지 파티를 할지'), field('기다림 (분)', num('wait', x.wait || 2, 1, 60)), field('CC 횟수', num('cc', x.cc, 0, 10)), field('그래도 차면 갈 맵', next), field('메모', memo), field('번호', key, '서버가 맵을 구별하는 짧은 이름'));
+    next.parentNode.className = memo.parentNode.className = 'memo';   // CC 횟수 옆 두 칸
     const explain = el('p', 'tip'); explain.style.margin = '0'; explain.textContent = '한 채널에 최대 인원(우리 봇 포함)을 넘으면 기다렸다가 채널을 옮겨요(CC). 횟수를 다 써도 넘치면 다른 맵으로 가요.';
     const go = el('button', 'btn primary', u ? '저장' : '사냥터로 넣기'); go.type = 'submit';
     const acts = el('div', 'row'), rest = el('label', 'sub'); rest.style.cssText = 'flex-direction:row;align-items:center;margin:0'; rest.append(off, '잠깐 쉬게'); acts.append(go);
@@ -204,7 +208,7 @@
     f.append(el('h3', '', u ? '사냥터 설정' : '아직 사냥터가 아니에요'), line, explain, acts);
     f.addEventListener('submit', (ev) => { ev.preventDefault(); const e = f.elements;
       last = { lo: Number(e.lo.value), hi: Number(e.hi.value) };
-      act('hunt/map', { old: u ? u.key : undefined, map: { id: sel, key: e.key.value.trim(), lo: Number(e.lo.value), hi: Number(e.hi.value), max: Number(e.max.value), cc: Number(e.cc.value), wait: Number(e.wait.value), next: e.next.value, memo: e.memo.value.trim(), off: e.off.checked } }, (j) => (u ? '저장했어요' : '넣었어요') + ' · 사냥터 ' + j.maps.length + '곳').then((j) => { if (j) drawOne(); }); });
+      act('hunt/map', { old: u ? u.key : undefined, map: { id: sel, key: e.key.value.trim(), lo: Number(e.lo.value), hi: Number(e.hi.value), max: Number(e.max.value), pt: Number(e.pt.value), cc: Number(e.cc.value), wait: Number(e.wait.value), next: e.next.value, memo: e.memo.value.trim(), off: e.off.checked } }, (j) => (u ? '저장했어요' : '넣었어요') + ' · 사냥터 ' + j.maps.length + '곳').then((j) => { if (j) drawOne(); }); });
     return f;
   }
 
@@ -216,5 +220,6 @@
   $('map-q').addEventListener('input', drawFind);
   $('map-area').addEventListener('change', drawFind);
   $('hunt-toggle').addEventListener('click', () => { const on = !H().on; if (confirm(on ? '서버가 봇들의 사냥터를 정하게 켤까요?' : '사냥터를 끌까요?\n봇들은 디유가 고른 맵으로 돌아가요.')) act('hunt/set', { on }, on ? '사냥터 켬' : '사냥터 끔'); });
+  $('party-toggle').addEventListener('click', () => { const party = !H().party; if (confirm(party ? '우리 봇끼리 파티를 하게 할까요?' : '파티를 끌까요?\n봇들은 다시 하나씩 흩어져요. 이미 맺은 파티는 게임 안에 남아 있을 수 있어요.')) act('hunt/set', { party }, party ? '파티 켬' : '파티 끔'); });
   $('hunt-save').addEventListener('click', () => act('hunt/set', { cars: $('hunt-cars').value, chs: Number($('hunt-chs').value) || 40, own: $('hunt-own').value }, '저장했어요'));
 })();

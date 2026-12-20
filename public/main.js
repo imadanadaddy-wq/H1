@@ -139,7 +139,7 @@ function carCard(name) { const v = V.view(); if (!v || !v.carBy.get(name)) retur
 function drawCard(v) {
   const c = v.carBy.get(ui.card), d = $('dlg-car'); if (!c) return d.close();
   const on = isOn(v, c), [t, cls, why] = botPlace(v, c), run = c.track && v.runningNow.get(c.track.name), turn = !!(run && run.car === c.name) || !!c.now, say = on || c.off || c.attention || c.kill || turn;
-  $('car-head').replaceChildren(el('h2', '', nm(c)), pill(c.state), el('span', 'sub', '레벨 ' + (c.level || 0)), ...flags(v, c));
+  $('car-head').replaceChildren(el('h2', '', nm(c)), pill(c.state), el('span', 'sub', '레벨 ' + (c.level || 0) + (c.job_k ? ' · ' + c.job_k : '')), ...flags(v, c));
   $('car-now').replaceChildren(on ? '켜져 있음 · ' : '꺼져 있음 · ', el('b', say ? cls : 'muted', say ? t : c.track ? '차례가 아니에요' : 'TRACK에 없어요'), ...(say && why ? [el('span', 'sub', ' ' + why)] : []));
   const go2 = (what, ok) => async () => { d.close(); await act('cars/power', { name: c.name, what }, ok); };
   const line = (label, klass, f, text) => { const r = el('div', 'pline'); r.append(btn(label, klass, f), el('span', 'sub', text)); return r; }, acts = [];

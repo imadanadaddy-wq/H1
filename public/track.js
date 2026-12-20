@@ -72,12 +72,25 @@ function drawTrack(v) {
     { k: 'f', t: '모이는 중', get: (p) => of(p).filter((t) => t.forming).length, d: -1, cell: (p) => of(p).filter((t) => t.forming).map((t) => t.code + ' ' + t.cars.filter(Boolean).length + '/4').join(', ') || el('span', 'muted', '없음') }] });
   fill($('terms-start'), Array.from({ length: 24 }, (_, k) => [String((k - KST_H + 24) % 24), String(k)]));
   if (!$('terms-form').contains(document.activeElement)) { $('terms-start').value = String(raw.terms.start); $('terms-grow').value = raw.profiles.grow; $('terms-check').value = raw.profiles.check; }
-  drawOwn(v);
+  drawJobs(v); drawOwn(v);
+}
+/* 새 캐릭터 직업 (형 2026-12-20): 직업마다 "VCW 육성 궁수" 같은 프로필이 있으면 서버가 비율대로 뽑아요 */
+function drawJobs(v) {
+  const J = ((v.raw.hunt || {}).jobs || []), grow = (v.raw.profiles || {}).grow || 'VCW 육성', L = (v.raw.lua || {}).worker, on = J.filter((x) => x.pf && x.w > 0), sum = on.reduce((a, x) => a + x.w, 0);
+  $('job-tip').textContent = on.length ? '새 캐릭터마다 아래 비율로 직업을 한 번 뽑아요. 이미 있는 캐릭터는 그대로예요.' : '아직 "' + grow + '" 하나로만 만들어요. Violet에서 그걸 복사해 "' + grow + ' 궁수"처럼 이름 짓고 디유 직업만 바꾸면 여기서 랜덤이 시작돼요.';
+  if ($('job-rows').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  grid($('job-rows'), { id: 'jobs', key: (x) => x.k, rows: J, sort: ['o', 1], cols: [
+    { k: 'o', t: '직업', get: (x) => J.indexOf(x), cell: (x) => el('b', x.pf ? '' : 'muted', x.k) },
+    { k: 'pf', t: '육성 프로필', get: (x) => x.pf || null, cell: (x) => (x.pf ? el('span', '', x.pf) : el('span', 'muted', '없음')) },
+    { k: 'g', t: '워커', get: (x) => x.g || null, cell: (x) => (!x.pf ? '' : x.g ? el('span', L && x.g !== L ? 'warn' : 'good', x.g) : el('span', 'muted', '아직 몰라요')) },
+    { k: 'w', t: '비율', get: (x) => x.w, d: -1, cell: (x) => { if (!x.pf) return el('span', 'muted', ''); const i = el('input', 'input lv'); i.type = 'number'; i.min = 0; i.max = 100; i.value = x.w; i.setAttribute('aria-label', x.k + ' 비율'); i.addEventListener('change', () => { const n = Number(i.value) || 0; i.blur(); act('jobs/set', { jobs: { [x.k]: n } }, x.k + ' 비율 ' + n); }); return i; } },
+    { k: 'p', t: '확률', get: (x) => (x.pf ? x.w : -1), d: -1, n: 1, cell: (x) => (x.pf && sum ? Math.round(x.w / sum * 100) + '%' : '') },
+    { k: 'n', t: '지금 CAR', get: (x) => x.n, d: -1, n: 1 }] });
 }
 /* TRACK 설정 프로필 (형 2026-12-19 "VCW 육성에만 등록하면 자동화를 해 줄 수 없나요?") */
 function drawOwn(v) {
   const h = v.raw.hunt || {}, L = (v.raw.lua || {}).worker, grow = (v.raw.profiles || {}).grow || 'VCW 육성', code = (x) => x.code || x.name.replace(/^\D+/, '');
-  $('own-grow').textContent = grow; $('own-all').disabled = !(h.ownp || []).some((x) => x.made && !x.again);
+  $('own-grow').textContent = grow + ((h.jobs || []).some((x) => x.pf && x.pf !== grow) ? ' · 직업별 프로필' : ''); $('own-all').disabled = !(h.ownp || []).some((x) => x.made && !x.again);
   $('own-line').replaceChildren(grow + '에 켜진 워커: ', h.grow_v ? el('b', h.grow_v.v === L ? 'good' : 'warn', h.grow_v.v) : el('span', 'muted', '아직 몰라요'), ...(h.grow_v && h.grow_v.v !== L ? [' → Violet에서 ' + grow + '의 VCW WORKER만 ' + L + '로 바꿔 주세요'] : []), h.grow_v ? el('span', 'muted', ' (' + ago(h.grow_v.at, v.now) + ')') : '');
   grid($('own-rows'), { id: 'own', key: (x) => x.name, rows: h.ownp || [], sort: ['code', 1], empty: '아직 없어요', cols: [
     { k: 'code', t: 'TRACK', get: code, cell: (x) => el('b', '', code(x)) }, { k: 'name', t: '프로필', get: (x) => x.name },

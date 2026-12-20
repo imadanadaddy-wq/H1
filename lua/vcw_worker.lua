@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Worker",
-    version = "0.6.7",
+    version = "0.7.0",
     author = "VCW",
     description = "VCW 워커 (VCW 육성 · 육성 1-1 같은 자기 프로필에 디유와 함께): 레벨 · 맵 · 채널 · 메소와 로그인 화면의 파란 창 문구와 행동 기록을 VCW에 보내고, 서버가 멈추라고 하면 게임을 꺼요. 전직 뒤 사냥터 레벨에는 서버 답대로 디유 경로 칸 바꾸기 · CC · 우리 봇끼리 파티를 해요 (걷기 · 사냥은 디유). 서버가 시키면 지금 설정을 새 프로필로 복사하고, 처음 한 번 자기 프로필로 바꿔요(사냥 중 맵 · CC 때는 안 바꿈). 디유의 채널 옮기기 두 개 · 디유 파티 · Violet Evasion을 강제로 꺼요(채널 · 파티는 서버가 나눠 줌). 로그인 · 생성 · 파란 창 누르기는 안 해요.",
     load = true,
@@ -49,6 +49,10 @@ local LOG_MAX  = 120           -- 행동 기록: 못 보낸 줄은 이만큼까�
 
 -- 형 (2026-12-18) 0.6.7 "디유의 채널설정을 우리가 끄다보니 생기는 문제": 1차 전직 전에는 채널 옮기기 두 개를 켜서 디유가 채널을 나누고, 전직 뒤에는 예전처럼 꺼요.
 --   지금 어느 쪽인지는 서버가 답(dch)으로 정해요: 자기 설정 프로필로 켜진, 전직 전 봇에만 true. 답을 받기 전과 로그인 화면에서는 꺼 둬요.
+-- 형 (2026-12-20) 0.7.0 "내 봇들끼리 파티를 2~3인, 자꾸 탈퇴하고 서로 파티를 만들고 충돌하는 일은 없었으면": 파티장은 서버가 하나만 정해요 (hunt.lead).
+--   초대는 파티장만, 서버가 알려 준 봇(inv: 같은 맵 · 채널에 와 있고 파티가 없는 우리 봇)에게만. 안 받으면 20초 → 40초 → … 5분으로 뜸하게.
+--   우리 봇이어도 파티장이 아닌 봇의 초대는 거절. 파티원이 상점 · 다른 채널에 가도 안 나가요. 나가는 것은 서버가 정한 파티장이 내 파티에 없을 때뿐이고,
+--   1분 넘게 이어질 때만, 5분에 한 번까지. 게임 안 파티장이 다른 우리 봇이면 나가지 않고 파티장만 넘겨요. 모르는 사람이 들어와 있으면 파티장이 1분 뒤 내보내요.
 
 local json = {}
 do
@@ -135,6 +139,9 @@ do
 end
 
 local ACT_MS   = 2000          -- 사냥터: 서버 답대로 할 일이 있는지 보는 간격
+local ODD_MS = 60000           -- 파티: 어긋난 것이 이만큼 이어져야 손대요 (나가기 · 모르는 사람 내보내기)
+local LEAVE_MS = 300000        -- 파티: 나가기는 이만큼에 한 번까지
+local INVITE_MS, INVITE_MAX = 20000, 300000   -- 파티: 안 받는 봇을 다시 초대하는 간격 (두 배씩, 최대 5분)
 local CC_TRY_MS = 20000        -- 사냥터: change_channel이 거절되면(싸우는 중 등) 다시 해 보는 간격
 local CC_WAIT_MS = 15000       -- 사냥터: 받아들여진 CC가 닿기를 기다리는 시간 (그동안 다시 안 보냄)
 local ROUTE    = "lua.classic_farm.farm_custom_route"   -- 0.5.0: 디유 경로 칸
@@ -151,7 +158,7 @@ local KEEP_QUEST = "vcw_worker.off_"                        -- 0.6.3이 껐다�
 local TOWN_WAIT_MS = 600000   -- 0.6.2: 자기 프로필로 바꾸려고 마을을 기다리는 시간
 local SWITCH_MS = 30000        -- 0.6.2: 프로필 바꾸기가 거절되면(바꾸는 중 등) 다시 해 보는 간격
 local FORCE_MS = 10000         -- 다시 켜졌는지 보는 간격
-local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0, act_at = 0, cc_at = 0, inv_at = 0, force_at = 0, quest_at = 0, rt_at = 0, rt_to = nil, made = {}, sw = nil, sw_since = 0, sw_at = 0 }
+local st = { next_at = 0, busy = false, stops = 0, warned = {}, stage = nil, box = nil, rec = true, lines = {}, map = nil, look_at = 0, snap_at = 0, hit_at = 0, act_at = 0, cc_at = 0, inv_at = 0, force_at = 0, quest_at = 0, rt_at = 0, rt_to = nil, made = {}, sw = nil, sw_since = 0, sw_at = 0, odd = {}, asked = {}, known = {}, left_at = 0, pro_at = 0 }
 local function now() return core.get_system_time().epoch end
 local function log(m) core.log("[VCW 워커] " .. m) end
 local function warn_once(k, m) if not st.warned[k] then st.warned[k] = true; core.log_warning("[VCW 워커] " .. m) end end
@@ -240,7 +247,7 @@ local function report(stage, me)
                 local mine, sx, pl = {}, 0, map and map:is_valid() and map:get_players() or {}
                 for _, x in ipairs(core.get_active_sessions() or {}) do if x.character_name then mine[string.lower(x.character_name)] = true end end
                 for _, x in ipairs(pl) do if not mine[string.lower(tostring(x.name))] then sx = sx + 1 end end
-                b.pl, b.sx, b.pt = #pl, sx, #(core.party.get_members() or {})
+                b.pl, b.sx, b.pt, b.pb = #pl, sx, #(core.party.get_members() or {}), core.party.is_party_leader()
             end)
         end
     end
@@ -304,6 +311,54 @@ local function set_route(t, want, why)   -- 디유 경로 칸만 바꿔요 (디�
     rec("route", { m = tonumber(string.match(want, ": (%d+)$")), ok = ok })
     if ok then log("디유 경로 바꿈 (" .. tostring(why) .. ")") else warn_once("route", "디유 경로 칸을 못 바꿨어요") end
 end
+-- 우리 봇끼리 파티 (0.7.0): 서버 답 lead(파티장) · group(파티의 다른 봇) · inv(지금 초대할 봇). 예전 서버는 inv가 없어서 group으로
+local function odd(t, key, yes)   -- yes가 ODD_MS 동안 이어졌는지 (잠깐 어긋난 것으로는 아무것도 안 해요)
+    if not yes then st.odd[key] = nil return false end
+    st.odd[key] = st.odd[key] or t
+    return t - st.odd[key] >= ODD_MS
+end
+local function party(t, h)
+    local p = player()
+    if not p or not h.lead then return end
+    local me, lead, crew, inside, here, boss, stranger = low(p:get_name()), low(h.lead), {}, {}, {}, nil, nil
+    for _, n in ipairs(h.group or {}) do crew[low(n)] = true; st.known[low(n)] = true end   -- known: 이번에 켜진 뒤 파티였던 우리 봇 (튕겨서 잠깐 없어도 안 내보내요)
+    for _, s in ipairs(core.get_active_sessions() or {}) do if s.character_name then st.known[low(s.character_name)] = true end end
+    local list = core.party.get_members() or {}
+    for _, m in ipairs(list) do
+        local n = low(m.name)
+        inside[n] = true
+        here[n] = not (type(m.channel) == "number" and m.channel < 0)   -- 접속이 끊긴 파티원은 채널이 음수
+        if m.is_boss then boss = n end
+        if n ~= me and not crew[n] and (not st.known[n] or #list >= 6) then stranger = m.name end   -- 6명이 꽉 찼으면 지금 파티가 아닌 우리 봇도
+    end
+    local joined = #list > 0
+    if joined and boss == me and lead ~= me and inside[lead] then   -- 파티는 그대로, 파티장만 넘겨요
+        if here[lead] and t >= st.pro_at then st.pro_at = t + 30000; core.party.promote(h.lead); rec("pty", { a = "promote" }) end
+        return
+    end
+    local missing = false
+    for _, n in ipairs(h.group or {}) do if not inside[low(n)] then missing = true end end
+    local wrong = joined and (lead ~= me and not inside[lead] or lead == me and boss ~= me and missing and not crew[boss or ""])
+    if odd(t, "leave", wrong) and t >= st.left_at + LEAVE_MS then
+        st.left_at = t; st.odd = {}
+        core.party.leave(); rec("pty", { a = "leave" }); log("파티 나감 (파티장 " .. tostring(h.lead) .. "의 파티로 옮겨요)")
+        return
+    end
+    if lead ~= me or (joined and boss ~= me) then return end
+    if odd(t, "kick", stranger ~= nil) then st.odd.kick = nil; core.party.kick(stranger); rec("pty", { a = "kick" }) return end
+    if t < st.inv_at then return end
+    for _, n in ipairs(h.inv or h.group or {}) do
+        local k = low(n)
+        local x = st.asked[k] or { at = 0, n = 0 }
+        if inside[k] then st.asked[k] = nil
+        elseif t >= x.at then
+            st.asked[k] = { n = x.n + 1, at = t + math.min(INVITE_MS * 2 ^ x.n, INVITE_MAX) }
+            st.inv_at = t + 5000
+            core.party.invite(n); rec("pty", { a = "invite" })
+            return
+        end
+    end
+end
 local function hunt(t)
     local h = st.hunt
     if not h or t < st.act_at then return end
@@ -324,22 +379,7 @@ local function hunt(t)
         if ok then log("CC → " .. h.ch .. " (" .. tostring(h.why) .. ")") end
     end
     if type(h.route) == "string" and string.match(h.route, "^%d+%-%d+: %d+$") then set_route(t, h.route, h.why) end
-    if away then return end
-    local p = player()
-    if not p then return end
-    local me, group = low(p:get_name()), {}
-    for _, n in ipairs(h.group or {}) do group[low(n)] = true end
-    if core.party.is_in_party() then   -- 같은 맵 · 채널 우리 봇이 아닌 사람이 파티에 있으면 나감 (CC · 맵 이동 뒤)
-        for _, m in ipairs(core.party.get_members() or {}) do
-            local n = low(m.name)
-            if n ~= me and not group[n] then core.party.leave(); rec("pty", { a = "leave" }); return end
-        end
-    end
-    if h.lead and low(h.lead) == me and t >= st.inv_at then   -- 파티장: 아직 안 들어온 우리 봇을 하나씩 초대
-        for _, n in ipairs(h.group or {}) do
-            if not core.party.is_member(n) then st.inv_at = t + 15000; core.party.invite(n); rec("pty", { a = "invite" }); break end
-        end
-    end
+    party(t, h)   -- 채널이 아직 달라도: 나갈지 · 넘길지는 봐요 (초대는 서버가 같은 맵 · 채널일 때만 시켜요)
 end
 local function attach(t)   -- 0.6.2: 자기 설정 프로필로 (게임은 안 꺼요). 바뀌면 이 루아도 다시 켜지고, 서버는 더 안 시켜요
     if not st.sw or t < st.sw_at then return end
@@ -353,10 +393,11 @@ local function attach(t)   -- 0.6.2: 자기 설정 프로필로 (게임은 안 �
     rec("sw", { p = st.sw, m = st.map, ok = ok })
     if ok then log("설정 프로필 → " .. st.sw .. (town and " (마을)" or " (10분 동안 마을에 안 감)")) end
 end
--- 파티 초대: 서버가 정한 파티장(우리 봇)이면 받고, 다른 사람은 그대로 둬요 (nil = 게임 · 다른 스크립트가 하던 대로)
+-- 파티 초대: 서버가 정한 파티장(우리 봇)이면 받고, 파티장이 아닌 우리 봇이면 거절(초대가 엇갈릴 때), 다른 사람은 그대로 둬요 (nil = 게임 · 다른 스크립트가 하던 대로)
 function on_party_invite(inviter)
     local h = st.hunt
     if h and h.lead and low(inviter) == low(h.lead) then rec("pty", { a = "join" }); return true end
+    for _, n in ipairs(h and h.group or {}) do if low(n) == low(inviter) then return false end end
     return nil
 end
 

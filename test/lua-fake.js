@@ -55,7 +55,8 @@ G_set = { ["lua.classic_farm.channel_hop_crowded"] = true, ["lua.classic_farm.ch
 core.get_setting = function(p) if G_dieu_off and string.find(p, "classic_farm", 1, true) then return nil end; return G_set[p] end
 core.set_setting = function(p, v) G_set_log[#G_set_log + 1] = p; if G_set[p] == nil or (G_dieu_off and string.find(p, "classic_farm", 1, true)) then return false end; assert(type(G_set[p]) == type(v), "type mismatch"); G_set[p] = v; return true end
 core.settings = { storage = { get = function(k) return G_store[k] end, set = function(k, v) assert(type(k) == "string" and v ~= nil); G_store[k] = v; return true end, delete = function(k) G_store[k] = nil; return true end } }
-core.party = { is_in_party = function() return #G_party > 0 end, get_members = function() return G_party end,
+core.party = { is_party_leader = function() return G_party[1] ~= nil and G_party[1].name == G.player.name end, promote = function(n) G_promoted = n; return true end, kick = function(n) G_kicked = n; return true end,
+  is_in_party = function() return #G_party > 0 end, get_members = function() return G_party end,
   is_member = function(n) for _, m in ipairs(G_party) do if string.lower(m.name) == string.lower(n) then return true end end; return false end,
   invite = function(n) G_invited[#G_invited + 1] = n; return true end, leave = function() G_party = {}; G_left = true; return true end }
 core.get_active_sessions = function() local out = {}; for _, p in ipairs(G.profiles) do if p.running and p.id ~= 900 then out[#out + 1] = { profile_id = p.id, in_game = true, level = G.levels[p.id] or 1, map_id = 10000, channel_id = 3, character_name = "c" .. p.id } end end; return out end
@@ -324,12 +325,30 @@ const cfgC = () => [['local TOKEN     = ""', 'local TOKEN     = "' + TOK + '"'],
     await P.tick(2, 15000); await P.tick(2, 3000);
     ok(P.get('tostring(on_party_invite("spear2", 7))') === 'true', '파티장(우리 봇)의 초대는 받아요 (대소문자 무시)');
     ok(P.get('tostring(on_party_invite("Bob", 8))') === 'nil', '다른 사람 초대는 그대로 둬요 (nil)');
-    P.doLua('G_party = { { name = "Spear1" }, { name = "Bob" } }');
-    await P.tick(2, 3000);
-    ok(P.get('G_left == true'), '파티에 우리 봇이 아닌 사람이 있으면 나가요');
+    ok(P.get('tostring(on_party_invite("Spear3", 9))') === 'nil', '파티가 아닌 우리 봇 이름은 서버가 알려 준 것만 알아요');
+    P.doLua('G_party = { { name = "Bob", is_boss = true }, { name = "Spear1" } }');
+    await P.tick(2, 3000); await P.tick(2, 50000);
+    ok(!P.get('G_left == true'), '파티장이 내 파티에 없어도 1분은 기다려요');
+    await P.tick(2, 12000);
+    ok(P.get('G_left == true'), '1분 넘게 이어지면 한 번 나가요');
+    P.doLua('G_left = false; G_party = { { name = "Bob", is_boss = true }, { name = "Spear1" } }');
+    await P.tick(2, 3000); await P.tick(2, 100000); ok(!P.get('G_left == true'), '나가기는 5분에 한 번까지');
+    P.doLua('G_party = { { name = "Spear1", is_boss = true, channel = 5 }, { name = "Spear2", channel = -1 } }'); await P.tick(2, 3000);
+    ok(P.get('G_promoted == nil'), '접속이 끊긴 봇에게는 파티장을 안 넘겨요'); P.doLua('G_party[2].channel = 5'); await P.tick(2, 3000);
+    ok(P.get('G_promoted') === 'Spear2' && !P.get('G_left == true'), '내가 게임 안 파티장인데 서버가 정한 파티장이 파티에 있으면 나가지 않고 넘겨요');
+    ans.hunt.group = ['Spear2', 'Spear3']; await P.tick(2, 15000); await P.tick(2, 3000);
+    ok(P.get('tostring(on_party_invite("spear3", 9))') === 'false', '파티장이 아닌 우리 봇의 초대는 거절해요 (서로 초대해서 부딪히지 않게)');
+    P.doLua('G_party = {}');
     ans = { ok: true, cmd: 'run', hunt: { pf: 'VCW 육성', route: '10-17: 10001021', lead: 'Spear1', group: ['Spear2'] } };
     await P.tick(2, 15000); await P.tick(2, 3000);
     ok(P.get('G_invited[1]') === 'Spear2', '내가 파티장이면 우리 봇을 초대해요');
+    ok(P.get('tostring(on_party_invite("spear2", 7))') === 'false', '내가 파티장이면 파티원의 초대는 거절해요');
+    for (let i = 0; i < 40; i++) await P.tick(2, 3000);
+    const iv = P.get('#G_invited'); ok(iv >= 3 && iv <= 4, '안 받으면 20초 → 40초 → 80초로 뜸하게 다시 (2분에 ' + iv + '번)');
+    ans.hunt.inv = []; P.doLua('G_invited = {}'); await P.tick(2, 15000); for (let i = 0; i < 12; i++) await P.tick(2, 30000);
+    ok(P.get('#G_invited') === 0, '서버가 지금은 초대하지 말라고 하면(멀리 있음 · 이미 파티) 안 해요');
+    P.doLua('G_party = { { name = "Spear1", is_boss = true }, { name = "Spear2" }, { name = "Bob" } }'); await P.tick(2, 3000); await P.tick(2, 62000);
+    ok(P.get('G_kicked') === 'Bob' && !P.get('G_left == true'), '모르는 사람이 들어와 있으면 파티장이 1분 뒤 내보내고 파티는 그대로');
     // CC: 디유가 켜진 채로. 싸우는 중이라 막혀도 경로는 바꿔서 걷게 하고, 20초마다 다시
     ans = { ok: true, cmd: 'run', hunt: { pf: 'VCW 육성', route: '10-17: 10001020', ch: 9, lead: 'Spear1', group: [] } };
     P.doLua('G_cc_block = true; G_party = {}');
