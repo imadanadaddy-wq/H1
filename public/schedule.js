@@ -26,6 +26,13 @@
   const stuckOff = (c) => !!((c.off && c.off.slow) || (c.kill && c.kill.slow));   // 끄기가 10분 넘게 안 통함
   const asks = (c) => (c.state === 'OUT' ? !!c.rc && ['ask', 'unclear'].includes(c.rc.end) : !!c.attention || stuckOff(c));
 
+  /* 한 계정이 끝내야 하는 퀘스트 (형 2026-12-26 "한 계정이 결국 세 가지 퀘스트를 해야 하는데"): KPQ · 넬라 · 제인. 장공은 38레벨까지 가야 해서 선택.
+     c.goal = hyeong AIO가 읽은 것 { kpq, nella, n(넬라 3개 중 끝낸 수), jane, gfa }: O 끝 · - 하는 중 · X 아직 · N 스위치 끔 */
+  const QUESTS = [['kpq', 'KPQ'], ['nella', '넬라'], ['jane', '제인'], ['gfa', '장공']], GOAL_LV = 21, KPQ_LV = [21, 30];
+  const needs = (c, gfa) => QUESTS.filter(([k]) => k !== 'gfa' || (c.want_gfa == null ? !!gfa : c.want_gfa));   // 장공: 캐릭터에 정한 것이 없으면 전체 설정
+  const goalLeft = (c, gfa) => needs(c, gfa).filter(([k]) => (c.goal || {})[k] !== 'O').map(([, t]) => t);
+  const goalDone = (c, gfa) => (c.level || 0) >= GOAL_LV && !!c.goal && !goalLeft(c, gfa).length;
+
   function setTerms(t) {
     if (!t) return;
     const s = Number(t.start);
@@ -133,6 +140,6 @@
     return schedule.find((s) => s.track === track && [h, h + 24, h - 24].some((x) => s.start <= x && x < s.end)) || null;
   }
 
-  const api = { setTerms, terms, build, blocks, current, lengths, seeded, SHIFT, SEATS, STARTS, STATES, LABEL, RUNNING, WAIT_MS, EXTRA, asks, stuckOff };
+  const api = { setTerms, terms, build, blocks, current, lengths, seeded, SHIFT, SEATS, STARTS, STATES, LABEL, RUNNING, WAIT_MS, EXTRA, asks, stuckOff, QUESTS, GOAL_LV, KPQ_LV, needs, goalLeft, goalDone };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.VCWSchedule = api;
 })(this);

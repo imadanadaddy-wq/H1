@@ -1388,7 +1388,7 @@ test('거래 제한 (형 2026-12-26 "VCW에 연결"): hyeong AIO가 읽은 상�
 test('hyeong AIO 상태 (형 2026-12-26 "상태문구랑 aio에 있는 거 다 대시보드에"): 정리해서 메모리에만 두고, 가벼운 /api/live로 켜진 것만 보내요', async () => {
   const x = await running({}), { L, n } = x, at = async (live, b) => { const r = await x.ask(n, { level: 12, live, ...b }); return { r, t: (await x.me(n)).live }; }, sec = (t) => Math.round((Date.parse(t) - Date.now()) / 1000);
   assert.strictEqual((await at(undefined)).t, undefined, '옛 버전은 안 보내요');
-  const full = { s: '올라프 퀘스트 · 받으러 이동 중', due: 20, hop: 0, mv: 2100, hp: 84, mp: 61, xp: 34.5, rate: { m: 5200, x: 3100, n: 24 }, bag: { hp: 48, mp: 96, star: 0, scroll: 3, food: 41 }, q: { done: 8, all: 14, on: ['올라프 퀘스트'], jane: '-', ear: 'X' }, set: { by: 0, god: 0, max: 40, kpq: true }, kpq: '네 명을 모으는 중', kpq_last: '마지막: 성공', gfa: '진행 중 3/13' };
+  const full = { s: '올라프 퀘스트 · 받으러 이동 중', due: 20, hop: 0, mv: 2100, hp: 84, mp: 61, xp: 34.5, rate: { m: 5200, x: 3100, n: 24 }, bag: { hp: 48, mp: 96, star: 0, scroll: 3, food: 41 }, q: { done: 8, all: 14, on: ['올라프 퀘스트'] }, set: { by: 0, god: 0, max: 40, kpq: true }, kpq: '네 명을 모으는 중', kpq_last: '마지막: 성공', gfa: '진행 중 3/13' };
   let { r, t } = await at(full); assert.strictEqual(r.cmd, 'run'); assert.ok(t.s === full.s && Math.abs(sec(t.mv) - 2100) < 5 && Math.abs(sec(t.due) - 20) < 5 && sec(t.hop) <= 0, JSON.stringify(t));
   for (const k of ['hp', 'mp', 'xp', 'rate', 'bag', 'q', 'set', 'kpq', 'kpq_last', 'gfa']) assert.deepStrictEqual(t[k], full[k], k);
   // 가벼운 것: 소식이 온 캐릭터만, 비밀값 없이, 전부 읽을 때와 같은 모양
@@ -1396,11 +1396,40 @@ test('hyeong AIO 상태 (형 2026-12-26 "상태문구랑 aio에 있는 거 다 �
   // 파일에는 안 적어요
   await new Promise((d) => setTimeout(d, 3300)); const file = fs.readFileSync(path.join(x.dir, 'cars.json'), 'utf8'); assert.ok(/"level":12/.test(file) && !/올라프/.test(file), 'cars.json');
   // 이상한 값: 잘라 내거나 빼고, 이메일은 가려요. 시간당은 5분은 모여야
-  ({ t } = await at({ s: 'abc@mail.com ' + '가'.repeat(300), hop: -5, mv: 1e15, hp: 'x', bag: { hp: 'x' }, q: { on: 'x', jane: '<b>' }, rate: { m: 9, x: 9, n: 1 }, set: [], zzz: 1 }));
+  ({ t } = await at({ s: 'abc@mail.com ' + '가'.repeat(300), hop: -5, mv: 1e15, hp: 'x', bag: { hp: 'x' }, q: { on: 'x' }, rate: { m: 9, x: 9, n: 1 }, set: [], zzz: 1 }));
   assert.ok(t.s.length === 80 && !/mail/.test(t.s) && sec(t.hop) <= 0 && sec(t.mv) <= 7 * 86400 && t.hp === undefined && t.rate === undefined && t.zzz === undefined, JSON.stringify(t)); assert.deepStrictEqual(t.bag, { hp: 0, mp: 0, star: 0, scroll: 0, food: 0 }); assert.deepStrictEqual(t.q, { done: 0, all: 0, on: [] });
   for (const bad of ['x', 5, [], null]) assert.strictEqual((await at(bad)).t, undefined, '안 오면 지워요');
   // 로그인 화면의 글도, 끄기 · 켜기 답은 그대로
   ({ r, t } = await at({ s: '로그인을 기다립니다' }, { stage: 'login', level: undefined })); assert.ok(t.s === '로그인을 기다립니다' && r.cmd === 'run'); assert.strictEqual((await at(full, { level: 15 })).r.cmd, 'stop', '15작이면 그대로 15에서 멈춰요');
+});
+
+test('목표 퀘스트 (형 2026-12-26 "장공(선택) kpq 넬라 제인"): 끝낸 것은 CAR에 남고, RUN은 21 + 셋을 다 끝내면 FINISH, 자리는 쉬는 NEW가 이어받아요', async () => {
+  const x = await running({}), { L, n } = x, api = (p, b) => post(p, b, L), me = () => x.me(n), ev = async (re) => (await all(L)).events.filter((e) => re.test(e.text)).length;
+  const at = async (goal, b) => { const r = await x.ask(n, { level: 22, live: { s: 'x', goal }, char: 'Aa', ...b }); return { r, c: await me() }; };
+  await api('cars/state', { names: [n], state: 'RUN' }); await api('cars/upsert', { rows: [{ name: '이어받을것', secret: 'zz' }] });
+  let { r, c } = await at({ kpq: 'N', nella: '-', n: 1, jane: 'O', gfa: 'X' }); assert.ok(r.cmd === 'run' && c.state === 'RUN'); assert.deepStrictEqual(c.goal, { kpq: 'N', nella: '-', n: 1, jane: 'O', gfa: 'X', char: 'Aa' }); assert.strictEqual(await ev(/퀘스트 끝/), 0, '처음 읽을 때 끝나 있던 것은 안 알려요');
+  // 못 읽은 것(?) · 이상한 값은 마지막 값 그대로, 한 번 끝낸 것은 다시 받아도 끝낸 것. 게임 밖(로그인)이거나 안 보내도 그대로
+  ({ c } = await at({ kpq: '-', nella: '?', n: 99, jane: '-', gfa: '<b>', zzz: 'O' })); assert.deepStrictEqual(c.goal, { kpq: '-', nella: '-', n: 3, jane: 'O', gfa: 'X', char: 'Aa' });
+  await at({ n: 2, nella: '-' }); for (const g of [undefined, null, 'x', 5, []]) ({ c } = await at(g)); assert.ok(c.goal.jane === 'O' && c.goal.n === 2); await x.ask(n, { stage: 'login', level: undefined, live: { s: 'x', goal: { kpq: 'O' } } }); assert.strictEqual((await me()).goal.kpq, '-');
+  await new Promise((d) => setTimeout(d, 3300)); assert.ok(/"jane":"O"/.test(fs.readFileSync(path.join(x.dir, 'cars.json'), 'utf8')), '서버가 다시 켜져도 남아요');
+  // 캐릭터가 바뀌면 처음부터
+  ({ c } = await at({ kpq: 'X', nella: 'X', n: 0, jane: 'X', gfa: 'X' }, { char: 'Bb' })); assert.deepStrictEqual(c.goal, { kpq: 'X', nella: 'X', n: 0, jane: 'X', gfa: 'X', char: 'Bb' });
+  // 셋을 다 끝냄: KPQ 안에서는 기다리고, 나오면 FINISH + 끄기 + 자리는 쉬는 NEW가
+  const done = { kpq: 'O', nella: 'O', n: 3, jane: 'O', gfa: 'X' }, B = { char: 'Bb' };
+  ({ r, c } = await at(done, { ...B, doing: 'kpq_runner' })); assert.ok(r.cmd === 'run' && c.state === 'RUN'); assert.strictEqual(await ev(/퀘스트 끝/), 3);
+  // 장공까지면 안 끝난 것: 캐릭터 하나만 · 전체 설정
+  await api('cars/gfa', { names: [n], on: true }); ({ r, c } = await at(done, B)); assert.ok(r.cmd === 'run' && c.state === 'RUN' && c.want_gfa === true);
+  assert.strictEqual((await api('terms/set', { gfa: true })).body.terms.gfa, true); await api('cars/gfa', { names: [n], on: null }); ({ c } = await at(done, B)); assert.ok(c.state === 'RUN' && c.want_gfa === undefined); assert.strictEqual((await all(L)).terms.gfa, true);
+  await api('terms/set', { gfa: false }); c = await me(); let v = await all(L); assert.ok(c.state === 'FINISH' && c.finish_at, JSON.stringify(c)); assert.ok(!v.tracks.some((t) => t.cars.includes(n)) && v.tracks[0].cars.every(Boolean), JSON.stringify(v.tracks[0])); assert.strictEqual((await at(done, B)).r.cmd, 'stop'); assert.strictEqual(await ev(/KPQ · 넬라 · 제인 다 끝냄 → FINISH, 자리는/), 1);
+  // 형이 다시 RUN으로 돌리면 그대로 둬요
+  await api('cars/state', { names: [n], state: 'RUN' }); assert.strictEqual((await at(done, B)).c.state, 'RUN');
+  assert.strictEqual((await api('cars/gfa', { names: ['없음'], on: true })).status, 404);
+});
+test('목표 퀘스트: 「계속 키우기」와 21레벨 전은 저절로 FINISH가 안 돼요. 첫 판 루아(q.jane · q.ear)도 읽어요', async () => {
+  const x = await running({}), { L, n } = x, done = { kpq: 'O', nella: 'O', n: 3, jane: 'O', gfa: 'O' };
+  await post('cars/state', { names: [n], state: 'KEEP GOING' }, L); await x.ask(n, { level: 30, live: { goal: done } }); let c = await x.me(n); assert.ok(c.state === 'KEEP GOING' && S.goalDone(c, true)); assert.strictEqual((await x.ask(n, { level: 30 })).cmd, 'run');
+  assert.ok(!S.goalDone({ level: 20, goal: done }) && !S.goalDone({ level: 40 }) && S.goalDone({ level: 21, goal: done }) && !S.goalDone({ level: 40, goal: { ...done, gfa: '-' } }, true) && S.goalDone({ level: 40, want_gfa: false, goal: { ...done, gfa: '-' } }, true)); assert.deepStrictEqual(S.goalLeft({ goal: { kpq: 'N', nella: 'O' }, want_gfa: true }), ['KPQ', '제인', '장공']);
+  const y = await running({}); await y.ask(y.n, { level: 12, live: { q: { done: 1, all: 2, on: [], jane: 'O', ear: 'X' } } }); c = await y.me(y.n); assert.ok(c.goal.jane === 'O' && c.goal.kpq === 'X' && c.goal.nella === undefined && !('jane' in c.live.q), JSON.stringify(c.goal));
 });
 
 test('hyeong AIO 보고 (2026-12-26): 맵 이름 · 하는 일 · 형에게 하는 말을 보여 주고, 로그인을 일부러 기다리는 것과 오류를 가려요. 옛 워커면 알림', async () => {

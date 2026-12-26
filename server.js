@@ -270,6 +270,8 @@ function freeNew(skip = new Set()) {
   return db.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !c.ext_run && !c.attention && !c.off && !skip.has(c.name) && !seatOf(c.name))
     .sort((a, b) => (b.violet_id != null) - (a.violet_id != null) || ms(a.made_at) - ms(b.made_at) || a.name.localeCompare(b.name));
 }
+// 떠난 CAR의 자리를 쉬는 NEW가 이어받아요 (없으면 비워 둠)
+function nextIn(s, name) { const next = freeNew(new Set([name]))[0]; if (next) enter(s.track, s.seat, next); else s.track.cars[s.seat] = ''; return next; }
 // 대체 COMPONENTS: 어느 TRACK에도 없고, 격리 중도 아니고, 격리 해제일 확인도 끝난 것. 한 번 고장 난 것(B-월.일)은 맨 뒤 (형 2026-12-16)
 function freeComponents(now = Date.now()) {
   const held = rcHeld();
@@ -342,8 +344,7 @@ function reachLevel(name, level, now = Date.now()) {
     if (s && s.track.waits.length < 4) { c.state = 'WAIT'; c.wait_track = s.track.name; s.track.waits.push(name); }
     else c.state = 'SPARE';
     if (s) {
-      const next = freeNew(new Set([name]))[0];
-      if (next) enter(s.track, s.seat, next); else s.track.cars[s.seat] = '';
+      const next = nextIn(s, name);
       out.replaced_by = next ? next.name : null;
       out.track = code(s.track);
     }
@@ -354,7 +355,7 @@ function reachLevel(name, level, now = Date.now()) {
   save('cars');
   return out;
 }
-// 손으로 상태 바꾸기 (FINISH · R.FINISH · KEEP GOING 등, 퀘스트는 아직 미처리라 형이 직접). 달리지 않는 상태가 되면 그 자리는 비워요
+// 손으로 상태 바꾸기 (RUN → FINISH는 목표 퀘스트를 다 끝내면 저절로, goalCheck). 달리지 않는 상태가 되면 그 자리는 비워요
 function setState(list, state) {
   if (!S.STATES.includes(state)) throw new Bad('모르는 상태: ' + state);
   const now = Date.now();
@@ -363,6 +364,7 @@ function setState(list, state) {
     if (state === 'OUT') goOut(c, now); else { c.state = state; delete c.rc; }
     if ((state === 'WAIT' || state === 'SPARE') && !c.at15) c.at15 = iso(now);
     if (state !== 'HOLD') delete c.hold_until;
+    if (state === 'RUN' && S.goalDone(c, settings.gfa)) c.past_goal = true; else delete c.past_goal;   // 다 끝낸 것을 형이 다시 RUN으로: 저절로 FINISH로 돌리지 않아요
     const s = seatOf(n);
     if (s && !S.RUNNING.includes(state)) s.track.cars[s.seat] = '';
   }
@@ -1256,6 +1258,7 @@ function aioSeen(c, b, now) {
   if (num(b.job) != null) c.job = b.job;
   liveSeen(c, b.live, now);
   if (field) {
+    const L = b.live || {}, q = L.q || {}; goalSeen(c, L.goal || (q.jane && { jane: q.jane, kpq: q.ear }), now);   // 뒤의 것은 2026-12-26 첫 판 (넬라를 안 보냄)
     tradeSeen(c, b.trade, now);
     c.pl = num(b.pl); c.sx = num(b.sx); c.pt = num(b.pt); c.pb = b.pb === true;
     if (num(b.map) != null && num(b.sx) != null && (MAPS[b.map] || {}).m) stats.crowd(c.name, b.map, b.sx, now);   // 하루 통계의 혼잡도
@@ -1268,11 +1271,11 @@ function liveSeen(c, x, now) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) { live.delete(c.name); return; }
   const o = { at: iso(now) }, obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const t = (v, max) => str(noMail(v), max) || undefined, n = (v, hi = 1e12) => (num(v) == null ? undefined : Math.max(-hi, Math.min(hi, v))), at = (v) => (num(v) == null ? undefined : iso(now + Math.max(0, Math.min(v, 7 * 86400)) * 1000));
-  const r = obj(x.rate), b = obj(x.bag), q = obj(x.q), s = obj(x.set), mark = (v) => (['O', '-', 'X', 'N'].includes(v) ? v : undefined);
+  const r = obj(x.rate), b = obj(x.bag), q = obj(x.q), s = obj(x.set);
   Object.assign(o, { s: t(x.s, 80), due: at(x.due), hop: at(x.hop), mv: at(x.mv), hp: n(x.hp, 100), mp: n(x.mp, 100), xp: n(x.xp, 100), kpq: t(x.kpq, 120), kpq_last: t(x.kpq_last, 60), gfa: t(x.gfa, 120) });
   if (num(r.n) >= 5) o.rate = { m: n(r.m) || 0, x: n(r.x) || 0, n: n(r.n, 60) };   // 5분은 모여야 한 시간 값으로 볼 만해요
   if (x.bag) o.bag = Object.fromEntries(['hp', 'mp', 'star', 'scroll', 'food'].map((k) => [k, n(b[k], 1e6) || 0]));
-  if (x.q) o.q = { done: n(q.done, 99) || 0, all: n(q.all, 99) || 0, on: arr(q.on).slice(0, 3).map((v) => t(v, 40)).filter(Boolean), jane: mark(q.jane), ear: mark(q.ear) };
+  if (x.q) o.q = { done: n(q.done, 99) || 0, all: n(q.all, 99) || 0, on: arr(q.on).slice(0, 3).map((v) => t(v, 40)).filter(Boolean) };
   if (x.set) o.set = { by: n(s.by, 9), god: n(s.god, 9), max: n(s.max, 300), kpq: s.kpq === true };
   live.set(c.name, o);
 }
@@ -1289,6 +1292,30 @@ function tradeSeen(c, t, now) {
   if (was && was.s === s) return;
   if (s === 'open') ev('check', who(c) + ' 거래 제한이 풀렸어요 (hyeong AIO가 읽음)', now);
   if (s === 'longer') ev('check', who(c) + ' 거래 제한이 72시간보다 늘어났어요' + (until ? ': ' + until.slice(0, 16).replace('T', ' ') + ' UTC까지' : ''), now);
+}
+// 한 계정의 목표 퀘스트 (형 2026-12-26: KPQ · 넬라 · 제인, 장공은 38레벨까지 가야 해서 선택). 게임이 꺼져도 보이게 CAR에 적어 둬요.
+// 한 번 끝낸 것(O)은 그대로: KPQ 퀘스트는 끝내면 또 받을 수 있어서, 다시 "하는 중"으로 와도 끝낸 것이에요. 캐릭터가 바뀌면 처음부터
+function goalSeen(c, x, now) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return;
+  const was = c.goal && (!c.goal.char || !c.char || c.goal.char === c.char) ? c.goal : {}, g = { ...was };
+  for (const [k, t] of S.QUESTS) {
+    if (was[k] === 'O' || !['O', '-', 'X', 'N'].includes(x[k])) continue;
+    g[k] = x[k];
+    if (x[k] === 'O' && c.goal) ev('quest', who(c) + ' ' + t + ' 퀘스트 끝', now);   // 처음 읽을 때 이미 끝나 있던 것은 안 알려요
+  }
+  g.n = g.nella === 'O' ? 3 : int(x.n, 0, 3, was.n || 0);
+  if (c.char) g.char = c.char;
+  c.goal = g;
+  goalCheck(c, now);
+}
+// RUN은 21 + 목표 퀘스트를 다 끝내면 FINISH (형 2026-12-16의 정의). 자리는 15작과 똑같이 쉬는 NEW가 이어받아요.
+// 넷이 같이 하는 KPQ 안에서는 안 바꿔요 (끄면 나머지 셋도 못 해요). KEEP GOING은 멈추지 않는 상태라 할 일에만 알려요
+function goalCheck(c, now = Date.now()) {
+  if (c.state !== 'RUN' || c.past_goal || c.doing === 'kpq_runner' || !S.goalDone(c, settings.gfa)) return;
+  const s = seatOf(c.name); c.state = 'FINISH'; c.finish_at = iso(now);
+  const next = s && nextIn(s, c.name);
+  ev('finish', who(c) + ' ' + S.needs(c, settings.gfa).map(([, t]) => t).join(' · ') + ' 다 끝냄 → FINISH' + (s ? ', 자리는 ' + (next ? who(next) : '비었어요 (쉬는 NEW 없음)') : ''), now);
+  save('cars'); save('tracks');
 }
 // 차례가 끝났는데 KPQ를 하는 중이면(넷이 같이 하는 것이라) 끝날 때까지, 길어도 30분은 안 꺼요
 const LATE_MS = Number(process.env.VCW_LATE_MS) || 30 * 60 * 1000;
@@ -1422,7 +1449,7 @@ function view() {
   const now = Date.now();
   const sched = schedOf(db.tracks.filter((t) => !t.forming), now), held = rcHeld();
   return {
-    now, terms: { ...S.terms(), mode: defMode() }, profiles: settings.profiles, nostop: !!settings.nostop, tips: tips(now).list.length,
+    now, terms: { ...S.terms(), mode: defMode(), gfa: !!settings.gfa }, profiles: settings.profiles, nostop: !!settings.nostop, tips: tips(now).list.length,
     fresh_at: Object.fromEntries(Object.entries(freshNext()).map(([no, t]) => [no, iso(t)])),   // PC마다 다음 새 캐릭터를 켤 수 있는 때
     jobs: Object.keys(JOBS).map((k) => ({ k, pf: jobBase(k), w: jobRate(k), n: db.cars.filter((c) => c.job_k === k && c.state !== 'OUT').length })), perf: tips(now).perf,
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림
@@ -1483,6 +1510,8 @@ const ACTIONS = {
   'cars/delete': (b) => remove('cars', b.names, !!b.skip),
   'cars/state': (b) => setState(b.names, str(b.state, 20)),
   'cars/level': (b) => reachLevel(str(b.name, 200), b.level),
+  // 장공까지 할지 (선택): on = true · false, null이면 전체 설정대로
+  'cars/gfa': (b) => { const cs = names(b.names).map((n) => need('cars', n, 'CAR')); for (const c of cs) { if (b.on == null) delete c.want_gfa; else c.want_gfa = !!b.on; goalCheck(c); } save('cars'); return { ok: true, n: cs.length }; },
   'cars/check': (b) => checkResult(str(b.name, 200), str(b.result, 10), b.left),
   'cars/permit': (b) => permit(b.names),
   'cars/recheck': (b) => rcAct(b.name, str(b.what, 10)),   // 격리 해제일 확인: 영구정지 맞음(delete) / 다시 확인(again)
@@ -1498,7 +1527,8 @@ const ACTIONS = {
     if (b.grow != null && str(b.grow, 60)) settings.profiles.grow = str(b.grow, 60);
     if (b.check != null && str(b.check, 60)) settings.profiles.check = str(b.check, 60);
     if (b.mode != null) { const m = str(b.mode, 10); if (!MODES.includes(m)) throw new Bad('할 일은 15 또는 keep'); if (m !== defMode()) ev('track', '전체: ' + (m === 'keep' ? '계속 키우기 (15에서 안 멈춰요)' : '15작 (15에서 멈추고 72시간)'), Date.now()); settings.mode = m; }
-    saveSettings(); return { ok: true, terms: { ...S.terms(), mode: defMode() }, profiles: settings.profiles };
+    if (b.gfa != null && !!b.gfa !== !!settings.gfa) { settings.gfa = !!b.gfa; ev('track', '목표 퀘스트: ' + (settings.gfa ? '장공까지 넷' : 'KPQ · 넬라 · 제인 셋 (장공 빼고)'), Date.now()); db.cars.forEach((c) => goalCheck(c)); }
+    saveSettings(); return { ok: true, terms: { ...S.terms(), mode: defMode(), gfa: !!settings.gfa }, profiles: settings.profiles };
   },
   // RACER 자동: PC마다 자동 TRACK 최대 수 (0 = 끔)
   'auto/set': (b) => { const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요'); need('pcs', String(pc), 'PC'); settings.auto = { ...(settings.auto || {}) }; const n = int(b.max, 0, 200, 0); if (n) settings.auto[pc] = n; else delete settings.auto[pc]; saveSettings(); return { ok: true, auto: settings.auto }; },

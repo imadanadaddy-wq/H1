@@ -3,7 +3,7 @@ const V = window.vcw, A = V.admin, S = window.VCWSchedule;
 /* CAR 상태 색 · 뜻 (형 2026-12-16) */
 const COL = { NEW: '#6EA0FF', WAIT: '#E3A33B', SPARE: '#C9A36B', RUN: '#3FB950', HOLD: '#F0883E', FINISH: '#A371F7', 'R.FINISH': '#D2A8FF', 'KEEP GOING': '#46BFAE', OUT: '#F05252' };
 const NOTE = { NEW: '15 전, 키우는 중', WAIT: '15를 찍고 72시간 기다림, 하루 10~60분 (TRACK마다 4개)', SPARE: 'WAIT 4자리에 못 든 15', RUN: '거래 제한 풀림, 21까지 키우는 중', HOLD: '거래 제한이 남음 (파란 창 시간)',
-  FINISH: '21 + 퀘스트 3개', 'R.FINISH': '4개가 함께 퀘스트 1개', 'KEEP GOING': '15를 넘어 계속 키우는 중', OUT: '영구 격리' };
+  FINISH: '21 + KPQ · 넬라 · 제인을 다 끝냄 (고르면 장공까지)', 'R.FINISH': '4개가 함께 퀘스트 1개', 'KEEP GOING': '15를 넘어 계속 키우는 중', OUT: '영구 격리' };
 const GOAL = { NEW: 15, RUN: 21, HOLD: 21 };   // 레벨 막대의 끝
 /* TRACK이 하는 일 (형 2026-12-26): 15작 = 15에서 멈추고 72시간, 계속 키우기 = 같은 자리에서 계속 */
 const MODE = { 15: '15작', keep: '계속 키우기' }, MODEC = { 15: '#6EA0FF', keep: '#46BFAE' };

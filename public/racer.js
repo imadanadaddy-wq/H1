@@ -1,5 +1,5 @@
 // RACER = CAR + COMPONENTS (형 12-16 명칭). 칸: CAR · COMPONENTS · Violet 프로필 · 도구. 이름표 표와 Violet에서 가져오기(예전 RACER 탭)도 여기로 합쳤어요
-const CF = { due: ['RUN 확인 차례', (c) => c.state === 'WAIT' && c.left72 != null && c.left72 <= 0], stopped: ['허가 대기', (c) => !!c.stopped_at], attn: ['확인 필요', (c) => S.asks(c)], seat: ['TRACK에 앉음', (c) => !!c.track], off: ['꺼 둠', (c) => !!c.off], free: ['쉬는 NEW', (c) => c.state === 'NEW' && !c.stopped_at && !c.track] };
+const CF = { due: ['RUN 확인 차례', (c) => c.state === 'WAIT' && c.left72 != null && c.left72 <= 0], stopped: ['허가 대기', (c) => !!c.stopped_at], attn: ['확인 필요', (c) => S.asks(c)], seat: ['TRACK에 앉음', (c) => !!c.track], off: ['꺼 둠', (c) => !!c.off], goal: ['FINISH로 바꿀 것', (c) => c.state === 'KEEP GOING' && S.goalDone(c, gfaAll(V.view()))], goaldone: ['퀘스트 다 끝냄', (c) => c.state !== 'OUT' && S.goalDone(c, gfaAll(V.view()))], kpqlate: ['KPQ 놓침', (c) => ['RUN', 'KEEP GOING'].includes(c.state) && kpqLate(c)], free: ['쉬는 NEW', (c) => c.state === 'NEW' && !c.stopped_at && !c.track] };
 function drawCars(v) {
   const names = new Set(v.cars.map((c) => c.name)); [...ui.picked].forEach((n) => { if (!names.has(n)) ui.picked.delete(n); });
   const f = ui.filter, q = ui.search.toLowerCase(), set = (k) => () => { ui.filter = f === k ? '' : k; drawCars(V.view()); };
@@ -18,6 +18,7 @@ function drawCars(v) {
     { k: 'shift', t: '오늘 시간', get: (c) => (c.shift ? ((c.shift.start + KST_H) % 24 + 24) % 24 : null), cell: (c) => (c.shift ? hhmm(c.shift.start) + '~' + hhmm(c.shift.end) : ''), hint: '한국 시간' },
     { k: 'rest', t: '남은 시간', get: (c) => rest(c)[0], cell: (c) => { const [, t, k] = rest(c); return el('span', k, t); }, hint: 'WAIT · SPARE는 72시간까지, HOLD는 거래 제한까지' },
     ...(v.cars.some((c) => c.trade) ? [{ k: 'trade', t: '거래 제한', get: (c) => tradeOf(v, c)[0], cell: (c) => { const [, t, k, why] = tradeOf(v, c), s = el('span', k, t); s.title = why; return s; }, hint: 'hyeong AIO가 게임에서 읽은 것. 게임이 꺼져 있으면 마지막으로 읽은 값' }] : []),
+    ...(v.cars.some((c) => c.goal) ? [{ k: 'goal', t: '퀘스트', get: (c) => (c.goal ? goalN(v, c)[0] / goalN(v, c)[1] : null), d: -1, cell: (c) => goalCell(v, c), hint: '끝내야 하는 퀘스트: KPQ · 넬라 · 제인 (고르면 장공까지). 커서를 올리면 하나씩 보여요' }] : []),
     { k: 'at15', t: '15 찍은 때', get: (c) => (c.at15 ? new Date(c.at15).getTime() : null), d: -1, cell: (c) => when(c.at15) },
     { k: 'seen', t: '마지막 소식', get: (c) => (c.seen_at ? new Date(c.seen_at).getTime() : null), d: -1, cell: (c) => { if (!c.seen_at) return ''; const [t, k] = botFresh(c, v.now) ? botPlace(v, c) : [c.map_name || '', 'muted'], s = el('span', 'cut ' + k, t); s.title = t; return [el('span', 'sub', ago(c.seen_at, v.now) + ' '), s]; }, c: 'cutcell' },
     { k: 'meso', t: '메소', get: (c) => c.meso ?? null, d: -1, n: 1, cell: (c) => (c.meso != null ? num(c.meso) : '') },

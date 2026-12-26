@@ -75,6 +75,7 @@ function drawTrack(v) {
   fill($('terms-start'), Array.from({ length: 24 }, (_, k) => [String((k - KST_H + 24) % 24), String(k)]));
   if (!$('terms-form').contains(document.activeElement)) { $('terms-start').value = String(raw.terms.start); $('terms-grow').value = raw.profiles.grow; $('terms-check').value = raw.profiles.check; }
   $('mode-btns').replaceChildren(...Object.entries(MODE).map(([m, t]) => chip(t, null, () => { if (m !== raw.terms.mode && confirm(m === 'keep' ? '모든 TRACK을 계속 키우기로 바꿀까요?\n이제 15를 찍어도 멈추지 않고 같은 자리에서 이어서 키워요.\n이미 15를 찍고 쉬는 CAR는 그대로예요.' : '모든 TRACK을 15작으로 바꿀까요?\n이제 15를 찍으면 멈추고 72시간을 기다려요. 이미 KEEP GOING인 CAR는 그대로 계속 달려요.')) act('terms/set', { mode: m }, '전체: ' + t); }, raw.terms.mode === m)));
+  $('gfa-btns').replaceChildren(...[[false, '셋 (장공 빼고)'], [true, '장공까지 넷']].map(([on, t]) => chip(t, null, () => { if (on !== !!raw.terms.gfa && confirm(on ? '모든 계정이 장공까지 하게 바꿀까요?\n이제 KPQ · 넬라 · 제인을 끝내도 장공을 끝낼 때까지 FINISH가 안 돼요.' : '장공을 목표에서 뺄까요?\n이미 KPQ · 넬라 · 제인을 다 끝낸 RUN 캐릭터는 바로 FINISH가 돼요.')) act('terms/set', { gfa: on }, '목표 퀘스트: ' + t); }, on === !!raw.terms.gfa)));
   const own = raw.tracks.filter((t) => t.mode); $('mode-own').textContent = own.length ? '따로 정한 TRACK: ' + [...own].sort(trackOrder).map((t) => t.code + ' ' + MODE[t.mode]).join(', ') : '따로 정한 TRACK은 없어요';
   drawJobs(v);
 }

@@ -27,7 +27,7 @@ function liveRows(v, c) {
   const r = L.rate, b = L.bag, q = L.q, s = L.set, out = [], add = (t, a, z, k) => { if (a || z) out.push([t, a, z || a, k || '']); }, join = (...x) => x.filter(Boolean).join(' · ');
   if (L.kpq) add('KPQ', L.kpq, join(L.kpq, L.kpq_last));
   if (L.gfa) add('장공', /^(완료|꺼짐)/.test(L.gfa) ? '' : L.gfa.split(' · ')[0], L.gfa, /필요|쉬는/.test(L.gfa) ? 'warn' : '');
-  if (q && q.all) add('퀘스트', q.done < q.all ? q.done + '/' + q.all : '', join(q.done + '/' + q.all + ' 완료', q.on.length ? '하는 중: ' + q.on.join(', ') : '', q.jane ? '제인 ' + MARKS[q.jane] : '', q.ear ? 'KPQ 귀걸이 ' + MARKS[q.ear] : ''));
+  if (q && q.all) add('퀘스트', q.done < q.all ? q.done + '/' + q.all : '', join(q.done + '/' + q.all + ' 완료', q.on.length ? '하는 중: ' + q.on.join(', ') : ''));
   if (r) add('시간당', '메소 ' + kilo(perHour(r, 'm')) + ' · 경험치 ' + kilo(perHour(r, 'x')), '메소 ' + kilo(perHour(r, 'm')) + ' · 경험치 ' + kilo(perHour(r, 'x')) + (r.n < 60 ? ' (최근 ' + r.n + '분으로 계산)' : ''));
   if (b) add('물약', 'HP ' + num(b.hp) + ' · MP ' + num(b.mp), join('HP ' + num(b.hp), 'MP ' + num(b.mp), b.star ? '표창 ' + num(b.star) : '', '귀환 주문서 ' + num(b.scroll), b.food ? '펫 먹이 ' + num(b.food) : ''), low(b) ? 'warn' : '');
   if (L.hop || L.mv) add('이동', join(L.hop ? '채널 ' + soon(v, L.hop) : '', L.mv ? '맵 ' + soon(v, L.mv) : '').replace(/ 뒤(?= )/, ''), join(L.hop ? '채널 ' + soon(v, L.hop) : '', L.mv ? '사냥터 ' + soon(v, L.mv) : ''));
@@ -35,6 +35,16 @@ function liveRows(v, c) {
   if (s) add('켜 둔 설정', '', join(HOW[s.by] || '', 'KPQ ' + (s.kpq ? '켬' : '끔'), '갓모드 ' + (GODS[s.god || 0] || s.god), s.max ? s.max + '레벨에서 멈춤' : '멈추는 레벨 없음'), s.max ? 'warn' : '');
   return out;
 }
+/* 목표 퀘스트 (형 2026-12-26): 한 계정이 끝내야 하는 KPQ · 넬라 · 제인, 장공은 선택. c.goal은 서버에 남아서 게임이 꺼져도 보여요 */
+const gfaAll = (v) => !!v.raw.terms.gfa, goalN = (v, c) => { const all = S.needs(c, gfaAll(v)).length; return [all - S.goalLeft(c, gfaAll(v)).length, all]; };
+const goalMark = (c, k) => { const g = c.goal || {}, m = g[k]; return k === 'nella' && g.n && m !== 'O' ? g.n + '/3' + (m === 'N' ? ', 꺼짐' : '') : m ? MARKS[m] : '모름'; };
+const kpqLate = (c) => (c.level || 0) > S.KPQ_LV[1] && !!c.goal && c.goal.kpq !== 'O';   // KPQ 레벨(21~30)을 넘겨 버림
+const kpqReady = (v, c) => botFresh(c, v.now) && !c.lost_at && c.stage === 'field' && !!c.goal && ['X', '-'].includes(c.goal.kpq) && c.level >= S.KPQ_LV[0] && c.level <= S.KPQ_LV[1];
+function goalCell(v, c) {   // 2/3, 다 끝내면 초록
+  if (!c.goal) return el('span', 'muted', '—');
+  const [n, all] = goalN(v, c), s = el('span', n === all ? 'good' : kpqLate(c) ? 'warn' : '', n + '/' + all); s.title = goalText(v, c); return s;
+}
+const goalText = (v, c) => { const need = new Set(S.needs(c, gfaAll(v)).map(([k]) => k)); return S.QUESTS.map(([k, t]) => t + (need.has(k) ? '' : ' (선택)') + ' ' + goalMark(c, k)).join(' · ') + (kpqLate(c) ? '. KPQ 레벨(21~30)을 넘겼어요' : ''); };
 // 지금 어디서 무엇을 하는지: [글, 색, 자세히]. 무엇을 할지는 hyeong AIO가 정하고, 여기는 보고 온 것을 보여 주기만 해요
 function botPlace(v, c) {
   if (c.off || c.kill) return offText(c, isOn(v, c));
@@ -90,6 +100,7 @@ function oldLua(v, p) {   // 이 PC에서 지금 도는 루아가 리포와 다�
   const lo = [...new Set(mine.map((c) => c.check_v).filter((x) => x && L.check && x !== L.check))]; if (lo.length) out.push('체크 (VCW 체크) ' + lo.join(', ') + ' → ' + L.check);
   return out;
 }
+const OFFQ = { kpq: 'KPQ가 꺼져 있어요. 21~30레벨에만 하는 퀘스트라, hyeong AIO 메뉴의 KPQ 탭에서 「커닝시티 파티 퀘스트 (KPQ)」를 켜 주세요', nella: '넬라 퀘스트가 꺼져 있어요. hyeong AIO 메뉴의 「Lv17 커닝시티 의뢰」를 켜 주세요', jane: '제인 퀘스트가 꺼져 있어요. hyeong AIO 메뉴의 「Lv20 제인」을 켜 주세요', gfa: '장공이 꺼져 있어요. hyeong AIO 메뉴의 퀘스트에서 장공을 켜 주세요' };
 function todos(v) {
   const { raw } = v, out = [], add = (t, c, who, text, at, acts, box) => out.push({ t, c, who, text, at, acts: acts || [], box });
   v.cars.filter((c) => S.asks(c)).forEach((c) => {
@@ -118,10 +129,16 @@ function todos(v) {
     else if (game && c.doing === 'off' && min(c.doing_at) > 5) tell(c, '사냥 꺼짐', 'hyeong AIO 메뉴에서 사냥이 꺼져 있어요. 켜 주세요', ORANGE);
     else if (game && min(c.err_at) > 5) tell(c, '오류', 'hyeong AIO가 오류로 쉬고 있어요. 20분 넘게 그대로면 VCW가 껐다 켜요', ORANGE);
     (c.say || []).forEach((t) => tell(c, '설정', t, ORANGE));
+    // 해야 할 퀘스트의 스위치가 꺼져 있으면 (15 전에는 아직 할 것이 아니라 안 말해요)
+    if (game && c.goal && ['RUN', 'KEEP GOING'].includes(c.state)) S.needs(c, gfaAll(v)).filter(([k]) => c.goal[k] === 'N' && !(k === 'kpq' && kpqLate(c))).forEach(([k]) => tell(c, '퀘스트', OFFQ[k], ORANGE));
   });
   says.forEach((x, text) => { x.cs.sort((a, b) => cmp(nm(a), nm(b))); add(x.k, x.color, x.cs.length > 3 ? x.cs.length + '개' : x.cs.flatMap((c, i) => [i ? ', ' : '', link(c)]), text, null, x.cs.length > 3 ? [btn('첫 번째 보기', '', () => carCard(x.cs[0].name))] : []); });
   const g = new Map(); v.cars.filter((c) => c.stopped_at).forEach((c) => { const k = c.stopped_why || '고장'; if (!g.has(k)) g.set(k, []); g.get(k).push(c); });
   [...g].sort((a, b) => cmp(a[0], b[0])).forEach(([why, cs]) => { cs.sort((a, b) => cmp(nm(a), nm(b))); add('허가 대기', ORANGE, why, cs.flatMap((c, i) => [i ? ', ' : '', link(c)]), cs[0].stopped_at, [btn(cs.length + '개 허가', '', () => act('cars/permit', { names: cs.map((c) => c.name) }, (j) => j.permitted + '개 허가했어요'))]); });
+  const many = (cs) => { cs.sort((a, b) => cmp(nm(a), nm(b))); return cs.length > 3 ? cs.length + '개' : cs.flatMap((c, i) => [i ? ', ' : '', link(c)]); }, seeQ = (k) => btn('보기', '', () => { ui.filter = k; go('racer/car'); });
+  const fin = v.cars.filter(CF.goal[1]), late = v.cars.filter(CF.kpqlate[1]);
+  if (fin.length) add('퀘스트 끝', '#A371F7', many(fin), '목표 퀘스트를 다 끝냈어요. FINISH로 바꾸면 게임을 끄고 자리를 비워요', null, [btn('FINISH로', '', () => { if (confirm(fin.length + '개를 FINISH로 바꿀까요?\n' + fin.map(nm).join(', ') + '\n게임을 끄고 TRACK 자리를 비워요.')) act('cars/state', { names: fin.map((c) => c.name), state: 'FINISH' }, fin.length + '개 → FINISH'); }), seeQ('goal')]);
+  if (late.length) add('KPQ 놓침', ORANGE, many(late), 'KPQ를 못 하고 30레벨을 넘겼어요. KPQ는 21~30레벨에만 해요', null, [seeQ('kpqlate')]);
   const due = v.cars.filter((c) => c.state === 'WAIT' && c.left72 != null && c.left72 <= 0);
   const freed = due.filter((c) => c.trade && c.trade.s === 'open').length, held = due.filter((c) => c.trade && c.trade.until && new Date(c.trade.until).getTime() > v.now).length;
   if (due.length) add('RUN 확인', ORANGE, due.length + '개', '72시간이 지나서 거래 제한이 풀렸는지 볼 차례예요' + (freed || held ? '. hyeong AIO 기록으로는 ' + [freed ? freed + '개 풀림' : '', held ? held + '개 아직' : ''].filter(Boolean).join(', ') : ''), null, [btn('보기', '', () => { ui.filter = 'due'; go('racer/car'); })]);
@@ -202,6 +219,7 @@ function drawCard(v) {
     ['오늘 시간', c.shift ? hhmm(c.shift.start) + '~' + hhmm(c.shift.end) + ' (' + dur(c.shift.hours) + ')' : '-'],
     ['남은 시간', r72 ? el('span', r72c, r72) : c.at15 ? '15 찍음 ' + when(c.at15) : '-'],
     ...(tr ? [['거래 제한', [el('span', trc, tr + ' '), el('small', 'muted', ago(c.trade.at, v.now) + ' 읽음')]]] : []),
+    ...(c.goal ? [['목표 퀘스트', [goalN(v, c).join('/') + ' ', el('small', 'muted', goalText(v, c))]]] : []),
     ['하는 일', botFresh(c, v.now) ? statusOf(v, c) || (c.stage === 'field' ? doesOf(c) : '로그인') : '-'], ['루아', c.by || (c.worker_v ? el('span', 'warn', '옛 워커 ' + c.worker_v) : '-')], ['마지막 소식', c.seen_at ? ago(c.seen_at, v.now) : '-'], ['맵', c.map != null ? (c.map_name || c.map) + (c.ch != null ? ' · ch' + c.ch : '') + (c.pt > 1 ? ' · 파티 ' + c.pt + '명' : '') : '-'], ['메소', c.meso != null ? num(c.meso) : '-'],
     ['Violet 프로필', c.violet_id != null ? [String(c.violet_id) + ' ', el('small', tc, ts)] : '없음'], ['설정 프로필', c.pf || '-'], ['마지막 켜기', L ? when(L.at) + (L.n > 1 ? ' (' + L.n + '번째)' : '') : '-'],
     ...(c.check || c.checked_at ? [['RUN 확인', (c.check ? c.check.result + ' ' : '') + when((c.check || {}).at || c.checked_at)]] : [])].map(([a, b]) => { const f = el('div'), x = el('b'); x.append(...kids(b)); f.append(el('span', '', a), x); return f; }));
@@ -212,6 +230,9 @@ function drawCard(v) {
   const st = el('select', 'input sm'); fill(st, S.STATES.map((s) => [s, s + (S.LABEL[s] ? ' · ' + S.LABEL[s] : '')])); st.value = c.state; st.setAttribute('aria-label', '상태');
   const ed = [row(el('span', 'lb', '레벨'), lv, btn('저장', '', () => act('cars/level', { name: c.name, level: lv.value }, (j) => nm(c) + ' 레벨 ' + j.level + (j.state !== c.state ? ' → ' + j.state + (j.track && j.state !== 'KEEP GOING' ? ', ' + j.track + ' 자리는 ' + (j.replaced_by ? cn(j.replaced_by) : '비었어요 (쉬는 NEW 없음)') : '') : ''))), el('span', 'sub', c.track && c.track.does === 'keep' ? '15 이상이면 KEEP GOING이 되고 자리는 그대로예요 (계속 키우기 TRACK)' : '15 이상이면 NEW는 WAIT 또는 SPARE가 되고, 자리는 쉬는 NEW가 이어받아요 (15작)')),
     row(el('span', 'lb', '상태'), st, btn('바꾸기', '', () => { if (st.value !== c.state && confirm(nm(c) + '를 ' + st.value + '로 바꿀까요?')) act('cars/state', { names: [c.name], state: st.value }, nm(c) + ' → ' + st.value); }), el('span', 'sub', '달리지 않는 상태로 바꾸면 TRACK 자리는 비워요'))];
+  const gs = el('select', 'input sm'); fill(gs, [['', '전체 설정대로 (' + (gfaAll(v) ? '함' : '안 함') + ')'], ['1', '장공까지 함'], ['0', '장공은 안 함']]); gs.value = c.want_gfa == null ? '' : c.want_gfa ? '1' : '0'; gs.setAttribute('aria-label', '장공');
+  gs.addEventListener('change', () => { const x = gs.value; gs.blur(); act('cars/gfa', { names: [c.name], on: x === '' ? null : x === '1' }, nm(c) + ' 장공: ' + gs.selectedOptions[0].textContent); });
+  ed.push(row(el('span', 'lb', '장공'), gs, el('span', 'sub', '선택 퀘스트예요. 38레벨까지 가야 해요. KPQ · 넬라 · 제인은 꼭 해요')));
   if (['WAIT', 'HOLD'].includes(c.state)) ed.push(row(el('span', 'lb', 'RUN 확인'),
     btn(c.check_req ? '체크 대기' : '체크', '', () => { if (c.check_req) { if (confirm(nm(c) + ' 체크 요청을 거둘까요?')) act('cars/retry', { names: [c.name], what: 'check' }, '거뒀어요'); } else if (confirm(nm(c) + '를 체크 프로필로 켤까요?\n같은 COMPONENTS로 다른 CAR가 달리는 중이면 심장이 겹쳐요.')) act('cars/checkrun', { names: [c.name] }, '다음 타워 연락 때 켜요'); }),
     btn('RUN', '', () => act('cars/check', { name: c.name, result: 'RUN' }, nm(c) + ' → RUN')), btn('HOLD', '', () => { const x = prompt(nm(c) + ': 파란 창의 남은 시간 (예: 167:48:04)'); if (x) act('cars/check', { name: c.name, result: 'HOLD', left: x }, nm(c) + ' → HOLD'); }), el('span', 'sub', 'RUN · HOLD는 체크 프로필이 보낼 결과를 손으로 넣는 거예요')));
@@ -219,9 +240,9 @@ function drawCard(v) {
 }
 
 /* ---------- MAIN ---------- */
-const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', fix: 'warn', eva: 'warn', lv15: 'good' };   // 색은 문제(빨강 · 주황)와 15레벨(초록)에만
-const EVN = { bad: '문제', attn: '확인', fault: '정지', tower: '타워', agent: '에이전트', helper: '헬퍼', gone: '꺼짐', fix: '자동', eva: '회피', lv15: '15레벨', launch: '켜기', stop: '끄기', hunt: '맵', check: '체크', track: 'TRACK', make: '프로필' };
-const EVG = [['전체'], ['문제', 'bad', 'attn', 'fault', 'gone', 'eva'], ['켜고 끄기', 'launch', 'stop', 'gone', 'fix'], ['15레벨', 'lv15'], ['PC', 'tower', 'agent', 'helper'], ['그 밖', 'track', 'make', 'check']];
+const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', fix: 'warn', eva: 'warn', lv15: 'good', finish: 'good' };   // 색은 문제(빨강 · 주황)와 15레벨(초록)에만
+const EVN = { bad: '문제', attn: '확인', fault: '정지', tower: '타워', agent: '에이전트', helper: '헬퍼', gone: '꺼짐', fix: '자동', eva: '회피', lv15: '15레벨', launch: '켜기', stop: '끄기', hunt: '맵', check: '체크', track: 'TRACK', make: '프로필', quest: '퀘스트', finish: 'FINISH' };
+const EVG = [['전체'], ['문제', 'bad', 'attn', 'fault', 'gone', 'eva'], ['켜고 끄기', 'launch', 'stop', 'gone', 'fix'], ['15레벨', 'lv15'], ['퀘스트', 'quest', 'finish'], ['PC', 'tower', 'agent', 'helper'], ['그 밖', 'track', 'make', 'check']];
 function tile(label, big, small, go2, o = {}) { const b = el(go2 ? 'button' : 'div', 'stat' + (go2 ? ' hit' : '')); if (go2) { b.type = 'button'; b.addEventListener('click', go2); } if (o.title) b.title = o.title; const n = el('b', o.cls || ''); n.append(...kids(big)); b.append(el('span', '', label), n, ...kids(o.node), el('small', '', small || '')); return b; }
 function drawMain(v) {
   const { raw, count } = v, ts = raw.tracks, off = halted(v);
@@ -241,6 +262,11 @@ function drawMain(v) {
   $('main-path').replaceChildren(el('b', '', 'CAR'), ...path, ...(count.OUT ? [step('OUT', '영구 격리', count.OUT, NOTE.OUT, COL.OUT)] : []));
   const chipOf = (label, nums, color, title, on2) => { const b = el('button', 'kchip', label); b.type = 'button'; b.title = title; b.style.setProperty('--k', color); b.append(...kids(nums)); b.addEventListener('click', on2); return b; };
   $('main-mode').replaceChildren(el('b', '', 'TRACK'), ...['15', 'keep'].map((m) => [m, m === 'keep' ? keep : ts.length - keep]).filter(([, n]) => n).map(([m, n]) => chipOf(MODE[m], el('b', '', String(n)), MODEC[m], m === 'keep' ? '15를 찍어도 같은 자리에서 계속 키워요' : '15를 찍으면 멈추고 72시간을 기다려요. 자리는 새 캐릭터가 이어받아요', () => go('track/set'))));
+  // 목표 퀘스트마다 끝낸 캐릭터 수 / 해야 하는 캐릭터 수
+  const alive = v.cars.filter((c) => c.state !== 'OUT'), read = alive.filter((c) => c.goal), team = v.cars.filter((c) => kpqReady(v, c)); $('main-goal').hidden = !read.length;
+  $('main-goal').replaceChildren(el('b', '', '퀘스트'), ...S.QUESTS.map(([k, t]) => [k, t, alive.filter((c) => S.needs(c, gfaAll(v)).some(([x]) => x === k))]).filter(([, , cs]) => cs.length).map(([k, t, cs]) => chipOf(t, el('b', '', cs.filter((c) => c.goal && c.goal[k] === 'O').length + '/' + cs.length), COL.FINISH, t + '을(를) 끝낸 캐릭터 / 해야 하는 캐릭터 (영구 격리 빼고)', () => go('racer/car'))),
+    chipOf('다 끝냄', el('b', '', String(alive.filter((c) => S.goalDone(c, gfaAll(v))).length)), COL.RUN, '21레벨이 넘고 목표 퀘스트를 다 끝낸 캐릭터', () => { ui.filter = 'goaldone'; go('racer/car'); }),
+    ...(team.length ? [el('span', 'sub', 'KPQ 할 캐릭터 ' + team.length + '개 켜져 있음 (넷이 모여야 시작)')] : []));
   // 하는 일마다 · 맵마다 봇 수 (많은 것부터 8곳)
   const by = (cs, k) => { const m = new Map(); cs.forEach((c) => { const x = k(c); if (!m.has(x)) m.set(x, []); m.get(x).push(c); }); return [...m].sort((a, b) => b[1].length - a[1].length || cmp(a[0], b[0])); };
   const maps = by(bots.filter((c) => c.stage === 'field'), (c) => c.map_name || '맵 ' + c.map);
