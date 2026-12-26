@@ -1,0 +1,928 @@
+// 덤브액션 대사 은행. 게임 안에서 치는 말은 영어예요.
+// {a|b|} = 그중 하나를 무작위로 (빈 칸이면 안 붙임). $exp $lv $meso $name $town 은 진짜 값으로 바뀌어요.
+// "! 이름" = 어떤 일이 생겼을 때의 말. "# 이름 | 알아듣는 단어" = 서로 주고받는 이야기.
+// > 꺼내기   < 대답   - 받기   = 한 번 더   ~ 한참 뒤에 다시
+// 알아듣는 단어: 띄어 쓰면 모두 있어야 하고, ; 로 나누면 그중 하나면 돼요.
+
+! yay
+{yay|yaay|yesss|woot|wooo|wohoo}{|!|!!}
+{ding|ding ding|lvl up|level up}{|!|!!| yay}
+{finally|at last|took {long|forever}} {lol|phew|omg|}
+{another one|one more down|and again}{|!| lol}
+$lv {yay|!!|lets go|finally|woot}
+{im|now im} $lv {lol|yay|now|:D}
+{ez|too ez|easy}{| lol|!}
+{lets go|lets gooo|here we go}{|!|!!}
+{feels good|so good|that felt good}{| lol|!}
+
+! gratz
+{gz|gratz|grats|gratzz|congrats|congratz}{|!|!!| :)| :D}
+{nice|niice|ooh|woah} {gz|gratz|grats}{|!}
+{gz|gratz|grats} $name{|!| :)}
+{big gz|gz gz|grats grats|gzgz}{|!}
+{wow|omg|dang} {already|fast|that was fast}{| gz| gratz}
+{ur|youre} {fast|too fast|catching up}{| gz| lol}
+{ayy|yoo|heyy} {gz|gratz|grats}
+{well done|good job|nice one}{|!| :)}
+
+! thanks
+{ty|thx|thanks|tyty|thank you|tyvm}{|!| :)| :D}
+{ty|thx|thanks} {ty|lol|haha|bro|man}
+{ty|thx|thanks} $name{|!| :)}
+{aw|aww|hehe|haha} {ty|thx|thanks}
+{ty|thx} {ur next|u too soon|ur turn}{|!| lol}
+
+! lv30
+{30|lvl 30}{!!!|!!| omg| finally} {finally|lets goo|yesss|took forever|}
+{omg|yess|wow} {30|im 30|lvl 30}{|!!| finally}
+{no more|goodbye|bye} {29|being 29}{| lol|!}
+{30 club|made it to 30|30 at last}{|!!| lol}
+{im|finally} 30 {im so old|feels good|i did it}{| lol|!}
+
+! lv50
+{50|lvl 50}{!!!|!!| omg} {finally|halfway lol|woot|yesss|}
+{halfway|half way} to 100 {lol|woo|yay|kinda}
+{im|omg im} 50 {now|already|wow}{|!!| lol}
+{50 club|fifty|5 0}{!!|! woo| lets goo}
+
+! lv70
+{70|lvl 70}{!!!|!!| omg| finally} {finally|omg|lets goo|woot|}
+{seventy|7 0}{!!|! omg| finally}
+{im|omg im} 70 {i cant believe it|now|yesss|wow}
+{70 club|made it to 70|70 at last}{|!!| lol}
+
+! job
+{new job|job adv|job up|advanced}{!!| yesss| omg| finally}
+{finally|omg|yay} {got my job|job time|new job}{|!!| lol}
+{look|guys} {i got my job|new job}{|!| lol| :D}
+{time for|ooh} new skills{|!!| yay| lol}
+{im a real one|im official|im strong} now{| lol|!}
+
+! omg
+{omg|omgg|wow|woah|ooo|oh}{|!|!!}
+{omg|wow|yo} {look|a drop|nice drop|i got something}{|!| lol}
+{nice|niice|oo nice}{|!| lol| :D}
+{an equip|equip}{!|!!| lol| yay}
+{finally|omg finally} {something|a drop|an equip}{| lol|!}
+{plz be good|pls be good|good stats plz}{| lol|!}
+{is this good|is it good|worth anything}{?|? lol}
+{gimme|yoink|got it}{|!| lol| hehe}
+
+! bar
+{1|one} more bar{!!|!| lol| omg}
+{almost|so close|sooo close}{!!| lol| omg|!}
+{just|only} {a bit|a little|some} {more|left}{!!|!| lol}
+{last|final} bar{!!| lol|!}
+{cmon|come on|cmonn} {lvl|ding|lvl up}{|!| already}
+{few|couple} more mobs{!|!!| lol| omg}
+$exp% {omg|lol|so close|almost}
+
+! cc
+{cc|cc cc} {plz|pls|please|plss}{| :)}
+{hey|hi|yo|um} cc {plz|pls}{|?| :)}
+{can u|could u|can you} cc{| plz| pls}{|?}
+{we|im} here {already|first} {cc plz|plz cc}
+
+! oops
+{oops|aw|aww|oh well|welp}{| :(| T_T| lol}
+{:(|T_T|-3-|;_;|:/}
+{oops|aw|k|ok} {-3-|:(|T_T}
+{ok then|fine|guess not}{| :(| lol| -3-}
+{sad|so sad|sadge}{| :(| lol}
+
+! brb
+{brb|brbb|1 sec|sec} {restock|pots|need pots|shop|gotta shop|going shop}
+{brb|1 sec|gimme a min} {town|gonna restock|out of stuff|low on pots}
+{gonna|gotta|lemme} {restock|go shop|get pots} {brb|1 sec|real quick|}
+{im|almost} out {brb|1 sec|gotta restock}
+{shop|potion|town} {trip|time|run} {brb|lol|}
+{bag full|bag is full|no space} {brb|lol brb|1 sec}
+{hold on|wait here|hold the fort} {restock|need pots|ill brb}
+
+! okbrb
+{ok|k|kk|okay|okie|okok}{|!| :)}
+{ok|k|kk} {no worries|np|take ur time|hurry lol|cya}
+{np|no worries|no prob|all good}{|!| :)| lol}
+{ill be here|not going anywhere|ill hold it}{| lol|!}
+{hurry|hurry back|dont take long}{| lol|!| :)}
+{get|buy} me {some|pots|food} {too|lol|plz lol}
+
+! back
+{back|bak|im back|backk|bck}{|!| :)| lol}
+{ok|k|and} {im back|back}{|!}
+{back|im back} {miss me|did i miss anything|sry took long}{|?| lol}
+{re|here again|and back}{|!| :)}
+{so many ppl in town|town was laggy} {lol|back|im back}
+
+! wb
+{wb|wbb|wb wb|welcome back}{|!| :)| :D}
+{wb|welcome back} {lol|$name|that was fast|finally}
+{yay|oh|ayy} {wb|ur back}{|!| lol}
+{that was|wow} {quick|fast} {wb|lol|}
+{took u long enough|finally|there u are}{| lol| wb}
+
+! hi
+{hi|hii|hey|heyy|heya|hello|yo|sup|hai}{|!| :)| :D}
+{hi|hey|yo} {$name|there|guys|again|friend}{|!| :)}
+{ayy|ooh|oh} {hi|hey|its u}{|!| lol}
+{hi hi|hey hey|hello hello|yoyo}{|!}
+{ooh u here|there u r} {hi|hey|:)|!}
+{oh hey|well hello}{| lol|!| :)}
+
+! hiback
+{hi|hii|hey|heyy|yo|hello|hai}{|!| :)| :D}
+{hi|hey|yo} {$name|there|lol}{|!}
+{sup|hey sup|yo sup|whats up}{|?| lol}
+{heyyy|hiii|yooo}{|!| :D}
+{hey|hi} {long time|good to see u|lets go}{| lol|!}
+
+! cya
+{cya|cyaa|cu|bye|byee|later|laters|bb}{|!| :)}
+{cya|bye|later} {guys|$name|all|friend}{|!| :)}
+{gtg|gotta go|i gtg|im off|heading out} {cya|bye|ty|}
+{ty for pt|ty for the party|good hunt} {cya|bye|:)|}
+{im done for now|break time|ima rest} {cya|bye|lol}
+
+! cyaback
+{cya|bye|byee|later|cu|laters}{|!| :)}
+{cya|bye|later} {$name|ty|gl|take care}{|!| :)}
+{gl|have fun|take care|ty}{|!| :)}
+{aw|noo|aww} {bye|cya|already}{| lol| :(}
+
+! rip
+{rip|ripp|rip lol|oof|ouch|omg rip}{|!}
+{rip|oof} $name{| lol| T_T}
+{u ok|u good|what happened|how}{?|? lol}
+{o7|f|oh no|noo}{| lol|!}
+{careful|be careful|watch out} {lol|next time|}
+{that|omg that} {hurt|looked bad|must hurt}{| lol}
+
+! dead
+{noo|nooo|omg no|nooooo}{|!| lol| T_T}
+{my exp|there goes my exp|bye exp}{| T_T| lol|!!}
+{i died|im dead|dead}{| lol| T_T| omg}
+{oops i died|welp|ugh i died|rip me}{| lol| T_T}
+{it was lag|i lagged|that was lag}{| lol|!!| i swear}
+{what|how|wtf lol}{| happened|?? lol}
+
+! gogo
+{gogo|go go|gogogo|lets go|lets gooo}{|!|!!}
+{ready|rdy|im ready|im rdy}{|!| lets go| gogo}
+{pq|kpq} {time|lets go|woo}{|!|!!}
+{gl|gl hf|good luck}{| guys| all|!}
+{lets|we gonna} {do this|clear this|speed run}{|!| lol}
+{another|one more} {one|run|pq}{|!| gogo| lol}
+{dont|nobody} die {lol|plz|this time}
+
+! gogoback
+{gogo|go go|gogogo|lets go}{|!|!!}
+{ready|rdy|r|yep}{|!| gogo}
+{gl|gl hf|glhf}{|!}
+{ok|k|kk} {go|gogo|lets go}{|!}
+{im ready|born ready|always rdy}{|!| lol}
+
+! gj
+{gj|gjj|good job|nice run|gg}{|!|!!| :)}
+{gj|gg|nice} {all|guys|team|everyone}{|!| :)}
+{that was|wow that was} {fast|clean|easy|good}{| gj| lol|!}
+{ez|too ez|easy pq}{| lol| gj|!}
+{again|one more|another}{?|! gj| gj}
+{any|got} {good|anything good} {reward|prize}{?|? lol}
+{ty|thx} {all|guys|team} {gj|gg|}
+
+! gjback
+{gj|gg|gjj|ggwp}{|!| :)}
+{gj|gg|ty} {all|guys|lol}{|!}
+{nice|niice|easy}{|!| lol}
+{ty ty|thx|tyty}{|!| :)}
+{junk|got junk|got nothing} {lol|as always|rip}
+
+! exphigh
+{almost|so close|omg close|nearly there}{|!| lol}
+{nice|wow|ooh} {almost|so close}{|!}
+{hurry|cmon|push it|dont die now}{| lol|!}
+{ding soon|gz soon|soon!}{| lol}
+{ill|im gonna} {say gz soon|wait for it}{| lol}
+
+! expmid
+{nice|not bad|ok ok|cool}{|!| lol}
+{halfway|getting there|good pace}{|!| lol}
+{keep going|gogo|u got this}{|!| lol}
+{faster than me|same as me}{| lol}
+
+! explow
+{gl|good luck|rip|oof}{| lol|!}
+{long way|still long|ouch} {lol|gl|to go}
+{just started|fresh lvl}{| lol| huh}
+{same|me too} {pain|lol|:(}
+
+! forgot
+{omg|wait|oh no|oops} {i forgot pots|forgot my pots|forgot the pots}{| lol}
+{forgot|i forgot} {pots|something|half my list}{| lol| brb| omg}
+{wait|hold on|uh} {forgot|i need} something{| lol}
+{why am i|im so} {like this|dumb lol|forgetful}
+{im back again|me again|hi again}{| lol}
+
+! broke
+{im|now im|im so} {broke|poor}{| lol| again| T_T}
+{no money|no meso|0 meso soon|bye money}{| lol| T_T}
+{everything|pots} {is so expensive|cost too much}{| lol| T_T}
+{there goes|bye} my {meso|money|savings}{| lol| T_T}
+{spare|donate} {meso|1 meso|some meso} {plz|pls} lol
+{why are|omg} pots {so expensive|this much}{| lol}
+
+! crowd
+{lol|lmao|haha|rofl|hahaha|LOL}
+{lol|haha} {ok|what|true|nice}
+{wait what|what|huh}{| lol|?}
+{dont mind me|just passing by|im just here}{| lol}
+{ok|k} {carry on|bye|as you were}{| lol}
+{interesting|i see|good talk}{| lol}
+
+! townlol
+{lol|lmao|haha|oh lol|xd}
+{oh|wait|ohh} {lol|haha|now i get it}
+{lol|haha} {nice|good one|true}
+
+! fm
+{so expensive|too expensive|omg prices|these prices}{| lol| T_T}
+{just looking|window shopping|im just browsing}{| lol}
+{i want|need} {that|everything|meso}{| lol| T_T}
+{cant afford|too poor for} {this|anything|fm}{| lol}
+{jump|boing|hop hop|weee}{| lol|!}
+{so many shops|crowded|busy today}{| lol}
+{ok back|time to go back} to {hunting|work}{| lol}
+
+! train
+{choo choo|choo|chooo choooo}{|!|!!| lol}
+{all aboard|next stop $town|train time}{|!| lol}
+{follow me|follow the leader|get in line}{|!| lol}
+{tickets plz|no ticket no ride|hop on}{| lol|!}
+{im the {train|engine|driver}|front of the train}{| lol|!}
+
+! trainback
+{choo choo|choo|chooo}{|!| lol}
+{wait for me|slow down|im last}{| lol|!}
+{lol|haha|omg} {what are we doing|this is dumb|i love this}
+{where are we going|are we there yet|last stop?}{| lol}
+{weee|woo|beep beep}{|!| lol}
+
+! noans
+{hello|helloo}?{| lol| anyone}
+{ok|k} {ignored|talking to myself}{| lol| T_T| -3-}
+{anyone|anybody} {there|alive}{|?| lol}
+{busy|too busy}{|?| lol| huh}
+{just me then|nvm|forget it}{| lol| -3-| :(}
+
+! hipal
+{hi|hey|heyy|yo} {bestie|partner|buddy|my friend}{|!| :)| :D}
+{hi|hey} $name {again|my fav}{|!| lol| :)}
+{there u are|finally|i waited}{|!| lol| :)| $name}
+{old team|same team|dream team} {again|is back|lets go}{|!| :)}
+{us again|we meet again}{| lol|!| :)}
+
+! omgback
+{ooh|oh|omg} {what|what is it|show|show me}{|?| lol|!}
+{nice|niice|lucky|wow lucky}{|!| lol}
+{jealous|gimme|lend me|lucky u}{| lol|!}
+{sell it|wear it|keep it}{| lol|!}
+
+! barback
+{gogo|go go|hurry|cmon}{|!| lol}
+{almost|so close|u got this}{|!| :)}
+{dont die now|careful now}{| lol|!}
+{gz soon|pre gz|gz in advance}{| lol|!}
+
+! filler
+{lol|haha|hehe|lmao|xd}
+{true|fr|same|ikr|yea|yup|mhm}{| lol}
+{:)|:D|:P|^^|-3-}
+{nice|ok ok|fair|i see}{| lol}
+{lol|haha} {true|ok|nice|same}
+
+# exp | exp; xp
+> {hows|how is|hows ur|how's} {ur|your|the} {exp|xp}{|?| so far| going}
+> {how much|what} {exp|xp} {u at|r u at|u got|do u have}{|?}
+> {whats ur|ur} {exp|xp}{| %| now}?
+> {exp|xp} {check|report}{|!| lol}
+< {$exp%|$exp|at $exp%|im at $exp%|like $exp%|about $exp%}{|!| lol| :)}
+< {only|just} $exp% {lol|T_T|:(|so slow|}
+< {um|uh|let me see} $exp%{| lol| u?}
+- @exp
+
+# level | lvl u; level u; lvl ur; level ur
+> {what|wut|which} {lvl|level} {r u|are u|u}{ now| rn| again|}{?|}
+> {whats ur|ur} {lvl|level}{ now| again| rn|}?
+< {$lv|im $lv|lvl $lv|$lv rn}{| lol| u?| :)}
+< {only|just|still} $lv {lol|T_T|:(|}
+< {$lv|im $lv} {going slow|almost done with it|feels like forever}{| lol}
+- {nice|cool|oh nice|not bad|wow}{|!| lol}
+- {same soon|ill catch up|race u|wait for me}{| lol|!}
+- {older|younger} than i thought {lol|haha}
+= {lol|haha|good luck|try me}{|!}
+
+# tired | tired; sleepy; exhausted
+> {so|im so|im|kinda|a bit} {tired|sleepy|exhausted}{| lol| today| rn| T_T}
+> {getting|feeling} {tired|sleepy}{| lol| now|...}
+> {need coffee|need sleep|falling asleep} {so|im} {tired|sleepy}
+< {same|me too|same here|mood}{| lol| tbh| T_T}
+< {go sleep|sleep then|take a nap|go nap}{| lol|!}
+< {drink|get} {coffee|water|some tea}{| lol|!}
+< {already|so early}{|?| lol}
+- {nah|not yet|soon|later|1 more lvl}{| lol}
+- {cant|too busy|no time} {lol|haha|}
+- {after this lvl|after this bar|5 more min}{| lol}
+= {u said that before|sure|ok ok|lol sure}{| lol|}
+~ still {tired|sleepy}{| lol| T_T}
+
+# hungry | hungry; starving; food
+> {im|so|im so|getting|kinda} {hungry|starving}{| lol| rn| T_T| omg}
+> {need|want|thinking about} food{| lol| so bad| rn| T_T}
+> {who has|got any|anyone got} food{? lol|?| lol}
+< {go eat|eat something|eat then|go get food}{| lol|!}
+< {same|me too|now im too|dont remind me}{| lol| T_T| -3-}
+< {what u gonna eat|what do u want|pizza}{?|? lol}
+< {i just ate|i ate already|im full}{| lol| hehe}
+- {pizza|ramen|chicken|noodles|rice|burger}{| lol| maybe| of course|!}
+- {later|after this|soon|in a bit}{| lol}
+- {too lazy|cant stop now|no time to eat}{| lol}
+= {nice|yum|now im hungry|save me some}{| lol|!}
+~ still {hungry|starving}{| lol| T_T| -3-}
+~ {ok now im|omg im} really hungry{| lol}
+~ {thinking about food|need food} again{| lol}
+
+# lag | lag; laggy; lagging
+> {is it|its|so|kinda} {laggy|lagging}{| rn| today| for u}{|?}
+> {lag|omg lag|this lag}{|?| lol| T_T| again}
+> {anyone else|u} {lagging|laggy}?{| lol}
+< {a bit|little bit|yea a bit|sometimes}{| lol}
+< {nah|nope|im ok|fine here|not for me}{| lol}
+< {yea|ya|yes} {same|so bad|T_T|its bad}{| lol}
+- {weird|hmm|k|ok}{| lol|...}
+- {my pc|my wifi|its me} {then|i guess|again}{| lol}
+- {just me|only me} {then|lol|rip}
+= {buy a new pc|restart it|unlucky}{| lol}
+
+# drops | drops; drop
+> {any|got any|get any|see any} {good|nice} {drops|drop}{|?| yet?| today?}
+> {hows|how r} {the|ur} drops{|?| so far?}
+> {drops|drop rate} {so bad|suck|kinda bad} {today|lol|here|}
+< {nope|nah|nothing|zero|none}{| lol| T_T| as always}
+< {junk|just junk|trash|only junk}{| lol| T_T}
+< {some|one thing|a few}{| lol| not good tho| meh}
+< {not yet|soon i feel it|any min now}{| lol|!}
+- {rip|same|unlucky|oof|sad}{| lol| T_T}
+- {next one|next mob|keep going|soon}{| lol|!}
+- {my luck is worse|i got nothing too}{| lol}
+= {one day|someday|i believe}{| lol|!}
+
+# pots | potions; pots left; pots
+> {how many|how r ur|how much} {pots|potions}{| left| u got}{|?}
+> {im|almost|kinda} low on {pots|potions}{| lol| T_T}
+> {drinking|using|wasting} so {many|much} {pots|potions}{| lol| T_T}
+> {pots|potions} {r so expensive|cost so much}{| lol| T_T}
+< {same|me too|same here}{| lol| T_T}
+< {enough|still ok|plenty|im good}{| lol| for now}
+< {dont get hit|stop getting hit|just dodge}{| lol| 4head| hehe}
+< {already|again}{?|? lol| lol}
+- {lol|haha} {ok|true|rude|easy to say}
+- {yea|ya} {soon shop|gotta restock soon}{| lol}
+- {tell that to|its} the {mobs|monsters}{| lol|!}
+= {lol|fair|haha ok}{|!}
+
+# mobhurt | they hurt; guys hurt; mobs hurt; things hurt; hits hard; hit hard; ouch; ow
+> {these|those|the} {guys|mobs|things} {hurt|hit hard|hits hard}{| lol| T_T}
+> {ouch|oww|ow|omg ouch}{|!| lol| T_T| that one}
+> {why do they|omg they} {hurt|hit hard} {so much|lol|T_T}
+< {lol|haha|hehe} {fr|ya|true|be careful}
+< {dodge|jump|just jump|run}{| lol|!}
+< {buy armor|get better gear|more hp}{| lol}
+< {they like u|its love|they miss u}{| lol}
+- {i tried|im trying|i cant}{| lol| T_T}
+- {too poor|no money for that|soon}{| lol}
+- {-3-|:(|T_T|meanies}{| lol}
+= {lol|haha|poor thing|u got this}{|!}
+
+# till | till lvl; close to lvl; until lvl; next lvl; close to lvling
+> {how much|how long|how far} {till|until} {next |}lvl{|?}
+> {u|r u} close to {lvl|lvling|lvl up}{|?| yet?}
+> {when|when is} {ur|the} next lvl{|?| lol}
+< {still far|far|long way|not soon}{| lol| T_T}
+< {almost|soon|close|so close}{|!| lol}
+< {dont ask|dont remind me|too long}{| lol| T_T}
+< {$exp% now|at $exp%}{| lol| so..}
+- {nice|gl|gogo|u can do it}{|!| lol}
+- {same|me too|same pain}{| lol}
+- {race|race u|loser buys pots}{|!| lol}
+= {ur on|deal|no chance|bring it}{|!| lol}
+
+# bored | bored; boring
+> {bored|kinda bored|im bored|so bored|getting bored}{| lol| -3-|...}
+> {this is|its} {kinda|so|a bit} boring{| lol|...}
+< {same|me too|yea same}{| lol| -3-}
+< {tell a joke|say something|sing}{| lol|!}
+< {but exp|think of the exp|exp tho}{| lol}
+< {hi bored|nice to meet u bored}{| lol| hehe}
+- {ok|um|uh} {why did the slime cross the road|knock knock|i forgot it}{| lol}
+- {lol|haha|omg} {no|stop|bad joke}{|!}
+- {true|fine|ok ok}{| lol}
+= {lol|haha|boo|wow funny}{|!}
+
+# joke | cross the road; knock knock; a joke hear; a joke have; a joke got
+> {wanna hear a|i have a|got a} joke{|?| lol}
+> knock knock{| lol|!}
+> why did the {slime|snail|mushroom|pig} cross the road{|?}
+< {who|whos there|why|what|go|ok go}{|?| lol}
+< {no|plz no|omg no}{| lol|!}
+< {again|not again|here we go}{| lol}
+- {to lvl up|to get to the other slime|cuz i was there}{| lol|!}
+- {snail|a snail|me|orange mushroom}{| lol|!}
+- {i forgot|forgot the rest|nvm}{| lol}
+= {boo|omg|haha|that was bad|10/10}{| lol|!}
+
+# chill | chill; cozy; comfy; relaxing
+> {chill|cozy|comfy|relaxing} {map|place|spot}{| lol| :)}
+> {its|kinda|so} {chill|cozy|comfy} here{| lol| :)}
+> i like it here{| its} {so |}{chill|cozy|comfy}{| :)}
+< {yea|ya|yup|fr}{| lol| its nice| :)}
+< {i like it too|same|agree}{|!| :)}
+< {until we die|wait till u get hit|dont jinx it}{| lol|!}
+- {:)|:D|^^|hehe}
+- {lol|haha} {true|ok|dont say that}
+- {lets stay|not moving|new home}{| lol|!}
+
+# music | bgm; music; song
+> {i like|i love|love|nice} {this|the} {bgm|music|song}{| :)| lol| here}
+> {this|the} {bgm|music|song} {is so good|slaps|is stuck in my head}{| lol}
+> {what|which} {bgm|song|music} {do u like|is best}{|?}
+< {same|me too|its good|so good}{|!| :)| lol}
+< {i play on mute|i have sound off|i turned it off}{| lol}
+< {ellinia|henesys|title screen|lith harbor} {one|is best}{| lol|!}
+< {all day in my head|i hum it|i dream of it}{| lol}
+- {good choice|true|nice|agree}{|!| :)}
+- {turn it on|u miss out|omg why}{| lol|!}
+- {lalala|la la la|doo doo doo}{| lol|!}
+= {lol|haha|singing now|stop}{|!}
+
+# pet | get a pet; pet; pets; a pet name
+> {i want|need|want} a {pet|new pet}{| lol| so bad| T_T}
+> {pets|pet} {r so cute|r cute|r the best}{| lol| :)}
+> {if|when} i get a pet {ill name it|its name is} {bob|snail|potato|mushy|noodle}{| lol}
+< {same|me too|i want too}{|!| lol| T_T}
+< {aww|cute|so cute}{|!| :)}
+< {they eat a lot|but the food costs|too expensive}{| lol| T_T}
+< {what kind|which one|cat or dog}{|?}
+- {puppy|kitty|bunny|panda|the pig one}{|!| lol| :)}
+- {true|sad|fair}{| lol| T_T}
+- {one day|someday|when im rich}{| lol|!}
+= {nice|good pick|same}{|!| :)}
+
+# slime | slime; slimes
+> {i like|i love|love} {slime|slimes}{| lol| :)| theyre cute}
+> {slime|slimes} {r cute|look tasty|r my fav|remind me of jelly}{| lol}
+> {what do|do} {slime|slimes} {eat|taste like jelly|sleep}{|?| lol}
+< {what|lol what|huh}{|?| lol}
+< {same|true|they bounce|boing}{| lol|!}
+< {pigs|snails|mushrooms} {better|r better}{| lol|!}
+< {and we hunt them|and we killed 1000}{| lol| T_T}
+- {boing|boing boing}{| lol|!}
+- {no way|nope|never}{| lol|!}
+- {sorry slime|rip slime|dont tell them}{| lol}
+
+# mushroom | mushroom; mushrooms; shroom
+> {i ate|had} mushroom {soup|pizza} {today|yesterday}{| lol| feels wrong}
+> {mushrooms|mushroom} {r scary|r cute|look at me funny}{| lol}
+> {who|why} {puts|put} {eyes|legs} on a mushroom{|?| lol}
+< {lol|haha} {what|nooo|poor guys}
+< {thats dark|revenge|they know}{| lol|...}
+< {i had this thought too|same tbh|i wonder too}{| lol}
+- {tasty|was good|10/10}{| lol|!}
+- {dont tell them|they can hear u|shh}{| lol|!}
+- {now i see it|cant unsee}{| lol}
+
+# snail | miss snail; miss snails; remember snail; remember snails; snail; snails
+> {remember|i miss|i miss the} {snail|snails}{| days| time}{| lol|?}
+> {snail|snails} {r faster than me|r my heroes|were so hard}{| lol}
+< {good times|so long ago|simpler times}{| lol| T_T}
+< {lol|haha} {yea|same|true}
+< {u still r one|ur the snail}{| lol| hehe}
+- {hey|rude|ouch}{| lol|!| -3-}
+- {red one|blue one|the red one} {scared me|was the boss}{| lol}
+- {true|fr|good old days}{| :)| lol}
+
+# town | favorite town; fav town; which town; what town; best town
+> {whats ur|ur} {fav|favorite} town{|?}
+> {which|what} town {is best|do u like|u like most}{|?}
+> best town {is $town|= $town} {ok|no|right|}{|?| lol}
+< {$town|$town ofc|$town for sure|i say $town}{|!| :)| lol}
+< {the one with|any with} {pots|free food}{| lol}
+< {all of them|cant pick|hard question}{| lol}
+- {good taste|same|nice pick|oh nice}{|!| :)}
+- {nah|no way|$town better}{| lol|!}
+- {why|how come}{?|? lol}
+= {vibes|its cozy|dunno|the view}{| lol| :)}
+
+# henesys | henesys; hene
+> {miss|i miss} {henesys|hene}{| lol| already| :)}
+> {is|r} {henesys|hene} {still full of ppl|busy today|always crowded}{|?}
+< {me too|same|its nice there}{| lol| :)}
+< {always|as always|too many ppl}{| lol}
+< {i sit on that bench|i own the bench there}{| lol}
+- {lol|haha} {true|ok|ur right}
+- {we should sit there later|lets chill there later}{| :)}
+- {the mushroom houses tho|best houses}{| :)| lol}
+
+# weather | rain; raining; snow; snowing; weather; cold; hot
+> is it {raining|snowing|cold|hot} {there|at ur place|outside}{|?| lol}
+> its {raining|snowing|so cold|so hot} {outside|today|rn}{|?| lol| T_T}
+> {so|its so|omg so} {cold|hot} {today|here|rn}{| lol| T_T}
+> {hows|how is} the weather{|?| there?}
+< {yea|ya|kinda|a bit}{| lol| T_T}
+< {nah|nope|its nice|sunny here}{| :)| lol}
+< {i didnt go outside|whats outside|idk no window}{| lol}
+- {nice|lucky|jealous}{| lol| :)}
+- {lol|haha} {same|mood|touch grass}
+- {stay warm|drink water|take care}{| lol|!| :)}
+
+# school | homework; school; work tmr; exam
+> {i have|got|still have} {homework|school tmr|work tmr|an exam}{| lol| T_T}
+> {should be doing|ignoring my|forgot my} homework{| lol| T_T| rn}
+< {lol same|same|me too}{| T_T| -3-}
+< {do it later|tmr problem|future u can do it}{| lol}
+< {go do it|omg go|finish it first}{| lol|!}
+- {after this lvl|1 more lvl|5 more min}{| lol}
+- {ok mom|yes mom|yes teacher}{| lol}
+- {nooo|dont wanna}{| lol| T_T| -3-}
+= {lol|haha|good luck|gl}{|!| :)}
+
+# time | what time; whats the time; how late
+> {what time|whats the time} {is it|there|for u}{|?}
+> {omg|wow} {what time is it|how late is it}{|?| lol}
+< {late|too late|very late|dont look}{| lol| T_T}
+< {no idea|dunno|time isnt real}{| lol}
+< {hunting time|maple time|pot time}{| lol|!}
+- {oops|oh no|rip sleep}{| lol| T_T}
+- {lol|haha} {true|ok|right}
+- {always|correct|good answer}{| lol|!}
+
+# howlong | how long u; been on; been playing; hours
+> how long {u|have u} been {on|playing}{|?| today?}
+> {we|ive} been {on|playing} {for hours|forever|all day|so long}{| lol| T_T}
+< {too long|forever|lost count|idk}{| lol| T_T}
+< {just a bit|not long|just started}{| lol}
+< {feels like years|since yesterday|i live here}{| lol}
+- {lol|haha} {same|wow|respect|go outside}
+- {rent is free|pay rent|new address}{| lol}
+- {me too|mood|worth it}{| lol|!}
+
+# meso | meso; mesos; money; rich
+> {how much|how many} {meso|mesos|money} {u got|do u have|u have}{|?| lol}
+> {am i|r u|when will i be} rich {yet|now|lol}{|?}
+> {need|want|i want} more {meso|mesos|money}{| lol| T_T}
+< {like $meso|about $meso|$meso|only $meso}{| lol| T_T}
+< {not enough|never enough|0|nothing}{| lol| T_T}
+< {lol no|nope|in my dreams}{| T_T| lol|...}
+< {same|me too|who doesnt}{| lol}
+- {rich|wow rich|ooh rich}{| lol|!}
+- {same|poor gang|we r poor}{| lol| T_T}
+- {lend me some|spare some|donate}{| lol| plz lol}
+= {no lol|nope|haha no|sure 1 meso}{| lol|}
+
+# gear | weapon; gear; armor; equips
+> {i need|need|want} {new|better} {gear|weapon|armor}{| lol| T_T| so bad}
+> {my|this} {gear|weapon|armor} {is so old|is so bad|is a joke}{| lol| T_T}
+> {how much is|saving for} a {new|better} weapon{|?| lol}
+< {same|me too|same problem}{| lol| T_T}
+< {looks fine|looks ok to me|its fine}{| lol| :)}
+< {too much|a lot|more than u have}{| lol}
+< {scroll it|just scroll it|dont scroll it}{| lol|!}
+- {it will boom|and boom|my luck is bad}{| lol| T_T}
+- {ty|aw ty|lies}{| lol}
+- {after this lvl|soon|when im rich}{| lol}
+
+# scroll | scroll weapon; scroll; scrolling; last scroll
+> {should i|gonna|i might} scroll {my weapon|my hat|this}{|?| lol}
+> {my last|every} scroll {failed|fails}{| lol| T_T}
+< {dont|dont do it|no}{|!| lol| trust me}
+< {do it|yolo|send it}{|!| lol}
+< {rip|oof|sounds right}{| lol| T_T}
+- {ok yolo|ok here goes|wish me luck}{| lol|!}
+- {too scared|nvm|maybe later}{| lol}
+- {never again|last time|im done}{| lol| T_T}
+= {gl|gl lol|gogo}{|!}
+
+# boss | mushmom; boss; balrog
+> {ever|u ever} {see|seen|fight} {mushmom|balrog|a boss}{|?}
+> {we should|lets|someday lets} {kill|fight} {mushmom|a boss|balrog}{| lol| someday}
+< {no|nope|not yet|only pics}{| lol}
+< {once|yea once} {i ran|i died|scary}{| lol| T_T}
+< {when im 100|we would die|bring 500 pots}{| lol}
+- {lol|haha} {same|smart|true}
+- {one day|someday|soon tm}{| lol|!}
+- {deal|ok deal|im in}{|!| lol}
+
+# job2 | what class; main class; which class; which job; what job
+> {what|which} {class|job} {is best|would u play|next}{|?}
+> {if u could|would u} {swap|change} {to what class|which class}{|?}
+< {this one|my job|ours ofc}{| lol|!}
+< {mage|archer|thief|warrior|bandit|sin|cleric}{| maybe| lol| :)}
+< {the rich one|one that flies|slime class}{| lol}
+- {good choice|same|nice|cool}{|!| :)}
+- {too squishy|too expensive|too slow}{| lol}
+- {traitor|how dare u|omg no}{| lol|!}
+
+# hat | hat; outfit; clothes
+> {i need a|want a|should i buy a} {new|cute|better} {hat|outfit}{|?| lol| T_T}
+> {my|this} {hat|outfit} {is ugly|looks dumb|is kinda cute}{| lol| :)}
+< {looks good|its cute|i like it}{| :)| lol|!}
+< {yes|yea|kinda}{| lol| sorry| haha}
+< {fashion first|fashion is the real game|look good hit good}{| lol|!}
+- {aw ty|ty|lies}{| lol| :)}
+- {rude|wow rude|hey}{| lol|!| -3-}
+- {true|so true|facts}{| lol|!}
+
+# friend | glad ur; happy ur; fun with u; good party; nice party; best party
+> {good|nice|best} party{| :)|!| lol| tbh}
+> {glad|happy} ur here{| :)| lol|!}
+> {hunting|this} is more fun with u{| lol| :)| guys}
+< {aww|aw|:)|same}{| :)| lol|!}
+< {we r the best|dream team|best team}{|!| lol| :)}
+< {what do u want|how much u need|no meso for u}{| lol}
+- {hehe|:)|:D|<3}
+- {lol|haha} {nothing|caught|100k plz}
+- {forever|always|yes}{| lol|!| :)}
+
+# plans | later today; weekend; doing later; doing tmr
+> {what r u|what u} doing {later|tmr|this weekend}{| today}{|?}
+> {any plans|plans} {this|for the} weekend{|?}
+< {this|hunting|same thing|more of this}{| lol| :)}
+< {sleep|eat and sleep|nothing}{| lol| :)}
+< {dunno|no idea|not sure yet}{| lol| u?}
+- {same|nice|sounds good}{| lol| :)|!}
+- {lol|haha} {same|what a life|respect}
+- {me too|join me|lets do that}{| lol|!}
+
+# rope | rope; ropes; ladder; ladders
+> {i hate|i keep missing} {ropes|the rope|ladders|ladder}{| lol| T_T}
+> {who|why} put {this|a|that} {rope|ladder} here{|?| lol}
+< {same|me too|every time}{| lol| T_T}
+< {jump earlier|just hold up|practice}{| lol|!}
+< {lol i saw|i saw that|haha i saw}{| lol|!}
+- {no u didnt|shh|dont tell anyone}{| lol|!}
+- {i tried|im trying|easy to say}{| lol| T_T}
+- {ropes hate me|its personal}{| lol}
+
+# jumpquest | jq; jump quest; forest of patience
+> {ever|u ever} {do|done|try} {the jq|a jump quest}{|?}
+> {jq|the jump quest} {is evil|gave me trauma|broke me}{| lol| T_T}
+< {never again|once never again|no way}{| lol| T_T}
+< {yea|ya} {took all day|for 3 hours|i cried}{| lol}
+< {i fell|i fell at the end|fell 100 times}{| lol| T_T}
+- {lol|haha} {same|pain|feel u}
+- {rip|oof|poor u}{| lol| T_T}
+- {lets do it later|we should try|race}{| lol|!}
+= {no|nope|omg no}{| lol|!}
+
+# star | throwing stars; stars; arrows
+> {i use|using} too many {stars|throwing stars|arrows}{| lol| T_T}
+> {picking up|counting} my {stars|arrows}{| lol|...}
+< {aim better|just hit them|dont miss}{| lol|!}
+< {same|me too|so many}{| lol| T_T}
+< {recharge time|shop time soon}{| lol}
+- {i never miss|im trying|rude}{| lol|!}
+- {yea soon|ya soon|true}{| lol}
+
+# dream | a dream had; i dream; i dreamed; i dreamt; dreamed; dreamt
+> {i dreamed|i dreamt|had a dream} {about slimes|about this map|i was lvl 200|of snails}{| lol}
+> {last night|yesterday} i dreamed {of maple|i got a drop|i was a mushroom}{| lol}
+< {lol|haha} {what|same|omg|u need a break}
+< {go outside|touch grass|too much maple}{| lol}
+< {was it nice|good or bad|and then}{|?}
+- {it was nice|best dream|then i woke up}{| lol| T_T}
+- {scary|i died in it|lag even there}{| lol}
+- {no|never|nope}{| lol|!}
+
+# old | old days; back then; childhood; nostalgia; years ago
+> {this|this game} {reminds me of|gives me} {childhood|the old days|nostalgia}{| :)| T_T}
+> {i played this|i played maple} {years ago|as a kid back then}{| lol| :)}
+< {same|me too|fr}{| :)| lol| T_T}
+< {good times|simpler days|those were the days}{| :)| T_T}
+< {we r old|omg we r old|dont say that}{| lol| T_T}
+- {so old|ancient|grandpa}{| lol| T_T}
+- {still fun|still good|not bored yet}{|!| :)| lol}
+- {pass me my cane|my back hurts}{| lol}
+
+# quest | quest; quests
+> {any|u know any} good quests{| here| around}{|?}
+> {this|my} quest {takes forever|is so long|is annoying}{| lol| T_T}
+> {how many|why so many} quests {u got|do u have|left}{|?| lol}
+< {which one|what is it|how much left}{|?}
+< {i skip them|never read them|whats a quest}{| lol}
+< {a few|too many|lost count}{| lol| T_T}
+< {gl|u got this|keep going}{| lol|!}
+- {99 of something|collecting junk|dunno}{| lol| T_T}
+- {same|same tbh|mood}{| lol}
+- {ty|ok ok|almost done}{| lol|!}
+
+# collect | inventory; bag full; bag mess; carrying
+> {my|this} {inventory|bag} {is a mess|is full of junk|is full of caps}{| lol| T_T}
+> {why am i|im} carrying {so many shells|so many caps|200 caps}{|?| lol}
+< {sell it|sell that|throw it away}{| lol|!}
+< {same|me too|so true}{| lol| T_T}
+< {keep it|might need it|u never know}{| lol|!}
+- {but i might need it|what if a quest|nooo my stuff}{| lol|!}
+- {ok ok|later|soon}{| lol}
+- {hoarders|hoarder club}{| lol|!}
+
+# coffee | coffee; tea; snack; snacks
+> {need|getting|brewing|on my 3rd} {coffee|tea}{| lol| rn| :)}
+> {snack|snacks|coffee} time{|!| lol| :)}
+< {same|me too|good idea}{| lol| :)|!}
+< {make me one|1 for me too|gimme some}{| lol| plz|!}
+< {at this hour|again|already}{|? lol|?}
+- {ok here|here u go|catch}{| lol| :)|!}
+- {always|yes|of course}{| lol|!}
+- {fuel|its fuel|need energy}{| lol|!}
+
+# count | how many killed; how many did; body count; killed so many
+> {how many|guess how many} did {u|we|i} kill{| today| so far}{|?}
+> {we|i} killed so many{| lol| today| T_T}
+< {a lot|too many|9999|like a million}{| lol|!}
+< {lost count|stopped counting|not enough}{| lol}
+< {they keep coming|and they come back|they respawn anyway}{| lol}
+- {poor mobs|rip mobs|they had family}{| lol| T_T}
+- {lol|haha} {nice|true|wow}
+- {more|keep going|never enough}{|!| lol}
+
+# look | look at this; behind u; look up; watch this
+> {hey|yo|omg} {look up|watch this|behind u}{|!| lol}
+> watch this{|!| lol| hehe}
+< {what|huh|where}{|?| lol|??}
+< {im looking|im watching|ok}{| lol|...}
+< {scared me|omg dont|not falling for it}{| lol|!}
+- {made u look|gotcha|nothing}{| lol|!| hehe}
+- {u missed it|too slow}{| lol| T_T}
+= {omg|lol|hate u|-3-}{| lol|}
+
+# guess | guess what
+> guess what{|?| lol|!}
+< {what|wat|hm|chicken butt}{|?| lol}
+< {u got a drop|u lvled|u died}{|?| lol}
+- {nothing|nvm|forgot}{| lol}
+- {im hungry again|im still here|i love slimes}{| lol}
+- {chicken butt|haha made u ask}{| lol|!}
+= {omg|lol|wow ok|every time}{| lol|}
+
+# would | would u rather
+> would u rather {be a slime or a snail|fight 1 mushmom or 100 snails|have no pots or no shoes}{|?| lol}
+> would u rather {swim forever or climb forever|be rich or be lvl 200}{|?}
+< {hmm|uh|um} {first one|2nd one|both|neither}{| lol}
+< {hard one|good question|let me think}{| lol|...}
+< {first|second|obviously the first}{| lol|!}
+- {wrong|correct|good answer}{| lol|!}
+- {same|me too|interesting}{| lol}
+- {why|why tho}{?|? lol}
+= {dunno|just feels right|vibes}{| lol}
+
+# zoom | walk slow; speed; haste
+> {i walk|why do i walk} so slow{|?| lol| T_T}
+> {need|want} {speed|haste|speed shoes}{| lol| plz| so bad}
+< {eat less|drop the junk|ur bag is heavy}{| lol| hehe}
+< {same|me too|snail gang}{| lol| T_T}
+< {buy shoes|new shoes|speed pots}{| lol|!}
+- {rude|omg rude|hey}{| lol|!| -3-}
+- {good idea|when im rich|true}{| lol}
+- {zoom|zoooom|vroom}{| lol|!}
+
+# view | background; pretty; view; scenery
+> {this|the} {view|background|scenery} {is pretty|is nice|is so good}{| :)| lol}
+> {this place|this map|it} {is|looks} pretty{| :)| lol| tbh}
+< {it is|yea it is|agree}{| :)| lol|!}
+< {never looked up|im looking at mobs|i only see mobs}{| lol}
+< {screenshot time|take a pic|say cheese}{|!| lol}
+- {look sometimes|enjoy it|stop and look}{| lol| :)}
+- {cheese|smile|:D}{|!| lol}
+- {right|:)|^^}
+
+# name | ur name; that name; name mean
+> {what does|what's} ur name mean{|?| lol}
+> {i like|nice|cool} ur name{| :)| lol| btw}
+< {nothing|no idea|my cat typed it|random}{| lol}
+< {ty|aw ty|thx}{| :)| urs too| lol}
+< {secret|long story|a mystery}{| lol| hehe}
+- {lol|haha} {ok|love it|makes sense}
+- {:)|np|its cute}{| lol|}
+- {tell me|cmon|plz}{| lol|!}
+= {no|never|maybe later}{| lol|!}
+
+# scary | scared; scary; creepy
+> {this place is|its} {kinda|so|a bit} {scary|creepy}{| lol| T_T| here}
+> {im scared|kinda scared|that was scary}{| lol| T_T}
+< {hold my hand|ill protect u|stay behind me}{| lol| :)|!}
+< {of what|why|its just mobs}{|?| lol}
+< {boo|BOO|rawr}{|!| lol}
+- {my hero|ty hero|ok}{| lol| :)|!}
+- {the mobs|u|the dark}{| lol|!}
+- {stop|omg stop|not funny}{| lol|!| -3-}
+
+# lucky | lucky; luck; unlucky
+> {feeling|im feeling} lucky{| today|!| lol}
+> {my luck|luck} {is so bad|sucks|is 4}{| lol| T_T| today}
+> {so|im so|always} unlucky{| lol| T_T}
+< {give me some|half plz|lucky u}{| lol|!}
+< {same|me too|join the club}{| lol| T_T}
+< {put ap in luk|add luk|more luk}{| lol|!}
+- {no way|sure half|nope}{| lol|!| :)}
+- {lol|haha} {ok|thats not how it works|if only}
+- {drop now|now drop something|cmon drop}{| lol|!| plz}
+
+# win | race; i bet; bet beat me; wanna race; race next lvl
+> {bet|i bet} {i lvl first|u cant beat me|i can jump higher}{| lol|!}
+> {wanna|lets} race{| to next lvl| lol|!|?}
+< {ur on|deal|bring it|ok go}{|!| lol}
+< {no way|nah|never}{| lol|!}
+< {what do i win|for what|winner gets}{|?| lol}
+- {gogo|3 2 1 go|start}{|!| lol}
+- {my respect|1 meso|a snail shell}{| lol|!}
+- {scared|chicken|bawk bawk}{|?| lol}
+= {lol|ok ok|fine|we will see}{|!| lol|}
+
+# sing | sing; singing; lalala; la la
+> {lalala|la la la|la la laaa}{| lol| :)|!}
+> {gonna sing|im singing|singing} {now|rn|out loud}{| lol|!}
+< {nice voice|encore|bravo}{|!| lol}
+< {plz stop|my ears|omg no}{| lol| T_T|!}
+< {lalala|la la|doo doo}{|!| lol}
+- {ty ty|thank u thank u|autograph}{|?| lol}
+- {never|no|louder}{| lol|!| LALALA}
+- {duet|together now}{|!| lol}
+
+# secret | secret
+> {wanna know a|i have a|can u keep a} secret{|?| lol}
+< {yes|ofc|tell me|go on}{|!|?| lol}
+< {no|nope|too late}{| lol}
+- {i like snails|i sing while hunting|i never read quests}{| lol|...}
+- {i forgot it|its secret|cant tell}{| lol| hehe}
+- {im actually a slime|im 3 snails in a coat}{| lol|...}
+= {i knew it|omg|wow|lol same}{|!| lol|}
+
+# favmob | favorite mob; fav mob; cutest mob; worst mob
+> {whats ur|ur} {fav|favorite|cutest} mob{|?}
+> {worst|cutest} mob {ever|is|here}{|?}
+< {pig|slime|snail|orange mushroom|green mushroom}{| lol|!| :)| ofc}
+< {the one that dies fast|the one with drops}{| lol}
+< {none|i hate them all|these ones}{| lol|!}
+- {same|good pick|yes}{|!| lol| :)}
+- {no way|wrong|really}{|?| lol|!}
+- {oink|boing|blob}{| lol|!}
+
+# pc | keyboard; my finger; my fingers; my hands; hands tired; fingers tired
+> {my|ow my} {fingers|finger|hands} {hurt|r tired|need a break}{| lol| T_T}
+> {my|this} keyboard {is dying|is sticky|hates me}{| lol| T_T}
+< {stretch|take a break|rest them}{| lol|!| a bit}
+< {same|me too|so true}{| lol| T_T}
+< {what did u spill|clean it|new one time}{|?| lol}
+- {coffee|snacks|tears}{| lol| T_T}
+- {cant stop|1 more lvl|after this}{| lol}
+- {good idea|ok ok|soon}{| lol}
+
+# movie | movie; show; anime; watching
+> {watching|im watching} {something|a movie|anime} {too|on the side|rn}{| lol| :)}
+> {seen any|know a} good {movie|show|anime}{|?| lately?}
+< {what one|which one|is it good}{|?}
+< {same|me too|multitask}{| lol|!}
+< {nope|not really|only maple}{| lol}
+- {forgot the name|the one with the guy|some old one}{| lol}
+- {its ok|kinda|so so|yea}{| lol| :)}
+- {lol|haha} {same|respect|pro}
+
+# ghost | hiding; where mobs go; where they go
+> {where did|omg where did} {all the mobs|they all} go{|?| lol}
+> where r {the mobs|they all} hiding{|?| lol}
+> {mobs|they} r hiding{| lol| from us|?}
+< {scared of us|they ran|coffee break}{| lol|!}
+< {i got them|i ate them|my bad}{| lol| hehe}
+< {wait|they come back|any sec}{| lol|...}
+- {gimme some|leave some|greedy}{| lol|!}
+- {smart mobs|good for them|lol true}{| lol|}
+- {there|found one|oh there}{| lol|!}
+
+# birthday | anniversary; birthday
+> {whens|when is} ur birthday{|?}
+> {should we|we should} throw a birthday{| party} {for my hero|in game}{| lol|!}
+< {today|every day|secret}{| lol|!| hehe}
+< {not soon|long time|forgot}{| lol}
+< {i want cake|cake|where is cake}{|?| lol|!}
+- {hbd|happy bday|hbd lol}{|!| :)}
+- {the cake is a lie|pots instead|heres a snail shell}{| lol}
+- {lol|haha} {ok|nice|same}
+
+# afk | be afk; afk; bathroom; phone
+> {might|gonna|i may} be afk {soon|a sec|in a bit}{| lol}
+> {need|gotta} bathroom {lol|soon|but exp}{|...| lol|}
+< {ok|k|np}{| :)| hurry lol|!}
+< {hold it|1 more lvl first|not now}{| lol|!}
+< {ill guard u|i got u|take ur time}{| lol|!| :)}
+- {ty|thx|ok ty}{|!| :)| lol}
+- {nvm|too lazy|later}{| lol}
+- {nooo|omg|cruel}{| lol| T_T}

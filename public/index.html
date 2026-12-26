@@ -11,7 +11,7 @@
 <script src="/dash.js"></script>
 </head>
 <body>
-<!-- 2026-12-19 통폐합: 탭 10개 → 7개. 모양은 style.css, 공통 부품은 ui.js, 화면마다 main · track · racer · fault · pc · map · report.js, 탭 이동과 찾기는 app.js -->
+<!-- 2026-12-19 통폐합: 탭 10개 → 7개 (그 뒤 KPQ · 덤브). 모양은 style.css, 공통 부품은 ui.js, 화면마다 main · track · racer · fault · pc · map · report · kpq · dumb.js, 탭 이동과 찾기는 app.js -->
 <div class="gd">
   <div class="top">
     <button type="button" class="brand" data-go="main" aria-label="VCW, MAIN으로"><img src="/img/logo.png" alt=""><b>VCW</b></button>
@@ -21,6 +21,7 @@
       <button type="button" class="tab" role="tab" data-go="racer" title="CAR(캐릭터) · COMPONENTS · Violet 프로필">RACER</button>
       <button type="button" class="tab" role="tab" data-go="map" title="봇이 있는 맵 · 하는 일 · 맵 찾기">MAP</button>
       <button type="button" class="tab" role="tab" data-go="kpq" title="KPQ 안 끝낸 캐릭터 · 네 명씩 묶어 보내기 · 자동">KPQ</button>
+      <button type="button" class="tab" role="tab" data-go="dumb" title="덤브액션: 성격 · 지금 모드 · 일지 · 대사">덤브</button>
       <button type="button" class="tab" role="tab" data-go="report" title="하루 통계 · 제안">통계<span class="bub" id="tip-n"></span></button>
       <button type="button" class="tab" role="tab" data-go="fault" title="할 일 · 격리 · 고장 기록">고장<span class="bub red" id="todo-n"></span></button>
       <button type="button" class="tab" role="tab" data-go="pc" title="PC · 새 PC 설치 · 받기">PC</button>
@@ -242,6 +243,55 @@
     <div class="card" id="kpq-log-card" hidden><h2>KPQ 기록</h2><div class="evs" id="kpq-log"></div></div>
   </section>
 
+  <!-- 덤브액션: 성격 · 지금 모드 · 일지 · 대사 (형 2026-12-26) -->
+  <section id="p-dumb" class="page" hidden>
+    <div class="seg" role="tablist" aria-label="덤브 화면"><button type="button" role="tab" data-go="dumb/now">캐릭터</button><button type="button" role="tab" data-go="dumb/diary">일지</button><button type="button" role="tab" data-go="dumb/lines">대사</button></div>
+    <div class="panel" data-sub="now">
+      <div class="card">
+        <div class="head"><h2>덤브액션</h2><div class="chips" id="dumb-rate"></div></div>
+        <p class="tip" id="dumb-note"></p>
+        <div class="kline" id="dumb-count" style="margin-top:10px"></div>
+        <div class="kline"><b>지금 바로</b><select class="input sm" id="dumb-min" aria-label="몇 분 동안"></select><span class="row" id="dumb-all"></span></div>
+      </div>
+      <div class="card">
+        <div class="head"><h2>캐릭터마다</h2></div>
+        <div class="pbar" id="dumb-pick" hidden></div>
+        <div id="dumb-list" data-live></div>
+      </div>
+      <div class="card"><h2>이번 주 제일 까분 캐릭터</h2><p class="tip" style="margin-top:2px">최근 7일 동안 한 말 · 표정 · 마을에서 논 것 · 행동을 모두 더했어요.</p><div id="dumb-rank" style="margin-top:6px"></div></div>
+    </div>
+    <div class="panel" data-sub="diary" hidden>
+      <div class="card">
+        <div class="head"><h2>덤브 일지</h2><input class="input q" id="dumb-q" type="search" placeholder="캐릭터 · 말 찾기" aria-label="일지에서 찾기"></div>
+        <div class="chips" id="dumb-days" style="margin-top:10px"></div>
+        <div class="chips" id="dumb-kinds" style="margin-top:8px"></div>
+        <div class="evs tallv" id="dumb-diary"></div>
+        <p class="sub" id="dumb-more"></p>
+      </div>
+    </div>
+    <div class="panel" data-sub="lines" hidden>
+      <div class="card">
+        <div class="head"><h2>대사 창고</h2><div class="row"><select class="input sm" id="dumb-spot" aria-label="상황 · 이야깃거리"></select><button type="button" class="btn sm" id="dumb-again">다시 뽑기</button></div></div>
+        <p class="tip" id="dumb-total"></p>
+        <div class="bubs" id="dumb-bank"></div>
+      </div>
+      <div class="card">
+        <div class="head"><h2>형 대사 넣기 <span class="sub" id="my-n"></span></h2></div>
+        <p class="tip" style="margin-top:2px">창고의 말과 섞여서 나와요. 게임에서 자판으로 치니까 영어 · 숫자 · 기호만, 50자까지예요.</p>
+        <div class="cols" style="margin-top:10px">
+          <form class="myf" id="my-say"><b>한마디</b><select class="input" id="my-at" aria-label="어떤 때"></select><input class="input" id="my-t" maxlength="50" placeholder="big gz bro" aria-label="대사" required><button class="btn sm primary" type="submit">넣기</button></form>
+          <form class="myf" id="my-talk"><b>주고받는 이야기</b><input class="input" id="my-open" maxlength="50" placeholder="did u eat yet" aria-label="꺼내는 말" required><textarea class="input" id="my-ans" rows="3" placeholder="대답을 한 줄에 하나씩 (여덟 개까지)" aria-label="대답"></textarea><button class="btn sm primary" type="submit">넣기</button></form>
+        </div>
+        <div id="my-list" style="margin-top:10px"></div>
+      </div>
+      <div class="card">
+        <div class="head"><h2>배운 말 <span class="sub" id="ln-n"></span></h2><div class="chips" id="ln-on"></div></div>
+        <p class="tip" style="margin-top:2px">게임에서 남들이 전체 채팅으로 한 짧은 말이에요. 서로 다른 두 사람이 한 말만 쓰고, 이름 · 욕 · 사고파는 말 · 채널 부탁은 처음부터 버려요. 마음에 안 드는 말은 지우면 다시 안 배워요. <span id="ln-wait"></span></p>
+        <div id="ln-list" data-live></div>
+      </div>
+    </div>
+  </section>
+
   <!-- 통계 · 제안 -->
   <section id="p-report" class="page" hidden>
     <div class="seg" role="tablist" aria-label="통계 화면"><button type="button" role="tab" data-go="report/day">하루 통계</button><button type="button" role="tab" data-go="report/time">이동 · 사냥 시간</button><button type="button" role="tab" data-go="report/tips">제안<em data-tips></em></button></div>
@@ -406,6 +456,7 @@
 <script src="/pc.js"></script>
 <script src="/map.js"></script>
 <script src="/kpq.js"></script>
+<script src="/dumb.js"></script>
 <script src="/report.js"></script>
 <script src="/app.js"></script>
 </body>

@@ -58,6 +58,13 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
   - 팀은 네 명이 모두 끝내면 저절로 끝나요. 한 명이 꺼지면 나머지는 사냥하다가 다시 모이고, 한 명이 30레벨을 넘기거나 격리 · FINISH · 삭제되면 팀이 끝나요. 「다시 모으기」는 같은 넷을 새로, 「그만」은 KPQ 안이어도 나와서 사냥으로.
   - 자동: 「자동 켬」 = 게임마다 스위치를 안 켜도 21~30레벨이 알아서 넷씩, 「자동 끔」 = 묶어 보낸 넷만, 「게임마다 설정대로」(처음 값) = 게임 안의 KPQ 스위치대로.
   - 묶어 보낸 캐릭터는 목표를 다 끝내도 팀이 끝날 때까지 `FINISH`로 안 바꿔요. 보고 형식 0.8.0부터 돼서, 옛 루아 파일은 「옛 루아 파일」로 나와요. VCW가 꺼진 게임을 켜서 모으지는 않아요.
+- **덤브 탭 (형 2026-12-26 "사냥모드 · 관종모드 · 수다모드가 랜덤으로", "대사를 vcw에 저장해 놓고 불러오는 건 어때요"):** 언제 무엇을 할지는 hyeong AIO가 정해요. 여기서는 말을 모아 두고, 무엇을 했는지 적어 두고, 지금 모드를 바꾸라고 시키기만 해요 (`talk/store.js`).
+  - 대사 창고 `talk/lines.txt`: 상황 40가지 + 이야깃거리 57가지, 펼치면 서로 다른 말 8,737개. `{a|b|}`는 그중 하나, `$exp` 같은 자리는 진짜 값. hyeong AIO 파일에도 같은 것이 붙박이로 들어 있어서, 여기의 판이 다를 때만 새로 받아 가요 (15초 보고의 `tv`).
+  - 형 대사: 한마디(어떤 때) 또는 주고받는 이야기(꺼내는 말 + 대답). 창고의 말과 섞여요. 자판으로 칠 수 있는 글자만, 50자까지. 채널 부탁으로 들릴 말(cc · channel · ks)은 못 넣어요.
+  - 배운 말: 게임에서 남들이 전체 채팅으로 한 짧은 말. 서로 다른 두 사람이 한 말만 쓰고, 이름 · 욕 · 사고파는 말 · 부탁 · 내 캐릭터가 한 말은 버려요. 말한 사람은 이름 대신 숫자만 와요. 지운 말은 다시 안 배워요. 한 시간에 한 번 묶어서 나눠 줘요.
+  - 덤브 일지: 캐릭터가 한 말 · 표정 · 마을에서 논 것 · 모드. `DATA_DIR/talk/YYYY-MM-DD.jsonl`(한국 날짜)에 14일. 최근 7일을 더한 순위도 보여요.
+  - 지금 바로: 모두 또는 고른 캐릭터를 관종 · 수다 · 사냥모드로 (5분~2시간). 전체 빈도는 조용히(절반) · 보통 · 많이(1.6배).
+  - 다른 내 캐릭터가 30분 안에 한 말(`said`)을 알려 줘서 같은 말이 겹치지 않아요. 사냥모드인 캐릭터에는 안 보내요.
 - **묶어 보낸 네 명은 KPQ 퀘스트를 끝낼 때까지 켜 두기 (형 2026-12-26 "그거까진 하고 꺼야죠"):** 차례가 끝나도 그 자리의 차례를 이어 달려요(`c.kpq_over`, `kpqStay`, `S.running`). 차례 안에서처럼 튕기면 다시 켜고, 같은 자리의 다음 CAR는 그만큼 늦게 시작해요. 끝나는 때: 네 명이 모두 끝냄 · 한 명이 30레벨을 넘김 · 「그만」 · 꺼 둠 · 확인 필요 · 넷 가운데 누가 30분 넘게 못 들어옴(`VCW_LATE_MS`). 화면에는 바뀌는 시각 자리에 「KPQ까지」로 나와요.
 - **KPQ 중이면 기다렸다 끄기 (2026-12-26):** 알아서 모인 KPQ는, 차례가 끝나도 hyeong AIO가 KPQ를 하는 중이면 끝날 때까지(길어도 30분) 기다렸다 꺼요. 다음 CAR는 그동안 기다려요 (`late`, `VCW_LATE_MS`).
 - **끄기 · 맞추기 · 이름 바꾸기 다시 보내기:** 아직 필요하면(안 됐음 · 타워가 못 받음 · 했는데도 그대로) 1분, 2분 … 10분 간격으로 새 key로 다시 보내요. 끄기가 한 번 안 되면 다음 CAR가 못 켜지던 것을 막아요.
@@ -128,10 +135,11 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 ## 화면
 - **시간은 모두 한국 시간** (형 2026-12-17): 위 시계 · 최근 일 · 24시간 막대 · 러닝 시간 · 하루 시작 · `B-월.일`. 시간표 계산과 사본 폴더 이름(`YYYY-MM-DD`)은 UTC 그대로.
 - **CAR 이름은 Violet 프로필 이름** (형 2026-12-17): 자리 이름표(1-1-A) → Violet 프로필 이름 → 서버 이름(`P<번호>`). 서버 안의 키는 `P<번호>` 그대로고, CAR 찾기는 셋 다 돼요. 최근 일에서는 이메일을 가려요.
-- **탭 7개** (형 2026-12-19 "질질 나열되지 않게, 같은 기능이면 병합", 예전 10개). 주소는 `#탭/칸`, 예전 주소(`#car` · `#comp` · `#dl`)도 열려요.
+- **탭 9개** (형 2026-12-19 "질질 나열되지 않게, 같은 기능이면 병합"으로 10개 → 7개, 2026-12-26 KPQ · 덤브). 주소는 `#탭/칸`, 예전 주소(`#car` · `#comp` · `#dl`)도 열려요.
   - MAIN: 지금 숫자 · 할 일 · CAR와 TRACK이 하는 일, 지금 맵 · PC별 TRACK · 최근 일(종류로 거르기 · 글 찾기)
   - TRACK: 시간표(한 줄에 하나, 누르면 펼쳐서 고치기) | 만들기 · 설정(15작 · 계속 키우기, 자동 TRACK, 하루 시작, 새 캐릭터 직업)
   - RACER: CAR | COMPONENTS | Violet 프로필(현황, 가져오기, 이름표) | 도구
+  - KPQ: 묶어 보내기 · 덤브: 캐릭터(성격 · 지금 모드 · 순위) | 일지 | 대사(창고 · 형 대사 · 배운 말)
   - MAP: 지금 맵 | 봇마다 | 맵 찾기 · 통계: 하루 통계 | 이동 · 사냥 시간 | 제안
   - 고장: 할 일(확인 필요 · 허가 대기 · 격리 확인 · PC 문제를 한 목록으로) | 격리된 계정 | 고장 기록 | 격리 문구 · PC: PC | 새 PC 설치 | 받기(예전 DOWNLOAD, 행동 기록)
 - **표는 모두 제목을 눌러 정렬** (`ui.js`의 `grid`): 한 번 더 누르면 반대로, 빈 값은 늘 맨 아래, 고른 순서는 그 브라우저에 남아요. 캐릭터 하나의 끄기 · 켜기 · 레벨 · 상태는 어느 탭에서든 이름을 누르면 나오는 창 하나에서. `/` 또는 Ctrl+K로 캐릭터 · TRACK · 맵 · 화면 찾기.
@@ -146,16 +154,17 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 ## 파일
 - `server.js` : Node 서버. 정적 화면(`public/`)과 API
 - `public/schedule.js` : 하루 TRACK 스케줄 규칙 (서버 · 화면이 같은 파일)
-- `public/index.html`(틀) · `style.css`(모양) · `dash.js`(자료 · 로그인) · `ui.js`(공통 부품, 정렬되는 표) · `main.js` · `track.js` · `racer.js` · `map.js` · `kpq.js` · `report.js`(통계) · `fault.js` · `pc.js` · `app.js`(탭 이동 · 찾기, 마지막에 부름) : 화면
+- `public/index.html`(틀) · `style.css`(모양) · `dash.js`(자료 · 로그인) · `ui.js`(공통 부품, 정렬되는 표) · `main.js` · `track.js` · `racer.js` · `map.js` · `kpq.js` · `dumb.js` · `report.js`(통계) · `fault.js` · `pc.js` · `app.js`(탭 이동 · 찾기, 마지막에 부름) : 화면
 - `stats.js` : 하루 통계 · 이동과 사냥 시간 · 제안 계산
+- `talk/` : 덤브액션 대사 (`lines.txt` 창고 · `bank.js` 읽기와 검사 · `store.js` 나눠 주기, 형 대사, 배운 말, 일지). `lines.txt`를 고치면 `npm test`가 칠 수 없는 글자와 못 알아듣는 말을 잡아요
 - `public/data/` : 맵 자료 (`tools/build-maps.js`로 만듦)
 - `lua/` : 타워 · 체크 루아 (토큰 칸은 비워 둠). hyeong AIO는 여기 없어요
 - `agent/` : VCW 에이전트 (켜기 담당, Python + Playwright Firefox). 자세한 것은 `agent/README.md`, 시험은 `python agent/test_agent.py`
 - `helper/` : 헬퍼 (감시 스크립트 + 서포터 Claude Code 규칙), `kit/` : 새 PC 설치 키트 (INSTALL.cmd · setup.ps1 · README.txt)
-- `test/vcw.test.js` : `npm test` · `test/lua-fake.js` : 타워 · 체크 루아를 가짜 게임으로 `npm run test:lua`
+- `test/vcw.test.js` · `test/talk.test.js` : `npm test` · `test/lua-fake.js` : 타워 · 체크 루아를 가짜 게임으로 `npm run test:lua`
 
 ## 데이터
-`DATA_DIR`(Railway 볼륨 `/data`)에 `pcs.json`, `cars.json`, `components.json`, `tracks.json`, `faults.json`, `settings.json`, `events.json`.
+`DATA_DIR`(Railway 볼륨 `/data`)에 `pcs.json`, `cars.json`, `components.json`, `tracks.json`, `faults.json`, `settings.json`, `events.json`, `talk.json`(형 대사 · 배운 말 · 빈도), 덤브 일지 `talk/`.
 처음 뜰 때 `_schema`가 3이 아니면 예전 파일을 지우지 않고 `DATA_DIR/legacy-v<옛 번호>-<시각>/`으로 옮긴 뒤 빈 데이터로 시작해요.
 CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/api/all`)으로는 안 나가요.
 하루 한 번(UTC 날짜마다) `DATA_DIR/backups/YYYY-MM-DD/`에 사본을 7일치 남겨요. `backup/restore {day}`로 그날로 되돌리면 지금 것은 `backups/before-restore-<시각>/`에 먼저 남겨요 (3개까지).
@@ -175,7 +184,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/cars/recheck` `{name, what:"delete"|"again"}` : 격리 해제일 확인에서 물어본 CAR를 영구정지로 보고 지우기 / 다시 확인
 - 루아 (`OPEN_ACCESS`여도 늘 `Authorization: Bearer <LUA_TOKEN>` 필요, 타워가 받는 일에 계정 비번이 있어서):
   - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate · norelaunch · delete)을 받아요. delete(영구정지로 확인된 계정의 프로필)는 타워 0.4.0부터, 번호와 이름이 둘 다 맞고 꺼져 있을 때만. 같은 key는 한 번만 (다시 할 땐 새 key). 만들기 · rename은 타워 0.3.0부터, norelaunch(VCW CAR 프로필의 Violet 자동 다시 켜기 끄기, 켜져 있어도)는 0.3.1부터. 이미 꺼진 게임 끄기(not_running)는 된 것으로
-  - `POST /api/lua/worker` : hyeong AIO의 보고(15초마다, 주소는 옛 워커 때 그대로). 받는 것: `{profile_id, v, by, stage, doing, level, meso, map, ch, w?(월드), char, job, pl, sx, pt, pb, hold?:{reason, left}, say?:[…], trade?:{s, left}, live?:{s, due, hop, mv, hp, mp, xp, rate, bag, q, gfa, kpq, kpq_last, set}, box?, log?, now?}`. 답은 `{cmd:"run"|"stop", why?, note?, rec, kpq?:{did:[…], off:[…], held?:[…], go?, team?:{id, ch, names:[넷]}}, near?:[{name, level, map, ch}]}`뿐이에요 (차례 끝 · 15작의 15 · 허가 대기 · 확인 필요 · OUT이면 stop). `kpq`는 게임끼리 못 보는 것만: KPQ 퀘스트를 끝낸 캐릭터(did)와 KPQ를 꺼 뒀거나 100초 넘게 소식이 없는 캐릭터(off), 21~30레벨만. 누가 갈지는 hyeong AIO가 정해요 (안 끝낸 캐릭터가 네 명이 안 될 때만 끝낸 캐릭터가 도와요, 형 2026-12-26). `near`는 같은 월드 · 같은 맵에 45초 안에 소식이 있던 내 캐릭터예요: 서로를 남으로 안 보고 파티를 맺거나 채널을 나누게 알려만 줘요(정하는 것은 hyeong AIO)
+  - `POST /api/lua/worker` : hyeong AIO의 보고(15초마다, 주소는 옛 워커 때 그대로). 받는 것: `{profile_id, v, by, stage, doing, level, meso, map, ch, w?(월드), char, job, pl, sx, pt, pb, hold?:{reason, left}, say?:[…], trade?:{s, left}, live?:{s, due, hop, mv, hp, mp, xp, rate, bag, q, gfa, kpq, kpq_last, set}, tv?(대사 판), dumb?:{who, mode, left, day, lol, emo, key, town, pal, chat, run, notes:[{n, ago, ko, m}]}, heard?:[{t, a?, by}], box?, log?, now?}`. 답은 `{cmd:"run"|"stop", why?, note?, rec, kpq?:{did:[…], off:[…], held?:[…], go?, team?:{id, ch, names:[넷]}}, near?:[{name, level, map, ch}], talk?:{v, base?, extra:{say, talk}}, dumb?:{rate, go?:{id, mode, min}}, said?:[…]}`뿐이에요 (차례 끝 · 15작의 15 · 허가 대기 · 확인 필요 · OUT이면 stop). `kpq`는 게임끼리 못 보는 것만: KPQ 퀘스트를 끝낸 캐릭터(did)와 KPQ를 꺼 뒀거나 100초 넘게 소식이 없는 캐릭터(off), 21~30레벨만. 누가 갈지는 hyeong AIO가 정해요 (안 끝낸 캐릭터가 네 명이 안 될 때만 끝낸 캐릭터가 도와요, 형 2026-12-26). `near`는 같은 월드 · 같은 맵에 45초 안에 소식이 있던 내 캐릭터예요: 서로를 남으로 안 보고 파티를 맺거나 채널을 나누게 알려만 줘요(정하는 것은 hyeong AIO)
   - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR / BOX(로그인 파란 창 글)
 - `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, id, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
 - `GET /api/agent?pc=N` : VCW 에이전트 zip. 루아 토큰과 PC 번호가 들어 있어요. 형 결정으로 받을 때 토큰을 묻지 않아요
@@ -187,6 +196,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `GET /api/update?pc=N` : 업데이트 파일 `.cmd` 하나 (토큰 없음, 안에서 키트를 받아요)
 - `POST /api/helpers/wake` : 서포터 깨우기 `{pc, why}` · `helpers/restart` `{pc}` : 에이전트 다시 켜기 · `helpers/update` `{pc}` : 안 된 업데이트 다시 (화면에서)
 - `POST /api/kpq/set` `{auto?:"on"|"off"|"aio", ch?:3~9}` : KPQ 자동 · 모일 채널 · `POST /api/kpq/send` `{names:[CAR 1~4]}` : 묶어 보내기(모자란 자리는 끝낸 캐릭터) · `POST /api/kpq/again` `{id}` · `POST /api/kpq/stop` `{id}`
+- `GET /api/talk` : 덤브 탭 자료 · `GET /api/talk/bank` : 대사 창고 · `GET /api/talk/YYYY-MM-DD` : 그날 일지 · `POST /api/talk/set` `{rate?:"low"|"normal"|"high", learn?}` · `talk/add` `{at, t}` 또는 `{open, answers}` · `talk/drop` `{id}` · `talk/forget` `{k}` · `talk/go` `{mode:"show"|"talk"|"hunt", min, names?}` · `talk/stop`
 - `POST /api/worker/nostop` `{on}` : 끄기 멈춤 (VCW가 게임을 안 끔, 프로필 작업용) · `POST /api/jobs/set` `{jobs:{직업: 비율}}`
 
 ## 환경 변수

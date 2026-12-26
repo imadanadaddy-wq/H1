@@ -32,6 +32,7 @@ function liveRows(v, c) {
   if (b) add('물약', 'HP ' + num(b.hp) + ' · MP ' + num(b.mp), join('HP ' + num(b.hp), 'MP ' + num(b.mp), b.star ? '표창 ' + num(b.star) : '', '귀환 주문서 ' + num(b.scroll), b.food ? '펫 먹이 ' + num(b.food) : ''), low(b) ? 'warn' : '');
   if (L.hop || L.mv) add('이동', join(L.hop ? '채널 ' + soon(v, L.hop) : '', L.mv ? '맵 ' + soon(v, L.mv) : '').replace(/ 뒤(?= )/, ''), join(L.hop ? '채널 ' + soon(v, L.hop) : '', L.mv ? '사냥터 ' + soon(v, L.mv) : ''));
   if (L.hp != null) add('몸 상태', '', join('HP ' + L.hp + '%', L.mp != null ? 'MP ' + L.mp + '%' : '', L.xp != null ? '경험치 ' + Math.floor(L.xp) + '%' : ''), L.hp < 20 ? 'warn' : '');
+  if (L.dumb && window.dumbText) add('덤브액션', '', dumbText(L.dumb));
   if (s) add('켜 둔 설정', '', join(HOW[s.by] || '', 'KPQ ' + (s.kpq ? '켬' : '끔'), '갓모드 ' + (GODS[s.god || 0] || s.god), s.max ? s.max + '레벨에서 멈춤' : '멈추는 레벨 없음'), s.max ? 'warn' : '');
   return out;
 }

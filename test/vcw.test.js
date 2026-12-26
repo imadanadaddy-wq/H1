@@ -1344,6 +1344,7 @@ async function running(env, cars = 5) {
   x.of = async (op) => (await x.tick()).filter((o) => o.op === op).map((o) => o.car);
   x.ask = (n, b) => lua('worker', { profile_id: Number(n.slice(1)), v: '0.7.0', by: 'hyeong AIO 0.2.70', stage: 'field', level: 5, map: 10000000, doing: 'hunt', ...b });
   x.me = async (n) => car(await all(L), n);
+  await post('terms/set', { start: (new Date().getUTCHours() + 22) % 24 }, L);   // 두 시간쯤 전에 A가 시작: 어느 시각에 시험해도, 4교대 · 3교대를 바꿔도 같은 캐릭터 차례
   await post('pcs/upsert', { rows: [{ no: 1 }] }, L); await x.tick(); await post('racer/import', { what: 'profiles' }, L); await post('racer/import', { what: 'proxies' }, L); await post('auto/set', { pc: 1, max: 1 }, L); await x.tick();
   x.t = (await all(L)).tracks[0]; x.fit = async () => { const v = await all(L); x.profiles = x.profiles.map((p) => { const c = car(v, 'P' + p.id); return c && c.label ? { ...p, name: c.label, proxy_id: 82, settings_profile_id: 1 } : p; }); }; await x.fit();
   x.n = (await x.of('launch'))[0]; x.on(x.n, true); await x.tick(); return x;

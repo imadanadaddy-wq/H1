@@ -29,7 +29,7 @@
       const areas = [...new Set(rows.map((r) => r.a))];
       $('map-lv').replaceChildren(...LV.map(([a, b, t], i) => { const c = el('button', 'chip', t || a + '~' + b); c.type = 'button'; c.setAttribute('aria-pressed', String(i === lv)); c.addEventListener('click', () => { lv = i; [...$('map-lv').children].forEach((x, j) => x.setAttribute('aria-pressed', String(j === i))); drawFind(); }); return c; }));
       $('map-area').replaceChildren(new Option('섬 빼고 전부', ''), ...areas.map((a) => new Option(a, a)));
-      draw();
+      draw(); document.dispatchEvent(new Event('maps'));
       return fetch('/data/geo.json').then((r) => r.json()).catch(() => ({})).then((g) => { G = g; draw(); if (sel) drawOne(); });
     }).catch((e) => { loading = false; $('map-count').textContent = '맵 자료를 못 읽었어요 (' + e.message + ')'; });
   }
@@ -135,6 +135,7 @@
   function draw() { const v = V.view(); if (!v || ui.tab !== 'map') return; load(); if (ui.sub.map === 'find') drawFind(); else if (ui.sub.map === 'bots') drawBots(v); else drawNow(v); }
   window.drawMap = draw;
   window.openMap = (id) => { sel = id; $('map-cols').classList.add('sel'); go('map/now'); if (D) pick(id); };
+  window.mapName = (id) => { load(); return D && D.maps[id] ? D.maps[id].n : ''; };   // 덤브 일지에서 (처음 부를 때 맵 자료를 읽기 시작)
   window.findMaps = (q) => rows.filter((r) => r.n.toLowerCase().includes(q)).slice(0, 20);   // 찾기 창에서 (맵 자료를 읽은 뒤에만)
   $('map-q').addEventListener('input', drawFind);
   $('map-area').addEventListener('change', drawFind);

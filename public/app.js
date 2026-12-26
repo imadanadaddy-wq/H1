@@ -1,6 +1,6 @@
 // 탭 이동 · 그리기 · 찾기 · 접속 화면. 마지막에 불러요 (화면마다의 그리기가 다 있어야 해서)
-const PAGES = { main: drawMain, track: drawTrack, racer: drawRacer, map: () => drawMap(), kpq: (v) => drawKpq(v), report: () => drawReport(), fault: drawFault, pc: drawPc };
-const SUBS = { track: ['time', 'set'], racer: ['car', 'comp', 'violet', 'tool'], map: ['now', 'bots', 'find'], report: ['day', 'time', 'tips'], fault: ['todo', 'out', 'log', 'word'], pc: ['list', 'kit', 'dl'] };
+const PAGES = { main: drawMain, track: drawTrack, racer: drawRacer, map: () => drawMap(), kpq: (v) => drawKpq(v), dumb: () => drawDumb(), report: () => drawReport(), fault: drawFault, pc: drawPc };
+const SUBS = { track: ['time', 'set'], racer: ['car', 'comp', 'violet', 'tool'], map: ['now', 'bots', 'find'], dumb: ['now', 'diary', 'lines'], report: ['day', 'time', 'tips'], fault: ['todo', 'out', 'log', 'word'], pc: ['list', 'kit', 'dl'] };
 const OLD = { car: 'racer/car', comp: 'racer/comp', dl: 'pc/dl' };   // 예전 주소(#car 등)로 와도 열리게
 
 /* 주소 = #탭/칸. 뒤로 가기 단추도 돼요 */
@@ -27,7 +27,7 @@ function render() {
 V.onData(render);
 
 /* ---------- 찾기: / 또는 Ctrl+K. 캐릭터 · TRACK · 맵 · COMPONENTS · PC · 화면 ---------- */
-const SPOTS = [['MAIN', 'main'], ['TRACK 시간표', 'track/time'], ['TRACK 만들기 · 설정 · 자동 · 15작 · 계속 키우기', 'track/set'], ['CAR', 'racer/car'], ['COMPONENTS', 'racer/comp'], ['Violet 프로필', 'racer/violet'], ['도구: 리스트 비교 · 정리', 'racer/tool'], ['지금 맵', 'map/now'], ['봇마다 하는 일', 'map/bots'], ['맵 찾기', 'map/find'], ['KPQ 네 명씩 묶어 보내기 · 자동', 'kpq'],
+const SPOTS = [['MAIN', 'main'], ['TRACK 시간표', 'track/time'], ['TRACK 만들기 · 설정 · 자동 · 15작 · 계속 키우기', 'track/set'], ['CAR', 'racer/car'], ['COMPONENTS', 'racer/comp'], ['Violet 프로필', 'racer/violet'], ['도구: 리스트 비교 · 정리', 'racer/tool'], ['지금 맵', 'map/now'], ['봇마다 하는 일', 'map/bots'], ['맵 찾기', 'map/find'], ['KPQ 네 명씩 묶어 보내기 · 자동', 'kpq'], ['덤브액션: 성격 · 관종모드 · 수다모드', 'dumb/now'], ['덤브 일지', 'dumb/diary'], ['형 대사 넣기 · 배운 말 · 대사 창고', 'dumb/lines'],
   ['하루 통계', 'report/day'], ['이동 · 사냥 시간', 'report/time'], ['제안', 'report/tips'], ['할 일 · 허가 대기 · 확인 필요', 'fault/todo'], ['격리된 계정', 'fault/out'], ['고장 기록', 'fault/log'], ['격리 문구', 'fault/word'], ['PC', 'pc/list'], ['새 PC 설치', 'pc/kit'], ['받기 · DOWNLOAD · 행동 기록', 'pc/dl']];
 let found = [], at = 0;
 function search() {

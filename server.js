@@ -24,6 +24,7 @@ for (const k of ['tower', 'check']) {
   try { const m = fs.readFileSync(path.join(__dirname, 'lua', 'vcw_' + k + '.lua'), 'utf8').match(/version\s*=\s*"([\d.]+)"/); if (m) LUA_LATEST[k] = m[1]; } catch { /* 없으면 안 보여 줌 */ }
 }
 const SCHEMA = '3';
+let Talk = null;                               // 덤브액션: 대사 · 형 대사 · 배운 말 · 덤브 일지 (talk/store.js, init 뒤에)
 const MAX_BODY = 10 * 1024 * 1024;
 const DAY = 24 * 3600 * 1000;
 const QUAR_MS = 7 * DAY;                      // 고장 난 COMPONENTS는 7일 격리
@@ -39,7 +40,7 @@ const file = (c) => path.join(DATA_DIR, c + '.json');
 function save(c) { const tmp = file(c) + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db[c])); fs.renameSync(tmp, file(c)); }
 function saveSettings() { const f = path.join(DATA_DIR, 'settings.json'); fs.writeFileSync(f + '.tmp', JSON.stringify(settings)); fs.renameSync(f + '.tmp', f); }
 // 하루 한 번 데이터 사본 (DATA_DIR/backups/YYYY-MM-DD, 7일치). 지우기를 잘못 눌러도 되돌릴 수 있게 (되돌리기는 backup/restore)
-const DATA_FILES = () => [...COLLECTIONS.map((c) => c + '.json'), 'settings.json'];
+const DATA_FILES = () => [...COLLECTIONS.map((c) => c + '.json'), 'settings.json', 'talk.json'];
 function copyData(dir) {
   fs.mkdirSync(dir, { recursive: true });
   for (const f of DATA_FILES()) { const p = path.join(DATA_DIR, f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(dir, f)); }
@@ -1250,8 +1251,10 @@ function workerTick(b, now = Date.now()) {
   if (b.box && !field) loginBox(c, b.box, now);
   if (Array.isArray(b.log) && settings.rec !== false) takeLog(c, b, now);
   kpqTidy(now);
-  return { ...workerAnswer(c, now), rec: settings.rec !== false, ...(field || kpqTeamOf(c) || kpqGo() != null ? { kpq: kpqNews(c, now) } : {}), ...(field ? { near: nearOf(c, now) } : {}) };
+  return { ...workerAnswer(c, now), rec: settings.rec !== false, ...(field || kpqTeamOf(c) || kpqGo() != null ? { kpq: kpqNews(c, now) } : {}), ...(field ? { near: nearOf(c, now) } : {}), ...talkTick(b, c, now) };
 }
+// 덤브액션이 안 돼도 켜고 끄는 답은 그대로 나가게
+function talkTick(b, c, now) { try { return Talk.tick(b, c, now); } catch (e) { console.error('talk:', e && e.stack || e); return {}; } }
 // 같은 월드 · 같은 맵에 있는 내 캐릭터 (형 2026-12-26 "한번에 200개쯤, 겹치는 건 필연이니 파티를"). 파티를 맺을지는 hyeong AIO가 정하고, VCW는 누가 있는지만 알려 줘요:
 // Violet의 게임 목록에 다 안 나올 때도 서로를 남으로 안 보게. 45초 안에 게임 안에서 소식이 있던 것만
 const NEAR_MS = 45000, NEAR_MAX = 60;
@@ -1372,7 +1375,7 @@ function aioSeen(c, b, now) {
   if (say.length) c.say = say; else delete c.say;
   if (num(b.job) != null) c.job = b.job;
   if (num(b.w) != null) c.world = b.w;   // 게임 서버(월드) 번호: 다르면 같이 파티를 못 해요
-  liveSeen(c, b.live, now);
+  liveSeen(c, b.live, now, b.dumb);
   if (field) {
     const L = b.live || {}, q = L.q || {}; goalSeen(c, L.goal || (q.jane && { jane: q.jane, kpq: q.ear }), now);   // 뒤의 것은 2026-12-26 첫 판 (넬라를 안 보냄)
     tradeSeen(c, b.trade, now);
@@ -1383,7 +1386,7 @@ function aioSeen(c, b, now) {
 // hyeong AIO의 상태 상자 · 패널에 나오는 값 (형 2026-12-26 "상태문구랑 aio에 있는 거 다 대시보드에, 효율적으로"). 보여 주기만 해요.
 // 15초마다 새로 오는 값이라 메모리에만 둬요 (cars.json이 안 커지고, 서버가 다시 켜져도 15초면 다시 차요). 시간은 남은 초로 와서 때(iso)로 바꿔 둬요
 const live = new Map(), LIVE_MS = 3 * 60000;
-function liveSeen(c, x, now) {
+function liveSeen(c, x, now, d) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) { live.delete(c.name); return; }
   const o = { at: iso(now) }, obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const t = (v, max) => str(noMail(v), max) || undefined, n = (v, hi = 1e12) => (num(v) == null ? undefined : Math.max(-hi, Math.min(hi, v))), at = (v) => (num(v) == null ? undefined : iso(now + Math.max(0, Math.min(v, 7 * 86400)) * 1000));
@@ -1392,6 +1395,7 @@ function liveSeen(c, x, now) {
   if (num(r.n) >= 5) o.rate = { m: n(r.m) || 0, x: n(r.x) || 0, n: n(r.n, 60) };   // 5분은 모여야 한 시간 값으로 볼 만해요
   if (x.bag) o.bag = Object.fromEntries(['hp', 'mp', 'star', 'scroll', 'food'].map((k) => [k, n(b[k], 1e6) || 0]));
   if (x.q) o.q = { done: n(q.done, 99) || 0, all: n(q.all, 99) || 0, on: arr(q.on).slice(0, 3).map((v) => t(v, 40)).filter(Boolean) };
+  if (d) o.dumb = Talk.card(d);
   if (x.set) o.set = { by: n(s.by, 9), god: n(s.god, 9), max: n(s.max, 300), kpq: s.kpq === true };
   live.set(c.name, o);
 }
@@ -1656,6 +1660,9 @@ const ACTIONS = {
   'kpq/send': (b) => kpqSend(b.names),
   'kpq/again': (b) => kpqAgain(str(b.id, 40)),
   'kpq/stop': (b) => { const t = kpqSet().teams.find((x) => x.id === str(b.id, 40)); if (!t) throw new Bad('이미 끝난 팀이에요', 404); ev('kpq', 'KPQ 그만: ' + kpqNames(t), Date.now()); kpqDrop([t.id], Date.now()); return { ok: true }; },
+  // 덤브 탭 (형 2026-12-26): 전체 빈도 · 배우기, 형 대사 넣기 · 빼기, 배운 말 지우기, 지금 관종 · 수다 · 사냥모드로
+  'talk/set': (b) => Talk.act.set(b), 'talk/add': (b) => Talk.act.add(b), 'talk/drop': (b) => Talk.act.drop(b), 'talk/forget': (b) => Talk.act.forget(b), 'talk/stop': () => Talk.act.stop(),
+  'talk/go': (b) => { const ns = b.names == null ? null : names(b.names); if (ns) ns.forEach((n) => need('cars', n, 'CAR')); if (ns && !ns.length) throw new Bad('캐릭터를 골라 주세요'); return Talk.act.go(b, ns); },
   // RACER 자동: PC마다 자동 TRACK 최대 수 (0 = 끔)
   'auto/set': (b) => { const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요'); need('pcs', String(pc), 'PC'); settings.auto = { ...(settings.auto || {}) }; const n = int(b.max, 0, 200, 0); if (n) settings.auto[pc] = n; else delete settings.auto[pc]; saveSettings(); return { ok: true, auto: settings.auto }; },
   // Violet에서 가져오기 (타워 0.3.0이 보낸 목록으로): 이름 없는 게임 프로필 → NEW CAR, 다른 계정에 붙일 수 있는 프록시 → COMPONENTS
@@ -1716,6 +1723,7 @@ async function api(req, res, col, action) {
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') return sendGz(req, res, view());
   if (col === 'live' && req.method === 'GET') return sendGz(req, res, liveView());
+  if (col === 'talk' && req.method === 'GET') return action === 'bank' ? sendGz(req, res, Talk.bank()) : /^\d/.test(action || '') ? sendGz(req, res, { day: action, rows: Talk.day(action) }) : action ? send(res, 404, { error: 'unknown api' }) : sendGz(req, res, Talk.view());
   if (col === 'schedule' && req.method === 'GET') { const v = view(); return send(res, 200, { now: v.now, blocks: S.blocks(v.schedule, v.now) }); }
   if (col === 'terms' && req.method === 'GET') return send(res, 200, S.terms());
   if (col === 'report' && req.method === 'GET') return sendGz(req, res, action === 'time' ? { today: kstDay(Date.now()), rec: settings.rec !== false, ...Stats.times(stats) } : reportOf(action));
@@ -1821,9 +1829,10 @@ function fail(res, e) {
 }
 
 init();
+Talk = require('./talk/store.js')(DATA_DIR, { Bad, names: () => db.cars.map((c) => c.char).filter(Boolean), flushMs: Number(process.env.VCW_LOG_FLUSH_MS) || 0 });
 loadStats(); db.cars.forEach((c) => { if (c.at15) stats.done(c.name, ms(c.at15)); }); saveStats();
 setInterval(() => saveStats(), Number(process.env.VCW_STATS_MS) || 60000).unref();
-for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(true); if (logBuf.size) flushLogs(); process.exit(0); });   // 다시 배포될 때 마지막 1분을 안 잃게
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(true); if (logBuf.size) flushLogs(); try { Talk.close(); } catch { /* 다음에 */ } process.exit(0); });   // 다시 배포될 때 마지막 1분을 안 잃게
 backupDaily();
 setInterval(() => backupDaily(), 3600 * 1000).unref();
 logHousekeep();
