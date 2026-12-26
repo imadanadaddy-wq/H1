@@ -1488,3 +1488,42 @@ test('한꺼번에 켜기 · 끄기 (2026-12-26): 고른 CAR 모두, 영구 격�
   await post('cars/state', { names: [ns[1]], state: 'OUT' }, L); r = await post('cars/power', { names: ns, what: 'on' }, L); assert.strictEqual(r.body.count, 3); v = await all(L); assert.ok(!v.cars.some((c) => c.off && c.state !== 'OUT'));
   assert.strictEqual((await post('cars/power', { names: ns, what: 'boom' }, L)).status, 400); assert.strictEqual((await post('cars/power', { names: ['없음'], what: 'on' }, L)).status, 400);
 });
+
+test('KPQ 탭 (형 2026-12-26 "안 한 애들끼리 묶어서 내가 시키면 하게, 자동은 현재 하던 대로"): 네 명 보내기 · 도우미 · 다시 모으기 · 그만 · 자동 · 저절로 끝남', async () => {
+  const x = await running({ VCW_KPQ_QUIET_MS: '60000' }, 12), { L, n } = x, api = (p, b) => post(p, b, L), ns = [n, ...Array.from({ length: 12 }, (_, i) => 'P' + (701 + i)).filter((k) => k !== n)], ch = (k) => 'C' + k.slice(1), st = {};
+  const say = async (k, o = {}) => { const s = st[k] = { kpq: 'X', on: false, lv: 25, doing: 'hunt', v: '0.8.0', w: 80, ...st[k], ...o }; return x.ask(k, { level: s.lv, char: s.char || ch(k), v: s.v, w: s.w, doing: s.doing, live: { s: 'x', set: { by: 1, god: 0, max: 0, kpq: s.on }, goal: { kpq: s.kpq, nella: 'X', n: 0, jane: 'X', gfa: 'X' } }, ...(o.b || {}) }); };
+  const kpq = async () => (await all(L)).kpq, evs = async (re) => (await all(L)).events.filter((e) => e.kind === 'kpq' && re.test(e.text)).length, bad = async (names, re, code = 409) => { const r = await api('kpq/send', { names }); assert.ok(r.status === code && re.test(r.body.error), r.status + ' ' + JSON.stringify(r.body)); };
+  const [a, b, c, d, e, f, g, h, i, j] = ns; await api('cars/state', { names: [n], state: 'RUN' }); await say(b, { lv: 20 }); await bad([b], /20레벨/); for (const k of ns) await say(k, { lv: 25 });
+  // 아무것도 안 정하면 지금까지와 똑같음: go · team · held를 안 보내요
+  assert.deepStrictEqual(await kpq(), { auto: 'aio', ch: 5, teams: [], v: '0.8.0' }); assert.deepStrictEqual((await say(a)).kpq, { did: [], off: ns.map(ch).sort() });
+  // 못 보내는 것: 없는 캐릭터 · 다섯 명 · 레벨 · 옛 루아 · 멈춤 · 이미 끝냄 · 다른 월드 · 모자람 (도와줄 캐릭터 없음)
+  await bad([], /한 명부터/, 400); await bad([a, b, c, d, e], /한 명부터/, 400); await bad(['nope'], /없는 CAR/, 404); await bad([a, b], /2명이 모자라요/);
+  await say(b, { v: '0.7.0' }); await bad([a, b, c, d], /옛 파일/); await say(b, { v: '0.8.0', doing: 'paused' }); await bad([a, b, c, d], /멈춰 있어요/); await say(b, { doing: 'hunt', w: 81 }); await bad([a, b, c, d], /월드/); await say(b, { w: 80 });
+  // 네 명 보내기: 네 명은 team을 받고 스위치가 꺼져 있어도 off가 아님. 나머지는 held + off
+  await api('kpq/set', { ch: 7 }); let r = await api('kpq/send', { names: [a, b, c, d] }); assert.ok(r.status === 200 && !r.body.help.length, JSON.stringify(r.body)); const four = [a, b, c, d].map(ch), id = r.body.id;
+  r = await say(b); assert.deepStrictEqual(r.kpq.team, { id, ch: 7, names: four }); assert.ok(r.cmd === 'stop' || r.cmd === 'run'); assert.ok(!r.kpq.held && !r.kpq.off.some((q) => four.includes(q)) && !('go' in r.kpq));
+  r = await say(e, { on: true }); assert.deepStrictEqual([r.kpq.held, r.kpq.team], [four.slice().sort(), undefined]); assert.ok(four.every((q) => r.kpq.off.includes(q)) && !r.kpq.off.includes(ch(e)));
+  assert.deepStrictEqual((await say(a, { b: { stage: 'login', level: undefined } })).kpq.team.id, id, '로그인 화면에서도 알려 줘서 들어가자마자 이어서 해요'); await say(a); await bad([a, e, f, g], /이미 다른 팀/);
+  // 끝낸 캐릭터: 못 고르고, 모자란 자리만 도와요 (사냥 중인 것 먼저). 다 끝내면 저절로 끝
+  await say(h, { kpq: 'O' }); await say(i, { kpq: 'O', doing: 'fm_buyer' }); await bad([e, f, g, h], /이미 끝냈어요/); r = await api('kpq/send', { names: [e, f, g] }); assert.deepStrictEqual(r.body.help, [h]); assert.deepStrictEqual((await say(h)).kpq.team.names, [e, f, g, h].map(ch));
+  await say(e, { kpq: 'O' }); await say(f, { kpq: 'O' }); assert.strictEqual((await kpq()).teams.length, 2, '남은 캐릭터가 끝낼 때까지 넷이 같이'); await say(g, { kpq: 'O' }); r = await say(e); assert.ok(!r.kpq.team && (await kpq()).teams.length === 1); assert.strictEqual(await evs(/KPQ 팀 끝: 모두 끝냄/), 1);
+  // 다시 모으기 = 새 번호, 채널은 지금 고른 것. 서버를 다시 켜도 남아요
+  await api('kpq/set', { ch: 5 }); r = await api('kpq/again', { id }); assert.ok(r.body.id !== id); assert.strictEqual((await api('kpq/again', { id })).status, 404); r = (await say(c)).kpq.team; assert.ok(r.id !== id && r.ch === 5);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(x.dir, 'settings.json'), 'utf8')).kpq.teams.length, 1);
+  // 30레벨을 넘김: 판 안이면 나올 때까지 기다렸다 끝. 캐릭터가 바뀌거나 OUT이어도 끝
+  await say(d, { lv: 31, doing: 'kpq_runner' }); assert.strictEqual((await kpq()).teams.length, 1); await say(d, { doing: 'hunt' }); assert.strictEqual((await kpq()).teams.length, 0); assert.strictEqual(await evs(/31레벨 \(KPQ는 30레벨까지\)/), 1);
+  r = await api('kpq/send', { names: [a, b, c, j] }); assert.strictEqual(r.status, 200); await say(b, { char: 'Zz' }); assert.strictEqual(await evs(/캐릭터가 바뀜/), 1); await say(b, { char: undefined }); r = await api('kpq/send', { names: [a, b, c, j] }); assert.strictEqual(r.status, 200); await api('cars/state', { names: [j], state: 'OUT' }); assert.strictEqual((await kpq()).teams.length, 0);
+  // 그만
+  await api('cars/state', { names: [j], state: 'NEW' }); await say(j); r = await api('kpq/send', { names: [a, b, c, j] }); assert.strictEqual((await api('kpq/stop', { id: r.body.id })).status, 200); assert.ok(!(await say(a)).kpq.team); assert.strictEqual((await api('kpq/stop', { id: r.body.id })).status, 404);
+  // 자동 켬: 게임의 스위치가 꺼져 있어도 가고, 그래서 off도 아님 (옛 루아는 스위치대로). 끔: 시킨 네 명만
+  assert.strictEqual((await api('kpq/set', { auto: 'zz' })).status, 400); await api('kpq/set', { auto: 'on' }); await say(c, { v: '0.7.0' }); r = await say(a); assert.ok(r.kpq.go === true && !r.kpq.off.includes(ch(b)) && r.kpq.off.includes(ch(c)), JSON.stringify(r.kpq));
+  await api('kpq/set', { auto: 'off' }); r = await say(a); assert.strictEqual(r.kpq.go, false); await say(c, { v: '0.8.0' }); r = await api('kpq/send', { names: [a, b, c, j] }); r = await say(a); assert.ok(r.kpq.go === false && r.kpq.team); assert.strictEqual((await (await fetch(L + '/api/live')).json()).kpq.teams.length, 1);
+});
+
+test('KPQ로 묶어 보낸 캐릭터는 목표를 다 끝내도 팀이 끝날 때까지 FINISH가 아니에요 (꺼지면 나머지 셋이 못 해요)', async () => {
+  const x = await running({}, 5), { L, n } = x, ns = Array.from({ length: 5 }, (_, i) => 'P' + (701 + i)), rest = ns.filter((k) => k !== n).slice(0, 3);
+  const say = (k, kpq, all3 = 'O') => x.ask(k, { v: '0.8.0', level: 25, char: 'C' + k, live: { s: 'x', set: { kpq: false }, goal: { kpq, nella: all3, n: 3, jane: all3, gfa: 'X' } } });
+  await post('cars/state', { names: [n], state: 'RUN' }, L); await say(n, 'X'); for (const k of rest) await say(k, 'X');
+  assert.strictEqual((await post('kpq/send', { names: [n, ...rest] }, L)).status, 200); assert.strictEqual((await say(n, 'O')).cmd, 'run'); assert.strictEqual((await x.me(n)).state, 'RUN');
+  for (const k of rest) await say(k, 'O'); assert.strictEqual((await all(L)).kpq.teams.length, 0); assert.strictEqual((await x.me(n)).state, 'FINISH'); assert.strictEqual((await say(n, 'O')).cmd, 'stop');
+});

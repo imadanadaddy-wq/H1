@@ -560,7 +560,7 @@ const longWords = () => (settings.qwords || []).map((x) => String(x).toLowerCase
 function webStop(c, until, now = Date.now()) {
   const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(until || ''), end = m ? Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5]) : 0;
   if (c && c.state === 'OUT' && end > now && ms(c.out_until) !== end) { c.out_until = iso(end); save('cars'); }   // 격리된 계정이 언제 풀리는지 (격리 해제일 확인이 그보다 먼저 켜지 않게)
-  if (!c || c.state === 'OUT' || (end && end <= now)) return null;
+  if (!c || KPQ_NO.includes(c.state) || (end && end <= now)) return null;
   const free = end ? kst(end).toISOString().slice(5, 16).replace('-', '.').replace('T', ' ') + '에 풀림' : '풀리는 때 모름';
   stopTimes = stopTimes.filter((t) => now - t < STOP_WINDOW_MS);
   if (stopTimes.length >= STOP_BURST) {
@@ -1242,22 +1242,80 @@ function workerTick(b, now = Date.now()) {
   aioSeen(c, b, now); jobCheck(c, b, now);
   if (b.box && !field) loginBox(c, b.box, now);
   if (Array.isArray(b.log) && settings.rec !== false) takeLog(c, b, now);
-  return { ...workerAnswer(c, now), rec: settings.rec !== false, ...(field ? { kpq: kpqNews(now) } : {}) };
+  kpqTidy(now);
+  return { ...workerAnswer(c, now), rec: settings.rec !== false, ...(field || kpqTeamOf(c) || kpqGo() != null ? { kpq: kpqNews(c, now) } : {}) };
 }
-// KPQ 도우미 (형 2026-12-26 "모자랄 때만 돕기"): 게임끼리는 못 보는 것을 알려 줘요. 누가 갈지는 hyeong AIO가 정해요.
+// KPQ (형 2026-12-26 "모자랄 때만 돕기", "KPQ 탭을 만들고 안 한 애들끼리 묶어서 내가 시키면 하게, 자동은 현재 하던 대로").
+// 모이고 도는 방법은 hyeong AIO의 자동 파티 그대로예요. VCW는 게임끼리 못 보는 것과 형이 시킨 것만 알려 줘요:
 // did = KPQ 퀘스트를 끝낸 캐릭터, off = KPQ를 꺼 뒀거나 100초 넘게 소식이 없는(스크립트가 멈춘) 캐릭터. KPQ 레벨만, 하루 안에 소식이 있던 것만.
+// go = 자동 켬 true · 끔 false (안 보내면 게임 안의 스위치대로), team = 이 캐릭터를 묶어 보낸 네 명, held = 다른 팀으로 묶어 보낸 캐릭터 (옛 hyeong AIO도 안 부르게 off에도 넣어요)
 // 서버가 막 켜졌거나 그 PC의 소식이 통째로 끊겼으면 소식이 없는 것을 멈춘 것으로 안 봐요
-const KPQ_QUIET_MS = Number(process.env.VCW_KPQ_QUIET_MS) || 100000;
-function kpqNews(now) {
-  const did = [], off = [];
+const KPQ_QUIET_MS = Number(process.env.VCW_KPQ_QUIET_MS) || 100000, KPQ_V = '0.8.0', KPQ_AUTO = ['aio', 'on', 'off'], KPQ_NO = ['OUT', 'FINISH', 'R.FINISH'];   // KPQ_V: 이 보고 형식부터 시킨 것을 따라요
+const kpqSet = () => { const k = settings.kpq && typeof settings.kpq === 'object' ? settings.kpq : {}; return { auto: KPQ_AUTO.includes(k.auto) ? k.auto : 'aio', ch: int(k.ch, 3, 9, 5), teams: arr(k.teams) }; };
+const kpqGo = () => ({ on: true, off: false })[kpqSet().auto];
+const kpqTeamOf = (c) => kpqSet().teams.find((t) => t.cars.includes(c.name)) || null;
+const kpqDid = (c) => !!(c.goal && c.goal.kpq === 'O' && (!c.goal.char || !c.char || c.goal.char === c.char));
+const kpqLv = (c) => c.level >= S.KPQ_LV[0] && c.level <= S.KPQ_LV[1];
+const kpqCan = (c) => vnum(c.worker_v) >= vnum(KPQ_V);
+function kpqNews(me, now) {
+  const did = [], off = [], held = [], go = kpqGo(), mine = kpqTeamOf(me);
   for (const c of db.cars) {
     const quiet = now - ms(c.work_at);
-    if (!c.char || !c.work_at || !(quiet < 86400000) || !(c.level >= S.KPQ_LV[0] && c.level <= S.KPQ_LV[1])) continue;
-    const g = c.goal && c.goal.char === c.char ? c.goal : {}, L = liveNow(c, now), h = pcHeard.get(c.launch && c.launch.pc);
-    if (g.kpq === 'O') did.push(c.char);
-    if ((L && L.set && L.set.kpq === false) || (quiet > KPQ_QUIET_MS && now - Math.max(BOOT, h ? h.since : 0) > KPQ_QUIET_MS)) off.push(c.char);
+    if (!c.char || !c.work_at || !(quiet < 86400000) || !kpqLv(c)) continue;
+    const L = liveNow(c, now), h = pcHeard.get(c.launch && c.launch.pc), t = kpqTeamOf(c), away = t && t !== mine;
+    if (kpqDid(c)) did.push(c.char);
+    if (away) held.push(c.char);
+    if (away || (!t && !(go && kpqCan(c)) && L && L.set && L.set.kpq === false) || (quiet > KPQ_QUIET_MS && now - Math.max(BOOT, h ? h.since : 0) > KPQ_QUIET_MS)) off.push(c.char);
   }
-  return { did, off };
+  return { did, off, ...(held.length ? { held } : {}), ...(go != null ? { go } : {}), ...(mine ? { team: { id: mine.id, ch: mine.ch, names: mine.cars.map((n) => (find('cars', n) || {}).char || n) } } : {}) };
+}
+function kpqSave(k) { settings.kpq = { ...kpqSet(), ...k }; saveSettings(); }
+const kpqNames = (t) => t.cars.map((n) => (find('cars', n) ? who(find('cars', n)) : n)).join(', ');
+// 팀이 저절로 끝나는 때: 모두 KPQ 퀘스트를 끝냈거나, 한 명이 이제 못 가게 됐을 때 (30레벨 넘김 · 격리 · 지움 · 다른 캐릭터). 판 안에서 레벨을 넘긴 것은 나올 때까지 기다려요.
+// 잠깐 꺼진 것은 끝이 아니에요: 나머지는 사냥하고, 다시 켜지면 저절로 모여요
+function kpqGone(t, now) {
+  const cs = t.cars.map((n) => find('cars', n)), k = cs.findIndex((c, i) => !c || c.state === 'OUT' || (t.chars && c.char && c.char !== t.chars[i]));
+  if (k >= 0) return (cs[k] ? who(cs[k]) : t.cars[k]) + (!cs[k] ? ' 지움' : KPQ_NO.includes(cs[k].state) ? ' ' + (S.LABEL[cs[k].state] || cs[k].state) : ' 캐릭터가 바뀜');
+  const busy = (c) => c.doing === 'kpq_runner' && now - ms(c.work_at) < KPQ_QUIET_MS;
+  if (cs.every(kpqDid)) return '모두 끝냄';
+  const over = cs.find((c) => c.level > S.KPQ_LV[1] && !busy(c)); return over ? who(over) + ' ' + over.level + '레벨 (KPQ는 ' + S.KPQ_LV[1] + '레벨까지)' : null;
+}
+function kpqTidy(now = Date.now()) {
+  const teams = kpqSet().teams, over = teams.map((t) => [t, kpqGone(t, now)]).filter(([, why]) => why); if (!over.length) return;
+  over.forEach(([t, why]) => ev('kpq', 'KPQ 팀 끝: ' + why + ' (' + kpqNames(t) + ')', now));
+  kpqDrop(over.map(([t]) => t.id), now);
+}
+function kpqDrop(ids, now) {   // 푼 팀의 캐릭터는 미뤄 둔 FINISH를 이제 해요
+  const gone = kpqSet().teams.filter((t) => ids.includes(t.id)); kpqSave({ teams: kpqSet().teams.filter((t) => !ids.includes(t.id)) });
+  gone.flatMap((t) => t.cars).map((n) => find('cars', n)).filter(Boolean).forEach((c) => goalCheck(c, now));
+}
+// 지금 보낼 수 없는 까닭 (보낼 수 있으면 null). help: 끝낸 캐릭터를 도우미로 부르는 중
+function kpqWhy(c, now, help) {
+  if (!help && kpqDid(c)) return 'KPQ 퀘스트를 이미 끝냈어요';
+  if (kpqTeamOf(c)) return '이미 다른 팀에 있어요';
+  if (!(now - ms(c.work_at) < KPQ_QUIET_MS) || c.stage !== 'field' || !c.char || c.off || c.kill) return '지금 게임에 없어요';
+  if (!kpqLv(c)) return (c.level || 0) + '레벨이에요. KPQ는 21~30레벨만 가요';
+  if (!kpqCan(c)) return 'hyeong AIO가 옛 파일이에요. 새 파일로 바꿔 주세요';
+  if (['paused', 'off', 'errors'].includes(c.doing)) return 'hyeong AIO가 멈춰 있어요 (' + DOING[c.doing] + ')';
+  return null;
+}
+// 한 명부터 네 명까지 고르면 보내요. 모자란 자리는 끝낸 캐릭터가 도와요 (형 "모자랄 때만 돕기": 사냥 중인 것 먼저)
+function kpqSend(list, now = Date.now()) {
+  const ns = [...new Set(names(list))]; if (!ns.length || ns.length > 4) throw new Bad('한 명부터 네 명까지 골라 주세요');
+  kpqTidy(now); const cs = ns.map((n) => need('cars', n, 'CAR'));
+  for (const c of cs) { const why = kpqWhy(c, now); if (why) throw new Bad(who(c) + ': ' + why, 409); }
+  if (new Set(cs.map((c) => c.world).filter((w) => w != null)).size > 1) throw new Bad('서버(월드)가 달라서 같이 못 해요: ' + cs.map((c) => who(c) + ' ' + c.world).join(', '), 409);
+  const w = (cs.find((c) => c.world != null) || {}).world, help = db.cars.filter((c) => !ns.includes(c.name) && kpqDid(c) && (w == null || c.world == null || c.world === w) && !kpqWhy(c, now, true))
+    .sort((a, b) => (b.doing === 'hunt') - (a.doing === 'hunt') || a.name.localeCompare(b.name, 'en', { numeric: true })).slice(0, 4 - cs.length);
+  if (cs.length + help.length < 4) throw new Bad((4 - cs.length - help.length) + '명이 모자라요. 안 끝낸 캐릭터를 더 고르거나, 도와줄 끝낸 캐릭터(21~30레벨)를 켜 주세요', 409);
+  const all = [...cs, ...help], k = kpqSet(), t = { id: now.toString(36) + '-' + crypto.randomBytes(2).toString('hex'), cars: all.map((c) => c.name), chars: all.map((c) => c.char), help: help.map((c) => c.name), ch: k.ch, at: iso(now) };
+  kpqSave({ teams: [...k.teams, t] }); ev('kpq', 'KPQ 보냄 (' + k.ch + '번 채널): ' + kpqNames(t) + (help.length ? '. 도우미 ' + help.map(who).join(', ') : ''), now);
+  return { ok: true, id: t.id, cars: t.cars, help: t.help };
+}
+function kpqAgain(id, now = Date.now()) {   // 다시 모으기: 같은 네 명을 새로 시킨 것으로 (게임마다 빼 둔 캐릭터도 바로 다시 세요)
+  const k = kpqSet(), t = k.teams.find((x) => x.id === id); if (!t) throw new Bad('이미 끝난 팀이에요', 404);
+  const n = { ...t, id: now.toString(36) + '-' + crypto.randomBytes(2).toString('hex'), ch: k.ch, at: iso(now) }; kpqSave({ teams: k.teams.map((x) => (x === t ? n : x)) }); ev('kpq', 'KPQ 다시 모으기: ' + kpqNames(n), now);
+  return { ok: true, id: n.id };
 }
 function aioSeen(c, b, now) {
   const field = b.stage === 'field', by = str(b.by, 30);
@@ -1271,6 +1329,7 @@ function aioSeen(c, b, now) {
   const say = arr(b.say).map((x) => noMail(str(x, 200))).filter(Boolean).slice(0, 5);
   if (say.length) c.say = say; else delete c.say;
   if (num(b.job) != null) c.job = b.job;
+  if (num(b.w) != null) c.world = b.w;   // 게임 서버(월드) 번호: 다르면 같이 파티를 못 해요
   liveSeen(c, b.live, now);
   if (field) {
     const L = b.live || {}, q = L.q || {}; goalSeen(c, L.goal || (q.jane && { jane: q.jane, kpq: q.ear }), now);   // 뒤의 것은 2026-12-26 첫 판 (넬라를 안 보냄)
@@ -1326,7 +1385,7 @@ function goalSeen(c, x, now) {
 // RUN은 21 + 목표 퀘스트를 다 끝내면 FINISH (형 2026-12-16의 정의). 자리는 15작과 똑같이 쉬는 NEW가 이어받아요.
 // 넷이 같이 하는 KPQ 안에서는 안 바꿔요 (끄면 나머지 셋도 못 해요). KEEP GOING은 멈추지 않는 상태라 할 일에만 알려요
 function goalCheck(c, now = Date.now()) {
-  if (c.state !== 'RUN' || c.past_goal || c.doing === 'kpq_runner' || !S.goalDone(c, settings.gfa)) return;
+  if (c.state !== 'RUN' || c.past_goal || c.doing === 'kpq_runner' || kpqTeamOf(c) || !S.goalDone(c, settings.gfa)) return;   // KPQ로 묶어 보낸 네 명은 팀이 끝날 때까지 (먼저 끝낸 캐릭터가 꺼지면 나머지 셋이 못 해요)
   const s = seatOf(c.name); c.state = 'FINISH'; c.finish_at = iso(now);
   const next = s && nextIn(s, c.name);
   ev('finish', who(c) + ' ' + S.needs(c, settings.gfa).map(([, t]) => t).join(' · ') + ' 다 끝냄 → FINISH' + (s ? ', 자리는 ' + (next ? who(next) : '비었어요 (쉬는 NEW 없음)') : ''), now);
@@ -1459,9 +1518,9 @@ function racerView() {
 }
 const carView = ({ secret, ...c }, now) => ({ ...c, has_secret: !!secret, label: labelOf(c), lost_at: lostAt(c, now), ...(c.hold ? { hold: holding(c, now) ? c.hold : undefined } : {}), live: liveNow(c, now) });   // 비밀값은 화면에 안 보내요
 // 화면이 15초마다 읽는 가벼운 것: 방금 소식이 온 캐릭터만. 나머지(TRACK · 고장 · 최근 일 등)는 1분마다 /api/all
-function liveView() { const now = Date.now(); return { now, cars: db.cars.filter((c) => now - ms(c.seen_at) < LIVE_MS).map((c) => carView(c, now)) }; }
+function liveView() { const now = Date.now(); return { now, kpq: { ...kpqSet(), v: KPQ_V }, cars: db.cars.filter((c) => now - ms(c.seen_at) < LIVE_MS).map((c) => carView(c, now)) }; }
 function view() {
-  const now = Date.now();
+  const now = Date.now(); kpqTidy(now);
   const sched = schedOf(db.tracks.filter((t) => !t.forming), now), held = rcHeld();
   return {
     now, terms: { ...S.terms(), mode: defMode(), gfa: !!settings.gfa }, profiles: settings.profiles, nostop: !!settings.nostop, tips: tips(now).list.length,
@@ -1477,7 +1536,7 @@ function view() {
     helpers: [...helpers].map(([pc, h]) => ({ pc, at: iso(h.at), v: h.v, alive: h.alive, starts: h.starts, claude: h.claude, lost: !!h.lost, waking: h.waking || null, asked: helperWake.has(pc), reports: h.reports || [],
       auto: helperAuto(h), old: vnum(h.v) < vnum(HELPER_V) ? HELPER_V : undefined, updating: roll && roll.pc === pc ? roll.to : undefined, bad: rollBad.get(pc), restarting: helperCmd.get(pc) === 'restart' || undefined })),
     agents: [...agents].map(([pc, a]) => ({ pc, at: iso(a.at), v: a.v, old: vnum(a.v) < vnum(AGENT_V) ? AGENT_V : undefined, rows: a.rows, login: a.login, online: a.online, computer: a.computer, note: a.note, lost: !!a.lost, ready: agentReady(pc, now), dup: agentDup(pc, now), queue: (agentQ.get(pc) || []).length, log: a.log.slice(-20), care: a.care })),
-    lua: LUA_LATEST, backups: backups(), logs: { rec: settings.rec !== false, days: logDaysCached() }, violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
+    kpq: { ...kpqSet(), v: KPQ_V }, lua: LUA_LATEST, backups: backups(), logs: { rec: settings.rec !== false, days: logDaysCached() }, violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
     creates: { hour: (settings.creates || []).filter((t) => now - t < HOUR).length, cap: CREATE_CAP, next_at: (settings.creates || []).length ? iso(Math.min(...settings.creates) + HOUR) : null },
   };
 }
@@ -1545,6 +1604,15 @@ const ACTIONS = {
     if (b.gfa != null && !!b.gfa !== !!settings.gfa) { settings.gfa = !!b.gfa; ev('track', '목표 퀘스트: ' + (settings.gfa ? '장공까지 넷' : 'KPQ · 넬라 · 제인 셋 (장공 빼고)'), Date.now()); db.cars.forEach((c) => goalCheck(c)); }
     saveSettings(); return { ok: true, terms: { ...S.terms(), mode: defMode(), gfa: !!settings.gfa }, profiles: settings.profiles };
   },
+  // KPQ 탭 (형 2026-12-26): 자동 켬 · 끔 · 게임마다 설정대로, 모일 채널 / 네 명 묶어 보내기 / 다시 모으기 / 그만
+  'kpq/set': (b) => {
+    const k = kpqSet(), auto = b.auto == null ? k.auto : str(b.auto, 5); if (!KPQ_AUTO.includes(auto)) throw new Bad('자동은 on · off · aio 가운데 하나');
+    kpqSave({ auto, ch: int(b.ch, 3, 9, k.ch) }); if (auto !== k.auto) ev('kpq', 'KPQ 자동: ' + { on: '켬', off: '끔 (시킨 네 명만)', aio: '게임마다 설정대로' }[auto], Date.now());
+    return { ok: true, kpq: kpqSet() };
+  },
+  'kpq/send': (b) => kpqSend(b.names),
+  'kpq/again': (b) => kpqAgain(str(b.id, 40)),
+  'kpq/stop': (b) => { const t = kpqSet().teams.find((x) => x.id === str(b.id, 40)); if (!t) throw new Bad('이미 끝난 팀이에요', 404); ev('kpq', 'KPQ 그만: ' + kpqNames(t), Date.now()); kpqDrop([t.id], Date.now()); return { ok: true }; },
   // RACER 자동: PC마다 자동 TRACK 최대 수 (0 = 끔)
   'auto/set': (b) => { const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요'); need('pcs', String(pc), 'PC'); settings.auto = { ...(settings.auto || {}) }; const n = int(b.max, 0, 200, 0); if (n) settings.auto[pc] = n; else delete settings.auto[pc]; saveSettings(); return { ok: true, auto: settings.auto }; },
   // Violet에서 가져오기 (타워 0.3.0이 보낸 목록으로): 이름 없는 게임 프로필 → NEW CAR, 다른 계정에 붙일 수 있는 프록시 → COMPONENTS
@@ -1583,7 +1651,7 @@ const ACTIONS = {
     const keep = 'before-restore-' + iso(Date.now()).replace(/[:.]/g, '-');
     copyData(path.join(DATA_DIR, 'backups', keep));
     for (const c of COLLECTIONS) { const p = path.join(dir, c + '.json'); try { db[c] = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : []; } catch { db[c] = []; } save(c); }
-    try { const f = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); settings = { ...settings, ...f, profiles: { ...settings.profiles, ...(f.profiles || {}) } }; saveSettings(); S.setTerms(settings); } catch { /* 설정은 그대로 */ }
+    try { const f = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); settings = { ...settings, ...f, profiles: { ...settings.profiles, ...(f.profiles || {}) } }; settings.kpq = { ...kpqSet(), teams: [] }; saveSettings(); S.setTerms(settings); } catch { /* 설정은 그대로 */ }   // 그날 KPQ로 묶어 보낸 팀은 되살리지 않아요
     ev('track', '데이터를 ' + day + ' 사본으로 되돌림 (그 전 것은 ' + keep + ')');
     return { ok: true, day, kept: keep };
   },

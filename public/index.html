@@ -20,6 +20,7 @@
       <button type="button" class="tab" role="tab" data-go="track" title="하루 교대 시간표 · 만들기 · 설정">TRACK</button>
       <button type="button" class="tab" role="tab" data-go="racer" title="CAR(캐릭터) · COMPONENTS · Violet 프로필">RACER</button>
       <button type="button" class="tab" role="tab" data-go="map" title="봇이 있는 맵 · 하는 일 · 맵 찾기">MAP</button>
+      <button type="button" class="tab" role="tab" data-go="kpq" title="KPQ 안 끝낸 캐릭터 · 네 명씩 묶어 보내기 · 자동">KPQ</button>
       <button type="button" class="tab" role="tab" data-go="report" title="하루 통계 · 제안">통계<span class="bub" id="tip-n"></span></button>
       <button type="button" class="tab" role="tab" data-go="fault" title="할 일 · 격리 · 고장 기록">고장<span class="bub red" id="todo-n"></span></button>
       <button type="button" class="tab" role="tab" data-go="pc" title="PC · 새 PC 설치 · 받기">PC</button>
@@ -218,6 +219,29 @@
     </div>
   </section>
 
+  <!-- KPQ: 안 끝낸 캐릭터를 네 명씩 묶어 보내기 · 자동 (형 2026-12-26) -->
+  <section id="p-kpq" class="page" hidden>
+    <div class="card">
+      <div class="head"><h2>KPQ</h2><div class="row"><div class="chips" id="kpq-auto"></div><label class="sub">모일 채널 <select class="input sm" id="kpq-ch"></select></label></div></div>
+      <p class="tip" id="kpq-auto-tip"></p>
+      <div class="kline" id="kpq-count" style="margin-top:10px"></div>
+    </div>
+    <div class="pcs" id="kpq-teams" hidden></div>
+    <div class="card">
+      <div class="head"><h2>네 명씩 묶기</h2><button type="button" class="btn sm primary" id="kpq-all" hidden></button></div>
+      <p class="tip" style="margin-top:2px">지금 갈 수 있는 캐릭터를 레벨이 높은 순서로 네 명씩 묶었어요 (30을 넘기면 KPQ를 못 해요). 다르게 묶으려면 아래 표에서 골라 주세요.</p>
+      <div id="kpq-groups" style="margin-top:6px"></div>
+      <details class="help"><summary>보내면 어떻게 되나요</summary>
+        <p>15초 안에 네 게임이 사냥을 멈추고 커닝시티로 가서 파티를 짜고 KPQ를 돌아요. 네 명이 모두 KPQ 퀘스트를 끝낼 때까지 계속하고, 다 끝내면 저절로 사냥으로 돌아가요. 끝낸 캐릭터는 이 탭에서 빠져요.</p>
+        <p>한 명이 꺼지면 나머지는 사냥하고, 다시 들어오면 저절로 모여요. 한 명이 30레벨을 넘기거나 격리되면 팀이 끝나요.</p></details>
+    </div>
+    <div class="card">
+      <div class="head"><h2>KPQ를 안 끝낸 캐릭터</h2><div class="row" id="kpq-pick" hidden></div></div>
+      <div id="kpq-list" data-live></div>
+    </div>
+    <div class="card" id="kpq-log-card" hidden><h2>KPQ 기록</h2><div class="evs" id="kpq-log"></div></div>
+  </section>
+
   <!-- 통계 · 제안 -->
   <section id="p-report" class="page" hidden>
     <div class="seg" role="tablist" aria-label="통계 화면"><button type="button" role="tab" data-go="report/day">하루 통계</button><button type="button" role="tab" data-go="report/time">이동 · 사냥 시간</button><button type="button" role="tab" data-go="report/tips">제안<em data-tips></em></button></div>
@@ -381,6 +405,7 @@
 <script src="/fault.js"></script>
 <script src="/pc.js"></script>
 <script src="/map.js"></script>
+<script src="/kpq.js"></script>
 <script src="/report.js"></script>
 <script src="/app.js"></script>
 </body>

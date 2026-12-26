@@ -49,6 +49,12 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - **새 캐릭터는 PC마다 1분~2분 30초에 하나씩 (형 2026-12-19, 12-18에는 모든 PC를 합쳐 5분):** 아직 한 번도 안 들어간 CAR(레벨 0)는 PC마다 하나씩 켜고, 다음 간격은 켤 때마다 1분~2분 30초 사이에서 랜덤이에요. 같은 때 시작하면 같은 길을 같이 걸어서 한 맵에 몰려요. 키우던 캐릭터는 바로 켜요.
 - **켜기 재시도 (형 2026-12-17):** 차례인 CAR가 꺼져 있으면 5분마다 다시 켜요 (한 차례에 3번, 켤 때마다 새 key). 10분 넘게 켜져 있었으면 잘 된 걸로 보고 횟수를 0으로. 3번 다 안 되면 `확인 필요`.
 - **Violet 자동 다시 켜기 (2026-12-26 바뀜):** hyeong AIO의 「게임 자동 재시작」이 켜는 설정이에요. 차례인 동안은 그대로 둬서 튕긴 게임이 스스로 다시 켜지고(최근 일에 "다시 켜짐"), 차례가 아니거나 끌 게임은 타워 0.3.1이 그 설정을 끄기보다 먼저 꺼요 (VCW가 끈 게임이 되살아나면 심장이 겹쳐서).
+- **KPQ 탭 (형 2026-12-26 "KPQ 했는지 안 했는지를 표기하고, 했으면 그 탭에서 빼고, 안 한 애들끼리 묶어서 내가 시키면 하게, 자동은 현재 하던 대로"):** 모이고 도는 방법은 hyeong AIO의 자동 파티 그대로고, 여기서는 누구를 보낼지만 정해요.
+  - 표: 21~30레벨에서 KPQ 퀘스트를 안 끝낸 캐릭터만 (안 함 · 하는 중). 끝내면 저절로 빠져요.
+  - 네 명씩 묶기: 지금 갈 수 있는 캐릭터를 레벨이 높은 순서로 넷씩(30을 넘기면 못 하니까), 월드가 다르면 따로. 표에서 직접 골라 보내도 돼요. 네 명이 안 되면 끝낸 캐릭터가 모자란 수만큼 도와요 (형 "모자랄 때만 돕기").
+  - 팀은 네 명이 모두 끝내면 저절로 끝나요. 한 명이 꺼지면 나머지는 사냥하다가 다시 모이고, 한 명이 30레벨을 넘기거나 격리 · FINISH · 삭제되면 팀이 끝나요. 「다시 모으기」는 같은 넷을 새로, 「그만」은 KPQ 안이어도 나와서 사냥으로.
+  - 자동: 「자동 켬」 = 게임마다 스위치를 안 켜도 21~30레벨이 알아서 넷씩, 「자동 끔」 = 묶어 보낸 넷만, 「게임마다 설정대로」(처음 값) = 게임 안의 KPQ 스위치대로.
+  - 묶어 보낸 캐릭터는 목표를 다 끝내도 팀이 끝날 때까지 `FINISH`로 안 바꿔요. 보고 형식 0.8.0부터 돼서, 옛 루아 파일은 「옛 루아 파일」로 나와요. VCW가 꺼진 게임을 켜서 모으지는 않아요.
 - **KPQ 중이면 기다렸다 끄기 (2026-12-26):** 차례가 끝나도 hyeong AIO가 KPQ를 하는 중이면 끝날 때까지(길어도 30분) 기다렸다 꺼요. 다음 CAR는 그동안 기다려요 (`late`, `VCW_LATE_MS`).
 - **끄기 · 맞추기 · 이름 바꾸기 다시 보내기:** 아직 필요하면(안 됐음 · 타워가 못 받음 · 했는데도 그대로) 1분, 2분 … 10분 간격으로 새 key로 다시 보내요. 끄기가 한 번 안 되면 다음 CAR가 못 켜지던 것을 막아요.
 - **확인 필요 → 격리 (형 2026-12-17):** 로그인 화면의 파란 창은 hyeong AIO · 체크 루아(0.2.0)가 글만 읽어 보내요 (누르지 않음). 서버 설정의 격리 문구와 맞으면 계정 정지로 보고 격리, 아니면 `확인 필요`. 격리 = CAR `OUT`, COMPONENTS 7일, 같은 TRACK 허가 대기, TRACK은 다른 COMPONENTS와 쉬는 CAR로 다시 채움. 확인 필요 · OUT인 CAR가 켜져 있으면 타워가 끄고 워커도 멈춰요. 고장 탭에서 `다시` · `격리`를 사람이 눌러요. 격리 문구는 서버 설정에만 (리포에 안 넣음).
@@ -136,7 +142,7 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 ## 파일
 - `server.js` : Node 서버. 정적 화면(`public/`)과 API
 - `public/schedule.js` : 하루 TRACK 스케줄 규칙 (서버 · 화면이 같은 파일)
-- `public/index.html`(틀) · `style.css`(모양) · `dash.js`(자료 · 로그인) · `ui.js`(공통 부품, 정렬되는 표) · `main.js` · `track.js` · `racer.js` · `map.js` · `report.js`(통계) · `fault.js` · `pc.js` · `app.js`(탭 이동 · 찾기, 마지막에 부름) : 화면
+- `public/index.html`(틀) · `style.css`(모양) · `dash.js`(자료 · 로그인) · `ui.js`(공통 부품, 정렬되는 표) · `main.js` · `track.js` · `racer.js` · `map.js` · `kpq.js` · `report.js`(통계) · `fault.js` · `pc.js` · `app.js`(탭 이동 · 찾기, 마지막에 부름) : 화면
 - `stats.js` : 하루 통계 · 이동과 사냥 시간 · 제안 계산
 - `public/data/` : 맵 자료 (`tools/build-maps.js`로 만듦)
 - `lua/` : 타워 · 체크 루아 (토큰 칸은 비워 둠). hyeong AIO는 여기 없어요
@@ -165,7 +171,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/cars/recheck` `{name, what:"delete"|"again"}` : 격리 해제일 확인에서 물어본 CAR를 영구정지로 보고 지우기 / 다시 확인
 - 루아 (`OPEN_ACCESS`여도 늘 `Authorization: Bearer <LUA_TOKEN>` 필요, 타워가 받는 일에 계정 비번이 있어서):
   - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate · norelaunch · delete)을 받아요. delete(영구정지로 확인된 계정의 프로필)는 타워 0.4.0부터, 번호와 이름이 둘 다 맞고 꺼져 있을 때만. 같은 key는 한 번만 (다시 할 땐 새 key). 만들기 · rename은 타워 0.3.0부터, norelaunch(VCW CAR 프로필의 Violet 자동 다시 켜기 끄기, 켜져 있어도)는 0.3.1부터. 이미 꺼진 게임 끄기(not_running)는 된 것으로
-  - `POST /api/lua/worker` : hyeong AIO의 보고(15초마다, 주소는 옛 워커 때 그대로). 받는 것: `{profile_id, v, by, stage, doing, level, meso, map, ch, char, job, pl, sx, pt, pb, hold?:{reason, left}, say?:[…], trade?:{s, left}, live?:{s, due, hop, mv, hp, mp, xp, rate, bag, q, gfa, kpq, kpq_last, set}, box?, log?, now?}`. 답은 `{cmd:"run"|"stop", why?, note?, rec, kpq?:{did:[…], off:[…]}}`뿐이에요 (차례 끝 · 15작의 15 · 허가 대기 · 확인 필요 · OUT이면 stop). `kpq`는 게임끼리 못 보는 것만: KPQ 퀘스트를 끝낸 캐릭터(did)와 KPQ를 꺼 뒀거나 100초 넘게 소식이 없는 캐릭터(off), 21~30레벨만. 누가 갈지는 hyeong AIO가 정해요 (안 끝낸 캐릭터가 네 명이 안 될 때만 끝낸 캐릭터가 도와요, 형 2026-12-26)
+  - `POST /api/lua/worker` : hyeong AIO의 보고(15초마다, 주소는 옛 워커 때 그대로). 받는 것: `{profile_id, v, by, stage, doing, level, meso, map, ch, w?(월드), char, job, pl, sx, pt, pb, hold?:{reason, left}, say?:[…], trade?:{s, left}, live?:{s, due, hop, mv, hp, mp, xp, rate, bag, q, gfa, kpq, kpq_last, set}, box?, log?, now?}`. 답은 `{cmd:"run"|"stop", why?, note?, rec, kpq?:{did:[…], off:[…], held?:[…], go?, team?:{id, ch, names:[넷]}}}`뿐이에요 (차례 끝 · 15작의 15 · 허가 대기 · 확인 필요 · OUT이면 stop). `kpq`는 게임끼리 못 보는 것만: KPQ 퀘스트를 끝낸 캐릭터(did)와 KPQ를 꺼 뒀거나 100초 넘게 소식이 없는 캐릭터(off), 21~30레벨만. 누가 갈지는 hyeong AIO가 정해요 (안 끝낸 캐릭터가 네 명이 안 될 때만 끝낸 캐릭터가 도와요, 형 2026-12-26)
   - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR / BOX(로그인 파란 창 글)
 - `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, id, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
 - `GET /api/agent?pc=N` : VCW 에이전트 zip. 루아 토큰과 PC 번호가 들어 있어요. 형 결정으로 받을 때 토큰을 묻지 않아요
@@ -176,6 +182,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/helper/files` : 그 PC에 넣을 새 파일 `{pc}` → `{agent:{이름: base64}, helper:{…}}` · `POST /api/helper/done` : 다시 켜기 · 업데이트 결과 `{pc, what, ok, text}` (루아 토큰 필요)
 - `GET /api/update?pc=N` : 업데이트 파일 `.cmd` 하나 (토큰 없음, 안에서 키트를 받아요)
 - `POST /api/helpers/wake` : 서포터 깨우기 `{pc, why}` · `helpers/restart` `{pc}` : 에이전트 다시 켜기 · `helpers/update` `{pc}` : 안 된 업데이트 다시 (화면에서)
+- `POST /api/kpq/set` `{auto?:"on"|"off"|"aio", ch?:3~9}` : KPQ 자동 · 모일 채널 · `POST /api/kpq/send` `{names:[CAR 1~4]}` : 묶어 보내기(모자란 자리는 끝낸 캐릭터) · `POST /api/kpq/again` `{id}` · `POST /api/kpq/stop` `{id}`
 - `POST /api/worker/nostop` `{on}` : 끄기 멈춤 (VCW가 게임을 안 끔, 프로필 작업용) · `POST /api/jobs/set` `{jobs:{직업: 비율}}`
 
 ## 환경 변수

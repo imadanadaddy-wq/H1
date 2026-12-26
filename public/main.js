@@ -100,7 +100,7 @@ function oldLua(v, p) {   // 이 PC에서 지금 도는 루아가 리포와 다�
   const lo = [...new Set(mine.map((c) => c.check_v).filter((x) => x && L.check && x !== L.check))]; if (lo.length) out.push('체크 (VCW 체크) ' + lo.join(', ') + ' → ' + L.check);
   return out;
 }
-const OFFQ = { kpq: 'KPQ가 꺼져 있어요. 21~30레벨에만 하는 퀘스트라, hyeong AIO 메뉴의 KPQ 탭에서 「커닝시티 파티 퀘스트 (KPQ)」를 켜 주세요', nella: '넬라 퀘스트가 꺼져 있어요. hyeong AIO 메뉴의 「Lv17 커닝시티 의뢰」를 켜 주세요', jane: '제인 퀘스트가 꺼져 있어요. hyeong AIO 메뉴의 「Lv20 제인」을 켜 주세요', gfa: '장공이 꺼져 있어요. hyeong AIO 메뉴의 퀘스트에서 장공을 켜 주세요' };
+const OFFQ = { kpq: 'KPQ가 꺼져 있어요. 21~30레벨에만 하는 퀘스트라, hyeong AIO 메뉴의 KPQ 탭에서 「커닝시티 파티 퀘스트 (KPQ)」를 켜거나 VCW의 KPQ 탭에서 자동을 켜 주세요', nella: '넬라 퀘스트가 꺼져 있어요. hyeong AIO 메뉴의 「Lv17 커닝시티 의뢰」를 켜 주세요', jane: '제인 퀘스트가 꺼져 있어요. hyeong AIO 메뉴의 「Lv20 제인」을 켜 주세요', gfa: '장공이 꺼져 있어요. hyeong AIO 메뉴의 퀘스트에서 장공을 켜 주세요' };
 function todos(v) {
   const { raw } = v, out = [], add = (t, c, who, text, at, acts, box) => out.push({ t, c, who, text, at, acts: acts || [], box });
   v.cars.filter((c) => S.asks(c)).forEach((c) => {
@@ -241,8 +241,8 @@ function drawCard(v) {
 
 /* ---------- MAIN ---------- */
 const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', fix: 'warn', eva: 'warn', lv15: 'good', finish: 'good' };   // 색은 문제(빨강 · 주황)와 15레벨(초록)에만
-const EVN = { bad: '문제', attn: '확인', fault: '정지', tower: '타워', agent: '에이전트', helper: '헬퍼', gone: '꺼짐', fix: '자동', eva: '회피', lv15: '15레벨', launch: '켜기', stop: '끄기', hunt: '맵', check: '체크', track: 'TRACK', make: '프로필', quest: '퀘스트', finish: 'FINISH' };
-const EVG = [['전체'], ['문제', 'bad', 'attn', 'fault', 'gone', 'eva'], ['켜고 끄기', 'launch', 'stop', 'gone', 'fix'], ['15레벨', 'lv15'], ['퀘스트', 'quest', 'finish'], ['PC', 'tower', 'agent', 'helper'], ['그 밖', 'track', 'make', 'check']];
+const EVN = { bad: '문제', attn: '확인', fault: '정지', tower: '타워', agent: '에이전트', helper: '헬퍼', gone: '꺼짐', fix: '자동', eva: '회피', lv15: '15레벨', launch: '켜기', stop: '끄기', hunt: '맵', check: '체크', track: 'TRACK', make: '프로필', quest: '퀘스트', finish: 'FINISH', kpq: 'KPQ' };
+const EVG = [['전체'], ['문제', 'bad', 'attn', 'fault', 'gone', 'eva'], ['켜고 끄기', 'launch', 'stop', 'gone', 'fix'], ['15레벨', 'lv15'], ['퀘스트', 'quest', 'finish', 'kpq'], ['PC', 'tower', 'agent', 'helper'], ['그 밖', 'track', 'make', 'check']];
 function tile(label, big, small, go2, o = {}) { const b = el(go2 ? 'button' : 'div', 'stat' + (go2 ? ' hit' : '')); if (go2) { b.type = 'button'; b.addEventListener('click', go2); } if (o.title) b.title = o.title; const n = el('b', o.cls || ''); n.append(...kids(big)); b.append(el('span', '', label), n, ...kids(o.node), el('small', '', small || '')); return b; }
 function drawMain(v) {
   const { raw, count } = v, ts = raw.tracks, off = halted(v);
@@ -264,7 +264,7 @@ function drawMain(v) {
   $('main-mode').replaceChildren(el('b', '', 'TRACK'), ...['15', 'keep'].map((m) => [m, m === 'keep' ? keep : ts.length - keep]).filter(([, n]) => n).map(([m, n]) => chipOf(MODE[m], el('b', '', String(n)), MODEC[m], m === 'keep' ? '15를 찍어도 같은 자리에서 계속 키워요' : '15를 찍으면 멈추고 72시간을 기다려요. 자리는 새 캐릭터가 이어받아요', () => go('track/set'))));
   // 목표 퀘스트마다 끝낸 캐릭터 수 / 해야 하는 캐릭터 수
   const alive = v.cars.filter((c) => c.state !== 'OUT'), read = alive.filter((c) => c.goal), team = v.cars.filter((c) => kpqReady(v, c)); $('main-goal').hidden = !read.length;
-  $('main-goal').replaceChildren(el('b', '', '퀘스트'), ...S.QUESTS.map(([k, t]) => [k, t, alive.filter((c) => S.needs(c, gfaAll(v)).some(([x]) => x === k))]).filter(([, , cs]) => cs.length).map(([k, t, cs]) => chipOf(t, el('b', '', cs.filter((c) => c.goal && c.goal[k] === 'O').length + '/' + cs.length), COL.FINISH, t + '을(를) 끝낸 캐릭터 / 해야 하는 캐릭터 (영구 격리 빼고)', () => go('racer/car'))),
+  $('main-goal').replaceChildren(el('b', '', '퀘스트'), ...S.QUESTS.map(([k, t]) => [k, t, alive.filter((c) => S.needs(c, gfaAll(v)).some(([x]) => x === k))]).filter(([, , cs]) => cs.length).map(([k, t, cs]) => chipOf(t, el('b', '', cs.filter((c) => c.goal && c.goal[k] === 'O').length + '/' + cs.length), COL.FINISH, t + '을(를) 끝낸 캐릭터 / 해야 하는 캐릭터 (영구 격리 빼고)', () => go(k === 'kpq' ? 'kpq' : 'racer/car'))),
     chipOf('다 끝냄', el('b', '', String(alive.filter((c) => S.goalDone(c, gfaAll(v))).length)), COL.RUN, '21레벨이 넘고 목표 퀘스트를 다 끝낸 캐릭터', () => { ui.filter = 'goaldone'; go('racer/car'); }),
     ...(team.length ? [el('span', 'sub', 'KPQ 할 캐릭터 ' + team.length + '개 켜져 있음 (넷이 모여야 시작)')] : []));
   // 하는 일마다 · 맵마다 봇 수 (많은 것부터 8곳)

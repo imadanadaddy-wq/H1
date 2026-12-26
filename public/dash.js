@@ -76,7 +76,7 @@
   function soft() {
     const was = raw, tok = admin.token();
     return fetch('/api/live', { cache: 'no-store', headers: tok ? { Authorization: 'Bearer ' + tok } : {} }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then((d) => { if (raw !== was) return; const by = new Map(d.cars.map((c) => [c.name, c])); raw.cars = raw.cars.map((c) => by.get(c.name) || c); }).catch((e) => console.error(e)).then(() => { if (raw === was && !typing()) fire(); });
+      .then((d) => { if (raw !== was) return; const by = new Map(d.cars.map((c) => [c.name, c])); raw.cars = raw.cars.map((c) => by.get(c.name) || c); if (d.kpq) raw.kpq = d.kpq; }).catch((e) => console.error(e)).then(() => { if (raw === was && !typing()) fire(); });
   }
   let beat = 0;
   setInterval(() => { beat++; if (document.hidden || typing()) return; if (beat % 4 === 0 || status !== 'ok') reload(); else soft(); }, 15000);
