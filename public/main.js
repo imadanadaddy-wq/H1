@@ -101,7 +101,8 @@ function todos(v) {
   const g = new Map(); v.cars.filter((c) => c.stopped_at).forEach((c) => { const k = c.stopped_why || '고장'; if (!g.has(k)) g.set(k, []); g.get(k).push(c); });
   [...g].sort((a, b) => cmp(a[0], b[0])).forEach(([why, cs]) => { cs.sort((a, b) => cmp(nm(a), nm(b))); add('허가 대기', ORANGE, why, cs.flatMap((c, i) => [i ? ', ' : '', link(c)]), cs[0].stopped_at, [btn(cs.length + '개 허가', '', () => act('cars/permit', { names: cs.map((c) => c.name) }, (j) => j.permitted + '개 허가했어요'))]); });
   const due = v.cars.filter((c) => c.state === 'WAIT' && c.left72 != null && c.left72 <= 0);
-  if (due.length) add('RUN 확인', ORANGE, due.length + '개', '72시간이 지나서 거래 제한이 풀렸는지 볼 차례예요', null, [btn('보기', '', () => { ui.filter = 'due'; go('racer/car'); })]);
+  const freed = due.filter((c) => c.trade && c.trade.s === 'open').length, held = due.filter((c) => c.trade && c.trade.until && new Date(c.trade.until).getTime() > v.now).length;
+  if (due.length) add('RUN 확인', ORANGE, due.length + '개', '72시간이 지나서 거래 제한이 풀렸는지 볼 차례예요' + (freed || held ? '. hyeong AIO 기록으로는 ' + [freed ? freed + '개 풀림' : '', held ? held + '개 아직' : ''].filter(Boolean).join(', ') : ''), null, [btn('보기', '', () => { ui.filter = 'due'; go('racer/car'); })]);
   return out;
 }
 function todoRow(x) {
@@ -125,6 +126,16 @@ function rest(c) {   // 남은 시간 하나로: WAIT · SPARE는 72시간, HOLD
   if (['WAIT', 'SPARE'].includes(c.state) && c.left72 != null) return c.left72 > 0 ? [c.left72, left(c.left72) + ' 남음', ''] : [0, c.state === 'WAIT' ? '확인 차례' : '72시간 지남', 'warn'];
   if (c.state === 'HOLD' && c.holdLeft != null) return c.holdLeft > 0 ? [c.holdLeft, left(c.holdLeft) + ' 남음', ''] : [0, '다시 확인', 'warn'];
   return [null, '', ''];
+}
+// 거래 제한: hyeong AIO가 게임 서버의 기록에서 읽은 것 (게임에 들어가 있을 때만 새로 읽어요). [정렬 값, 글, 색, 설명]
+const TRADE = { fixed: '확정 · ', longer: '연장 · ', wait: '', review: '심사 중 · 최소 ' };
+function tradeOf(v, c) {
+  const t = c.trade; if (!t) return [null, '', '', ''];
+  const why = 'hyeong AIO가 ' + when(t.at) + '에 읽음', ms = t.until ? new Date(t.until).getTime() - v.now : 0;
+  if (t.s === 'open') return [0, '거래 가능', 'good', why];
+  if (t.s === 'bad') return [null, '기록을 못 읽음', 'muted', why];
+  if (ms > 0) return [ms, (TRADE[t.s] || '') + left(ms) + ' 남음', t.s === 'longer' ? 'warn' : '', why];
+  return [1, t.s === 'review' ? '심사 대기' : '시간 끝남, 서버 확인 전', 'warn', why];
 }
 function flags(v, c) {   // 눈여겨볼 것만
   const out = [], f = (t, cls, title) => { const s = el('span', 'flag ' + (cls || ''), t); if (title) s.title = title; out.push(s); };
@@ -163,11 +174,12 @@ function drawCard(v) {
   if (c.launch && c.launch.ok === false && !c.attention) acts.push(row(el('span', 'bad', (c.launch.check ? '체크 ' : '') + '켜기 안 됨: ' + (c.launch.error || '')), btn('다시 켜기', '', () => act('cars/retry', { names: [c.name], what: 'launch' }, '다음 타워 연락 때 다시 켜요'))));
   if (c.state === 'OUT') { const [x, k] = rcText(v, c); acts.push(row(el('span', k, '격리 ' + when(c.out_at) + ' · ' + x), ...rcBtns(c))); if (c.rc && c.rc.end === 'ask') acts.push(el('p', 'box', c.rc.text || c.rc.why)); }
   $('car-acts').replaceChildren(...acts);
-  const [, r72, r72c] = rest(c), [ts, tc] = tagState(v, c), L = c.launch;
+  const [, r72, r72c] = rest(c), [ts, tc] = tagState(v, c), L = c.launch, [, tr, trc] = tradeOf(v, c);
   $('car-facts').replaceChildren(...[
     ['자리', c.track ? c.track.code + '-' + c.seat + (c.track.forming ? ' (모이는 중)' : '') : '쉬는 중'],
     ['오늘 시간', c.shift ? hhmm(c.shift.start) + '~' + hhmm(c.shift.end) + ' (' + dur(c.shift.hours) + ')' : '-'],
     ['남은 시간', r72 ? el('span', r72c, r72) : c.at15 ? '15 찍음 ' + when(c.at15) : '-'],
+    ...(tr ? [['거래 제한', [el('span', trc, tr + ' '), el('small', 'muted', ago(c.trade.at, v.now) + ' 읽음')]]] : []),
     ['하는 일', botFresh(c, v.now) ? (c.stage === 'field' ? doesOf(c) : '로그인') : '-'], ['루아', c.by || (c.worker_v ? el('span', 'warn', '옛 워커 ' + c.worker_v) : '-')], ['마지막 소식', c.seen_at ? ago(c.seen_at, v.now) : '-'], ['맵', c.map != null ? (c.map_name || c.map) + (c.ch != null ? ' · ch' + c.ch : '') + (c.pt > 1 ? ' · 파티 ' + c.pt + '명' : '') : '-'], ['메소', c.meso != null ? num(c.meso) : '-'],
     ['Violet 프로필', c.violet_id != null ? [String(c.violet_id) + ' ', el('small', tc, ts)] : '없음'], ['설정 프로필', c.pf || '-'], ['마지막 켜기', L ? when(L.at) + (L.n > 1 ? ' (' + L.n + '번째)' : '') : '-'],
     ...(c.check || c.checked_at ? [['RUN 확인', (c.check ? c.check.result + ' ' : '') + when((c.check || {}).at || c.checked_at)]] : [])].map(([a, b]) => { const f = el('div'), x = el('b'); x.append(...kids(b)); f.append(el('span', '', a), x); return f; }));

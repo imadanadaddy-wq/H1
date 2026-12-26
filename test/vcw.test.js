@@ -1370,6 +1370,21 @@ test('15작 · 계속 키우기 (형 2026-12-26): 기본은 15작, 계속 키우
   await post('terms/set', { start: 3 }, L); assert.strictEqual((await all(L)).terms.mode, 'keep', '다른 설정을 저장해도 그대로');
 });
 
+test('거래 제한 (형 2026-12-26 "VCW에 연결"): hyeong AIO가 읽은 상태를 보여 주기만 하고, 15작 규칙은 그대로', async () => {
+  const x = await running({}), { L, n } = x, at = async (trade, b) => { const r = await x.ask(n, { level: 14, trade, ...b }); return { r, t: (await x.me(n)).trade }; }, H = 3600, near = (t, sec) => Math.abs(Date.parse(t.until) - Date.now() - sec * 1000) < 5000;
+  const said = async (re) => (await all(L)).events.filter((e) => e.kind === 'check' && re.test(e.text)).length;
+  assert.strictEqual((await at(undefined)).t, undefined, '옛 버전은 안 보내요'); assert.strictEqual((await at({ s: 'none' })).t, undefined); assert.strictEqual((await at({ s: 'before' })).t, undefined); assert.strictEqual((await at({ s: '<b>' })).t, undefined); assert.strictEqual((await at('open')).t, undefined);
+  let { t } = await at({ s: 'wait', left: 70 * H }); assert.ok(t.s === 'wait' && near(t, 70 * H), JSON.stringify(t));
+  // 못 읽은 때 · 게임 밖에서는 마지막 값 그대로
+  for (const y of [undefined, { s: 'none' }, { s: 'bad' }]) assert.strictEqual((await at(y)).t.s, 'wait'); assert.strictEqual((await at({ s: 'open' }, { stage: 'login', level: undefined })).t.s, 'wait', '게임 밖의 값은 안 받아요');
+  for (let i = 0; i < 2; i++) ({ t } = await at({ s: 'longer', left: 100 * H })); assert.ok(t.s === 'longer' && near(t, 100 * H) && await said(/늘어났어요/) === 1, '바뀔 때 한 번만 알려요');
+  ({ t } = await at({ s: 'review', left: 1e12 })); assert.ok(near(t, 60 * 24 * H), '이상하게 큰 값은 잘라요'); ({ t } = await at({ s: 'review' })); assert.ok(t.s === 'review' && !t.until);
+  // 풀렸다고 해도 상태는 안 바꿔요: 15작이면 여전히 15에서 WAIT, 72시간
+  let o; for (let i = 0; i < 2; i++) o = await at({ s: 'open' }); assert.ok(o.t.s === 'open' && !o.t.until && o.r.cmd === 'run' && await said(/풀렸어요/) === 1);
+  await x.ask(n, { level: 15, trade: { s: 'open' } }); const c = await x.me(n); assert.ok(c.state === 'WAIT' && c.trade.s === 'open', JSON.stringify(c));
+  assert.strictEqual((await at({ s: 'before' })).t, undefined, '새 캐릭터(15레벨 전)면 지워요');
+});
+
 test('hyeong AIO 보고 (2026-12-26): 맵 이름 · 하는 일 · 형에게 하는 말을 보여 주고, 로그인을 일부러 기다리는 것과 오류를 가려요. 옛 워커면 알림', async () => {
   const x = await running({ VCW_GONE_WAIT_MS: '1', VCW_SICK_MS: '100000,100000,300,100000,0', VCW_ERR_MS: '500' }), { L, n } = x;
   const long = async (ms, b) => { for (const end = Date.now() + ms; Date.now() < end;) { await x.ask(n, b); await x.tick(); await x.wait(40); } };

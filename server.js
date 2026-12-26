@@ -1255,9 +1255,23 @@ function aioSeen(c, b, now) {
   if (say.length) c.say = say; else delete c.say;
   if (num(b.job) != null) c.job = b.job;
   if (field) {
+    tradeSeen(c, b.trade, now);
     c.pl = num(b.pl); c.sx = num(b.sx); c.pt = num(b.pt); c.pb = b.pb === true;
     if (num(b.map) != null && num(b.sx) != null && (MAPS[b.map] || {}).m) stats.crowd(c.name, b.map, b.sx, now);   // 하루 통계의 혼잡도
   }
+}
+// 거래 제한 (형 2026-12-26): hyeong AIO가 게임 서버의 기록에서 읽은 것 { s, left 초 }. 보여 주기만 해요: 15작의 72시간과 체크 규칙은 그대로.
+// open 풀림 · fixed 확정된 시간 · longer 72시간보다 늘어남 · wait 72시간 세는 중 · review 심사 중(left는 최소) · over 끝남, 서버 확인 전 · bad 못 읽음 · none 기록을 아직 못 받음 · before 15레벨 전
+const TRADE = ['open', 'fixed', 'longer', 'wait', 'review', 'over', 'bad'], TRADE_MAX = 60 * 86400;
+function tradeSeen(c, t, now) {
+  const s = t && typeof t === 'object' ? str(t.s, 10) : '', was = c.trade;
+  if (s === 'before') { delete c.trade; return; }
+  if (!TRADE.includes(s) || (s === 'bad' && was)) return;   // 못 읽은 때는 마지막으로 읽은 값을 그대로 둬요
+  const left = num(t.left), until = left != null ? iso(now + Math.max(0, Math.min(left, TRADE_MAX)) * 1000) : null;
+  c.trade = { s, at: iso(now), ...(until ? { until } : {}) };
+  if (was && was.s === s) return;
+  if (s === 'open') ev('check', who(c) + ' 거래 제한이 풀렸어요 (hyeong AIO가 읽음)', now);
+  if (s === 'longer') ev('check', who(c) + ' 거래 제한이 72시간보다 늘어났어요' + (until ? ': ' + until.slice(0, 16).replace('T', ' ') + ' UTC까지' : ''), now);
 }
 // 차례가 끝났는데 KPQ를 하는 중이면(넷이 같이 하는 것이라) 끝날 때까지, 길어도 30분은 안 꺼요
 const LATE_MS = Number(process.env.VCW_LATE_MS) || 30 * 60 * 1000;

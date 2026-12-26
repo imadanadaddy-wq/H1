@@ -17,6 +17,7 @@ function drawCars(v) {
     { k: 'seat', t: '자리', get: (c) => (c.track ? c.track.code + '-' + c.seat : null), cell: (c) => (c.track ? [c.now ? el('i', 'dot') : null, c.track.code + '-' + c.seat] : el('span', 'muted', '—')), hint: '초록 점 = 지금 차례' },
     { k: 'shift', t: '오늘 시간', get: (c) => (c.shift ? ((c.shift.start + KST_H) % 24 + 24) % 24 : null), cell: (c) => (c.shift ? hhmm(c.shift.start) + '~' + hhmm(c.shift.end) : ''), hint: '한국 시간' },
     { k: 'rest', t: '남은 시간', get: (c) => rest(c)[0], cell: (c) => { const [, t, k] = rest(c); return el('span', k, t); }, hint: 'WAIT · SPARE는 72시간까지, HOLD는 거래 제한까지' },
+    ...(v.cars.some((c) => c.trade) ? [{ k: 'trade', t: '거래 제한', get: (c) => tradeOf(v, c)[0], cell: (c) => { const [, t, k, why] = tradeOf(v, c), s = el('span', k, t); s.title = why; return s; }, hint: 'hyeong AIO가 게임에서 읽은 것. 게임이 꺼져 있으면 마지막으로 읽은 값' }] : []),
     { k: 'at15', t: '15 찍은 때', get: (c) => (c.at15 ? new Date(c.at15).getTime() : null), d: -1, cell: (c) => when(c.at15) },
     { k: 'seen', t: '마지막 소식', get: (c) => (c.seen_at ? new Date(c.seen_at).getTime() : null), d: -1, cell: (c) => { if (!c.seen_at) return ''; const [t, k] = botFresh(c, v.now) ? botPlace(v, c) : [c.map_name || '', 'muted'], s = el('span', 'cut ' + k, t); s.title = t; return [el('span', 'sub', ago(c.seen_at, v.now) + ' '), s]; }, c: 'cutcell' },
     { k: 'meso', t: '메소', get: (c) => c.meso ?? null, d: -1, n: 1, cell: (c) => (c.meso != null ? num(c.meso) : '') },
