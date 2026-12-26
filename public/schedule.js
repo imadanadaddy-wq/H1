@@ -3,13 +3,16 @@
 // 형 (2026-12-16):
 // - TRACK = CAR 4개 + COMPONENTS 1개(심장). 심장은 한 시간대에 CAR 하나에게만 가요 → CAR 4개가 차례로 달려요.
 // - CAR 하나의 하루 러닝은 5시간 30분~6시간 30분 사이 랜덤, 넷의 합은 늘 24시간 (TRACK은 쉬지 않아요).
+// - 「계속 키우기」 TRACK은 3교대 (형 2026-12-26 "8시간 3교대로, 7~9시간 사이 랜덤으로 24시간, 15작 할 땐 별개"): A · B · C가 7~9시간씩, 합 24시간. D는 대기. SHIFTS · seatsOf.
 // - TRACK의 하루는 UTC 0시 ~ 다음 날 0시 (TERMS.start, 화면에서 바꿀 수 있음). A 시작은 TRACK마다 같은 시각이라 자정에도 끊기지 않아요.
 // - NEW가 15를 찍고 빠지면 새 CAR가 그 자리(A~D)를 이어받아 그 칸의 남은 시간을 달려요: 스케줄은 자리 기준이라 따로 할 일이 없어요.
 // 형 (2026-12-18) "15레벨 달성 후에도 그다음 날 UTC 이후에는 하루에 10분에서 60분 사이로 플레이를 더하세요" · "72시간이 될 때까지만": EXTRA · addExtras.
 // 예전 3교대(ENTRY, 7~9시간) 규칙은 archive/hub-era-2026-12-16/public/schedule.js 에 그대로 있어요.
 (function (root) {
   const H = 3600 * 1000;
-  const SHIFT = { base: 6, min: 5.5, max: 6.5 };          /* 한 자리의 하루 (시간). 넷의 합은 24시간 */
+  const SHIFT = { n: 4, base: 6, min: 5.5, max: 6.5 };    /* 15작 TRACK: 한 자리의 하루 (시간). 넷의 합은 24시간 */
+  const SHIFT3 = { n: 3, base: 8, min: 7, max: 9 };       /* 계속 키우기 TRACK: 셋의 합이 24시간 */
+  const shiftFor = (tr) => ((tr.does || tr.mode) === 'keep' ? SHIFT3 : SHIFT), seatsOf = (tr) => shiftFor(tr).n;   /* does = 전체 설정까지 따진 할 일 (서버가 붙여요) */
   const SEATS = ['A', 'B', 'C', 'D'];
   const TERMS = { start: 0 };                              /* TRACK 하루 시작 (UTC 시) */
   /* PC 하나에서 같은 5분 칸에 교대 시작이 15개 넘게 몰리지 않게 TRACK 시작을 5분씩 밀어요 (예전 LEAGUE 규칙 그대로) */
@@ -48,14 +51,14 @@
   }
   const q = (h) => Math.round(h * 12) / 12; /* 5분 단위 */
 
-  /* 네 자리 길이: 하나하나 SHIFT.min~max, 합 24. 가운데(6시간)가 많이 나오는 랜덤 */
-  function lengths(R) {
-    const bell = () => SHIFT.min + (SHIFT.max - SHIFT.min) * ((R() + R()) / 2);
+  /* 자리 길이: 하나하나 min~max, 합 24. 가운데(6시간 · 3교대는 8시간)가 많이 나오는 랜덤 */
+  function lengths(R, K = SHIFT) {
+    const bell = () => K.min + (K.max - K.min) * ((R() + R()) / 2);
     for (let k = 0; k < 60; k++) {
-      const a = q(bell()), b = q(bell()), c = q(bell()), d = q(24 - a - b - c);
-      if (d >= SHIFT.min - 1e-9 && d <= SHIFT.max + 1e-9) return [a, b, c, d];
+      const out = Array.from({ length: K.n - 1 }, () => q(bell())), last = q(24 - out.reduce((x, y) => x + y, 0));
+      if (last >= K.min - 1e-9 && last <= K.max + 1e-9) return [...out, last];
     }
-    return [SHIFT.base, SHIFT.base, SHIFT.base, 24 - 3 * SHIFT.base];
+    return Array(K.n).fill(K.base);
   }
 
   /* A 자리 시작 시각: TRACK마다 하나로 정해져 날마다 같아요 (TERMS.start쯤, TRACK마다 ±30분). 길이만 날마다 랜덤.
@@ -64,9 +67,9 @@
   const FIXED_DAY = '2026-12-16';
   function startOf(name) { const R = seeded(name + '|' + FIXED_DAY); lengths(R); return q(((TERMS.start + (R() - 0.5)) % 24 + 24) % 24); }
 
-  /* 한 TRACK의 하루: crew = 네 자리의 CAR 이름 (null이면 그 자리는 빈자리: 아무도 안 달려요) */
-  function buildTrack(name, crew, day, used) {
-    const len = lengths(seeded(name + '|' + day));
+  /* 한 TRACK의 하루: crew = 자리마다 CAR 이름 (null이면 그 자리는 빈자리: 아무도 안 달려요) */
+  function buildTrack(name, crew, day, used, K) {
+    const len = lengths(seeded(name + '|' + day), K);
     let t = startOf(name);
     if (used) {   /* 이 TRACK의 교대 시작(CAR가 있는 자리만)이 들어갈 5분 칸에 이미 15개면, 빈 칸이 나올 때까지 5분씩 앞뒤로 밀어요 */
       const per = 60 / STARTS.slotMin, slots = 24 * per;
@@ -112,11 +115,11 @@
     const out = [], used = new Map();   /* PC마다 5분 칸별 교대 시작 수 */
     (tracks || []).forEach((tr) => {
       if (!tr.component) return;          /* 심장 없는 TRACK은 달리지 않아요 */
-      const crew = SEATS.map((_, i) => { const c = (tr.cars || [])[i]; return c && canRun(c) ? c : null; });
+      const K = shiftFor(tr), crew = SEATS.slice(0, K.n).map((_, i) => { const c = (tr.cars || [])[i]; return c && canRun(c) ? c : null; });
       const more = extras ? extras(tr) : [];
       if (!crew.some(Boolean) && !more.length) return;
       const pc = String(tr.pc == null ? '' : tr.pc); if (!used.has(pc)) used.set(pc, new Map());
-      const rows = buildTrack(tr.name, crew, day, used.get(pc));
+      const rows = buildTrack(tr.name, crew, day, used.get(pc), K);
       out.push(...(more.length ? addExtras(rows, more, day) : rows));
     });
     return out;
@@ -140,6 +143,13 @@
     return schedule.find((s) => s.track === track && [h, h + 24, h - 24].some((x) => s.start <= x && x < s.end)) || null;
   }
 
-  const api = { setTerms, terms, build, blocks, current, lengths, seeded, SHIFT, SEATS, STARTS, STATES, LABEL, RUNNING, WAIT_MS, EXTRA, asks, stuckOff, QUESTS, GOAL_LV, KPQ_LV, needs, goalLeft, goalDone };
+  /* 지금 정말 달리는 칸: 차례가 끝났어도 묶어 보낸 KPQ를 마치는 CAR(kpq_over)가 있으면 그 CAR가 이어서 달려요. 없으면 시간표대로 */
+  function running(schedule, tr, now, carOf) {
+    const cur = current(schedule, tr.name, now), i = (tr.cars || []).findIndex((n) => n && (carOf(n) || {}).kpq_over);
+    if (i < 0 || (cur && cur.car === tr.cars[i])) return cur;
+    return { ...(schedule.find((s) => s.track === tr.name && s.car === tr.cars[i] && !s.min) || { track: tr.name, seat: SEATS[i], car: tr.cars[i] }), over: true };
+  }
+
+  const api = { setTerms, terms, build, blocks, current, running, lengths, seeded, SHIFT, SHIFT3, seatsOf, SEATS, STARTS, STATES, LABEL, RUNNING, WAIT_MS, EXTRA, asks, stuckOff, QUESTS, GOAL_LV, KPQ_LV, needs, goalLeft, goalDone };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.VCWSchedule = api;
 })(this);

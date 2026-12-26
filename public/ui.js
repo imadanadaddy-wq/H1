@@ -6,7 +6,7 @@ const NOTE = { NEW: '15 전, 키우는 중', WAIT: '15를 찍고 72시간 기다
   FINISH: '21 + KPQ · 넬라 · 제인을 다 끝냄 (고르면 장공까지)', 'R.FINISH': '4개가 함께 퀘스트 1개', 'KEEP GOING': '15를 넘어 계속 키우는 중', OUT: '영구 격리' };
 const GOAL = { NEW: 15, RUN: 21, HOLD: 21 };   // 레벨 막대의 끝
 /* TRACK이 하는 일 (형 2026-12-26): 15작 = 15에서 멈추고 72시간, 계속 키우기 = 같은 자리에서 계속 */
-const MODE = { 15: '15작', keep: '계속 키우기' }, MODEC = { 15: '#6EA0FF', keep: '#46BFAE' };
+const MODE = { 15: '15작 · 4교대', keep: '계속 키우기 · 3교대' }, MODEC = { 15: '#6EA0FF', keep: '#46BFAE' };
 const ui = { tab: '', sub: {}, filter: '', search: '', cfilter: '', csearch: '', picked: new Set(), cpicked: new Set(), trails: new Set(), openTracks: new Set(), openPcs: new Set(), card: null };
 
 const $ = (id) => document.getElementById(id);

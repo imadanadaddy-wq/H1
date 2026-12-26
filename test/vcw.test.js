@@ -1482,6 +1482,65 @@ test('게임 자동 재시작 · KPQ (2026-12-26): 저절로 되살아난 게임
   assert.deepStrictEqual(await tick(), ['norelaunch ' + a, 'terminate ' + a]); on.delete(a); assert.deepStrictEqual(await tick(), ['launch ' + next]);
 });
 
+test('묶어 보낸 KPQ는 차례가 끝나도 퀘스트를 마칠 때까지 (형 2026-12-26 "그거까진 하고 꺼야죠"): 이어 달리기 · 튕기면 다시 켜기 · 끝나면 다음 CAR · 한 명이 오래 못 오면 그만', async () => {
+  const first = await start({ OPEN_ACCESS: '1' }), { dir } = first; first.srv.kill();
+  const H = 3600e3, D = Date.parse('2026-12-20T00:00:00Z'), T = ['T1', 'T2', 'T3', 'T4'], names = T.flatMap((_, i) => [1, 2, 3, 4].map((k) => 'P' + (i * 4 + k))), crew = (i) => names.slice(i * 4, i * 4 + 4), put = (f, y) => fs.writeFileSync(path.join(dir, f + '.json'), JSON.stringify(y));
+  const ip = (i) => '10.1.1.' + (i + 1), tracks = T.map((name, i) => ({ name, pc: 1, slot: i + 1, cars: crew(i), component: ip(i) + ':9000', mode: 'keep', waits: [], entered: 4 })), plan = S.build(tracks, () => true, D + H), B = plan.find((r) => r.track === 'T1' && r.seat === 'A'), at = (B.end % 24) * H - 2500;
+  const a = B.car, next = crew(0)[crew(0).indexOf(a) + 1], mates = T.slice(1).map((t) => S.current(plan, t, D + at)).map((r) => { assert.ok((r.end - (at / H) + 24) % 24 > 0.05, '다른 TRACK은 아직 차례'); return r.car; }), four = [a, ...mates];
+  put('pcs', [{ name: '1', no: 1 }]); put('components', T.map((_, i) => ({ name: ip(i) + ':9000', a: ip(i), b: '9000' }))); put('tracks', tracks);
+  put('cars', names.map((name, i) => ({ name, violet_id: i + 1, secret: '', state: 'RUN', level: 25, made_at: new Date(D).toISOString(), home: T[i >> 2], letter: 'ABCD'[i % 4] })));
+  const { base: L } = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_LATE_MS: '1500', VCW_GONE_WAIT_MS: '1', VCW_RETRY_MS: '1', VCW_FRESH_MS: '1,1', NODE_OPTIONS: '--require "' + path.join(__dirname, 'tools', 'clock.js').replace(/\\/g, '/') + '"', FAKE_NOW: String(Math.round(D + at)) }, dir), wait = (t) => new Promise((r) => setTimeout(r, t));
+  const on = new Set(), tick = async () => (await post('lua/tower', { pc: 1, v: '0.4.0', listed: true, settings: [{ id: 1, name: 'VCW 육성' }], proxies: T.map((_, i) => ({ id: 71 + i, ip: ip(i), port: 9000 })), profiles: names.map((n, i) => ({ id: i + 1, name: '1-' + ((i >> 2) + 1) + '-' + 'ABCD'[i % 4], running: on.has(n), proxy_id: 71 + (i >> 2), settings_profile_id: 1 })) }, L, 'luatok')).body.ops.map((o) => o.op + ' ' + o.car);
+  const say = async (n, kpq = 'X', doing = 'hunt', b = {}) => (await post('lua/worker', { profile_id: names.indexOf(n) + 1, v: '0.8.0', by: 'hyeong AIO', stage: 'field', level: 25, map: 103000000, doing, char: 'C' + n, w: 80, live: { s: 'x', set: { kpq: false }, goal: { kpq, nella: 'X', n: 0, jane: 'X', gfa: 'X' } }, ...b }, L, 'luatok')).body;
+  const me = async (n) => car(await all(L), n), evs = async (re) => (await all(L)).events.filter((e) => e.kind === 'kpq' && re.test(e.text)).length;
+  assert.deepStrictEqual((await tick()).sort(), four.map((n) => 'launch ' + n).sort()); four.forEach((n) => on.add(n)); await tick(); for (const n of four) await say(n);
+  assert.strictEqual((await post('kpq/send', { names: four }, L)).status, 200); assert.ok(!(await me(a)).kpq_over, '차례 안에서는 그대로');
+  // 차례가 끝남: 사냥 중이어도(모이는 중) 계속, 다음 CAR는 기다려요. 정해진 시간(1.5초)이 지나도
+  await wait(2600); for (const n of four) await say(n); let r = await say(a); assert.ok(r.cmd === 'run' && /KPQ를 마칠 때까지/.test(r.note), JSON.stringify(r)); assert.ok((await me(a)).kpq_over); assert.strictEqual(await evs(/마칠 때까지 켜 둬요/), 1); assert.deepStrictEqual(await tick(), []);
+  for (let i = 0; i < 4; i++) { await wait(500); for (const n of four) await say(n, n === mates[0] ? 'O' : '-', 'kpq_runner'); } assert.strictEqual((await say(a, '-')).cmd, 'run'); assert.deepStrictEqual(await tick(), []);
+  // 화면도 같은 규칙: 지금 달리는 것은 이 CAR
+  let v = await all(L); const cur = S.running(v.schedule, v.tracks[0], v.now, (n) => car(v, n)); assert.ok(cur.car === a && cur.over && S.current(v.schedule, 'T1', v.now).car === next, JSON.stringify(cur));
+  // 튕기면 차례 안에서처럼 다시 켜요 (다음 CAR가 아니라)
+  on.delete(a); const back = [...await tick(), ...(await wait(20), await tick())]; assert.deepStrictEqual(back, ['launch ' + a]); on.add(a); assert.deepStrictEqual(await tick(), []); assert.ok((await me(a)).kpq_over);
+  // 모두 끝냄 → 팀 끝, 이 CAR는 끄고 다음 CAR. 차례가 남은 셋은 그대로
+  for (const n of four) await say(n, 'O'); v = await all(L); assert.ok(!v.kpq.teams.length && !car(v, a).kpq_over); assert.strictEqual((await say(a, 'O')).cmd, 'stop'); for (const n of mates) assert.strictEqual((await say(n, 'O')).cmd, 'run');
+  assert.deepStrictEqual(await tick(), ['terminate ' + a]); on.delete(a); assert.deepStrictEqual(await tick(), ['launch ' + next]);
+});
+
+test('묶어 보낸 KPQ: 넷 가운데 한 명이 오래 못 들어오면 차례 지난 CAR를 더 안 기다리고, 「그만」 · 꺼 두기도 바로 끝나요', async () => {
+  const mk = async () => {
+    const first = await start({ OPEN_ACCESS: '1' }), { dir } = first; first.srv.kill(); const H = 3600e3, D = Date.parse('2026-12-20T00:00:00Z'), names = Array.from({ length: 8 }, (_, i) => 'P' + (i + 1)), put = (f, y) => fs.writeFileSync(path.join(dir, f + '.json'), JSON.stringify(y));
+    const tracks = [{ name: 'T1', pc: 1, slot: 1, cars: names.slice(0, 4), component: '10.1.1.1:9000', mode: 'keep', waits: [], entered: 4 }, { name: 'T2', pc: 1, slot: 2, cars: names.slice(4), component: '10.1.1.2:9000', mode: 'keep', waits: [], entered: 4 }], plan = S.build(tracks, () => true, D + H), at = plan.find((r) => r.track === 'T1' && r.seat === 'B').end * H + 60000, old = plan.find((r) => r.track === 'T1' && r.seat === 'B').car, mate = S.current(plan, 'T2', D + at).car, iso = new Date(D + at).toISOString();
+    put('pcs', [{ name: '1', no: 1 }]); put('components', [1, 2].map((k) => ({ name: '10.1.1.' + k + ':9000', a: '10.1.1.' + k, b: '9000' }))); put('tracks', tracks);
+    const four = [old, mate, ...names.filter((n) => n !== old && n !== mate).slice(-2)]; put('cars', names.map((name, i) => ({ name, violet_id: i + 1, secret: '', state: 'RUN', level: 25, char: 'C' + name, made_at: iso, home: i < 4 ? 'T1' : 'T2', letter: 'ABCD'[i % 4], ...(four.includes(name) ? { work_at: iso, stage: 'field', run_since: name === old ? iso : undefined } : {}) })));
+    put('settings', { ...JSON.parse(fs.existsSync(path.join(dir, 'settings.json')) ? fs.readFileSync(path.join(dir, 'settings.json'), 'utf8') : '{}'), kpq: { auto: 'aio', ch: 5, teams: [{ id: 't1', cars: four, chars: four.map((n) => 'C' + n), help: [], ch: 5, at: iso }] } });
+    const { base: L } = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_LATE_MS: '1500', NODE_OPTIONS: '--require "' + path.join(__dirname, 'tools', 'clock.js').replace(/\\/g, '/') + '"', FAKE_NOW: String(Math.round(D + at)) }, dir);
+    const say = async (n, doing = 'hunt') => (await post('lua/worker', { profile_id: names.indexOf(n) + 1, v: '0.8.0', by: 'hyeong AIO', stage: 'field', level: 25, map: 103000000, doing, char: 'C' + n, live: { s: 'x', set: { kpq: false }, goal: { kpq: 'X', nella: 'X', n: 0, jane: 'X', gfa: 'X' } } }, L, 'luatok')).body;
+    for (const n of four) await say(n); return { L, old, four, say, evs: async (re) => (await all(L)).events.filter((e) => e.kind === 'kpq' && re.test(e.text)).length };
+  }, wait = (t) => new Promise((r) => setTimeout(r, t));
+  const [x, y, z] = await Promise.all([mk(), mk(), mk()]);
+  // 한 명만 조용함: 셋이 말해도 1.5초 뒤 그만. KPQ 하는 중이어도 더 안 기다려요. 팀은 남아서 다시 켜지면 이어서 모여요
+  assert.strictEqual((await x.say(x.old)).cmd, 'run'); for (let i = 0; i < 5; i++) { await wait(400); for (const n of x.four.slice(0, 3)) await x.say(n); }
+  assert.strictEqual((await x.say(x.old, 'kpq_runner')).cmd, 'stop'); assert.strictEqual(await x.evs(/분 넘게 못 들어옴/), 1); const v = await all(x.L); assert.ok(v.kpq.teams.length === 1 && !car(v, x.old).kpq_over); assert.strictEqual((await x.say(x.old)).cmd, 'stop', '못 오는 동안은 다시 안 켜 둬요');
+  // 「그만」
+  for (const n of y.four) await y.say(n); assert.strictEqual((await y.say(y.old)).cmd, 'run'); await post('kpq/stop', { id: 't1' }, y.L); assert.strictEqual((await y.say(y.old)).cmd, 'stop'); assert.strictEqual(await y.evs(/KPQ 팀 끝\)/), 1);
+  // 형이 꺼 둠
+  for (const n of z.four) await z.say(n); assert.strictEqual((await z.say(z.old)).cmd, 'run'); await post('cars/power', { name: z.old, what: 'off' }, z.L); assert.strictEqual((await z.say(z.old)).cmd, 'stop'); assert.ok(!car(await all(z.L), z.old).kpq_over);
+});
+
+test('3교대 (형 2026-12-26 "8시간 3교대로, 7~9시간 랜덤, 15작 할 땐 별개"): 계속 키우기는 A~C가 7~9시간씩 합 24시간, D는 대기하다가 빈자리에, 15작은 예전 그대로 4교대', async () => {
+  const D = Date.parse('2026-12-26T00:00:00Z'), crew = ['a', 'b', 'c', 'd'], of = (name, d, o) => S.build([{ name, pc: 1, component: 'x', cars: crew, ...o }], () => true, D + d * 864e5), lens = new Set();
+  for (let k = 0; k < 60; k++) for (let d = 0; d < 5; d++) { const r = of('T' + k, d, { does: 'keep' }); assert.deepStrictEqual(r.map((x) => x.seat + x.car), ['Aa', 'Bb', 'Cc']); assert.ok(r.every((x) => x.hours >= 7 && x.hours <= 9) && Math.abs(r.reduce((q, x) => q + x.hours, 0) - 24) < 1e-9 && Math.abs(r[1].start - r[0].end % 24) < 1e-9); r.forEach((x) => lens.add(x.hours));
+    const four = of('T' + k, d, { does: '15' }); assert.ok(four.length === 4 && four.every((x) => x.hours >= 5.5 && x.hours <= 6.5)); assert.strictEqual(four[0].start, r[0].start, '하루 시작은 같아요'); }
+  assert.ok(lens.size > 15, '날마다 · TRACK마다 달라요'); assert.deepStrictEqual([S.seatsOf({ does: 'keep' }), S.seatsOf({ does: '15', mode: 'keep' }), S.seatsOf({ mode: 'keep' }), S.seatsOf({})], [3, 4, 3, 4]);
+  const x = await running({}), { L, t } = x, [a, b, c, d] = t.cars, now = async () => (await all(L)).tracks[0].cars, sched = async () => (await all(L)).schedule.filter((r) => r.track === t.name && !r.min).map((r) => r.car);
+  assert.deepStrictEqual(await sched(), [a, b, c, d]); await post('tracks/edit', { name: t.name, mode: 'keep' }, L); assert.deepStrictEqual(await sched(), [a, b, c]); assert.deepStrictEqual(await now(), [a, b, c, d], 'D는 지우지 않아요');
+  const r = await x.ask(d); assert.ok(r.cmd === 'stop' && /대기/.test(r.why), JSON.stringify(r)); const label = (await x.me(d)).label;
+  // 빈자리는 새 캐릭터보다 D가 먼저, 이름표는 그대로. D가 달릴 수 없으면(OUT 등) 안 들어가요
+  await post('tracks/seat', { track: t.name, seat: 'B', car: '' }, L); await x.tick(); assert.deepStrictEqual((await now()).slice(0, 3), [a, d, c]); assert.strictEqual((await x.me(d)).label, label);
+  assert.ok(!(await now())[3], '3교대의 D에는 새 캐릭터를 안 채워요'); await x.tick(); assert.ok(!(await now())[3]); await post('tracks/edit', { name: t.name, mode: '15' }, L); await x.tick(); assert.ok((await now()).every(Boolean), '15작으로 바꾸면 다시 넷');
+});
+
 test('한꺼번에 켜기 · 끄기 (2026-12-26): 고른 CAR 모두, 영구 격리는 빼고, 기록은 한 줄', async () => {
   const x = await running({}), { L } = x, ns = x.t.cars; let r = await post('cars/power', { names: ns, what: 'off' }, L);
   assert.strictEqual(r.body.count, 4); let v = await all(L); assert.ok(ns.every((n) => car(v, n).off) && v.events.filter((e) => /CAR 4개 꺼 둠/.test(e.text)).length === 1);

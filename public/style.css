@@ -135,7 +135,7 @@ html { scrollbar-gutter: stable; } html:has(.need-gate) { scrollbar-gutter: auto
 .gd .tcode { font-weight: 800; font-size: 13px; }
 .gd .seat { appearance: none; font: inherit; color: inherit; text-align: left; border: 1px solid var(--line); border-left: 3px solid var(--t, var(--line)); border-radius: 6px; padding: 2px 6px; background: var(--bg); display: flex; justify-content: space-between; align-items: center; font-variant-numeric: tabular-nums; }
 .gd button.seat { cursor: pointer; } .gd button.seat:hover { border-color: var(--accent); border-left-color: var(--t); } .gd .seat small { color: var(--muted); font-size: 11px; }
-.gd .seat.empty { border-style: dashed; color: var(--muted); } .gd .seat.now { box-shadow: 0 0 0 1.5px var(--ok), 0 0 9px rgba(63,185,80,.5); } .gd .seat.turn { box-shadow: 0 0 0 1px var(--muted); }
+.gd .seat.empty { border-style: dashed; color: var(--muted); } .gd .seat.rest { opacity: .45; } .gd .seat.rest.empty { visibility: hidden; } .gd .seat.now { box-shadow: 0 0 0 1.5px var(--ok), 0 0 9px rgba(63,185,80,.5); } .gd .seat.turn { box-shadow: 0 0 0 1px var(--muted); }
 /* hyeong AIO 상태 줄 (형 2026-12-26) */
 .gd .tlive { grid-column: 2 / -1; appearance: none; font: inherit; font-size: 12px; line-height: 1.55; color: var(--muted); text-align: left; background: none; border: 0; padding: 0 0 2px 1px; cursor: pointer; display: flex; flex-wrap: wrap; gap: 0 12px; min-width: 0; } .gd .tlive:hover b { color: var(--accent); }
 .gd .tlive b { color: var(--fg); font-weight: 600; overflow-wrap: anywhere; } .gd .tlive span { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; } .gd .tlive i { font-style: normal; opacity: .75; }

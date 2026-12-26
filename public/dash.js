@@ -48,7 +48,7 @@
     raw.tracks.forEach((t) => t.cars.forEach((n, i) => { if (n) seatBy.set(n, { track: t, seat: S.SEATS[i] }); }));
     const sched = raw.schedule || [];
     const runningNow = new Map();
-    raw.tracks.forEach((t) => { const c = S.current(sched, t.name, now); if (c && c.car) runningNow.set(t.name, c); });
+    raw.tracks.forEach((t) => { const c = S.running(sched, t, now, (n) => carBy.get(n)); if (c && c.car) runningNow.set(t.name, c); });
     const pn = new Map(raw.violet && raw.violet.profiles ? raw.violet.profiles.map((p) => [p.id, p.name]) : []);   // Violet 프로필 이름 (화면에 보이는 CAR 이름)
     const cars = raw.cars.map((c) => {
       const s = seatBy.get(c.name);

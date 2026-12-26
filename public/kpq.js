@@ -66,13 +66,13 @@
     $('kpq-count').replaceChildren(n('안 끝냄', list.length, ORANGE, '21~30레벨인데 KPQ 퀘스트를 아직 안 끝낸 캐릭터'), n('지금 갈 수 있음', ready.length, COL.RUN, '게임에 들어와 있고 팀에 없는 캐릭터'), n('끝냄', alive.filter(did).length, COL.FINISH, 'KPQ 퀘스트를 끝내서 이 탭에서 빠진 캐릭터. 누르면 RACER 탭에서 보여요', see('kpqdid')),
       n('21레벨 전', low.length, COL.NEW, '21레벨이 되면 이 탭에 나와요'), ...(late.length ? [n('30레벨 넘김', late.length, GREY, 'KPQ를 못 하고 30레벨을 넘긴 캐릭터. 누르면 RACER 탭에서 보여요', see('kpqlate'))] : []));
     drawTeams(v); drawGroups(v, ready); drawPick(v, ready);
-    const turn = (c) => { const r = c.track && v.runningNow.get(c.track.name); return r && r.car === c.name ? r.end : null; };
+    const turn = (c) => { const r = c.track && v.runningNow.get(c.track.name); return r && r.car === c.name ? (r.over ? -1 : r.end) : null; };
     grid($('kpq-list'), { id: 'kpq', key: (c) => c.name, rows: list, sort: ['go', 1], empty: '21~30레벨에서 KPQ를 안 끝낸 캐릭터가 없어요', cols: [
       { k: 'pick', t: '', c: 'ck', cell: (c) => { if (why(v, c)) return ''; const b = el('input'); b.type = 'checkbox'; b.checked = ui.kpick.has(c.name); b.setAttribute('aria-label', nm(c) + ' 고르기'); b.addEventListener('change', () => { if (b.checked) ui.kpick.add(c.name); else ui.kpick.delete(c.name); drawPick(V.view(), ready); }); return b; } },
       { k: 'name', t: '캐릭터', get: (c) => nm(c), cell: (c) => link(c) }, { k: 'lv', t: '레벨', get: (c) => c.level, n: 1, d: -1, hint: '30을 넘기면 KPQ를 못 해요' }, { k: 'did', t: 'KPQ', get: (c) => (c.goal && c.goal.kpq === '-' ? 0 : 1), cell: mark, hint: '끝내면 이 탭에서 빠져요' },
       { k: 'go', t: '보낼 수 있나', get: (c) => { const w = why(v, c); return !w ? 0 : w[0] === '팀에 있음' ? 1 : 2; }, cell: (c) => { const w = why(v, c), t = teamOf(v, c); return w ? el('span', w[1], t ? '팀 ' + (K(v).teams.indexOf(t) + 1) : w[0]) : el('span', 'good', '갈 수 있음'); } },
       { k: 'does', t: '지금 하는 일', get: (c) => says(v, c) || null, cell: (c) => says(v, c), c: 'wrap', hint: '게임 화면의 hyeong AIO 상태 그대로 (15초마다)' },
-      { k: 'end', t: '차례 끝', get: turn, cell: (c) => (turn(c) != null ? '~' + hhmm(turn(c)) : ''), n: 1, hint: '이 시각에 다음 캐릭터로 바뀌어요. KPQ 중이면 끝날 때까지 30분은 기다려요' }] });
+      { k: 'end', t: '차례 끝', get: turn, cell: (c) => { const x = turn(c); return x == null ? '' : x < 0 ? 'KPQ까지' : '~' + hhmm(x); }, n: 1, hint: '이 시각에 다음 캐릭터로 바뀌어요. 여기서 묶어 보낸 네 명은 KPQ 퀘스트를 마칠 때까지, 알아서 모인 KPQ는 길어도 30분까지 기다려요' }] });
     const ev = (v.raw.events || []).filter((e) => e.kind === 'kpq').slice(0, 20); $('kpq-log-card').hidden = !ev.length;
     $('kpq-log').replaceChildren(...ev.map((e) => { const d = el('div', 'ev'); d.append(el('span', 'sub', when(e.at)), el('span', 'evk', 'KPQ'), el('span', '', e.text)); return d; }));
   };

@@ -258,20 +258,26 @@ const canRun = (c) => !!c && S.RUNNING.includes(c.state) && !c.stopped_at;
 const canExtra = (c, now) => S.EXTRA.states.includes(c.state) && !!c.at15 && iso(ms(c.at15)).slice(0, 10) < iso(now).slice(0, 10) && extraEnd(c, now) > 0 && c.violet_id != null && !c.stopped_at && !c.attention && !c.off && !c.check_req;
 const extraEnd = (c, now) => (ms(c.at15) + S.WAIT_MS - Math.floor(now / DAY) * DAY) / HOUR;   // 72시간이 되는 때: 오늘(UTC) 몇 시 (하루 안에서는 늘 같은 값이라 시간표가 안 흔들려요)
 const extrasOf = (t, now) => db.cars.filter((c) => c.home === t.name && canExtra(c, now) && !t.cars.includes(c.name) && !(ms(t.restarted_at) > ms(c.at15))).map((c) => c.name);
-const schedOf = (tracks, now) => S.build(tracks, (n) => canRun(find('cars', n)), now, (t) => extrasOf(t, now).map((n) => ({ car: n, until: extraEnd(find('cars', n), now) })));
+const schedOf = (tracks, now) => S.build(tracks.map((t) => ({ ...t, does: modeOf(t) })), (n) => canRun(find('cars', n)), now, (t) => extrasOf(t, now).map((n) => ({ car: n, until: extraEnd(find('cars', n), now) })));
 // 앉아 있는 TRACK, 자리가 없으면 추가 플레이를 하는 자기 TRACK
 const trackOf = (c, now = Date.now()) => { const s = seatOf(c.name), t = !s && c.home && canExtra(c, now) ? find('tracks', c.home) : null; return s ? s.track : t && extrasOf(t, now).includes(c.name) ? t : null; };
 const code = (t) => (t.pc ? t.pc + '-' + t.slot : t.name);
 // TRACK이 하는 일 (형 2026-12-26 "15레벨작은 좀 하기는 해야"): '15' = 15를 찍으면 멈추고 72시간 (WAIT · SPARE), 'keep' = 그 자리에서 계속 키우기 (KEEP GOING).
 // TRACK에 정한 것이 없으면(t.mode 없음) 전체 설정(settings.mode, 기본 15작)을 따라요
 const MODES = ['15', 'keep'], defMode = () => (settings.mode === 'keep' ? 'keep' : '15'), modeOf = (t) => t.mode || defMode();
+// 도는 자리 수: 15작은 넷(6시간쯤씩), 계속 키우기는 셋(8시간쯤씩, 형 2026-12-26). 셋이 도는 TRACK의 D는 대기: 지우지 않고 앉혀 두고, A~C가 비면 먼저 들어가요 (이름표는 그대로)
+const seatsOf = (t) => S.seatsOf({ does: modeOf(t) }), full = (t) => t.cars.slice(0, seatsOf(t)).every(Boolean);
+function pullUp(t) {
+  const n = seatsOf(t), i = t.cars.findIndex((x, k) => k < n && !x), k = t.cars.findIndex((x, j) => j >= n && x && canRun(find('cars', x))); if (i < 0 || k < 0) return null;
+  const c = find('cars', t.cars[k]); t.cars[i] = c.name; t.cars[k] = ''; ev('track', who(c) + ' 대기하다가 ' + S.SEATS[i] + ' 자리로', Date.now()); save('tracks'); return c;
+}
 // 출격할 NEW: 쉬고 있는 NEW (어느 TRACK에도 없고 허가 대기도 아닌 것), 먼저 넣은 순서
 function freeNew(skip = new Set()) {
   return db.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !c.ext_run && !c.attention && !c.off && !skip.has(c.name) && !seatOf(c.name))
     .sort((a, b) => (b.violet_id != null) - (a.violet_id != null) || ms(a.made_at) - ms(b.made_at) || a.name.localeCompare(b.name));
 }
 // 떠난 CAR의 자리를 쉬는 NEW가 이어받아요 (없으면 비워 둠)
-function nextIn(s, name) { const next = freeNew(new Set([name]))[0]; if (next) enter(s.track, s.seat, next); else s.track.cars[s.seat] = ''; return next; }
+function nextIn(s, name) { s.track.cars[s.seat] = ''; const wait = pullUp(s.track); if (wait) return wait; const next = freeNew(new Set([name]))[0]; if (next) enter(s.track, s.seat, next); else s.track.cars[s.seat] = ''; return next; }
 // 대체 COMPONENTS: 어느 TRACK에도 없고, 격리 중도 아니고, 격리 해제일 확인도 끝난 것. 한 번 고장 난 것(B-월.일)은 맨 뒤 (형 2026-12-16)
 function freeComponents(now = Date.now()) {
   const held = rcHeld();
@@ -423,7 +429,7 @@ function upsertComponents(rows) {
 }
 
 /* ---------- TRACK ---------- */
-// PC에 TRACK을 n개 만들어요: 하나마다 쉬고 있는 NEW 4개 + 대체 COMPONENTS 1개 (깨끗한 것 먼저, B 표시는 맨 뒤)
+// PC에 TRACK을 n개 만들어요: 하나마다 쉬고 있는 NEW 4개(계속 키우기면 3개) + 대체 COMPONENTS 1개 (깨끗한 것 먼저, B 표시는 맨 뒤)
 function buildTracks(pcNo, count) {
   const pc = int(pcNo, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요');
   need('pcs', String(pc), 'PC');
@@ -432,7 +438,7 @@ function buildTracks(pcNo, count) {
   for (let k = 0; k < n; k++) {
     const comp = freeComponents()[0];
     if (!comp) { short = '쉬는 COMPONENTS가 없어요'; break; }
-    const cars = freeNew().slice(0, 4);
+    const cars = freeNew().slice(0, seatsOf({}));
     if (!cars.length) { short = '쉬는 NEW CAR가 없어요'; break; }
     const t = { name: nextTrackName(), pc, slot: nextSlot(pc), cars: ['', '', '', ''], component: comp.name, waits: [], entered: 0, made_at: iso(Date.now()) };
     cars.forEach((c, i) => enter(t, i, c));
@@ -507,7 +513,7 @@ function reportFault(body, now = Date.now()) {
     const sched = schedOf([t], now);
     const named = body.car ? str(body.car, 200) : '';
     // 이름을 준 CAR(격리 = 정지된 CAR)는 자리에 없어도(WAIT 등) 그 CAR가 OUT, 아니면 지금 달리던 CAR
-    const runner = named && find('cars', named) ? named : (S.current(sched, t.name, now) || {}).car || null;
+    const runner = named && find('cars', named) ? named : (S.running(sched, t, now, (n) => find('cars', n)) || {}).car || null;
     if (runner && !t.cars.includes(runner)) { goOut(find('cars', runner), now); rec.out = runner; }
     for (const n of t.cars.filter(Boolean)) {
       const c = find('cars', n); if (!c) continue;
@@ -517,8 +523,8 @@ function reportFault(body, now = Date.now()) {
     if (rec.out) rec.out_label = who(find('cars', rec.out));   // CAR를 지운 뒤에도 기록에 이름이 남게
     t.cars = ['', '', '', ''];
     t.waits = [];
-    freeNew().filter(ready).slice(0, 4).forEach((c, i) => enter(t, i, c));
-    if (t.auto) t.forming = !t.cars.every(Boolean);   // 자동 TRACK은 다시 4개가 모이고 프로필이 다 있으면 달려요
+    freeNew().filter(ready).slice(0, seatsOf(t)).forEach((c, i) => enter(t, i, c));
+    if (t.auto) t.forming = !full(t);   // 자동 TRACK은 다시 4개가 모이고 프로필이 다 있으면 달려요
     rec.new_cars = t.cars.filter(Boolean);
     const next = freeComponents(now)[0];
     t.component = next ? next.name : '';
@@ -801,7 +807,7 @@ const FRESH_MS = (process.env.VCW_FRESH_MS || '60000,150000').split(',').map(Num
 const freshNext = () => (settings.fresh_next && typeof settings.fresh_next === 'object' ? settings.fresh_next : {});   // PC → 다음 새 캐릭터를 켤 수 있는 때
 const freshWait = (c, no, now) => !c.level && now < (freshNext()[no] || 0);
 const checking = (c) => !!(c.check_req && c.launch && c.launch.check);   // 체크로 켜진 게임만. 추가 플레이 중에 체크를 누르면 그 게임부터 꺼야 체크로 다시 켜요
-const turnOf = (t, cur) => (!cur ? '없음' : cur.min ? '15레벨 추가 플레이 ' + cur.min + '분' : code(t) + '-' + cur.seat + ' 차례');
+const turnOf = (t, cur) => (!cur ? '없음' : cur.over ? code(t) + '-' + cur.seat + ' KPQ를 마칠 때까지' : cur.min ? '15레벨 추가 플레이 ' + cur.min + '분' : code(t) + '-' + cur.seat + ' 차례');
 // 에이전트 (형 2026-12-17): 켜기는 PC마다 에이전트가 Violet 웹에서 Launch를 눌러요. 타워의 SDK 켜기는 그 게임이 도는 PC에서만 되고,
 // 그 연결이 끊기면 no_computer (12-17 09:36, 아무도 안 건드렸는데). 에이전트가 살아 있고 Violet 로그인 · 컴퓨터 온라인이면 켜기는 에이전트로,
 // 아니면 예전처럼 타워로. 끄기 · 목록 · 만들기 · 고치기는 계정 전체로 되니까 그대로 타워. 체크 켜기는 설정 프로필을 바꿔 켜야 해서 타워
@@ -850,7 +856,7 @@ function runnersOf(tracks, now) {
   tracks = tracks.filter((t) => !t.forming);   // 모이는 중인 TRACK(4개가 안 됨)은 아직 안 달려요
   const sched = schedOf(tracks, now);
   const out = new Map();
-  tracks.forEach((t) => { const cur = S.current(sched, t.name, now); if (cur && cur.car) out.set(t.name, cur); });
+  tracks.forEach((t) => { const cur = S.running(sched, t, now, (n) => find('cars', n)); if (cur && cur.car) out.set(t.name, cur); });
   return out;
 }
 // 에이전트에게 넘긴 켜기가 답이 없으면(받고 90초 · 못 받고 30초) 안 된 것으로: 다음 켜기는 늘 쓰던 재시도 규칙대로
@@ -1009,7 +1015,7 @@ function autoForm(pc, now, hasProf) {
   const mine = db.tracks.filter((t) => t.pc === pc);
   const pool = () => freeNew().filter(ready);
   let changed = false;
-  const fill = (t) => { for (let i = 0; i < 4; i++) if (!t.cars[i]) { const c = pool()[0]; if (!c) return; enter(t, i, c); changed = true; } };
+  const fill = (t) => { for (let i = 0; i < seatsOf(t); i++) if (!t.cars[i]) { const c = pool()[0]; if (!c) return; enter(t, i, c); changed = true; } };
   mine.forEach(fill);
   while (mine.length < max) {
     const comp = freeComponents(now)[0];
@@ -1018,7 +1024,7 @@ function autoForm(pc, now, hasProf) {
     db.tracks.push(t); mine.push(t); fill(t); changed = true;
     ev('track', code(t) + ' 모으기 시작 (COMPONENTS ' + comp.name + ')', now);
   }
-  for (const t of mine) if (t.forming && t.cars.every((n) => n && hasProf(find('cars', n)))) { t.forming = false; t.formed_at = iso(now); changed = true; ev('track', code(t) + ' 4개 모임 → 달려요', now); }
+  for (const t of mine) if (t.forming && full(t) && t.cars.slice(0, seatsOf(t)).every((n) => hasProf(find('cars', n)))) { t.forming = false; t.formed_at = iso(now); changed = true; ev('track', code(t) + ' ' + seatsOf(t) + '개 모임 → 달려요', now); }
   if (changed) { save('tracks'); save('cars'); }
   return changed;
 }
@@ -1066,10 +1072,11 @@ function towerTick(b, now = Date.now()) {
   const hasProfile = (c) => c && c.violet_id != null && profiles.has(c.violet_id);
   // VCW가 켜지 않았는데 켜져 있는 프로필(형이 따로 돌리는 게임 등)은 TRACK에 넣지 않아요 (자리에 앉으면 차례가 아니라 꺼지니까)
   for (const c of db.cars) { const pr = hasProfile(c) ? profiles.get(c.violet_id) : null; const ext = !!(pr && pr.running && !trackOf(c, now) && !c.check_req && !rcOn(c) && !(c.launch && (c.launch.check || (c.launch.rc && now - ms(c.launch.at) < 2 * RC_RUN_MS)))); if (ext) c.ext_run = true; else delete c.ext_run; }
+  for (const t of db.tracks) if (drives.has(t.pc)) while (pullUp(t)) ;   // 3교대의 빈자리는 대기하던 D가 먼저
   drives.forEach((d) => autoForm(d, now, hasProfile));
   settings.creates = (settings.creates || []).filter((t) => now - t < HOUR);
   const seatAt = new Map(); db.tracks.forEach((t) => t.cars.forEach((n, i) => { if (n) seatAt.set(n, t); }));
-  const runNow = new Set([...runnersOf(db.tracks, now).values()].map((r) => r.car));
+  kpqTidy(now); const runNow = new Set([...runnersOf(db.tracks, now).values()].map((r) => r.car));
   for (const n of seatAt.keys()) { const c = find('cars', n); if (c) pickJob(c, now); }   // 자리에 앉은 새 CAR의 직업
   const canCreate = towerAtLeast(b.v, '0.3.0');   // 0.2.0은 이름 없는 프로필을 가린 이메일 이름으로 만들어서, 만들기는 0.3.0부터
   const wantMake = settingsId(grow) && canCreate ? db.cars.filter((c) => c.state !== 'OUT' && !c.make && !(c.violet_id != null && profiles.has(c.violet_id)))
@@ -1281,9 +1288,31 @@ function kpqGone(t, now) {
   const over = cs.find((c) => c.level > S.KPQ_LV[1] && !busy(c)); return over ? who(over) + ' ' + over.level + '레벨 (KPQ는 ' + S.KPQ_LV[1] + '레벨까지)' : null;
 }
 function kpqTidy(now = Date.now()) {
-  const teams = kpqSet().teams, over = teams.map((t) => [t, kpqGone(t, now)]).filter(([, why]) => why); if (!over.length) return;
-  over.forEach(([t, why]) => ev('kpq', 'KPQ 팀 끝: ' + why + ' (' + kpqNames(t) + ')', now));
-  kpqDrop(over.map(([t]) => t.id), now);
+  const over = kpqSet().teams.map((t) => [t, kpqGone(t, now)]).filter(([, why]) => why);
+  if (over.length) { over.forEach(([t, why]) => ev('kpq', 'KPQ 팀 끝: ' + why + ' (' + kpqNames(t) + ')', now)); kpqDrop(over.map(([t]) => t.id), now); }
+  kpqStay(now);
+}
+// 묶어 보낸 네 명은 차례가 끝나도 KPQ 퀘스트를 끝낼 때까지 켜 둬요 (형 2026-12-26 "그거까진 하고 꺼야죠"). c.kpq_over = { at }: 그 자리의 차례를 이어 달리는 중.
+// 차례 안에서와 똑같이 다뤄요(튕기면 다시 켜기 등, S.running). 같은 자리의 다음 CAR는 그만큼 늦게 시작해요.
+// 끝나는 때: 팀이 끝남 · 꺼 둠 · 확인 필요 · 자기 차례가 다시 옴 · 넷 가운데 누가 30분(LATE_MS) 넘게 못 들어옴 (셋이서는 KPQ를 못 해요)
+function kpqLost(c, now, boot = BOOT) {   // 게임에 못 들어온 지 오래됨. 서버가 꺼져 있던 동안은 안 세요
+  const long = (t) => !!t && now - Math.max(boot, ms(t)) > LATE_MS;
+  return !c || !c.work_at || long(c.work_at) || long(c.login_at) || (['paused', 'off', 'errors'].includes(c.doing) && long(c.doing_at));
+}
+function kpqStay(now) {
+  const teams = kpqSet().teams, list = db.cars.filter((c) => c.kpq_over || teams.some((t) => t.cars.includes(c.name))); if (!list.length) return;
+  const seats = new Map(list.map((c) => [c, seatOf(c.name)])), tracks = [...new Set([...seats.values()].filter(Boolean).map((s) => s.track))].filter((t) => !t.forming), sched = schedOf(tracks, now); let any = false;
+  for (const c of list) {
+    const t = kpqTeamOf(c), s = seats.get(c), cur = s && S.current(sched, s.track.name, now), turn = !!(cur && cur.car === c.name), was = c.kpq_over;
+    const gone = t && t.cars.map((n) => find('cars', n)).find((m) => kpqLost(m, now, was ? BOOT : 0)), ok = t && s && !turn && !gone && !s.track.forming && canRun(c) && !c.off && !(c.attention && !byHand(c));
+    if (was && !ok) {
+      delete c.kpq_over; any = true; if (gone) c.over_at = was.at;   // 못 오는 캐릭터 때문이면 더 안 기다려요
+      if (!turn) ev('kpq', who(c) + ' 차례 지나 켜 둔 것 끝 (' + (gone ? who(gone) + ' ' + Math.round(LATE_MS / 60000) + '분 넘게 못 들어옴' : !t ? 'KPQ 팀 끝' : c.off ? '꺼 둠' : c.attention ? '확인 필요' : '자리가 바뀜') + ')', now);
+    } else if (!was && ok && (c.run_since || (c.gone_at && now - ms(c.gone_at) < BACK_MS)) && !s.track.cars.some((n) => n && n !== c.name && (find('cars', n) || {}).run_since)) {
+      c.kpq_over = { at: iso(now) }; delete c.over_at; any = true; ev('kpq', who(c) + ' 차례는 끝났지만 KPQ 퀘스트를 마칠 때까지 켜 둬요', now);
+    }
+  }
+  if (any) save('cars');
 }
 function kpqDrop(ids, now) {   // 푼 팀의 캐릭터는 미뤄 둔 FINISH를 이제 해요
   const gone = kpqSet().teams.filter((t) => ids.includes(t.id)); kpqSave({ teams: kpqSet().teams.filter((t) => !ids.includes(t.id)) });
@@ -1391,7 +1420,7 @@ function goalCheck(c, now = Date.now()) {
   ev('finish', who(c) + ' ' + S.needs(c, settings.gfa).map(([, t]) => t).join(' · ') + ' 다 끝냄 → FINISH' + (s ? ', 자리는 ' + (next ? who(next) : '비었어요 (쉬는 NEW 없음)') : ''), now);
   save('cars'); save('tracks');
 }
-// 차례가 끝났는데 KPQ를 하는 중이면(넷이 같이 하는 것이라) 끝날 때까지, 길어도 30분은 안 꺼요
+// 알아서 모인 KPQ를 하는 중에 차례가 끝나면(넷이 같이 하는 것이라) 끝날 때까지, 길어도 30분은 안 꺼요. 묶어 보낸 네 명은 kpqStay가 퀘스트를 끝낼 때까지
 const LATE_MS = Number(process.env.VCW_LATE_MS) || 30 * 60 * 1000;
 function late(c, now) {
   if (c.doing !== 'kpq_runner' || !canRun(c) || !seatOf(c.name) || c.attention || c.off || c.kill || !(now - ms(c.work_at) < 60000)) return false;
@@ -1435,6 +1464,7 @@ function workerAnswer(c, now) {
   if (s && !canRun(c)) return { ok: true, cmd: 'stop', why: c.stopped_at ? '허가 대기' : c.state };
   const cur = runnersOf([t], now).get(t.name);
   if ((!cur || cur.car !== c.name) && s && late(c, now)) return { ok: true, cmd: 'run', note: '차례는 끝났지만 KPQ가 끝날 때까지 기다려요' };
+  if (s && s.seat >= seatsOf(t)) return { ok: true, cmd: 'stop', why: '3교대라 ' + S.SEATS[s.seat] + '는 대기 (' + code(t) + ')' };
   if (!cur || cur.car !== c.name) return { ok: true, cmd: 'stop', why: s ? '차례 끝 (' + code(t) + '-' + S.SEATS[s.seat] + ')' : '15레벨 추가 플레이 시간이 아님' };
   return { ok: true, cmd: 'run', note: turnOf(t, cur) };
 }

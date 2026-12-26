@@ -194,12 +194,13 @@ function tagState(v, c) {   // 이름표 = Violet 프로필 이름인지 [글, �
   if (!p) return [c.violet_id != null ? '프로필이 안 보여요' : c.make ? '만드는 중' : '프로필 없음', 'muted'];
   return String(p.name || '').trim() === c.label ? (p.auto_relaunch ? ['맞음 · 자동 다시 켜기 켜짐', 'warn'] : ['맞음', 'good']) : p.running ? ['켜져 있어 나중에', 'warn'] : ['맞추는 중', 'warn'];
 }
+const overText = (c) => '차례는 ' + when(c.kpq_over.at) + '에 끝났어요. 묶어 보낸 KPQ 퀘스트를 마칠 때까지 켜 두고, 다음 캐릭터는 그 뒤에 켜요';
 function carCard(name) { const v = V.view(); if (!v || !v.carBy.get(name)) return; ui.card = name; drawCard(v); if (!$('dlg-car').open) $('dlg-car').showModal(); }
 function drawCard(v) {
   const c = v.carBy.get(ui.card), d = $('dlg-car'); if (!c) return d.close();
   const on = isOn(v, c), [t, cls, why] = botPlace(v, c), run = c.track && v.runningNow.get(c.track.name), turn = !!(run && run.car === c.name) || !!c.now, say = on || c.off || c.attention || c.kill || turn;
   $('car-head').replaceChildren(el('h2', '', nm(c)), pill(c.state), el('span', 'sub', '레벨 ' + (c.level || 0) + (c.job_k ? ' · ' + c.job_k : '')), ...flags(v, c));
-  $('car-now').replaceChildren(on ? '켜져 있음 · ' : '꺼져 있음 · ', el('b', say ? cls : 'muted', say ? t : c.track ? '차례가 아니에요' : 'TRACK에 없어요'), ...(say && why ? [el('span', 'sub', ' ' + why)] : []));
+  $('car-now').replaceChildren(on ? '켜져 있음 · ' : '꺼져 있음 · ', el('b', say ? cls : 'muted', say ? t : c.track ? '차례가 아니에요' : 'TRACK에 없어요'), ...(say && why ? [el('span', 'sub', ' ' + why)] : []), ...(run && run.over && run.car === c.name ? [el('span', 'sub', ' ' + overText(c))] : []));
   const go2 = (what, ok) => async () => { d.close(); await act('cars/power', { name: c.name, what }, ok); };
   const line = (label, klass, f, text) => { const r = el('div', 'pline'); r.append(btn(label, klass, f), el('span', 'sub', text)); return r; }, acts = [];
   if (c.violet_id != null && c.state !== 'OUT') {
@@ -296,17 +297,18 @@ function drawPcCards(v) {
       const r = el('div', 'trow'), run = v.runningNow.get(t.name), comp = v.comps.find((x) => x.name === t.component), rc = run && run.car ? v.carBy.get(run.car) : null, code = el('button', 'lk tcode', t.code); code.type = 'button';
       code.title = 'COMPONENTS ' + (t.component || '없음') + (comp && comp.b_mark ? ' (' + comp.b_mark + ')' : '') + ' · WAIT ' + t.waits.length + '/4\n누르면 TRACK 탭에서 고쳐요'; code.addEventListener('click', () => { ui.openTracks.add(t.name); go('track'); }); r.append(code);
       t.cars.forEach((name, i) => {
-        const c = name ? v.carBy.get(name) : null, s = el(c ? 'button' : 'div', 'seat' + (c ? '' : ' empty') + (rc && rc === c ? (playing(v, t) ? ' now' : ' turn') : ''));
+        const c = name ? v.carBy.get(name) : null, rest = i >= S.seatsOf(t), s = el(c ? 'button' : 'div', 'seat' + (c ? '' : ' empty') + (rest ? ' rest' : '') + (rc && rc === c ? (playing(v, t) ? ' now' : ' turn') : ''));
         if (c) { s.type = 'button'; s.addEventListener('click', () => carCard(c.name)); s.style.setProperty('--t', S.asks(c) && c.state !== 'OUT' ? RED : c.off ? GREY : COL[c.state]); }
         s.append(el('small', '', S.SEATS[i]), el('span', '', c ? String(c.level || 0) : '-'));
-        s.title = c ? nm(c) + ' · ' + c.state + ' · 레벨 ' + (c.level || 0) + (c.stopped_at ? ' · 허가 대기' : '') + (c.off ? ' · 꺼 둠' : '') + (c.attention ? ' · 확인 필요: ' + c.attention.why : '') + ' (누르면 자세히)' : S.SEATS[i] + ': 이 자리에 앉힐 캐릭터가 없어요'; r.append(s);
+        s.title = c ? nm(c) + ' · ' + c.state + ' · 레벨 ' + (c.level || 0) + (c.stopped_at ? ' · 허가 대기' : '') + (c.off ? ' · 꺼 둠' : '') + (c.attention ? ' · 확인 필요: ' + c.attention.why : '') + (rest ? ' · 대기 (3교대라 A~C 자리가 비면 들어가요)' : '') + ' (누르면 자세히)' : rest ? '3교대라 안 쓰는 자리예요' : S.SEATS[i] + ': 이 자리에 앉힐 캐릭터가 없어요'; r.append(s);
       });
-      // 캐릭터 4개가 다 모여야 TRACK이 돌아요. 일부만 비면 빈자리 시간에만 쉬어요
-      const next = v.sched.filter((x) => x.track === t.name && x.car).map((x) => [(x.start - nowH + 48) % 24, x.start]).sort((a, b) => a[0] - b[0])[0], lack = t.cars.filter((x) => !x).length, more = rc && run.min;
-      const [txt, cls, why] = t.forming ? ['캐릭터 ' + lack + '개 부족', 'warn', '4개가 모이면 시작해요'] : rc ? botPlace(v, rc) : ['여분 캐릭터 없음' + (next ? ', 다음 차례 ' + hhmm(next[1]) : ''), off ? 'muted' : 'warn', '15를 찍고 빠진 자리를 이어받을 새 캐릭터(NEW)가 없어서 다음 차례까지 게임을 안 켜요. RACER 탭에서 새 캐릭터를 가져올 수 있어요'];
+      // 캐릭터 4개(3교대는 3개)가 다 모여야 TRACK이 돌아요. 일부만 비면 빈자리 시간에만 쉬어요
+      const next = v.sched.filter((x) => x.track === t.name && x.car).map((x) => [(x.start - nowH + 48) % 24, x.start]).sort((a, b) => a[0] - b[0])[0], lack = t.cars.slice(0, S.seatsOf(t)).filter((x) => !x).length, more = rc && run.min;
+      const [txt, cls, why] = t.forming ? ['캐릭터 ' + lack + '개 부족', 'warn', S.seatsOf(t) + '개가 모이면 시작해요'] : rc ? botPlace(v, rc) : ['여분 캐릭터 없음' + (next ? ', 다음 차례 ' + hhmm(next[1]) : ''), off ? 'muted' : 'warn', '15를 찍고 빠진 자리를 이어받을 새 캐릭터(NEW)가 없어서 다음 차례까지 게임을 안 켜요. RACER 탭에서 새 캐릭터를 가져올 수 있어요'];
+      const tend = el('div', 'tend', run && run.car ? (run.over ? 'KPQ까지' : '~' + hhmm(run.end)) : ''); if (run && run.over) tend.title = overText(rc);
       const w = el('div', 'tnow ' + cls, (more ? nm(rc) + ' 추가 · ' : '') + txt); w.title = (more ? '15레벨을 찍은 ' + nm(rc) + '의 하루 추가 플레이 ' + run.min + '분 · ' : '') + txt + (why ? ': ' + why : '');
       const pw = el(rc ? 'button' : 'span', rc ? 'pwr' : ''); if (rc) { pw.type = 'button'; pw.title = nm(rc) + ' 끄기 · 켜기'; pw.setAttribute('aria-label', pw.title); pw.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 1.8v6M4.3 4.2a5.4 5.4 0 1 0 7.4 0"/></svg>'; pw.addEventListener('click', () => carCard(rc.name)); }
-      r.append(w, el('div', 'tend', run && run.car ? '~' + hhmm(run.end) : ''), pw); card.append(r);
+      r.append(w, tend, pw); card.append(r);
       // 둘째 줄: hyeong AIO 상태 상자 그대로 (상태 문구 + 한 줄 요약). 긴 것은 캐릭터 카드에
       const st = rc && statusOf(v, rc), more2 = st ? liveRows(v, rc) : [];
       if (st) { const x = el('button', 'tlive'); x.type = 'button'; x.title = more2.map(([t, , z]) => t + ': ' + z).join('\n'); x.append(el('b', '', st), ...more2.filter(([, a]) => a).map(([t, a, , k]) => { const s = el('span', k); s.append(el('i', '', t), ' ' + a); return s; })); x.addEventListener('click', () => carCard(rc.name)); r.append(x); }

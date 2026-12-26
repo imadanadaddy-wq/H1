@@ -14,7 +14,7 @@ const freeNew = (v) => v.cars.filter((c) => c.state === 'NEW' && !c.stopped_at &
 function bar(v, t) {
   const b = el('div', 'bar'), rows = v.sched.filter((s) => s.track === t.name);
   for (let h = 3; h < 24; h += 3) { const g = el('i', 'gl'); g.style.left = (h / 24 * 100) + '%'; b.append(g); }
-  if (!rows.length) { b.append(el('div', 'off', t.forming ? '캐릭터 ' + t.cars.filter((x) => !x).length + '개가 더 모이면 시작해요' : !t.component ? 'COMPONENTS가 없어서 쉬어요' : '달릴 수 있는 CAR가 없어서 쉬어요')); return b; }
+  if (!rows.length) { b.append(el('div', 'off', t.forming ? '캐릭터 ' + t.cars.slice(0, S.seatsOf(t)).filter((x) => !x).length + '개가 더 모이면 시작해요' : !t.component ? 'COMPONENTS가 없어서 쉬어요' : '달릴 수 있는 CAR가 없어서 쉬어요')); return b; }
   rows.forEach((s) => {
     const c = s.car ? v.carBy.get(s.car) : null, a = (((s.start + KST_H) % 24) + 24) % 24, [, bg, fg] = s.min ? [0, COL.WAIT, '#11151F'] : lvColor(c && c.level);
     (a + s.hours <= 24 ? [[a, s.hours]] : [[a, 24 - a], [0, a + s.hours - 24]]).forEach(([x, w]) => {
@@ -28,7 +28,7 @@ function bar(v, t) {
   const now = el('i', 'now'); now.style.left = (((v.now + KST) % 864e5) / 864e5 * 100) + '%'; b.append(now); return b;
 }
 function axis() { const a = el('div', 'axis'); [0, 3, 6, 9, 12, 15, 18, 21, 24].forEach((h) => { const s = el('span', '', h + '시'); s.style.left = (h / 24 * 100) + '%'; if (h === 0) s.style.transform = 'none'; if (h === 24) s.style.transform = 'translateX(-100%)'; a.append(s); }); return a; }
-const endsIn = (v, t) => { const r = v.runningNow.get(t.name), h = (v.now % 864e5) / 3600e3; return r && r.car ? (r.end - h + 48) % 24 : null; };
+const endsIn = (v, t) => { const r = v.runningNow.get(t.name), h = (v.now % 864e5) / 3600e3; return r && r.car && !r.over ? (r.end - h + 48) % 24 : null; };
 
 function trackEdit(v, t) {
   const box = el('div', 'tedit'), { raw } = v, comp = v.comps.find((x) => x.name === t.component), seats = el('div', 'seatgrid');
@@ -36,7 +36,7 @@ function trackEdit(v, t) {
     const c = n ? v.carBy.get(n) : null, s = v.sched.find((x) => x.track === t.name && x.seat === S.SEATS[i]), sel = el('select', 'input sm'), info = el('span', 'row'); fill(sel, seatable(v, n, t)); sel.value = n || ''; sel.setAttribute('aria-label', t.code + ' ' + S.SEATS[i] + ' 자리');
     sel.addEventListener('change', () => act('tracks/seat', { track: t.name, seat: S.SEATS[i], car: sel.value }, (j) => t.code + '-' + j.seat + ' ← ' + (j.car ? cn(j.car) : '빈자리')));
     if (c) info.append(pill(c.state), el('span', 'sub', '레벨 ' + (c.level || 0)), ...flags(v, c), btn('자세히', '', () => carCard(c.name)));
-    seats.append(el('b', '', S.SEATS[i]), el('span', 'when', s ? hhmm(s.start) + '~' + hhmm(s.end) : '—'), sel, info);
+    seats.append(el('b', '', S.SEATS[i]), el('span', 'when', s ? hhmm(s.start) + '~' + hhmm(s.end) : i >= S.seatsOf(t) ? '대기' : '—'), sel, info);
   });
   const pcSel = el('select', 'input sm'), cSel = el('select', 'input sm'), mSel = el('select', 'input sm'), lab = (t2, x) => { const l = el('label', 'sub', t2 + ' '); l.append(x); return l; };
   fill(pcSel, [['', 'PC 없음'], ...raw.pcs.map((p) => [p.name, pcName(p)])]); pcSel.value = t.pc == null ? '' : String(t.pc); pcSel.addEventListener('change', () => act('tracks/edit', { name: t.name, pc: pcSel.value }, (j) => 'TRACK → ' + j.track));
@@ -60,7 +60,7 @@ function drawTrack(v) {
     { k: 'does', t: '할 일', get: (t) => t.does, cell: (t) => { const s = tag(MODE[t.does], MODEC[t.does]); s.title = t.mode ? '이 TRACK에 따로 정함' : '전체 설정대로'; return s; } },
     { k: 'bar', w: 1, head: axis, cell: (t) => bar(v, t), c: 'barcell' },
     { k: 'now', t: '지금', get: (t) => { const c = who(t); return c ? botPlace(v, c)[0] : null; }, cell: (t) => { const c = who(t); if (!c) return el('span', 'muted', '쉼'); const [x, k, w] = botPlace(v, c), s = el('span', 'cut ' + k, x); s.title = x + (w ? ': ' + w : ''); return [link(c), ' ', s]; }, c: 'cutcell' },
-    { k: 'next', t: '교대까지', get: (t) => endsIn(v, t), cell: (t) => { const x = endsIn(v, t); return x == null ? '' : [el('span', 'muted', hhmm(v.runningNow.get(t.name).end) + '에 '), dur(x)]; }, n: 1 },
+    { k: 'next', t: '교대까지', get: (t) => endsIn(v, t), cell: (t) => { const x = endsIn(v, t); return x == null ? ((v.runningNow.get(t.name) || {}).over ? 'KPQ까지' : '') : [el('span', 'muted', hhmm(v.runningNow.get(t.name).end) + '에 '), dur(x)]; }, n: 1 },
     { k: 'wait', t: 'WAIT', get: (t) => t.waits.length, cell: (t) => t.waits.length + '/4', n: 1, d: -1, hint: '15레벨을 찍고 72시간을 기다리는 캐릭터' }] });
 
   /* 만들기 · 설정 */
@@ -71,10 +71,10 @@ function drawTrack(v) {
     { k: 'no', t: 'PC', get: (p) => p.no, cell: (p) => el('b', '', pcName(p)) },
     { k: 'max', t: '최대 TRACK', get: (p) => auto[p.no] || 0, d: -1, cell: (p) => { const i = el('input', 'input lv'); i.type = 'number'; i.min = 0; i.max = 200; i.value = auto[p.no] || 0; i.setAttribute('aria-label', pcName(p) + ' 최대 TRACK'); i.addEventListener('change', () => { const n = i.value; i.blur(); act('auto/set', { pc: p.name, max: n }, (j) => 'PC ' + p.no + ' 자동 TRACK ' + (j.auto[p.no] ? '최대 ' + j.auto[p.no] : '끔')); }); return i; } },
     { k: 'n', t: '지금', get: (p) => of(p).length, n: 1, d: -1 },
-    { k: 'f', t: '모이는 중', get: (p) => of(p).filter((t) => t.forming).length, d: -1, cell: (p) => of(p).filter((t) => t.forming).map((t) => t.code + ' ' + t.cars.filter(Boolean).length + '/4').join(', ') || el('span', 'muted', '없음') }] });
+    { k: 'f', t: '모이는 중', get: (p) => of(p).filter((t) => t.forming).length, d: -1, cell: (p) => of(p).filter((t) => t.forming).map((t) => t.code + ' ' + t.cars.filter(Boolean).length + '/' + S.seatsOf(t)).join(', ') || el('span', 'muted', '없음') }] });
   fill($('terms-start'), Array.from({ length: 24 }, (_, k) => [String((k - KST_H + 24) % 24), String(k)]));
   if (!$('terms-form').contains(document.activeElement)) { $('terms-start').value = String(raw.terms.start); $('terms-grow').value = raw.profiles.grow; $('terms-check').value = raw.profiles.check; }
-  $('mode-btns').replaceChildren(...Object.entries(MODE).map(([m, t]) => chip(t, null, () => { if (m !== raw.terms.mode && confirm(m === 'keep' ? '모든 TRACK을 계속 키우기로 바꿀까요?\n이제 15를 찍어도 멈추지 않고 같은 자리에서 이어서 키워요.\n이미 15를 찍고 쉬는 CAR는 그대로예요.' : '모든 TRACK을 15작으로 바꿀까요?\n이제 15를 찍으면 멈추고 72시간을 기다려요. 이미 KEEP GOING인 CAR는 그대로 계속 달려요.')) act('terms/set', { mode: m }, '전체: ' + t); }, raw.terms.mode === m)));
+  $('mode-btns').replaceChildren(...Object.entries(MODE).map(([m, t]) => chip(t, null, () => { if (m !== raw.terms.mode && confirm(m === 'keep' ? '모든 TRACK을 계속 키우기로 바꿀까요?\n이제 15를 찍어도 멈추지 않고 같은 자리에서 이어서 키워요.\n3교대(7~9시간씩)로 바뀌고, D 자리 캐릭터는 A~C가 빌 때까지 대기해요.\n이미 15를 찍고 쉬는 CAR는 그대로예요.' : '모든 TRACK을 15작으로 바꿀까요?\n이제 15를 찍으면 멈추고 72시간을 기다려요. 4교대(5시간 반~6시간 반씩)로 바뀌어요. 이미 KEEP GOING인 CAR는 그대로 계속 달려요.')) act('terms/set', { mode: m }, '전체: ' + t); }, raw.terms.mode === m)));
   $('gfa-btns').replaceChildren(...[[false, '셋 (장공 빼고)'], [true, '장공까지 넷']].map(([on, t]) => chip(t, null, () => { if (on !== !!raw.terms.gfa && confirm(on ? '모든 계정이 장공까지 하게 바꿀까요?\n이제 KPQ · 넬라 · 제인을 끝내도 장공을 끝낼 때까지 FINISH가 안 돼요.' : '장공을 목표에서 뺄까요?\n이미 KPQ · 넬라 · 제인을 다 끝낸 RUN 캐릭터는 바로 FINISH가 돼요.')) act('terms/set', { gfa: on }, '목표 퀘스트: ' + t); }, on === !!raw.terms.gfa)));
   const own = raw.tracks.filter((t) => t.mode); $('mode-own').textContent = own.length ? '따로 정한 TRACK: ' + [...own].sort(trackOrder).map((t) => t.code + ' ' + MODE[t.mode]).join(', ') : '따로 정한 TRACK은 없어요';
   drawJobs(v);
