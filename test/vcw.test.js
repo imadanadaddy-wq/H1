@@ -597,7 +597,7 @@ test('끄기 · 맞추기를 다시 보내요: 안 됐거나 그대로면 1분 �
   assert.strictEqual((await tick()).ops.find((o) => o.op === 'terminate').key, s1.key + '#3');
   r = await tick([{ op: 'terminate', key: s1.key + '#3', car: other, ok: false, error: 'not_running' }]);
   assert.ok(!(await all(L)).events.some((e) => /not_running/.test(e.text)), '이미 꺼져 있었으면(not_running) 된 것으로');
-  // Violet 자동 다시 켜기 (hyeong AIO 「게임 자동 재시작」): 차례인 CAR는 그대로 두고, 차례가 아닌 CAR는 끄기보다 먼저 꺼요. 타워 0.3.1부터
+  // Violet 자동 다시 켜기 (hyeong AIO 「바이올렛 자동 재실행」): 차례인 CAR는 그대로 두고, 차례가 아닌 CAR는 끄기보다 먼저 꺼요. 타워 0.3.1부터
   profiles = profiles.map((p) => (p.running && p.id !== 900 ? { ...p, auto_relaunch: true } : p));
   assert.ok(!(await tick()).ops.some((o) => o.op === 'norelaunch'), '0.3.0 타워에는 안 보내요');
   await wait(2500);
@@ -1439,6 +1439,16 @@ test('KPQ 도우미 (형 2026-12-26 "모자랄 때만 돕기"): 게임 안의 �
   // 캐릭터가 바뀌면 처음부터. 로그인 화면에는 안 보내요
   await say(a, 'Zz', 'X'); assert.deepStrictEqual((await say(n, 'Aa', 'O')).kpq, { did: ['Aa'], off: [] }); assert.strictEqual((await x.ask(n, { stage: 'login', level: undefined })).kpq, undefined);
 });
+test('같은 맵의 내 캐릭터 (형 2026-12-26 "겹치는건 필연이야 … 파티햇으면"): 같은 월드 · 같은 맵에서 방금 소식이 온 것만 이름 · 레벨 · 채널을 알려 줘요', async () => {
+  const x = await running({}), { n } = x, [a, b, c, d] = Array.from({ length: 5 }, (_, i) => 'P' + (701 + i)).filter((k) => k !== n), M = 10001020;
+  const say = (k, char, o = {}) => x.ask(k, { level: 14, char, map: M, ch: 3, w: 0, ...o });
+  assert.deepStrictEqual((await say(n, 'Aa')).near, [], '아무도 없으면 빈 목록');
+  await say(a, 'Bb', { ch: 7, level: 13 }); await say(b, 'Cc', { map: 10001021 }); await say(c, 'Dd', { w: 1 }); await x.ask(d, { level: 14, map: M, ch: 3, w: 0 });
+  assert.deepStrictEqual((await say(n, 'Aa')).near, [{ name: 'Bb', level: 13, map: M, ch: 7 }], '다른 맵 · 다른 월드 · 이름 모르는 것은 빼요');
+  await say(b, 'Cc'); assert.deepStrictEqual((await say(n, 'Aa')).near.map((o) => o.name).sort(), ['Bb', 'Cc']); assert.deepStrictEqual((await say(n, 'Aa', { map: 10001021 })).near, []);
+  // 게임 밖이면 빠지고, 로그인 화면에는 안 보내요. 켜고 끄는 답은 그대로
+  await x.ask(a, { stage: 'login', level: undefined }); const r = await say(n, 'Aa'); assert.deepStrictEqual(r.near.map((o) => o.name), ['Cc']); assert.strictEqual(r.cmd, 'run'); assert.strictEqual((await x.ask(n, { stage: 'login', level: undefined })).near, undefined);
+});
 test('목표 퀘스트: 「계속 키우기」와 21레벨 전은 저절로 FINISH가 안 돼요. 첫 판 루아(q.jane · q.ear)도 읽어요', async () => {
   const x = await running({}), { L, n } = x, done = { kpq: 'O', nella: 'O', n: 3, jane: 'O', gfa: 'O' };
   await post('cars/state', { names: [n], state: 'KEEP GOING' }, L); await x.ask(n, { level: 30, live: { goal: done } }); let c = await x.me(n); assert.ok(c.state === 'KEEP GOING' && S.goalDone(c, true)); assert.strictEqual((await x.ask(n, { level: 30 })).cmd, 'run');
@@ -1464,7 +1474,7 @@ test('hyeong AIO 보고 (2026-12-26): 맵 이름 · 하는 일 · 형에게 하�
   await x.ask(n, { by: undefined }); await x.ask(n, { by: undefined }); assert.ok(!(await x.me(n)).by); assert.strictEqual((await all(L)).events.filter((e) => /옛 VCW WORKER/.test(e.text)).length, 1);
 });
 
-test('게임 자동 재시작 · KPQ (2026-12-26): 저절로 되살아난 게임은 형이 켠 것이 아님, 차례가 끝나도 KPQ면 정해진 시간까지 기다렸다 끔', async () => {
+test('바이올렛 자동 재실행 · KPQ (2026-12-26): 저절로 되살아난 게임은 형이 켠 것이 아님, 차례가 끝나도 KPQ면 정해진 시간까지 기다렸다 끔', async () => {
   const first = await start({ OPEN_ACCESS: '1' }), { dir } = first; first.srv.kill();
   const H = 3600e3, D = Date.parse('2026-12-20T00:00:00Z'), names = ['P1', 'P2', 'P3', 'P4'], put = (f, y) => fs.writeFileSync(path.join(dir, f + '.json'), JSON.stringify(y));
   put('pcs', [{ name: '1', no: 1 }]); put('components', [{ name: '10.1.1.1:9000', a: '10.1.1.1', b: '9000' }]); put('tracks', [{ name: 'T1', pc: 1, slot: 1, cars: names, component: '10.1.1.1:9000', waits: [], entered: 4 }]);
@@ -1475,7 +1485,7 @@ test('게임 자동 재시작 · KPQ (2026-12-26): 저절로 되살아난 게임
   const ask = async (n, b) => (await post('lua/worker', { profile_id: names.indexOf(n) + 1, v: '0.7.0', by: 'hyeong AIO', stage: 'field', level: 5, map: 103000800, doing: 'kpq_runner', ...b }, L, 'luatok')).body;
   assert.deepStrictEqual(await tick(), ['launch ' + a]); on.set(a, true); await tick(); assert.deepStrictEqual(await tick(), [], '차례인 동안은 자동 재시작을 안 꺼요');
   // 튕겼다가 Violet이 다시 켬
-  on.delete(a); await tick(); on.set(a, true); await tick(); let v = await all(L); assert.ok(car(v, a).re_at === car(v, a).run_since && v.events.some((e) => /게임 자동 재시작/.test(e.text)), JSON.stringify(car(v, a)));
+  on.delete(a); await tick(); on.set(a, true); await tick(); let v = await all(L); assert.ok(car(v, a).re_at === car(v, a).run_since && v.events.some((e) => /바이올렛 자동 재실행/.test(e.text)), JSON.stringify(car(v, a)));
   // 차례가 끝남: KPQ 중이면 계속, 사냥이면 끄기
   await wait(2600); let r = await ask(a); assert.ok(r.cmd === 'run' && /KPQ/.test(r.note), JSON.stringify(r)); assert.deepStrictEqual(await tick(), [], '다음 CAR도 기다려요');
   assert.strictEqual((await ask(a, { doing: 'hunt' })).cmd, 'stop', 'KPQ가 끝나면 바로'); await ask(a); await wait(1600); assert.strictEqual((await ask(a)).cmd, 'stop', '길어도 정해진 시간까지');

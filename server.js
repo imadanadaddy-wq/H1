@@ -754,7 +754,7 @@ function sickOf(c, now, k = 1) {   // k: 기준 시간에 곱하는 값
 }
 // 형이 직접 켠 게임 (12-19 1-8-H: "확인 필요"라 형이 켜자마자 VCW가 껐음): VCW가 켠 지 4분 안에 켜진 게 아니거나, VCW가 켰던 것은 이미 끈 뒤.
 // 차례인 동안은 확인 필요여도 안 끄고, 들어가면 확인 필요를 풀어요. 차례가 아니면 예전처럼 꺼요 (심장은 한 번에 하나)
-// Violet의 자동 다시 켜기(hyeong AIO 「게임 자동 재시작」)로 되살아난 게임(re_at)은 형이 켠 것이 아니에요
+// Violet의 자동 다시 켜기(hyeong AIO 「바이올렛 자동 재실행」)로 되살아난 게임(re_at)은 형이 켠 것이 아니에요
 const byHand = (c) => { if (c.re_at && c.re_at === c.run_since) return false; const r = ms(c.run_since), l = c.launch ? ms(c.launch.at) : 0, s = c.stop ? ms(c.stop.at) : 0; return !!r && (r - l > 4 * 60000 || (s > l && s < r)); };
 function fixSick(c, no, canLaunch, now) {
   if (byHand(c) && !(ms(c.work_at) >= ms(c.run_since))) return;
@@ -1131,7 +1131,7 @@ function towerTick(b, now = Date.now()) {
     for (const n of crew) {
       const c = find('cars', n), prof = hasProfile(c) ? profiles.get(c.violet_id) : null;
       if (!prof) continue;
-      if (prof.running) { if (!c.run_since) { c.run_since = iso(now); if (prof.auto_relaunch === true && c.gone_at && now - ms(c.gone_at) < BACK_MS) { c.re_at = c.run_since; ev('launch', who(c) + ' 다시 켜짐 (hyeong AIO의 게임 자동 재시작)', now); } } continue; }
+      if (prof.running) { if (!c.run_since) { c.run_since = iso(now); if (prof.auto_relaunch === true && c.gone_at && now - ms(c.gone_at) < BACK_MS) { c.re_at = c.run_since; ev('launch', who(c) + ' 다시 켜짐 (hyeong AIO의 바이올렛 자동 재실행)', now); } } continue; }
       if (!c.run_since) continue;
       const mine = c.stop && ms(c.stop.at) >= ms(c.run_since);
       if (!mine) { c.gone_at = iso(now); ev('gone', who(c) + ' 게임이 꺼짐 (켜진 지 ' + Math.round((now - ms(c.run_since)) / 60000) + '분, VCW가 끈 게 아님)' + (cur && cur.car === n ? ' → ' + secs(GONE_WAIT_MS) + ' 뒤 다시 켜요' : ''), now, takeTrail(n)); }
@@ -1198,7 +1198,7 @@ function towerTick(b, now = Date.now()) {
       if (o) { ops.push({ op: 'terminate', key: o.key, car: c.name, label: c.state, profile_id: c.violet_id }); ev('stop', who(c) + ' 끄기' + (o.n > 1 ? ' (다시 ' + o.n + ')' : '') + ' · TRACK을 떠남 (' + c.state + ')', now); }
     }
   }
-  // Violet 자동 다시 켜기: hyeong AIO가 게임이 튕기면 스스로 다시 켜지게 켜 둬요(「게임 자동 재시작」) → 차례인 동안은 그대로 둬요.
+  // Violet 자동 다시 켜기: hyeong AIO가 게임이 튕기면 스스로 다시 켜지게 켜 둬요(「바이올렛 자동 재실행」) → 차례인 동안은 그대로 둬요.
   // 차례가 아니거나 끌 CAR는 그것을 먼저 꺼요 (VCW가 끈 게임을 Violet이 다시 켜면 심장이 겹쳐서). 타워 0.3.1부터, 켜져 있어도 됨. 켤 때마다 다시 켜지니까 켜기마다 한 번
   if (towerAtLeast(b.v, '0.3.1')) {
     for (const c of db.cars) {
@@ -1250,7 +1250,20 @@ function workerTick(b, now = Date.now()) {
   if (b.box && !field) loginBox(c, b.box, now);
   if (Array.isArray(b.log) && settings.rec !== false) takeLog(c, b, now);
   kpqTidy(now);
-  return { ...workerAnswer(c, now), rec: settings.rec !== false, ...(field || kpqTeamOf(c) || kpqGo() != null ? { kpq: kpqNews(c, now) } : {}) };
+  return { ...workerAnswer(c, now), rec: settings.rec !== false, ...(field || kpqTeamOf(c) || kpqGo() != null ? { kpq: kpqNews(c, now) } : {}), ...(field ? { near: nearOf(c, now) } : {}) };
+}
+// 같은 월드 · 같은 맵에 있는 내 캐릭터 (형 2026-12-26 "한번에 200개쯤, 겹치는 건 필연이니 파티를"). 파티를 맺을지는 hyeong AIO가 정하고, VCW는 누가 있는지만 알려 줘요:
+// Violet의 게임 목록에 다 안 나올 때도 서로를 남으로 안 보게. 45초 안에 게임 안에서 소식이 있던 것만
+const NEAR_MS = 45000, NEAR_MAX = 60;
+function nearOf(me, now) {
+  const out = [];
+  if (me.map == null) return out;
+  for (const c of db.cars) {
+    if (c === me || !c.char || c.map !== me.map || c.ch == null || c.stage !== 'field' || !(now - ms(c.work_at) < NEAR_MS) || (c.world ?? null) !== (me.world ?? null)) continue;
+    out.push({ name: c.char, level: c.level || 0, map: c.map, ch: c.ch });
+    if (out.length >= NEAR_MAX) break;
+  }
+  return out;
 }
 // KPQ (형 2026-12-26 "모자랄 때만 돕기", "KPQ 탭을 만들고 안 한 애들끼리 묶어서 내가 시키면 하게, 자동은 현재 하던 대로").
 // 모이고 도는 방법은 hyeong AIO의 자동 파티 그대로예요. VCW는 게임끼리 못 보는 것과 형이 시킨 것만 알려 줘요:
