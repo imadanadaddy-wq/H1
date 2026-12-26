@@ -619,7 +619,7 @@ test('끄기 · 맞추기를 다시 보내요: 안 됐거나 그대로면 1분 �
 });
 
 test('격리 해제일 확인 (형 2026-12-18): 그때 쓰던 COMPONENTS로 한 번, 로그인되면 허가 대기, 기간 정지면 그때 다시, 영구정지면 Violet · VCW에서 지움, 애매하면 안 지움', async () => {
-  const first = await start({ OPEN_ACCESS: '1' }), { dir } = first; first.srv.kill(); fs.writeFileSync(path.join(dir, '_wiped-2026-12-26'), '');
+  const first = await start({ OPEN_ACCESS: '1' }), { dir } = first; first.srv.kill();
   const D = 864e5, N = Date.now(), iso = (t) => new Date(t).toISOString(), ids = [1, 2, 3, 4, 5, 6, 7], put = (f, x) => fs.writeFileSync(path.join(dir, f + '.json'), JSON.stringify(x));
   put('pcs', [{ name: '1', no: 1 }]);
   // P1~P6은 격리된 지 8일(해제일 지남), P7은 하루. 예전 서버가 격리한 것이라 rc가 없고, COMPONENTS는 고장 기록에서
