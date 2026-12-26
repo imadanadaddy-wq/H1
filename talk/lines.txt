@@ -33,9 +33,9 @@ $lv {yay|!!|lets go|finally|woot}
 {ty|thx} {ur next|u too soon|ur turn}{|!| lol}
 
 ! lv30
-{30|lvl 30}{!!!|!!| omg| finally} {finally|lets goo|yesss|took forever|}
+{30|lvl 30}{!!!|!!| omg| at last} {finally|lets goo|yesss|took forever|}
 {omg|yess|wow} {30|im 30|lvl 30}{|!!| finally}
-{no more|goodbye|bye} {29|being 29}{| lol|!}
+{no more|goodbye|bye} {29|lvl 29}{| lol|!}
 {30 club|made it to 30|30 at last}{|!!| lol}
 {im|finally} 30 {im so old|feels good|i did it}{| lol|!}
 
@@ -46,7 +46,7 @@ $lv {yay|!!|lets go|finally|woot}
 {50 club|fifty|5 0}{!!|! woo| lets goo}
 
 ! lv70
-{70|lvl 70}{!!!|!!| omg| finally} {finally|omg|lets goo|woot|}
+{70|lvl 70}{!!!|!!| omg| at last} {finally|wow|lets goo|woot|}
 {seventy|7 0}{!!|! omg| finally}
 {im|omg im} 70 {i cant believe it|now|yesss|wow}
 {70 club|made it to 70|70 at last}{|!!| lol}
@@ -126,7 +126,7 @@ $exp% {omg|lol|so close|almost}
 {hi|hey|yo} {$name|there|guys|again|friend}{|!| :)}
 {ayy|ooh|oh} {hi|hey|its u}{|!| lol}
 {hi hi|hey hey|hello hello|yoyo}{|!}
-{ooh u here|there u r} {hi|hey|:)|!}
+{ooh u here|there u r}{| hi| hey| :)|!}
 {oh hey|well hello}{| lol|!| :)}
 
 ! hiback
@@ -301,7 +301,7 @@ $exp% {omg|lol|so close|almost}
 {lol|haha} {true|ok|nice|same}
 
 # exp | exp; xp
-> {hows|how is|hows ur|how's} {ur|your|the} {exp|xp}{|?| so far| going}
+> {hows|how is|how's} {ur|your|the} {exp|xp}{|?| so far| going}
 > {how much|what} {exp|xp} {u at|r u at|u got|do u have}{|?}
 > {whats ur|ur} {exp|xp}{| %| now}?
 > {exp|xp} {check|report}{|!| lol}
@@ -352,7 +352,8 @@ $exp% {omg|lol|so close|almost}
 ~ {thinking about food|need food} again{| lol}
 
 # lag | lag; laggy; lagging
-> {is it|its|so|kinda} {laggy|lagging}{| rn| today| for u}{|?}
+> {is it|its|so|kinda} laggy{| rn| today| for u}{|?}
+> {r u|u} lagging{| rn| too}{|?}
 > {lag|omg lag|this lag}{|?| lol| T_T| again}
 > {anyone else|u} {lagging|laggy}?{| lol}
 < {a bit|little bit|yea a bit|sometimes}{| lol}
@@ -406,7 +407,7 @@ $exp% {omg|lol|so close|almost}
 # till | till lvl; close to lvl; until lvl; next lvl; close to lvling
 > {how much|how long|how far} {till|until} {next |}lvl{|?}
 > {u|r u} close to {lvl|lvling|lvl up}{|?| yet?}
-> {when|when is} {ur|the} next lvl{|?| lol}
+> {when is|whens} {ur|the} next lvl{|?| lol}
 < {still far|far|long way|not soon}{| lol| T_T}
 < {almost|soon|close|so close}{|!| lol}
 < {dont ask|dont remind me|too long}{| lol| T_T}
@@ -480,7 +481,7 @@ $exp% {omg|lol|so close|almost}
 # slime | slime; slimes
 > {i like|i love|love} {slime|slimes}{| lol| :)| theyre cute}
 > {slime|slimes} {r cute|look tasty|r my fav|remind me of jelly}{| lol}
-> {what do|do} {slime|slimes} {eat|taste like jelly|sleep}{|?| lol}
+> {what do|do} slimes {eat|taste like jelly|sleep}{|?| lol}
 < {what|lol what|huh}{|?| lol}
 < {same|true|they bounce|boing}{| lol|!}
 < {pigs|snails|mushrooms} {better|r better}{| lol|!}
@@ -501,7 +502,7 @@ $exp% {omg|lol|so close|almost}
 - {now i see it|cant unsee}{| lol}
 
 # snail | miss snail; miss snails; remember snail; remember snails; snail; snails
-> {remember|i miss|i miss the} {snail|snails}{| days| time}{| lol|?}
+> {remember|i miss} the {snails|snail days|snail time}{| lol}
 > {snail|snails} {r faster than me|r my heroes|were so hard}{| lol}
 < {good times|so long ago|simpler times}{| lol| T_T}
 < {lol|haha} {yea|same|true}
@@ -513,7 +514,7 @@ $exp% {omg|lol|so close|almost}
 # town | favorite town; fav town; which town; what town; best town
 > {whats ur|ur} {fav|favorite} town{|?}
 > {which|what} town {is best|do u like|u like most}{|?}
-> best town {is $town|= $town} {ok|no|right|}{|?| lol}
+> best town {is|=} $town{| ok| no| right}{|?| lol}
 < {$town|$town ofc|$town for sure|i say $town}{|!| :)| lol}
 < {the one with|any with} {pots|free food}{| lol}
 < {all of them|cant pick|hard question}{| lol}
@@ -600,9 +601,9 @@ $exp% {omg|lol|so close|almost}
 - {ty|aw ty|lies}{| lol}
 - {after this lvl|soon|when im rich}{| lol}
 
-# scroll | scroll weapon; scroll; scrolling; last scroll
+# scroll | scroll weapon; scroll; scrolling; last scroll; my scrolls
 > {should i|gonna|i might} scroll {my weapon|my hat|this}{|?| lol}
-> {my last|every} scroll {failed|fails}{| lol| T_T}
+> {my last scroll failed|every scroll fails|all my scrolls fail}{| lol| T_T}
 < {dont|dont do it|no}{|!| lol| trust me}
 < {do it|yolo|send it}{|!| lol}
 < {rip|oof|sounds right}{| lol| T_T}
@@ -613,7 +614,7 @@ $exp% {omg|lol|so close|almost}
 
 # boss | mushmom; boss; balrog
 > {ever|u ever} {see|seen|fight} {mushmom|balrog|a boss}{|?}
-> {we should|lets|someday lets} {kill|fight} {mushmom|a boss|balrog}{| lol| someday}
+> {we should|lets} {kill|fight} {mushmom|a boss|balrog}{| lol| someday| one day}
 < {no|nope|not yet|only pics}{| lol}
 < {once|yea once} {i ran|i died|scary}{| lol| T_T}
 < {when im 100|we would die|bring 500 pots}{| lol}
@@ -621,9 +622,10 @@ $exp% {omg|lol|so close|almost}
 - {one day|someday|soon tm}{| lol|!}
 - {deal|ok deal|im in}{|!| lol}
 
-# job2 | what class; main class; which class; which job; what job
+# job2 | what class; main class; which class; which job; what job; swap class; change class; swap classes; change classes
 > {what|which} {class|job} {is best|would u play|next}{|?}
-> {if u could|would u} {swap|change} {to what class|which class}{|?}
+> {if u could swap|if u could change} {what class|which class}{|?}
+> would u {swap|change} {classes|ur class}{|?| if u could}
 < {this one|my job|ours ofc}{| lol|!}
 < {mage|archer|thief|warrior|bandit|sin|cleric}{| maybe| lol| :)}
 < {the rich one|one that flies|slime class}{| lol}
@@ -652,8 +654,8 @@ $exp% {omg|lol|so close|almost}
 - {lol|haha} {nothing|caught|100k plz}
 - {forever|always|yes}{| lol|!| :)}
 
-# plans | later today; weekend; doing later; doing tmr
-> {what r u|what u} doing {later|tmr|this weekend}{| today}{|?}
+# plans | later today; weekend; doing later; doing tmr; doing today; doing after
+> {what r u|what u} doing {later|tmr|this weekend|after this|today}{|?| lol}
 > {any plans|plans} {this|for the} weekend{|?}
 < {this|hunting|same thing|more of this}{| lol| :)}
 < {sleep|eat and sleep|nothing}{| lol| :)}
@@ -673,7 +675,7 @@ $exp% {omg|lol|so close|almost}
 - {ropes hate me|its personal}{| lol}
 
 # jumpquest | jq; jump quest; forest of patience
-> {ever|u ever} {do|done|try} {the jq|a jump quest}{|?}
+> {ever|u ever} {do|done|try} {the jq|a jump quest}{|?| lol}
 > {jq|the jump quest} {is evil|gave me trauma|broke me}{| lol| T_T}
 < {never again|once never again|no way}{| lol| T_T}
 < {yea|ya} {took all day|for 3 hours|i cried}{| lol}
@@ -715,7 +717,8 @@ $exp% {omg|lol|so close|almost}
 # quest | quest; quests
 > {any|u know any} good quests{| here| around}{|?}
 > {this|my} quest {takes forever|is so long|is annoying}{| lol| T_T}
-> {how many|why so many} quests {u got|do u have|left}{|?| lol}
+> how many quests {u got|do u have|left}{|?| lol}
+> so many quests{| left}{| lol| T_T}
 < {which one|what is it|how much left}{|?}
 < {i skip them|never read them|whats a quest}{| lol}
 < {a few|too many|lost count}{| lol| T_T}
@@ -745,7 +748,7 @@ $exp% {omg|lol|so close|almost}
 - {fuel|its fuel|need energy}{| lol|!}
 
 # count | how many killed; how many did; body count; killed so many
-> {how many|guess how many} did {u|we|i} kill{| today| so far}{|?}
+> {how many did u kill|how many did we kill|guess how many i killed|guess how many we killed}{| today| so far}{|?}
 > {we|i} killed so many{| lol| today| T_T}
 < {a lot|too many|9999|like a million}{| lol|!}
 < {lost count|stopped counting|not enough}{| lol}
@@ -868,7 +871,8 @@ $exp% {omg|lol|so close|almost}
 
 # favmob | favorite mob; fav mob; cutest mob; worst mob
 > {whats ur|ur} {fav|favorite|cutest} mob{|?}
-> {worst|cutest} mob {ever|is|here}{|?}
+> {worst|cutest} mob {ever|here}{|?}
+> whats the {worst|cutest} mob{|?| here| ever}
 < {pig|slime|snail|orange mushroom|green mushroom}{| lol|!| :)| ofc}
 < {the one that dies fast|the one with drops}{| lol}
 < {none|i hate them all|these ones}{| lol|!}
@@ -877,7 +881,7 @@ $exp% {omg|lol|so close|almost}
 - {oink|boing|blob}{| lol|!}
 
 # pc | keyboard; my finger; my fingers; my hands; hands tired; fingers tired
-> {my|ow my} {fingers|finger|hands} {hurt|r tired|need a break}{| lol| T_T}
+> {my|ow my} {fingers|hands} {hurt|r tired|need a break}{| lol| T_T}
 > {my|this} keyboard {is dying|is sticky|hates me}{| lol| T_T}
 < {stretch|take a break|rest them}{| lol|!| a bit}
 < {same|me too|so true}{| lol| T_T}
