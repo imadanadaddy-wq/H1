@@ -1,11 +1,11 @@
 // 하루 통계 · 제안 (형 2026-12-18 "제안 탭을 만들어서 늘 생각하고, 효율 · 붐빔 · 15레벨이 누가 제일 빨랐는지, 그날그날 하루의 통계").
-// 워커의 행동 기록(1분마다 레벨 · 경험치 · 메소)을 날마다 맵별 · 캐릭터별로 더해요. 자료는 stats.json, 처음 한 번은 쌓여 있는 행동 기록에서 되살려요.
-// 맵 효율 = 같은 맵에 이어 있던 시간만. 경험치가 3분 넘게 안 오른 시간은 빼요 (디유가 멈춘 것은 맵 탓이 아니라서)
+// hyeong AIO의 행동 기록(1분마다 레벨 · 경험치 · 메소)을 날마다 맵별 · 캐릭터별로 더해요. 자료는 stats.json, 처음 한 번은 쌓여 있는 행동 기록에서 되살려요.
+// 맵 효율 = 같은 맵에 이어 있던 시간만. 경험치가 3분 넘게 안 오른 시간은 빼요 (봇이 멈춘 것은 맵 탓이 아니라서)
 const KST = 9 * 3600 * 1000, KEEP = 60;
-const BANDS = [[1, 9], [10, 12], [13, 15], [16, 20], [21, 25], [26, 30], [31, 200]].map(([a, b]) => ({ a, b, n: a + '~' + b }));
+const BANDS = [[1, 9], [10, 12], [13, 15], [16, 20], [21, 25], [26, 30], [31, 40], [41, 50], [51, 60], [61, 200]].map(([a, b]) => ({ a, b, n: a + '~' + b }));
 const bandOf = (lv) => (BANDS.find((b) => lv >= b.a && lv <= b.b) || BANDS[BANDS.length - 1]).n;
 const dayOf = (t) => new Date(t + KST).toISOString().slice(0, 10);
-const fresh = () => ({ v: 1, tv: 1, days: {}, life: {}, tries: {} });   // tv = 이동 · 사냥 시간을 세기 시작한 자료 (없으면 서버가 행동 기록으로 한 번 채움)
+const fresh = () => ({ v: 1, tv: 1, days: {}, life: {} });   // tv = 이동 · 사냥 시간을 세기 시작한 자료 (없으면 서버가 행동 기록으로 한 번 채움)
 const MAPS = require('./public/data/maps.json').maps;
 
 /* ---- 이동 · 사냥 시간 (형 2026-12-19 "봇들이 이동 몇 분, 사냥 몇 분. 이동 = 시간 = 돈/경험치") ----
@@ -46,7 +46,7 @@ function clock(put, lvOf) {   // put(car, 날짜, 묶음, 칸, ms)
 }
 
 function make(saved) {
-  const S = saved && saved.v === 1 ? saved : fresh(), last = new Map(), sent = new Map(), seenAt = new Map();
+  const S = saved && saved.v === 1 ? saved : fresh(), last = new Map(), seenAt = new Map();
   let dirty = false;
   const day = (t) => dayK(dayOf(t)), dayK = (d) => { if (!S.days[d]) { S.days[d] = { maps: {}, cars: {}, crowd: {} }; Object.keys(S.days).sort().slice(0, -KEEP).forEach((k) => delete S.days[k]); } return S.days[d]; };
   const cell = (t, map, lv) => { const m = day(t).maps, x = m[map] || (m[map] = {}), b = bandOf(lv); return x[b] || (x[b] = [0, 0, 0, 0, 0]); };   // [분, 경험치, 메소, 큰 피해, 죽음]
@@ -65,8 +65,7 @@ function make(saved) {
       if (c) c.lv1 = Math.max(c.lv1 || 0, o.lv);
       reach(L, o.lv, t, p ? Math.min(95000, Math.max(0, t - p.at)) / 60000 : 0); dirty = true; return;
     }
-    if (o.k === 'map' || o.k === 'st') { if (p) p.moved = true; if (o.k === 'map' && sent.get(car) === o.m) { (S.tries[o.m] || (S.tries[o.m] = [0, 0]))[1]++; sent.delete(car); dirty = true; } return; }
-    if (o.k === 'route') { if (o.ok !== false && sent.get(car) !== o.m) { sent.set(car, o.m); (S.tries[o.m] || (S.tries[o.m] = [0, 0]))[0]++; dirty = true; } return; }   // 서버가 보낸 맵 → 실제로 들어갔는지
+    if (o.k === 'map' || o.k === 'st') { if (p) p.moved = true; return; }
     if (o.k === 'hit' || o.k === 'die') { if (!p || t - p.at > 95000) return; cell(t, p.m, p.lv)[o.k === 'hit' ? 3 : 4]++; const c = day(t).cars[car]; if (c) c[o.k] = (c[o.k] || 0) + 1; dirty = true; return; }
     if (o.k !== 's' || !(o.lv >= 1) || o.m == null) return;
     dirty = true;
@@ -91,10 +90,10 @@ function make(saved) {
     if (c) c.lv1 = Math.max(c.lv1 || 0, 15);
     reach(L, 15, t, p ? Math.min(95000, Math.max(0, t - p.at)) / 60000 : 0); dirty = true;
   }
-  // 워커 보고마다: 그 사냥터 채널에서 본 다른 사람 수 (봇마다 1분에 한 번). max = 그 사냥터의 최대 인원
-  function crowd(car, map, sx, max, t) {
+  // 보고마다: 몹이 있는 맵의 그 채널에서 본 다른 사람 수 (봇마다 1분에 한 번)
+  function crowd(car, map, sx, t) {
     if (t - (seenAt.get(car) || 0) < 55000) return; seenAt.set(car, t);
-    const m = day(t).crowd, x = m[map] || (m[map] = [0, 0, 0]); x[0]++; x[1] += sx; if (sx + 1 > max) x[2]++; dirty = true;
+    const m = day(t).crowd, x = m[map] || (m[map] = [0, 0, 0]); x[0]++; x[1] += sx; dirty = true;
   }
   const sum = (n, now = Date.now()) => {   // 최근 n일을 더한 맵 자료
     const out = { maps: {}, crowd: {} }; for (let i = 0; i < n; i++) { const d = S.days[dayOf(now - i * 864e5)]; if (!d) continue;
@@ -115,39 +114,21 @@ function perf(sum, ids) {
     for (const [b, x] of use(id)) { r.min += x[0]; r.exp += x[1]; r.meso += x[2]; r.hit += x[3]; r.die += x[4]; if (x[0] >= 5) r.bands[b] = [Math.round(x[0]), Math.round(x[1] / x[0] * 60)]; if (x[0] >= 10 && best[b]) { w += x[0]; sc += x[0] * (x[1] / x[0] * 60) / best[b].v; } }
     if (r.min) { r.exph = Math.round(r.exp / r.min * 60); r.mesoh = Math.round(r.meso / r.min * 60); }
     if (w >= 30) r.score = Math.min(1, sc / w);
-    const c = sum.crowd[id]; if (c && c[0] >= 5) r.crowd = { n: c[0], avg: +(c[1] / c[0]).toFixed(2), over: +(c[2] / c[0]).toFixed(2) };
+    const c = sum.crowd[id]; if (c && c[0] >= 5) r.crowd = { n: c[0], avg: +(c[1] / c[0]).toFixed(2) };
     r.min = Math.round(r.min); r.exp = Math.round(r.exp); r.meso = Math.round(r.meso); rows[id] = r;
   }
   return { rows, best };
 }
 const num = (n) => Math.round(n).toLocaleString('ko-KR'), hm = (m) => (m >= 60 ? Math.floor(m / 60) + '시간 ' : '') + Math.round(m % 60) + '분';
-const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
 
-// 제안: 실제 기록이 먼저, 기록이 없으면 맵 자료(발판 길이에 견준 몹 경험치)로 "예상"이라고 밝혀요. 아무것도 저절로 바꾸지 않아요
-// x = { maps: 사냥터, data: maps.json, dens: 맵 → 발판 1000칸마다 경험치, tracks: [[코드, 빈자리 수]], stuck: [{ lab, lv, map, min }], steps(맵) → { 맵: 칸 수 } }
-function suggest(st, x, now = Date.now()) {
-  const out = [], on = x.maps.filter((m) => !m.off), { rows, best } = perf(st.sum(7, now), x.maps.map((m) => m.id)), nm = (id) => (x.data.maps[id] || {}).n || '맵 ' + id;
-  const like = (m) => on.filter((y) => Math.min(y.hi, m.hi) - Math.max(y.lo, m.lo) + 1 >= .7 * (Math.max(y.hi, m.hi) - Math.min(y.lo, m.lo) + 1));
+// 제안: 멈춘 봇 · 모자란 캐릭터 · 자주 죽는 맵. 사냥터는 hyeong AIO가 고르니까 맵을 넣고 빼는 제안은 없어요. 아무것도 저절로 바꾸지 않아요
+// rows = 최근 7일 perf, x = { maps: 맵 자료, tracks: [[코드, 빈자리 수]], stuck: [{ lab, lv, map, min, lost }], free: 쉬는 NEW 수 }
+function suggest(rows, x) {
+  const out = [], nm = (id) => (x.maps[id] || {}).n || '맵 ' + id;
   if (x.stuck.length) out.push({ id: 'stuck|' + x.stuck.map((b) => b.lab).join(), kind: 'look', title: '멈춘 것 같은 봇 ' + x.stuck.length + '개', why: x.stuck.map((b) => b.lab + ' (' + b.lv + '레벨, ' + (b.map ? nm(b.map) : '로그인 화면') + ', ' + hm(b.min) + '째 ' + (b.lost ? '응답 없음' : '경험치가 안 오름') + ')').join(' · ') + '. 응답 없는 게임은 VCW가 저절로 껐다 켜요. 경험치만 안 오르는 것은 게임 화면을 한 번 봐 주세요', tab: 'map' });
   const lack = x.tracks.reduce((a, [, n]) => a + n, 0);
-  if (lack) out.push({ id: 'lack|' + lack, kind: 'need', title: '캐릭터 ' + lack + '개가 모자라요', why: '15를 찍고 빠진 자리를 이어받을 새 캐릭터(NEW)가 없어요. 빈자리: ' + x.tracks.map(([c, n]) => c + '에 ' + n + '개').join(', ') + '. 그 시간에는 게임이 안 돌아요' + (x.free ? '. 쉬는 새 캐릭터 ' + x.free + '개가 있으니 RACER 자동을 켜면 채워져요' : '. Violet에 새 프로필이 있으면 RACER 탭에서 가져올 수 있어요'), tab: 'racer' });
-  for (const m of on) {
-    const r = rows[m.id], why = [], tr = st.S.tries[m.id] || [0, 0], peers = like(m), med = median(peers.map((y) => x.dens[y.id]).filter(Boolean)), d = x.dens[m.id]; let real = false;
-    if (r.score != null && r.score < .72 && r.min >= 40) { real = true; const b = Object.entries(r.bands).sort((a, c) => c[1][0] - a[1][0]).find(([k]) => best[k] && best[k].id !== m.id); if (b) why.push(b[0] + '레벨에서 한 시간에 경험치 ' + num(b[1][1]) + '. 같은 레벨 1등 ' + nm(best[b[0]].id) + ': ' + num(best[b[0]].v) + ' (기록 ' + hm(r.min) + ')'); }
-    else if (r.score == null && d && med && peers.length > 2 && d < .7 * med) why.push('아직 기록은 없지만, 같은 구간 맵보다 몹이 드문드문해서 효율이 ' + Math.round((1 - d / med) * 100) + '% 낮을 것으로 예상해요');
-    if (!tr[1] && tr[0] > 0 && !r.min) why.push(tr[0] + '번 보냈는데 들어간 봇이 아직 없어요');
-    if (why.length) out.push({ id: 'drop|' + m.id, kind: 'drop', title: m.name, why: why.join('. '), map: m.id, key: m.key, real, range: m.lo + '~' + m.hi });
-    if (r.crowd && r.crowd.n >= 30 && r.crowd.over >= .5) out.push({ id: 'crowd|' + m.id, kind: 'crowd', title: m.name, why: '본 시간의 ' + Math.round(r.crowd.over * 100) + '%가 최대 ' + m.max + '명을 넘었어요 (다른 사람 평균 ' + r.crowd.avg + '명). 최대 인원을 올리거나 쉬게 하는 걸 생각해 보세요', map: m.id, range: m.lo + '~' + m.hi });
-    if (r.die >= 2) out.push({ id: 'die|' + m.id + '|' + r.die, kind: 'die', title: m.name, why: '최근 7일 동안 ' + r.die + '번 죽었어요. 들어가는 레벨을 올리는 걸 생각해 보세요', map: m.id, range: m.lo + '~' + m.hi });
-  }
-  // 넣기: 같은 구간의 사냥터와 몹 레벨 · 공격력이 비슷하고, 걸어서 이어지고, 몹이 더 촘촘한 맵
-  const inUse = new Set(x.maps.map((m) => m.id)), lvl = (id) => { const d = x.data.maps[id]; let n = 0, s = 0, atk = 0, hp = 0, e = 0; for (const [k, c] of d.m) { const b = x.data.mobs[k]; if (!b) continue; n += c; s += c * b.lv; hp += c * b.hp; e += c * b.exp; atk = Math.max(atk, b.atk); } return { n, lv: s / n, atk, eff: e / hp }; }, done = new Set();
-  for (const m of on) {
-    const g = like(m), k = g.map((y) => y.id).sort().join(); if (g.length < 3 || done.has(k)) continue; done.add(k);
-    const ls = g.map((y) => lvl(y.id)), a = Math.min(...ls.map((l) => l.lv)), b = Math.max(...ls.map((l) => l.lv)), atk = Math.max(...ls.map((l) => l.atk)), ds = g.map((y) => x.dens[y.id]).filter(Boolean).sort((p, q) => q - p), med = median(ds), top = ds[Math.floor(g.length / 3)], far = x.steps(m.id);
-    Object.keys(x.data.maps).map(Number).filter((id) => x.data.maps[id].m && !inUse.has(id) && x.dens[id] > Math.max(top, 1.2 * med) && far[id] != null && far[id] <= 15).map((id) => ({ id, l: lvl(id) })).filter((c) => c.l.lv >= a && c.l.lv <= b && c.l.atk <= atk && c.l.n >= 15)
-      .sort((p, q) => x.dens[q.id] - x.dens[p.id]).slice(0, 2).forEach((c) => { if (out.some((o) => o.id === 'add|' + c.id)) return; out.push({ id: 'add|' + c.id, kind: 'add', title: nm(c.id), why: '경험치가 같은 구간 맵보다 ' + Math.round((x.dens[c.id] / med - 1) * 100) + '% 촘촘해요. 몹 ' + c.l.n + '마리 (' + x.data.maps[c.id].m.slice(0, 3).map(([q, n]) => (x.data.mobs[q].ko || x.data.mobs[q].n) + ' ' + n).join(', ') + '). 맵 자료로만 본 예상이라 한두 봇으로 먼저 시험해 보세요', map: c.id, range: m.lo + '~' + m.hi }); });
-  }
+  if (lack) out.push({ id: 'lack|' + lack, kind: 'need', title: '캐릭터 ' + lack + '개가 모자라요', why: '자리를 이어받을 새 캐릭터(NEW)가 없어요. 빈자리: ' + x.tracks.map(([c, n]) => c + '에 ' + n + '개').join(', ') + '. 그 시간에는 게임이 안 돌아요' + (x.free ? '. 쉬는 새 캐릭터 ' + x.free + '개가 있으니 RACER 자동을 켜면 채워져요' : '. Violet에 새 프로필이 있으면 RACER 탭에서 가져올 수 있어요'), tab: 'racer' });
+  for (const r of Object.values(rows)) if (r.die >= 5) out.push({ id: 'die|' + r.id + '|' + r.die, kind: 'die', title: nm(r.id), why: '최근 7일 동안 ' + r.die + '번 죽었어요 (사냥 ' + hm(r.min) + '). 자주 죽으면 hyeong AIO의 사냥터 목록에서 이 맵을 빼거나 물약 설정을 봐 주세요', map: r.id });
   return out;
 }
 
@@ -181,10 +162,4 @@ function times(st, n = 7) {
   });
   return { days, rows };
 }
-// 맵마다 발판 1000칸에 있는 몹 경험치 (실제 기록이 없는 맵의 "예상"에만). geo = public/data/geo.json
-function density(data, geo) {
-  const out = {};
-  for (const id in geo) { const d = data.maps[id]; if (!d || !d.m) continue; let len = 0, e = 0; for (const f of geo[id].f) for (let i = 0; i + 3 < f.length; i += 2) len += Math.abs(f[i + 2] - f[i]); for (const [k, c] of d.m) if (data.mobs[k]) e += c * data.mobs[k].exp; if (len) out[id] = e / len * 1000; }
-  return out;
-}
-module.exports = { density, make, perf, suggest, report, times, dayOf, BANDS };
+module.exports = { make, perf, suggest, report, times, dayOf, BANDS };

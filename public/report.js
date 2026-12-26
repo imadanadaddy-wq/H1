@@ -1,4 +1,4 @@
-// 통계: 하루 통계 · 이동과 사냥 시간 · 제안 (형 2026-12-18 "제안 탭을 만들어서 늘 생각하고, 효율 · 사람이 많은 정도 · 15레벨이 누가 제일 빨랐는지, 그날그날 하루의 통계"). 빼기 · 넣기는 형이 눌러야만.
+// 통계: 하루 통계 · 이동과 사냥 시간 · 제안 (형 2026-12-18 "제안 탭을 만들어서 늘 생각하고, 효율 · 사람이 많은 정도 · 15레벨이 누가 제일 빨랐는지, 그날그날 하루의 통계"). 맵은 hyeong AIO가 고르니까 맵 빼기 · 넣기 제안은 없어요.
 // 계산은 서버(stats.js), 여기서는 GET /api/report/<날짜>를 받아 그리기만. 날짜별 막대는 지난 날짜를 하나씩 더 받아서 그려요.
 (() => {
   let R = null, day = '', at = 0, busy = false, kind = '', trend = {};   // trend: 날짜 → 그날 합계
@@ -7,7 +7,7 @@
   const hm = (x) => { const m = Math.round(x); return (m >= 60 ? Math.floor(m / 60) + '시간 ' : '') + m % 60 + '분'; };
   const car = (lab) => { const v = V.view(), c = v && v.cars.find((x) => x.label === lab); return c ? link(c) : el('b', '', lab); };
   const dayName = (d, today = R.today) => (d === today ? '오늘' : Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8)) + '일');
-  const KIND = { look: ['확인', '#F05252'], need: ['캐릭터', '#E3A33B'], drop: ['빼기', '#F0883E'], crowd: ['혼잡', '#E3A33B'], die: ['죽음', '#F05252'], add: ['넣기', '#3FB950'] };
+  const KIND = { look: ['확인', '#F05252'], need: ['캐릭터', '#E3A33B'], die: ['죽음', '#F0883E'] };
 
   const get = async (d) => { const r = await fetch('/api/report/' + (d || 'today'), { cache: 'no-store', headers: A.token() ? { Authorization: 'Bearer ' + A.token() } : {} }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
   const span = () => [...new Set([R.today, ...R.days])].slice(0, 7).reverse();   // 최근 7일, 옛날부터
@@ -23,10 +23,8 @@
 
   function tip(t) {
     const r = el('div', 'tiprow'), [label, color] = KIND[t.kind] || ['알림', '#8B95A5'], k = el('span', 'k', label), mid = el('div'), acts = el('div', 'row'); k.style.setProperty('--k', color);
-    mid.append(el('b', '', t.title), ...(t.range ? [el('span', '', t.range + '레벨' + (t.kind === 'drop' ? (t.real ? ' · 실제 기록' : ' · 예상') : t.kind === 'add' ? ' · 예상' : ''))] : []), el('p', '', t.why));
-    if (t.kind === 'drop') acts.append(btn('맵 보기', '', () => openMap(t.map)), btn('빼기', 'danger', () => { if (confirm('사냥터에서 뺄까요?\n' + t.title + '\n거기 있던 봇은 다른 사냥터로 가요.')) act('hunt/map', { old: t.key }, '뺐어요: ' + t.title).then(done); }));
-    else if (t.kind === 'add') acts.append(btn('지도 보고 넣기', '', () => openMap(t.map, t.range)));
-    else if (t.map) acts.append(btn('설정 열기', '', () => openMap(t.map)));
+    mid.append(el('b', '', t.title), el('p', '', t.why));
+    if (t.map) acts.append(btn('맵 보기', '', () => openMap(t.map)));
     else if (t.tab) acts.append(btn(t.tab === 'map' ? 'MAP 탭' : 'RACER 탭', '', () => go(t.tab)));
     const hide = btn('숨기기', '', () => act('report/hide', { id: t.id }, '7일 동안 숨겨요').then(done)); hide.title = '7일 동안 안 보여요'; acts.append(hide);
     r.append(k, mid, acts); return r;
@@ -46,13 +44,13 @@
     $('rep-days').replaceChildren(...[...new Set([R.today, ...R.days])].slice(0, 10).map((d) => chip(dayName(d), null, () => pickDay(d), d === R.day)));
     const T = R.total, P = R.prev || {}, pd = R.days.find((d) => d < R.day);
     $('rep-total').replaceChildren(...(T ? COLS.map(([t, k, f, hint]) => tile(t, f(T[k]), pd ? Number(pd.slice(5, 7)) + '월 ' + Number(pd.slice(8)) + '일 ' + f(P[k]) : '', null, { title: hint, node: spark(k, f) })) : [el('p', 'sub', '이 날은 기록이 없어요')]));
-    $('rep-note').textContent = T ? '캐릭터 ' + T.cars + '개가 게임했고, 그중 ' + hm(T.pre) + '은 암허스트(10레벨 전)예요. 작은 막대는 최근 7일, 작은 글씨는 그 전 기록이에요.' + (R.rec ? '' : ' 행동 기록이 꺼져 있어서 지금은 쌓이지 않아요 (PC 탭의 받기에서 켜요).') : '';
+    $('rep-note').textContent = T ? '캐릭터 ' + T.cars + '개가 게임했고, 그중 ' + hm(T.pre) + '은 10레벨 전이에요. 작은 막대는 최근 7일, 작은 글씨는 그 전 기록이에요.' + (R.rec ? '' : ' 행동 기록이 꺼져 있어서 지금은 쌓이지 않아요 (PC 탭의 받기에서 켜요).') : '';
     const n = (k, t, hint) => ({ k, t, get: (m) => m[k] ?? null, n: 1, d: -1, cell: (m) => n0(m[k]), hint });
 
     // 맵 순위: 한 색 막대 (길이 = 경험치/시간), 짧은 기록은 흐리게
     const ms = R.maps.filter((m) => m.exph), top = Math.max(1, ...ms.map((m) => m.exph));
     grid($('rep-maps'), { id: 'repmap', key: (m) => m.id, rows: ms, sort: ['exph', -1], page: 20, empty: '이 날은 사냥 기록이 없어요', onRow: (m) => openMap(m.id), cols: [
-      { k: 'name', t: '맵', get: (m) => m.name, cell: (m) => [el('b', '', m.name), el('small', 'muted', m.key ? m.lo + '~' + m.hi + '레벨' : '사냥터 아님')], c: 'two' },
+      { k: 'name', t: '맵', get: (m) => m.name, cell: (m) => [el('b', '', m.name), el('small', 'muted', Object.keys(m.bands).join(', ') + '레벨')], c: 'two' },
       { k: 'exph', t: '경험치/시간', get: (m) => m.exph, d: -1, cell: (m) => meter(m.exph / top, n0(m.exph), m.min < 30 ? '#56657C' : '', Object.entries(m.bands).map(([b, [mi, e]]) => b + '레벨: ' + n0(e) + ' (' + hm(mi) + ')').join('\n')), hint: '10레벨 넘은 봇이 그 맵에서 한 시간에 번 경험치 (걷거나 멈춘 시간은 뺌)' },
       n('mesoh', '메소/시간'), { k: 'crowd', t: '혼잡도', get: (m) => (m.crowd ? m.crowd.avg : null), cell: (m) => crowdTag(m.crowd ? m.crowd.avg : null), hint: '같은 채널에서 본 다른 사람 평균' }, { k: 'min', t: '기록', get: (m) => m.min, d: -1, n: 1, cell: (m) => hm(m.min) }] });
     // 15레벨 최단 기록. 도중부터 기록된 캐릭터는 순위 없이 아래에

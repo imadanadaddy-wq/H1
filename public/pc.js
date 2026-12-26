@@ -66,12 +66,11 @@ function drawPc(v) {
   const L = raw.logs || { rec: true, days: [] };
   $('log-toggle').textContent = L.rec ? '기록 끄기' : '기록 켜기'; $('log-toggle').classList.toggle('danger', L.rec);
   grid($('log-days'), { id: 'logs', key: (d) => d.day, rows: L.days, sort: ['day', -1], page: 10, empty: L.rec ? '아직 기록이 없어요' : '행동 기록이 꺼져 있어요', cols: [{ k: 'day', t: '날짜', get: (d) => d.day, d: -1, cell: (d) => el('b', '', d.day) }, { k: 'size', t: '크기', get: (d) => d.size, d: -1, n: 1, cell: (d) => kb(d.size) }, { k: 'st', cell: (d) => el('span', 'muted', d.gz ? '압축' : '오늘 쌓는 중') }, { k: 'get', n: 1, cell: (d) => btn('받기', '', () => getLog(d.day)) }] });
-  grid($('dl-rows'), { id: 'dl', key: (d) => d.n, rows: DL, sort: null, cols: [{ k: 'n', t: '이름', get: (d) => d.n, cell: (d) => el('b', '', d.n + (d.v ? ' ' + ((raw.lua || {}).worker || '') : '')) }, { k: 'for', t: '쓰는 곳', get: (d) => d.g, cell: (d) => d.g }, { k: 'd', t: '설명', get: (d) => d.d, c: 'wrap' }, { k: 'src', t: '받는 곳', get: (d) => (d.out ? '공식 사이트' : '여기'), cell: (d) => (d.out ? el('span', 'muted', '공식 사이트') : '여기') },
+  grid($('dl-rows'), { id: 'dl', key: (d) => d.n, rows: DL, sort: null, cols: [{ k: 'n', t: '이름', get: (d) => d.n, cell: (d) => el('b', '', d.n) }, { k: 'for', t: '쓰는 곳', get: (d) => d.g, cell: (d) => d.g }, { k: 'd', t: '설명', get: (d) => d.d, c: 'wrap' }, { k: 'src', t: '받는 곳', get: (d) => (d.out ? '공식 사이트' : '여기'), cell: (d) => (d.out ? el('span', 'muted', '공식 사이트') : '여기') },
     { k: 'get', n: 1, cell: (d) => { const a = el('a', 'btn sm', d.out && !d.file ? '사이트 열기' : '받기'); a.href = d.h; if (d.out) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } else a.setAttribute('download', ''); return a; } }] });
 }
 // 받기 목록. out = 공식 사이트(새 창), file = 공식 설치파일이 바로 받아짐, all = 「전체 받기」에 들어감
 const DL = [
-  { n: 'VCW WORKER 루아', v: 1, g: 'Violet', d: 'vcw_worker.lua. 받을 때 서버 토큰이 들어가요. Violet에 올리고, 옛 VCW WORKER가 따로 있으면 그건 꺼 주세요', h: '/api/worker' },
   { n: 'Nexon 런처', g: '게임', d: '설치 파일 (NEXON 서명)', h: '/dl/NexonLauncherSetup.exe', all: 1 }, { n: 'Nexon 런처 사이트', g: '게임', d: '새 버전이 필요할 때', h: 'https://www.nexon.com/mscw/landing', out: 1 },
   { n: 'MapleTile', g: '게임', d: '창 자동 배치', h: '/dl/MapleTile.zip', all: 1 }, { n: 'battlement', g: '게임', d: '형이 올린 파일 (battlement.exe)', h: '/dl/battlement.zip', all: 1 },
   { n: 'FixPing', g: 'PC', d: '핑 최적화', h: 'https://fixping.com/download/FixPingSetup.exe', out: 1, file: 1 }, { n: '24122024', g: 'PC', d: '보안 프로그램, 형이 올린 파일', h: '/dl/24122024.rar', all: 1 },
@@ -84,6 +83,6 @@ async function getLog(day) {   // 토큰을 실어 받아서 파일로 저장 (�
     const name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'vcw-log-' + day + '.jsonl', a = el('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   } catch (e) { toast('받기 안 됨: ' + e.message, true); }
 }
-$('log-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).logs?.rec; if (on || confirm('행동 기록을 끌까요?\n워커가 기록을 보내지 않고, 쌓인 파일은 그대로 남아요.')) act('logs/set', { on }, on ? '행동 기록 켬' : '행동 기록 끔'); });
+$('log-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).logs?.rec; if (on || confirm('행동 기록을 끌까요?\nhyeong AIO가 기록을 보내지 않고, 쌓인 파일은 그대로 남아요.')) act('logs/set', { on }, on ? '행동 기록 켬' : '행동 기록 끔'); });
 $('dl-all').addEventListener('click', () => { DL.filter((d) => d.all).forEach((d, i) => setTimeout(() => { const a = el('a'); a.href = d.h; a.setAttribute('download', ''); document.body.append(a); a.click(); a.remove(); }, i * 500)); toast('받기 시작했어요'); });
 $('pc-form').addEventListener('submit', async (ev) => { ev.preventDefault(); const f = ev.target.elements; if (await act('pcs/upsert', { rows: [{ no: f.no.value, memo: f.memo.value }] }, 'PC ' + f.no.value + ' 저장')) { ev.target.reset(); $('dlg-pc').close(); } });

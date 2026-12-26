@@ -1,6 +1,6 @@
 // 탭 이동 · 그리기 · 찾기 · 접속 화면. 마지막에 불러요 (화면마다의 그리기가 다 있어야 해서)
 const PAGES = { main: drawMain, track: drawTrack, racer: drawRacer, map: () => drawMap(), report: () => drawReport(), fault: drawFault, pc: drawPc };
-const SUBS = { track: ['time', 'set'], racer: ['car', 'comp', 'violet', 'tool'], map: ['now', 'find', 'bots'], report: ['day', 'time', 'tips'], fault: ['todo', 'out', 'log', 'word'], pc: ['list', 'kit', 'dl'] };
+const SUBS = { track: ['time', 'set'], racer: ['car', 'comp', 'violet', 'tool'], map: ['now', 'bots', 'find'], report: ['day', 'time', 'tips'], fault: ['todo', 'out', 'log', 'word'], pc: ['list', 'kit', 'dl'] };
 const OLD = { car: 'racer/car', comp: 'racer/comp', dl: 'pc/dl' };   // 예전 주소(#car 등)로 와도 열리게
 
 /* 주소 = #탭/칸. 뒤로 가기 단추도 돼요 */
@@ -27,17 +27,17 @@ function render() {
 V.onData(render);
 
 /* ---------- 찾기: / 또는 Ctrl+K. 캐릭터 · TRACK · 맵 · COMPONENTS · PC · 화면 ---------- */
-const SPOTS = [['MAIN', 'main'], ['TRACK 시간표', 'track/time'], ['TRACK 만들기 · 설정 · 자동', 'track/set'], ['CAR', 'racer/car'], ['COMPONENTS', 'racer/comp'], ['Violet 프로필', 'racer/violet'], ['도구: 리스트 비교 · 정리', 'racer/tool'], ['내 사냥터', 'map/now'], ['맵 찾기 · 넣기', 'map/find'], ['봇마다 맵 정하기', 'map/bots'],
+const SPOTS = [['MAIN', 'main'], ['TRACK 시간표', 'track/time'], ['TRACK 만들기 · 설정 · 자동 · 15작 · 계속 키우기', 'track/set'], ['CAR', 'racer/car'], ['COMPONENTS', 'racer/comp'], ['Violet 프로필', 'racer/violet'], ['도구: 리스트 비교 · 정리', 'racer/tool'], ['지금 맵', 'map/now'], ['봇마다 하는 일', 'map/bots'], ['맵 찾기', 'map/find'],
   ['하루 통계', 'report/day'], ['이동 · 사냥 시간', 'report/time'], ['제안', 'report/tips'], ['할 일 · 허가 대기 · 확인 필요', 'fault/todo'], ['격리된 계정', 'fault/out'], ['고장 기록', 'fault/log'], ['격리 문구', 'fault/word'], ['PC', 'pc/list'], ['새 PC 설치', 'pc/kit'], ['받기 · DOWNLOAD · 행동 기록', 'pc/dl']];
 let found = [], at = 0;
 function search() {
   const v = V.view(), q = $('find-q').value.trim().toLowerCase(), has = (...xs) => xs.some((x) => x != null && String(x).toLowerCase().includes(q)); if (!v) return;
   const put = (list, kind, name, sub, run) => list.map((x) => ({ kind, name: name(x), sub: sub(x), run: () => run(x) })), first = (a, b) => a.name.toLowerCase().indexOf(q) - b.name.toLowerCase().indexOf(q) || cmp(a.name, b.name);
-  const maps = new Map(((v.raw.hunt || {}).maps || []).map((m) => [m.id, m])), more = q.length > 1 && window.findMaps ? findMaps(q).filter((m) => !maps.has(m.id)) : [];
+  const maps = q.length > 1 && window.findMaps ? findMaps(q) : [];
   found = !q ? put(SPOTS, '화면', (x) => x[0], () => '', (x) => go(x[1])) : [
     ...put(v.cars.filter((c) => has(nm(c), c.name, c.char, c.track && c.track.code + '-' + c.seat)), 'CAR', nm, (c) => c.state + ' · 레벨 ' + (c.level || 0) + (c.track ? ' · ' + c.track.code + '-' + c.seat + ' 자리' : ''), (c) => carCard(c.name)).sort(first).slice(0, 8),
     ...put(v.raw.tracks.filter((t) => has(t.code)), 'TRACK', (t) => t.code, (t) => t.component || '', (t) => { ui.openTracks.add(t.name); ui.tpc = ''; go('track/time'); }).sort(first).slice(0, 4),
-    ...put([...maps.values()].filter((m) => has(m.name, m.memo)), '맵', (m) => m.name, (m) => m.lo + '~' + m.hi + '레벨', (m) => openMap(m.id)).sort(first).slice(0, 6), ...put(more, '맵', (m) => m.n, () => '사냥터 아님', (m) => openMap(m.id)).slice(0, 4),
+    ...put(maps, '맵', (m) => m.n, (m) => m.a, (m) => openMap(m.id)).slice(0, 6),
     ...put(v.comps.filter((p) => has(p.name, p.b_mark)), 'COMPONENTS', (p) => p.name, (p) => (p.track ? p.track.code : p.quarLeft > 0 ? '격리' : '쉼'), (p) => { ui.cfilter = ''; ui.csearch = $('comp-search').value = p.name; go('racer/comp'); }).slice(0, 4),
     ...put(v.raw.pcs.filter((p) => has('pc ' + p.name, p.memo)), 'PC', pcName, () => '', (p) => { ui.openPcs.add(p.name); go('pc/list'); }).slice(0, 4), ...put(SPOTS.filter((x) => has(x[0])), '화면', (x) => x[0], () => '', (x) => go(x[1]))];
   at = 0; paintFound();

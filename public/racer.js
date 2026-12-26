@@ -1,5 +1,5 @@
 // RACER = CAR + COMPONENTS (형 12-16 명칭). 칸: CAR · COMPONENTS · Violet 프로필 · 도구. 이름표 표와 Violet에서 가져오기(예전 RACER 탭)도 여기로 합쳤어요
-const CF = { due: ['RUN 확인 차례', (c) => c.state === 'WAIT' && c.left72 != null && c.left72 <= 0], stopped: ['허가 대기', (c) => !!c.stopped_at], attn: ['확인 필요', (c) => S.asks(c)], seat: ['TRACK에 앉음', (c) => !!c.track], free: ['쉬는 NEW', (c) => c.state === 'NEW' && !c.stopped_at && !c.track] };
+const CF = { due: ['RUN 확인 차례', (c) => c.state === 'WAIT' && c.left72 != null && c.left72 <= 0], stopped: ['허가 대기', (c) => !!c.stopped_at], attn: ['확인 필요', (c) => S.asks(c)], seat: ['TRACK에 앉음', (c) => !!c.track], off: ['꺼 둠', (c) => !!c.off], free: ['쉬는 NEW', (c) => c.state === 'NEW' && !c.stopped_at && !c.track] };
 function drawCars(v) {
   const names = new Set(v.cars.map((c) => c.name)); [...ui.picked].forEach((n) => { if (!names.has(n)) ui.picked.delete(n); });
   const f = ui.filter, q = ui.search.toLowerCase(), set = (k) => () => { ui.filter = f === k ? '' : k; drawCars(V.view()); };
@@ -69,6 +69,10 @@ $('imp-px').addEventListener('click', () => { const n = (V.view().raw.racer || {
 const delMsg = (j) => j.removed + '개 지웠어요' + (j.kept ? ' · ' + j.kept + '개는 TRACK에 있어 남김' : '');
 $('car-set').addEventListener('click', () => { const ns = [...ui.picked], st = $('car-to').value; if (ns.length && confirm(ns.length + '개를 ' + st + '로 바꿀까요?')) act('cars/state', { names: ns, state: st }, ns.length + '개 → ' + st); });
 $('car-permit').addEventListener('click', () => { if (ui.picked.size) act('cars/permit', { names: [...ui.picked] }, (j) => j.permitted + '개 허가했어요'); });
+const powerPicked = (what, ask, ok) => async () => { const ns = [...ui.picked]; if (ns.length && confirm(ns.length + ask)) { const j = await act('cars/power', { names: ns, what }, (r) => r.count + ok + (r.count < ns.length ? ' · 영구 격리 ' + (ns.length - r.count) + '개는 빼고' : '')); if (j) { ui.picked.clear(); drawCars(V.view()); } } };
+$('car-on').addEventListener('click', powerPicked('on', '개를 켤까요?\n차례가 되면 VCW가 켜요. 순서는 안 바뀌어요.', '개: 차례가 되면 켜요'));
+$('car-off').addEventListener('click', powerPicked('off', '개를 꺼 둘까요?\n「켜기」를 누를 때까지 안 켜요.', '개 꺼 둬요'));
+$('car-again').addEventListener('click', powerPicked('restart', '개를 껐다 켤까요?\n켜져 있는 게임만 끄고 1분 30초 뒤 다시 켜요.', '개 껐다 켜요'));
 $('car-clear').addEventListener('click', () => { ui.picked.clear(); drawCars(V.view()); });
 $('car-del').addEventListener('click', async () => { const ns = [...ui.picked], all = ns.length === V.view().cars.length; if (ns.length && confirm('CAR ' + (all ? '전부 ' : '') + ns.length + '개를 지울까요? TRACK에 앉은 CAR는 남겨요.\n되돌릴 수 없어요.') && await act('cars/delete', { names: ns, skip: true }, delMsg)) { ui.picked.clear(); drawCars(V.view()); } });
 $('comp-clear').addEventListener('click', () => { ui.cpicked.clear(); drawComps(V.view()); });

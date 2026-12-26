@@ -1,7 +1,6 @@
 // MAIN: 지금 숫자 · 할 일 · PC · 최근 일. 봇 상태 읽기(botPlace), 할 일 모으기(todos), 캐릭터 카드(carCard)는 다른 탭도 같이 써요
 const botFresh = (c, now) => !!(c.seen_at && now - new Date(c.seen_at).getTime() < 120000);
 const playing = (v, t) => { const r = v.runningNow.get(t.name), c = r && v.carBy.get(r.car); return !!(c && botFresh(c, v.now) && !c.lost_at); };   // 이 TRACK의 게임이 켜져서 움직이는 중 (응답 없이 멈춘 것은 빼요). MAIN · PC 탭이 같은 수를 쓰게
-const preJob = (c) => c.level < 10 || !(c.job >= 100);
 const profs = (v) => v.profs || (v.profs = new Map(((v.raw.violet || {}).profiles || []).map((p) => [p.id, p])));   // Violet 프로필 (타워가 보낸 것)
 const isOn = (v, c) => { const p = profs(v).get(c.violet_id); return !!(p && p.running) && !halted(v); };
 const SLOW_WHY = (no) => '끄기가 10분 넘게 안 통해요. PC ' + no + ' 작업 관리자에서 그 게임을 꺼 주세요';
@@ -10,9 +9,13 @@ function offText(c, on) {
   if (c.off) return on ? ['끄는 중', 'warn', '형이 꺼 둠'] : ['꺼 둠', 'muted', '「켜기」를 누를 때까지 안 켜요' + (c.track ? '. 이 캐릭터 차례에는 그 TRACK이 쉬어요' : '')];
   return ['껐다 켜는 중', 'warn', c.kill.why + '. 꺼지고 1분 30초 뒤 다시 켜요'];
 }
-// 지금 어디서 무엇을 하는지: [글, 색, 자세히]. 맵은 영문명, 10레벨 전은 암허스트 (형 12-18)
+// hyeong AIO가 보고한 하는 일(doing)과 로그인을 미루는 까닭(hold)의 이름
+const DOES = { hunt: '사냥', kpq_runner: 'KPQ', meso_farm: '메소 모으기', fm_buyer: '자유시장', frame: '준비 중', paused: '멈춤 (F8)', off: '사냥 꺼짐', errors: '오류로 멈춤' };
+const HOLDS = { gm_evade: 'GM 피하는 중', stay_logged_out: '로그아웃 유지', break: '쉬는 시간', sleep: '자는 시간', daily_cap: '하루 시간 다 씀', stopped: '멈추는 레벨에 닿음' };
+const doesOf = (c) => (c.doing ? DOES[c.doing] || c.doing : '준비 중');
+const working = (v, c) => botFresh(c, v.now) && !c.lost_at && c.stage === 'field' && !['paused', 'off', 'errors'].includes(c.doing);   // 지금 게임 안에서 일하는 봇
+// 지금 어디서 무엇을 하는지: [글, 색, 자세히]. 무엇을 할지는 hyeong AIO가 정하고, 여기는 보고 온 것을 보여 주기만 해요
 function botPlace(v, c) {
-  const maps = (v.raw.hunt || { maps: [] }).maps, m = c.hunt && maps.find((x) => x.key === c.hunt.key), here = maps.find((x) => x.id === c.map);
   if (c.off || c.kill) return offText(c, isOn(v, c));
   if (c.attention) { const w = c.attention.why || '', t = /(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d) UTC/.exec(w); return [t ? '정지됨, ' + when(Date.UTC(t[3], t[1] - 1, t[2], t[4], t[5])) + '에 풀림' : /^켜기/.test(w) ? '안 켜짐 (' + w.split(' (')[0] + ')' : '확인 필요', 'bad', w]; }
   if (!botFresh(c, v.now)) {
@@ -25,30 +28,25 @@ function botPlace(v, c) {
   }
   const lost = c.lost_at ? Math.round((v.now - new Date(c.lost_at).getTime()) / 60000) : 0;
   if (lost) return ['멈춤 ' + (lost >= 60 ? Math.floor(lost / 60) + '시간 ' : '') + lost % 60 + '분째', 'bad', '게임은 켜져 있는데 응답이 없어요. VCW가 저절로 껐다 켜요 (한 PC에 여럿이 같이 멈추면 40분까지 기다려요)'];
-  if (c.stage !== 'field') return ['로그인 중', 'muted'];
-  const now = here ? here.name : c.map_name || '맵 ' + c.map;
-  if (c.level < 10) return ['암허스트', 'muted', '10레벨 전이라 디유가 키우는 중, 지금 ' + now];
-  if (m) return m.id === c.map ? [m.name, 'good', '사냥 중'] : ['→ ' + m.name, 'warn', '가는 중, 지금 ' + now];
-  return preJob(c) ? ['전직하러 가는 중', 'muted', '지금 ' + now] : [now, '', c.hunt_why || ''];
+  const say = (c.say || []).join(' · ');
+  if (c.stage !== 'field') return c.hold ? [HOLDS[c.hold.why] || '로그인 기다림', 'warn', 'hyeong AIO가 로그인을 미루고 있어요' + (c.hold.until ? ', ' + when(c.hold.until) + '까지' : '')] : ['로그인 중', say ? 'warn' : 'muted', say || undefined];
+  const now = c.map_name || '맵 ' + c.map;
+  if (c.doing === 'paused') return ['멈춤 (F8)', 'warn', '게임에서 F8로 멈춘 것이에요. 다시 F8을 누르면 이어서 해요. 지금 ' + now];
+  if (c.doing === 'off') return ['사냥 꺼짐', 'bad', 'hyeong AIO 메뉴에서 사냥이 꺼져 있어요. 지금 ' + now];
+  if (c.doing === 'errors') return ['오류로 쉬는 중', 'bad', 'hyeong AIO가 오류가 이어져서 쉬고 있어요. 20분 넘게 그대로면 껐다 켜요'];
+  if (say) return [now, 'warn', say];
+  return c.doing === 'hunt' ? [now, 'good', '사냥 중'] : [doesOf(c) + ' · ' + now, 'muted', doesOf(c)];
 }
-// 봇 수는 숫자만, 색으로: 초록 사냥 중 · 주황 가는 중 · 회색 그 전 (형 12-18 "봇10 보단 그냥 숫자만 컬러 바꿔서")
-function botNums(here, way, idle) {
-  const out = [[here, 'go', '사냥 중'], [way, 'way', '가는 중'], [idle, 'idle', '아직 사냥터 전']].filter(([n]) => n).map(([n, c, t]) => { const b = el('b', c, String(n)); b.title = t + ' ' + n; b.setAttribute('aria-label', b.title); return b; });
+// 봇 수는 숫자만, 색으로: 초록 사냥 중 · 주황 봐 줄 것 · 회색 그 밖 (형 12-18 "봇10 보단 그냥 숫자만 컬러 바꿔서")
+function botNums(hunt, warn, idle) {
+  const out = [[hunt, 'go', '사냥 중'], [warn, 'way', '봐 주세요'], [idle, 'idle', '다른 일']].filter(([n]) => n).map(([n, c, t]) => { const b = el('b', c, String(n)); b.title = t + ' ' + n; b.setAttribute('aria-label', b.title); return b; });
   return out.length ? out : [el('b', 'idle', '0')];
 }
+const numsOf = (v, cs) => { const k = cs.map((c) => botPlace(v, c)[1]); return botNums(k.filter((x) => x === 'good').length, k.filter((x) => x === 'warn' || x === 'bad').length, k.filter((x) => x === 'muted').length); };
 // 혼잡도: 같은 채널에서 본 다른 사람 평균 (형 12-18 "붐빔? 용어 이쁜 걸로, 사람이 많은 정도"). 색과 글자를 같이
 function crowdTag(avg) {
   if (avg == null) return el('span', 'muted', '아직 모름');
   const [t, c] = avg < .4 ? ['한산', '#3FB950'] : avg < 1 ? ['보통', '#E3A33B'] : ['붐빔', '#F05252'], s = el('span', 'crowd', t); s.style.setProperty('--c', c); s.title = '다른 사람 평균 ' + avg.toFixed(1) + '명'; return s;
-}
-// 레벨 구간 (형 12-18 "10~15 13~17 등등 겹치는 노선들을 좀 모아야지"): 입장 레벨이 70% 넘게 겹치는 사냥터끼리 한 묶음, 이름은 가장 많이 쓴 구간
-const BANDC = ['#6EA0FF', '#3FB950', '#E3A33B', '#F0883E', '#A371F7', '#46BFAE'];
-function bands(maps) {
-  const n = new Map(), out = [], k = (m) => m.lo + '~' + m.hi, over = (a, b) => Math.max(0, Math.min(a.hi, b.hi) - Math.max(a.lo, b.lo) + 1) / (Math.max(a.hi, b.hi) - Math.min(a.lo, b.lo) + 1);
-  maps.forEach((m) => { const x = n.get(k(m)) || { lo: m.lo, hi: m.hi, n: 0 }; x.n++; n.set(k(m), x); });
-  [...n.values()].sort((a, b) => b.n - a.n || a.lo - b.lo || a.hi - b.hi).forEach((r) => { const g = out.filter((x) => over(x, r) >= .7).sort((a, b) => over(b, r) - over(a, r))[0]; if (g) g.rs.add(k(r)); else out.push({ lo: r.lo, hi: r.hi, name: k(r), rs: new Set([k(r)]) }); });
-  out.sort((a, b) => a.lo - b.lo || a.hi - b.hi).forEach((g, i) => { g.maps = maps.filter((m) => g.rs.has(k(m))); g.color = BANDC[i % BANDC.length]; });
-  return out;
 }
 
 /* ---------- 할 일: 형이 봐야 하는 것을 한 줄씩 (MAIN · 고장 탭이 같이 씀). { t 이름표, c 색, who, text, at, acts } ---------- */
@@ -67,7 +65,7 @@ function oldLua(v, p) {   // 이 PC에서 지금 도는 루아가 리포와 다�
   const { raw } = v, L = raw.lua || {}, ts = raw.tracks.filter((t) => String(t.pc) === p.name), tn = new Set(ts.map((t) => t.name)), seated = new Set(ts.flatMap((t) => t.cars).filter(Boolean)), out = [];
   const mine = raw.cars.filter((c) => (tn.has(c.home) || seated.has(c.name)) && botFresh(c, v.now));
   if (L.tower && p.driver && p.tower_v && p.tower_v !== L.tower) out.push('타워 ' + p.tower_v + ' → ' + L.tower);
-  for (const [k, f, t] of [['worker', 'worker_v', '워커 (VCW 육성)'], ['check', 'check_v', '체크 (VCW 체크)']]) { const lo = [...new Set(mine.map((c) => c[f]).filter((x) => x && L[k] && x !== L[k]))]; if (lo.length) out.push(t + ' ' + lo.join(', ') + ' → ' + L[k]); }
+  const lo = [...new Set(mine.map((c) => c.check_v).filter((x) => x && L.check && x !== L.check))]; if (lo.length) out.push('체크 (VCW 체크) ' + lo.join(', ') + ' → ' + L.check);
   return out;
 }
 function todos(v) {
@@ -87,8 +85,19 @@ function todos(v) {
       if (ag.note && ag.note !== 'firefox') w('에이전트: ' + (/^login/.test(ag.note) ? 'Violet 로그인이 필요해요 (그 PC의 Firefox 창에서)' + (ag.note.length > 7 ? '. 자동 로그인: ' + ag.note.slice(7) : '') : ag.note));
     } else if (ag && ag.lost && !halted(v)) w('에이전트 연락이 끊겼어요 (마지막 ' + when(ag.at) + ')', [pc('PC 탭')]);
     if (hp && !hp.lost && hp.bad) w('헬퍼가 새 버전으로 못 바꿨어요: ' + hp.bad, [pc('PC 탭')]);
-    const old = oldLua(v, p); if (old.length) w('루아를 다시 올려 주세요: ' + old.join(' · '), [btn('루아 받기', '', () => go('pc/dl'))], GREY);
+    const old = oldLua(v, p); if (old.length) w('루아를 다시 올려 주세요: ' + old.join(' · ') + ' (리포의 lua 폴더)', [], GREY);
   });
+  // hyeong AIO가 형에게 하는 말: 같은 말은 한 줄로 묶어요
+  const min = (t) => (t ? (v.now - new Date(t).getTime()) / 60000 : 0), says = new Map(), tell = (c, k, text, color) => { const x = says.get(text) || { k, color, cs: [] }; x.cs.push(c); says.set(text, x); };
+  v.cars.filter((c) => botFresh(c, v.now) && !c.off && !c.kill).forEach((c) => {
+    const game = c.stage === 'field';
+    if (c.worker_v && !c.by) tell(c, '옛 워커', 'hyeong AIO 말고 옛 VCW WORKER가 돌고 있어요. Violet 설정 프로필에서 VCW WORKER와 디유를 끄고 hyeong AIO를 켜 주세요', RED);
+    else if (c.hold && c.hold.why === 'stopped') tell(c, '설정', 'Violet 설정의 멈추는 레벨에 닿아서 로그인을 안 해요. 계속하려면 Violet 설정에서 그 레벨을 바꿔 주세요', ORANGE);
+    else if (game && c.doing === 'off' && min(c.doing_at) > 5) tell(c, '사냥 꺼짐', 'hyeong AIO 메뉴에서 사냥이 꺼져 있어요. 켜 주세요', ORANGE);
+    else if (game && min(c.err_at) > 5) tell(c, '오류', 'hyeong AIO가 오류로 쉬고 있어요. 20분 넘게 그대로면 VCW가 껐다 켜요', ORANGE);
+    (c.say || []).forEach((t) => tell(c, '설정', t, ORANGE));
+  });
+  says.forEach((x, text) => { x.cs.sort((a, b) => cmp(nm(a), nm(b))); add(x.k, x.color, x.cs.length > 3 ? x.cs.length + '개' : x.cs.flatMap((c, i) => [i ? ', ' : '', link(c)]), text, null, x.cs.length > 3 ? [btn('첫 번째 보기', '', () => carCard(x.cs[0].name))] : []); });
   const g = new Map(); v.cars.filter((c) => c.stopped_at).forEach((c) => { const k = c.stopped_why || '고장'; if (!g.has(k)) g.set(k, []); g.get(k).push(c); });
   [...g].sort((a, b) => cmp(a[0], b[0])).forEach(([why, cs]) => { cs.sort((a, b) => cmp(nm(a), nm(b))); add('허가 대기', ORANGE, why, cs.flatMap((c, i) => [i ? ', ' : '', link(c)]), cs[0].stopped_at, [btn(cs.length + '개 허가', '', () => act('cars/permit', { names: cs.map((c) => c.name) }, (j) => j.permitted + '개 허가했어요'))]); });
   const due = v.cars.filter((c) => c.state === 'WAIT' && c.left72 != null && c.left72 <= 0);
@@ -96,7 +105,7 @@ function todos(v) {
   return out;
 }
 function todoRow(x) {
-  const r = el('div', 'todo'), mid = el('div'), p = el('span', 'tx'), who = el('b'); p.append(...kids(x.text)); who.append(x.who); mid.append(who, p); if (x.box) mid.append(el('p', 'box', x.box));
+  const r = el('div', 'todo'), mid = el('div'), p = el('span', 'tx'), who = el('b'); p.append(...kids(x.text)); who.append(...kids(x.who)); mid.append(who, p); if (x.box) mid.append(el('p', 'box', x.box));
   r.append(tag(x.t, x.c), mid, el('span', 'sub', when(x.at)), row(...x.acts)); return r;
 }
 
@@ -159,13 +168,13 @@ function drawCard(v) {
     ['자리', c.track ? c.track.code + '-' + c.seat + (c.track.forming ? ' (모이는 중)' : '') : '쉬는 중'],
     ['오늘 시간', c.shift ? hhmm(c.shift.start) + '~' + hhmm(c.shift.end) + ' (' + dur(c.shift.hours) + ')' : '-'],
     ['남은 시간', r72 ? el('span', r72c, r72) : c.at15 ? '15 찍음 ' + when(c.at15) : '-'],
-    ['마지막 소식', c.seen_at ? ago(c.seen_at, v.now) : '-'], ['맵', c.map != null ? (c.map_name || c.map) + (c.ch != null ? ' · ch' + c.ch : '') : '-'], ['메소', c.meso != null ? num(c.meso) : '-'],
+    ['하는 일', botFresh(c, v.now) ? (c.stage === 'field' ? doesOf(c) : '로그인') : '-'], ['루아', c.by || (c.worker_v ? el('span', 'warn', '옛 워커 ' + c.worker_v) : '-')], ['마지막 소식', c.seen_at ? ago(c.seen_at, v.now) : '-'], ['맵', c.map != null ? (c.map_name || c.map) + (c.ch != null ? ' · ch' + c.ch : '') + (c.pt > 1 ? ' · 파티 ' + c.pt + '명' : '') : '-'], ['메소', c.meso != null ? num(c.meso) : '-'],
     ['Violet 프로필', c.violet_id != null ? [String(c.violet_id) + ' ', el('small', tc, ts)] : '없음'], ['설정 프로필', c.pf || '-'], ['마지막 켜기', L ? when(L.at) + (L.n > 1 ? ' (' + L.n + '번째)' : '') : '-'],
     ...(c.check || c.checked_at ? [['RUN 확인', (c.check ? c.check.result + ' ' : '') + when((c.check || {}).at || c.checked_at)]] : [])].map(([a, b]) => { const f = el('div'), x = el('b'); x.append(...kids(b)); f.append(el('span', '', a), x); return f; }));
   if ($('car-edit').contains(document.activeElement) && document.activeElement.matches('input,select')) return;   // 쓰는 중이면 그대로
   const lv = el('input', 'input lv'); lv.type = 'number'; lv.min = 0; lv.max = 300; lv.value = c.level || 0; lv.setAttribute('aria-label', '레벨');
   const st = el('select', 'input sm'); fill(st, S.STATES.map((s) => [s, s + (S.LABEL[s] ? ' · ' + S.LABEL[s] : '')])); st.value = c.state; st.setAttribute('aria-label', '상태');
-  const ed = [row(el('span', 'lb', '레벨'), lv, btn('저장', '', () => act('cars/level', { name: c.name, level: lv.value }, (j) => nm(c) + ' 레벨 ' + j.level + (j.state !== c.state ? ' → ' + j.state + (j.track ? ', ' + j.track + ' 자리는 ' + (j.replaced_by ? cn(j.replaced_by) : '비었어요 (쉬는 NEW 없음)') : '') : ''))), el('span', 'sub', '15 이상이면 NEW는 WAIT 또는 SPARE가 되고, 자리는 쉬는 NEW가 이어받아요')),
+  const ed = [row(el('span', 'lb', '레벨'), lv, btn('저장', '', () => act('cars/level', { name: c.name, level: lv.value }, (j) => nm(c) + ' 레벨 ' + j.level + (j.state !== c.state ? ' → ' + j.state + (j.track && j.state !== 'KEEP GOING' ? ', ' + j.track + ' 자리는 ' + (j.replaced_by ? cn(j.replaced_by) : '비었어요 (쉬는 NEW 없음)') : '') : ''))), el('span', 'sub', c.track && c.track.does === 'keep' ? '15 이상이면 KEEP GOING이 되고 자리는 그대로예요 (계속 키우기 TRACK)' : '15 이상이면 NEW는 WAIT 또는 SPARE가 되고, 자리는 쉬는 NEW가 이어받아요 (15작)')),
     row(el('span', 'lb', '상태'), st, btn('바꾸기', '', () => { if (st.value !== c.state && confirm(nm(c) + '를 ' + st.value + '로 바꿀까요?')) act('cars/state', { names: [c.name], state: st.value }, nm(c) + ' → ' + st.value); }), el('span', 'sub', '달리지 않는 상태로 바꾸면 TRACK 자리는 비워요'))];
   if (['WAIT', 'HOLD'].includes(c.state)) ed.push(row(el('span', 'lb', 'RUN 확인'),
     btn(c.check_req ? '체크 대기' : '체크', '', () => { if (c.check_req) { if (confirm(nm(c) + ' 체크 요청을 거둘까요?')) act('cars/retry', { names: [c.name], what: 'check' }, '거뒀어요'); } else if (confirm(nm(c) + '를 체크 프로필로 켤까요?\n같은 COMPONENTS로 다른 CAR가 달리는 중이면 심장이 겹쳐요.')) act('cars/checkrun', { names: [c.name] }, '다음 타워 연락 때 켜요'); }),
@@ -175,18 +184,18 @@ function drawCard(v) {
 
 /* ---------- MAIN ---------- */
 const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', fix: 'warn', eva: 'warn', lv15: 'good' };   // 색은 문제(빨강 · 주황)와 15레벨(초록)에만
-const EVN = { bad: '문제', attn: '확인', fault: '정지', tower: '타워', agent: '에이전트', helper: '헬퍼', gone: '꺼짐', fix: '자동', eva: '회피', lv15: '15레벨', launch: '켜기', stop: '끄기', hunt: '사냥터', check: '체크', track: 'TRACK', make: '프로필' };
-const EVG = [['전체'], ['문제', 'bad', 'attn', 'fault', 'gone', 'eva'], ['켜고 끄기', 'launch', 'stop', 'gone', 'fix'], ['사냥터', 'hunt'], ['15레벨', 'lv15'], ['PC', 'tower', 'agent', 'helper'], ['그 밖', 'track', 'make', 'check']];
+const EVN = { bad: '문제', attn: '확인', fault: '정지', tower: '타워', agent: '에이전트', helper: '헬퍼', gone: '꺼짐', fix: '자동', eva: '회피', lv15: '15레벨', launch: '켜기', stop: '끄기', hunt: '맵', check: '체크', track: 'TRACK', make: '프로필' };
+const EVG = [['전체'], ['문제', 'bad', 'attn', 'fault', 'gone', 'eva'], ['켜고 끄기', 'launch', 'stop', 'gone', 'fix'], ['15레벨', 'lv15'], ['PC', 'tower', 'agent', 'helper'], ['그 밖', 'track', 'make', 'check']];
 function tile(label, big, small, go2, o = {}) { const b = el(go2 ? 'button' : 'div', 'stat' + (go2 ? ' hit' : '')); if (go2) { b.type = 'button'; b.addEventListener('click', go2); } if (o.title) b.title = o.title; const n = el('b', o.cls || ''); n.append(...kids(big)); b.append(el('span', '', label), n, ...kids(o.node), el('small', '', small || '')); return b; }
 function drawMain(v) {
-  const { raw, count } = v, H = raw.hunt, ts = raw.tracks, off = halted(v);
-  const live = raw.cars.filter((c) => botFresh(c, v.now) && !c.lost_at), on = live.filter((c) => c.stage === 'field'), up = ts.filter((t) => playing(v, t)).length, given = on.filter((c) => c.hunt), pre = on.filter((c) => !c.hunt && preJob(c)).length, hunting = given.filter((c) => { const m = H && H.maps.find((x) => x.key === c.hunt.key); return m && m.id === c.map; }).length;
+  const { raw, count } = v, ts = raw.tracks, off = halted(v);
+  const bots = v.cars.filter((c) => botFresh(c, v.now)), up = ts.filter((t) => playing(v, t)).length, on = bots.filter((c) => working(v, c)), hunting = on.filter((c) => c.doing === 'hunt').length, keep = ts.filter((t) => t.does === 'keep').length;
   const last = Math.max(0, ...raw.cars.map((c) => (c.seen_at ? new Date(c.seen_at).getTime() : 0)));
   $('halt').hidden = !off; $('halt').replaceChildren(el('b', '', '멈춰 있어요'), el('span', '', '타워가 꺼져 있어서 VCW가 게임을 켜지 않아요.' + (last ? ' 마지막 게임 소식 ' + when(last) + '.' : '')));
   const day0 = Math.floor((v.now + KST) / 864e5) * 864e5 - KST, got = v.cars.filter((c) => c.at15 && new Date(c.at15).getTime() >= day0).length, list = todos(v), spare = freeNew(v).length;
   $('main-stats').replaceChildren(
     tile('켜진 게임', [String(up), el('i', '', ' / ' + ts.length)], off ? '멈춤' : up >= ts.length ? '모두 켜짐' : ts.length - up + '개 꺼짐 · 멈춤', () => go('track'), { node: meter(ts.length ? up / ts.length : 0, '', up >= ts.length ? '#3FB950' : '#E3A33B'), title: '지금 차례인 캐릭터가 2분 안에 소식을 보낸 TRACK / 전체 TRACK' }),
-    tile('사냥 중', String(hunting), [on.length - hunting - pre ? '가는 중 ' + (on.length - hunting - pre) : '', pre ? '암허스트 ' + pre : ''].filter(Boolean).join(' · '), () => go('map'), { cls: hunting ? 'go' : '' }),
+    tile('사냥 중', String(hunting), [on.length > hunting ? '다른 일 ' + (on.length - hunting) : '', bots.length > on.length ? '로그인 · 멈춤 ' + (bots.length - on.length) : ''].filter(Boolean).join(' · ') || '무엇을 할지는 hyeong AIO가 정해요', () => go('map'), { cls: hunting ? 'go' : '' }),
     tile('오늘 15레벨', String(got), '지금까지 ' + v.cars.filter((c) => c.at15).length + '개', () => go('report'), { title: '오늘(한국 0시부터) 15레벨을 찍은 캐릭터' }),
     tile('쉬는 새 캐릭터', String(spare), '쉬는 COMPONENTS ' + freeComps(v).length, () => { ui.filter = 'free'; go('racer/car'); }, { cls: spare < ts.length ? 'warn' : '', title: '빈자리를 이어받을 수 있는 NEW 캐릭터' }),
     tile('할 일', String(list.length), list.length ? [...new Set(list.map((x) => x.t))].slice(0, 3).join(' · ') : '없어요', () => go('fault'), { cls: list.length ? 'warn' : 'go' }));
@@ -194,10 +203,12 @@ function drawMain(v) {
   const step = (key, label, n, note, color) => { const b = el('button', 'kchip', label); b.type = 'button'; b.style.setProperty('--k', color); b.title = note + '\n누르면 RACER 탭에서 보여요'; b.append(el('b', '', String(n))); b.addEventListener('click', () => { ui.filter = key; go('racer/car'); }); return b; };
   const path = S.STATES.filter((s) => s !== 'OUT' && count[s]).flatMap((s, i) => [...(i ? [el('i', 'arr', '→')] : []), step(s, s, count[s], NOTE[s], COL[s])]);
   $('main-path').replaceChildren(el('b', '', 'CAR'), ...path, ...(count.OUT ? [step('OUT', '영구 격리', count.OUT, NOTE.OUT, COL.OUT)] : []));
-  const hc = (label, nums, color, title) => { const b = el('button', 'kchip', label); b.type = 'button'; b.title = title; b.style.setProperty('--k', color); b.append(...botNums(...nums)); b.addEventListener('click', () => go('map')); return b; }, wait = on.length - given.length - pre;
-  $('main-hunt').replaceChildren(el('b', '', '사냥터'), ...(!H ? [] : !H.on ? [el('span', 'sub', '꺼짐 (디유가 고른 맵으로 가요)')] : [...(pre ? [hc('암허스트', [0, 0, pre], GREY, '10레벨 전 · 1차 전직 전: 디유가 키워요')] : []),
-    ...bands(H.maps.filter((m) => !m.off)).map((g) => { const b = given.filter((c) => g.maps.some((m) => m.key === c.hunt.key)), way = b.filter((c) => !g.maps.some((m) => m.key === c.hunt.key && m.id === c.map)).length; return hc(g.name, [b.length - way, way, 0], g.color, g.lo + '~' + g.hi + '레벨 사냥터 ' + g.maps.length + '곳: ' + g.maps.map((m) => m.name).join(', ')); }),
-    ...(wait ? [hc('맵 정하는 중', [0, 0, wait], GREY, '전직했지만 서버가 아직 맵을 안 준 봇')] : [])]));
+  const chipOf = (label, nums, color, title, on2) => { const b = el('button', 'kchip', label); b.type = 'button'; b.title = title; b.style.setProperty('--k', color); b.append(...kids(nums)); b.addEventListener('click', on2); return b; };
+  $('main-mode').replaceChildren(el('b', '', 'TRACK'), ...['15', 'keep'].map((m) => [m, m === 'keep' ? keep : ts.length - keep]).filter(([, n]) => n).map(([m, n]) => chipOf(MODE[m], el('b', '', String(n)), MODEC[m], m === 'keep' ? '15를 찍어도 같은 자리에서 계속 키워요' : '15를 찍으면 멈추고 72시간을 기다려요. 자리는 새 캐릭터가 이어받아요', () => go('track/set'))));
+  // 하는 일마다 · 맵마다 봇 수 (많은 것부터 8곳)
+  const by = (cs, k) => { const m = new Map(); cs.forEach((c) => { const x = k(c); if (!m.has(x)) m.set(x, []); m.get(x).push(c); }); return [...m].sort((a, b) => b[1].length - a[1].length || cmp(a[0], b[0])); };
+  const maps = by(bots.filter((c) => c.stage === 'field'), (c) => c.map_name || '맵 ' + c.map);
+  $('main-hunt').replaceChildren(el('b', '', '지금 맵'), ...(maps.length ? [...maps.slice(0, 8).map(([m, cs]) => chipOf(m, numsOf(v, cs), GREY, cs.map((c) => nm(c) + ' · ' + botPlace(v, c)[2]).join('\n'), () => go('map'))), ...(maps.length > 8 ? [el('span', 'sub', '그 밖 ' + (maps.length - 8) + '곳')] : [])] : [el('span', 'sub', off ? '멈춰 있어요' : '켜진 봇이 없어요')]));
   const ns = !!raw.nostop;
   $('nostop-line').textContent = ns ? '자동 끄기 멈춤: 차례가 끝나도 게임을 안 꺼요' : ''; $('nostop-line').className = ns ? 'warn' : 'sub';
   $('nostop-toggle').textContent = ns ? '자동 끄기 다시 켜기' : '자동 끄기 멈춤'; $('nostop-toggle').classList.toggle('danger', ns); $('nostop-toggle').title = '차례가 끝난 게임은 저절로 꺼요. 멈추면 끄지 않고 그대로 둬요';

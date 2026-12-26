@@ -19,7 +19,7 @@
       <button type="button" class="tab" role="tab" data-go="main" title="지금 상태 · 할 일 · PC · 최근 일">MAIN</button>
       <button type="button" class="tab" role="tab" data-go="track" title="하루 교대 시간표 · 만들기 · 설정">TRACK</button>
       <button type="button" class="tab" role="tab" data-go="racer" title="CAR(캐릭터) · COMPONENTS · Violet 프로필">RACER</button>
-      <button type="button" class="tab" role="tab" data-go="map" title="사냥터">MAP</button>
+      <button type="button" class="tab" role="tab" data-go="map" title="봇이 있는 맵 · 하는 일 · 맵 찾기">MAP</button>
       <button type="button" class="tab" role="tab" data-go="report" title="하루 통계 · 제안">통계<span class="bub" id="tip-n"></span></button>
       <button type="button" class="tab" role="tab" data-go="fault" title="할 일 · 격리 · 고장 기록">고장<span class="bub red" id="todo-n"></span></button>
       <button type="button" class="tab" role="tab" data-go="pc" title="PC · 새 PC 설치 · 받기">PC</button>
@@ -60,11 +60,13 @@
     </div>
     <div class="card">
       <div class="kline" id="main-path"></div>
+      <div class="kline" id="main-mode"></div>
       <div class="kline" id="main-hunt"></div>
       <div class="row" style="justify-content:space-between;margin-top:8px">
         <details class="help" style="margin:0"><summary>숫자와 색 읽는 법</summary>
           <p><b>CAR</b>: 캐릭터가 왼쪽에서 오른쪽으로 지나가는 길이에요. 누르면 그 캐릭터만 보여요.</p>
-          <p><b>사냥터</b>: 레벨 구간마다 봇 수. <b class="go">초록</b> 사냥 중, <b class="way">주황</b> 가는 중, <b class="idle">회색</b> 아직 사냥터 전.</p>
+          <p><b>TRACK</b>: 「15작」은 15를 찍으면 멈추고 72시간을 기다리는 TRACK, 「계속 키우기」는 같은 자리에서 이어서 키우는 TRACK.</p>
+          <p><b>지금 맵</b>: hyeong AIO가 고른 맵마다 봇 수. <b class="go">초록</b> 사냥 중, <b class="way">주황</b> 봐 줄 것이 있음, <b class="idle">회색</b> 다른 일.</p>
           <p><b>PC 줄</b>: A~D는 교대 순서, 옆 숫자는 레벨, 초록 테두리는 지금 게임 중, 점선은 캐릭터가 없는 자리, 오른쪽 시각은 다음 캐릭터로 바뀌는 때. 칸을 누르면 끄기 · 켜기 · 고치기가 나와요.</p>
         </details>
         <div class="row"><span class="sub" id="nostop-line"></span><button type="button" class="btn sm" id="nostop-toggle">자동 끄기 멈춤</button></div>
@@ -88,12 +90,17 @@
       </div>
     </div>
     <div class="panel" data-sub="set" hidden>
+      <div class="card">
+        <div class="head"><h2>TRACK이 하는 일</h2><div class="chips" id="mode-btns"></div></div>
+        <p class="tip"><b>15작</b>: 15를 찍으면 멈추고 72시간을 기다려요. 자리는 새 캐릭터가 이어받아요. <b>계속 키우기</b>: 15를 찍어도 멈추지 않고 같은 자리에서 이어서 키워요. 게임 안에서 무엇을 할지는 둘 다 hyeong AIO가 정해요.</p>
+        <p class="tip">위 단추는 전체 설정이에요. TRACK 하나만 다르게 하려면 시간표에서 그 줄을 눌러 「할 일」을 바꿔 주세요. <span id="mode-own"></span></p>
+      </div>
       <div class="cols">
         <div class="card">
           <h2>저절로 만들기</h2>
           <p class="tip">PC마다 최대 수까지 서버가 TRACK을 채워요. 0이면 꺼짐.</p>
           <div id="auto-list" data-live></div>
-          <details class="help"><summary>어떻게 채우나요</summary><p>쉬는 COMPONENTS 하나에 남는 CAR를 A → B → C → D로 넣어요. 4개가 다 앉고 모두 Violet 프로필이 있으면 그때 TRACK으로 달려요. 그 뒤에 들어오는 CAR는 E, F … (15를 찍어 떠난 자리를 이어받고, 앞의 4개가 이미 15를 찍었으면 15에서 SPARE).</p></details>
+          <details class="help"><summary>어떻게 채우나요</summary><p>쉬는 COMPONENTS 하나에 남는 CAR를 A → B → C → D로 넣어요. 4개가 다 앉고 모두 Violet 프로필이 있으면 그때 TRACK으로 달려요. 그 뒤에 들어오는 CAR는 E, F … (15를 찍어 떠난 자리를 이어받고, 앞의 4개가 이미 15를 찍었으면 15에서 SPARE). 「계속 키우기」 TRACK은 자리를 비우지 않아서 E, F가 생기지 않아요.</p></details>
         </div>
         <div class="card">
           <h2>직접 만들기</h2>
@@ -110,18 +117,13 @@
             <label class="sub">체크 <input class="input" name="check" id="terms-check" style="width:110px"></label>
             <button class="btn" type="submit">저장</button>
           </form>
-          <details class="help"><summary>무슨 뜻인가요</summary><p>TRACK의 하루는 이 시각부터 24시간이에요. CAR 넷의 러닝은 각각 5:30~6:30 랜덤, 합은 늘 24시간. TRACK마다 시작이 ±30분 흔들리고, 한 PC에서 같은 5분에 교대가 15개 넘게 몰리지 않게 밀어요.</p><p>육성 · 체크는 Violet 설정 프로필 이름이에요. 타워가 게임 프로필에 붙이고, 체크 때 바꿔 켜요.</p></details>
+          <details class="help"><summary>무슨 뜻인가요</summary><p>TRACK의 하루는 이 시각부터 24시간이에요. CAR 넷의 러닝은 각각 5:30~6:30 랜덤, 합은 늘 24시간. TRACK마다 시작이 ±30분 흔들리고, 한 PC에서 같은 5분에 교대가 15개 넘게 몰리지 않게 밀어요.</p><p>육성 · 체크는 Violet 설정 프로필 이름이에요. 육성에는 hyeong AIO만 켜 두면 돼요 (모든 캐릭터가 함께 써요). 타워가 게임 프로필에 붙이고, 체크 때만 체크로 바꿔 켜요.</p></details>
         </div>
       </div>
       <div class="card">
         <h2>새 캐릭터 직업</h2>
         <p class="tip" id="job-tip"></p>
         <div id="job-rows" data-live></div>
-        <div class="head" style="margin-top:22px"><h2>TRACK마다의 설정 프로필</h2><button type="button" class="btn sm" id="own-all">전부 다시 복사</button></div>
-        <p class="tip">Violet에서 <b id="own-grow">VCW 육성</b>만 고치면 돼요. TRACK마다 쓰는 것은 그걸 복사한 거예요. <span id="own-line"></span></p>
-        <details class="fold" style="margin-top:10px"><summary id="own-sum"></summary><div id="own-rows" data-live></div></details>
-        <p class="sub" id="own-unused" style="margin-top:8px"></p>
-        <details class="help"><summary>「다시 복사」는 언제 하나요</summary><p>누르면 그 TRACK을 다음에 켤 때 새로 복사해요. 켜져 있는 게임은 안 꺼요. 워커 버전이 올라가거나 루아가 두 번 안 켜지면 저절로 해요.</p></details>
       </div>
     </div>
   </section>
@@ -132,7 +134,7 @@
     <div class="card" data-sub="car">
       <div class="head"><div class="chips" id="car-chips"></div><div class="row"><input class="input q" id="car-search" type="search" placeholder="이름 · 자리 찾기" aria-label="CAR 찾기"><button type="button" class="btn" data-open="dlg-car-add">+ CAR 넣기</button></div></div>
       <div class="pbar" id="car-bulk" hidden>
-        <b id="car-picked"></b><select class="input sm" id="car-to" aria-label="바꿀 상태"></select><button type="button" class="btn sm" id="car-set">상태 바꾸기</button><button type="button" class="btn sm" id="car-permit">허가</button><button type="button" class="btn sm danger" id="car-del">지우기</button><button type="button" class="btn sm" id="car-clear">고르기 풀기</button>
+        <b id="car-picked"></b><select class="input sm" id="car-to" aria-label="바꿀 상태"></select><button type="button" class="btn sm" id="car-set">상태 바꾸기</button><i class="sep"></i><button type="button" class="btn sm" id="car-on">켜기</button><button type="button" class="btn sm" id="car-again">껐다 켜기</button><button type="button" class="btn sm danger" id="car-off">끄기</button><i class="sep"></i><button type="button" class="btn sm" id="car-permit">허가</button><button type="button" class="btn sm danger" id="car-del">지우기</button><button type="button" class="btn sm" id="car-clear">고르기 풀기</button>
       </div>
       <div id="car-rows" data-live></div>
       <p class="tip">줄을 누르면 끄기 · 켜기 · 레벨 · 상태를 고치는 창이 나와요. 제목을 누르면 그 순서로 정렬돼요.</p>
@@ -178,18 +180,22 @@
     </div>
   </section>
 
-  <!-- MAP (형 2026-12-18): 사냥터 관리 -->
+  <!-- MAP: 봇이 지금 있는 맵. 어디로 갈지는 hyeong AIO가 정해요 (2026-12-26) -->
   <section id="p-map" class="page" hidden>
     <div class="head">
-      <div class="seg" role="tablist" aria-label="MAP 화면"><button type="button" role="tab" data-go="map/now">내 사냥터<em id="map-n"></em></button><button type="button" role="tab" data-go="map/find">맵 찾기 · 넣기</button><button type="button" role="tab" data-go="map/bots">봇마다 정하기</button></div>
-      <div class="row"><span class="sub" id="hunt-line"></span><button type="button" class="btn sm" id="party-toggle" title="같은 맵 · 채널로 모아서 파티를 해요. 인원은 맵 설정의 「파티 인원」">파티 켜기</button><button type="button" class="btn sm" id="hunt-toggle">켜기</button></div>
+      <div class="seg" role="tablist" aria-label="MAP 화면"><button type="button" role="tab" data-go="map/now">지금 맵</button><button type="button" role="tab" data-go="map/bots">봇마다</button><button type="button" role="tab" data-go="map/find">맵 찾기</button></div>
+      <span class="sub">어디서 사냥할지는 hyeong AIO가 정해요</span>
     </div>
     <div class="mapcols" id="map-cols">
       <div class="card">
         <div data-sub="now">
-          <div class="head"><p class="tip" style="margin:0">숫자는 봇 수: <b class="go">초록</b> 사냥 중, <b class="way">주황</b> 가는 중. 맵을 누르면 지도와 설정이 나와요.</p><div class="chips" id="map-view"></div></div>
-          <div id="hunt-rows"></div><div id="hunt-table"></div>
+          <p class="tip" style="margin:0">봇이 지금 있는 맵과 최근 7일에 사냥한 맵이에요. 누르면 지도가 나와요.</p>
+          <div id="map-now"></div>
           <details class="help"><summary>경험치/시간, 혼잡도</summary><p><b>경험치/시간</b> = 우리 봇이 그 맵에서 한 시간에 번 양 (최근 7일). <b>혼잡도</b> = 같은 채널에서 본 다른 사람 수. 기록이 30분보다 짧으면 막대가 회색이에요.</p></details>
+        </div>
+        <div data-sub="bots" hidden>
+          <p class="tip" style="margin:0">켜져 있는 봇이 지금 무엇을 하는지예요. 이름을 누르면 끄기 · 켜기가 나와요.</p>
+          <div id="map-bots" data-live></div>
         </div>
         <div data-sub="find" hidden>
           <div class="row"><span class="sub">몹 레벨</span><span class="chips" id="map-lv"></span></div>
@@ -199,19 +205,7 @@
             <span class="sub" id="map-count"></span>
           </div>
           <div id="map-rows"></div>
-          <p class="tip"><b>경험치 · 메소</b> = 맵의 몹을 한 번씩 다 잡았을 때. 초록 글씨는 지금 사냥터로 쓰는 맵이에요.</p>
-        </div>
-        <div data-sub="bots" hidden>
-          <p class="tip" id="bots-line" style="margin:0"></p>
-          <div id="hunt-bots"></div>
-          <details class="help"><summary>대상 TRACK · 채널 수</summary>
-            <div class="row" style="margin-top:8px;gap:12px">
-              <label>서버가 맵을 정할 TRACK (비우면 전부) <input class="input" id="hunt-cars" style="width:200px" placeholder="예: 1-1, 1-3"></label>
-              <label>자기 프로필을 만들 TRACK (* = 전부) <input class="input" id="hunt-own" style="width:130px" placeholder="예: 1-1, 1-2"></label>
-              <label>채널 수 <input class="input" type="number" id="hunt-chs" min="1" max="60"></label>
-              <button type="button" class="btn sm" id="hunt-save">저장</button>
-            </div>
-          </details>
+          <p class="tip"><b>경험치 · 메소</b> = 맵의 몹을 한 번씩 다 잡았을 때. 초록 글씨는 우리 봇이 최근 7일에 사냥한 맵이에요.</p>
         </div>
       </div>
       <div class="card" id="map-one"></div>
@@ -229,7 +223,7 @@
       </div>
       <div class="repcols">
         <div class="panel">
-          <div class="card"><h2>맵 순위</h2><p class="tip" style="margin-top:2px">10레벨 넘은 봇이 번 것. 기록이 30분보다 짧으면 막대가 회색이에요. 누르면 그 맵이 열려요.</p><div id="rep-maps"></div></div>
+          <div class="card"><h2>맵 순위</h2><p class="tip" style="margin-top:2px">10레벨 넘은 봇이 번 것, 작은 글씨는 거기서 사냥한 봇의 레벨. 기록이 30분보다 짧으면 막대가 회색이에요. 누르면 그 맵이 열려요.</p><div id="rep-maps"></div></div>
           <div class="card"><h2>캐릭터 순위</h2><p class="tip" style="margin-top:2px">고른 날짜에 번 것이에요.</p><div id="rep-cars"></div></div>
         </div>
         <div class="card"><h2>15레벨 최단 기록</h2><p class="tip" style="margin-top:2px">게임한 시간만 세요 (꺼져 있던 시간은 뺌). 모든 날짜를 합친 순위예요.</p><div id="rep-race"></div><p class="sub" id="rep-next" style="margin-top:8px"></p></div>
@@ -250,7 +244,7 @@
     </div>
     <div class="card" data-sub="tips" hidden>
       <div class="head"><div class="chips" id="tip-chips"></div><div class="row"><span class="sub" id="tip-line"></span><button type="button" class="btn sm" id="tip-all" hidden>숨긴 것 다시 보기</button></div></div>
-      <p class="tip">서버가 봇 기록을 보고 다시 생각해요. 저절로 바꾸는 것은 없고, 형이 누른 것만 바뀌어요.</p>
+      <p class="tip">서버가 봇 기록을 보고 1분마다 다시 생각해요. 저절로 바꾸는 것은 없어요.</p>
       <div id="tip-rows" style="margin-top:8px"></div>
     </div>
   </section>
