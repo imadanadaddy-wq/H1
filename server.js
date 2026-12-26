@@ -13,6 +13,7 @@ const AdmZip = require('adm-zip');
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const API_TOKEN = process.env.API_TOKEN || '';
+const Dead = require('./wipe.js')(DATA_DIR);   // 영구 삭제한 밴 계정 (2026-12-26): Violet 프로필 번호의 표시만
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const S = require('./public/schedule.js');   // 스케줄 규칙 (화면과 같은 파일)
 const MAPS = require('./public/data/maps.json').maps;   // 맵 자료 (이름 · 몹)
@@ -1333,7 +1334,7 @@ function importable(what) {
   if (what === 'profiles') {
     const linked = new Set(db.cars.map((c) => c.violet_id).filter((x) => x != null));
     const me = vs.profiles.find((p) => p.current);
-    return vs.profiles.filter((p) => p.name.includes('***') && !p.current && !linked.has(p.id) && (!me || !me.game || !p.game || p.game === me.game));
+    return vs.profiles.filter((p) => p.name.includes('***') && !p.current && !linked.has(p.id) && !Dead.has(p.id) && (!me || !me.game || !p.game || p.game === me.game));
   }
   if (what === 'proxies') return vs.proxies.filter((x) => x.managed === false && x.ip && x.port && !find('components', x.ip + ':' + x.port));
   throw new Bad('what은 profiles 또는 proxies');
