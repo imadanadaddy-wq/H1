@@ -1242,7 +1242,22 @@ function workerTick(b, now = Date.now()) {
   aioSeen(c, b, now); jobCheck(c, b, now);
   if (b.box && !field) loginBox(c, b.box, now);
   if (Array.isArray(b.log) && settings.rec !== false) takeLog(c, b, now);
-  return { ...workerAnswer(c, now), rec: settings.rec !== false };
+  return { ...workerAnswer(c, now), rec: settings.rec !== false, ...(field ? { kpq: kpqNews(now) } : {}) };
+}
+// KPQ 도우미 (형 2026-12-26 "모자랄 때만 돕기"): 게임끼리는 못 보는 것을 알려 줘요. 누가 갈지는 hyeong AIO가 정해요.
+// did = KPQ 퀘스트를 끝낸 캐릭터, off = KPQ를 꺼 뒀거나 100초 넘게 소식이 없는(스크립트가 멈춘) 캐릭터. KPQ 레벨만, 하루 안에 소식이 있던 것만.
+// 서버가 막 켜졌거나 그 PC의 소식이 통째로 끊겼으면 소식이 없는 것을 멈춘 것으로 안 봐요
+const KPQ_QUIET_MS = Number(process.env.VCW_KPQ_QUIET_MS) || 100000;
+function kpqNews(now) {
+  const did = [], off = [];
+  for (const c of db.cars) {
+    const quiet = now - ms(c.work_at);
+    if (!c.char || !c.work_at || !(quiet < 86400000) || !(c.level >= S.KPQ_LV[0] && c.level <= S.KPQ_LV[1])) continue;
+    const g = c.goal && c.goal.char === c.char ? c.goal : {}, L = liveNow(c, now), h = pcHeard.get(c.launch && c.launch.pc);
+    if (g.kpq === 'O') did.push(c.char);
+    if ((L && L.set && L.set.kpq === false) || (quiet > KPQ_QUIET_MS && now - Math.max(BOOT, h ? h.since : 0) > KPQ_QUIET_MS)) off.push(c.char);
+  }
+  return { did, off };
 }
 function aioSeen(c, b, now) {
   const field = b.stage === 'field', by = str(b.by, 30);

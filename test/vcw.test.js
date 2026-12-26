@@ -1425,6 +1425,20 @@ test('목표 퀘스트 (형 2026-12-26 "장공(선택) kpq 넬라 제인"): 끝�
   await api('cars/state', { names: [n], state: 'RUN' }); assert.strictEqual((await at(done, B)).c.state, 'RUN');
   assert.strictEqual((await api('cars/gfa', { names: ['없음'], on: true })).status, 404);
 });
+test('KPQ 도우미 (형 2026-12-26 "모자랄 때만 돕기"): 게임 안의 보고마다 끝낸 캐릭터(did)와 못 오는 캐릭터(off)를 알려 줘요', async () => {
+  const x = await running({ VCW_KPQ_QUIET_MS: '700' }), { n } = x, names = Array.from({ length: 5 }, (_, i) => 'P' + (701 + i)).filter((k) => k !== n), [a, b, c, d] = names, no = { did: [], off: [] };
+  const say = (k, char, kpq, on = true, o = {}) => x.ask(k, { level: 25, char, live: { s: 'x', set: { by: 1, god: 0, max: 0, kpq: on }, goal: { kpq, nella: 'X', n: 0, jane: 'X', gfa: 'X' } }, ...o });
+  await post('cars/state', { names: [n], state: 'RUN' }, x.L);
+  assert.deepStrictEqual((await say(n, 'Aa', '-')).kpq, no, '아무도 안 끝냈으면 비어 있어요');
+  await say(a, 'Bb', 'O'); await say(b, 'Cc', 'N', false); await say(c, 'Dd', 'O', true, { level: 31 }); await say(d, 'Ee', 'O', true, { level: 20 });
+  let r = await say(n, 'Aa', '-'); assert.deepStrictEqual(r.kpq, { did: ['Bb'], off: ['Cc'] }, 'KPQ 레벨만'); assert.strictEqual(r.cmd, 'run', '켜고 끄는 답은 그대로');
+  // 끝낸 퀘스트를 다시 받아도 끝낸 것. 자기 것도 알려 줘요. 껐다 켜면 바로 다시 세요
+  await say(a, 'Bb', '-'); await say(b, 'Cc', 'X'); assert.deepStrictEqual((await say(n, 'Aa', 'O')).kpq, { did: [n < a ? 'Aa' : 'Bb', n < a ? 'Bb' : 'Aa'], off: [] });
+  // 소식이 끊긴 캐릭터는 못 오는 것. 다시 말하면 빠져요
+  await x.wait(900); r = await say(n, 'Aa', 'O'); assert.deepStrictEqual([...r.kpq.off].sort(), ['Bb', 'Cc']); await say(b, 'Cc', 'X'); assert.deepStrictEqual((await say(n, 'Aa', 'O')).kpq.off, ['Bb']);
+  // 캐릭터가 바뀌면 처음부터. 로그인 화면에는 안 보내요
+  await say(a, 'Zz', 'X'); assert.deepStrictEqual((await say(n, 'Aa', 'O')).kpq, { did: ['Aa'], off: [] }); assert.strictEqual((await x.ask(n, { stage: 'login', level: undefined })).kpq, undefined);
+});
 test('목표 퀘스트: 「계속 키우기」와 21레벨 전은 저절로 FINISH가 안 돼요. 첫 판 루아(q.jane · q.ear)도 읽어요', async () => {
   const x = await running({}), { L, n } = x, done = { kpq: 'O', nella: 'O', n: 3, jane: 'O', gfa: 'O' };
   await post('cars/state', { names: [n], state: 'KEEP GOING' }, L); await x.ask(n, { level: 30, live: { goal: done } }); let c = await x.me(n); assert.ok(c.state === 'KEEP GOING' && S.goalDone(c, true)); assert.strictEqual((await x.ask(n, { level: 30 })).cmd, 'run');
