@@ -148,6 +148,9 @@ html { scrollbar-gutter: stable; } html:has(.need-gate) { scrollbar-gutter: auto
 .gd .evs.tallv { max-height: 70vh; } .gd .ev.dv { grid-template-columns: 104px 52px minmax(0, 1fr); }
 .gd .bubs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .gd .bub1 { padding: 5px 12px; border-radius: 14px 14px 14px 4px; background: var(--accent-soft); font-size: 13px; overflow-wrap: anywhere; } .gd .bub1.you { background: var(--panel2); border-radius: 14px 14px 4px 14px; align-self: flex-end; }
 .gd .cv { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; flex: 1 1 200px; max-width: 280px; box-sizing: border-box; }
+.gd .cv .sub { font-size: 12px; } .gd .bub1 b { margin-right: 6px; font-size: 12px; color: var(--muted); } .gd .bub1.c1 { background: rgba(70,191,174,.16); } .gd .bub1.c2 { background: rgba(240,136,62,.16); } .gd .bub1.c3 { background: rgba(178,132,255,.16); }
+.gd .mixbar { display: flex; gap: 2px; height: 26px; margin: 12px 0 10px; border-radius: 8px; overflow: hidden; } .gd .mixbar i { display: grid; place-items: center; min-width: 0; overflow: hidden; font-style: normal; font-size: 12px; font-weight: 600; white-space: nowrap; color: #0F1318; transition: flex-basis .12s; }
+.gd .mixr { display: grid; grid-template-columns: 64px minmax(0, 1fr) 46px; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; } .gd .mixr input { width: 100%; margin: 0; height: 26px; cursor: pointer; } .gd .mixr output { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 .gd .myf { display: flex; flex-direction: column; gap: 8px; align-items: stretch; } .gd .myf .btn { align-self: flex-start; } .gd .myf textarea { resize: vertical; }
 
 /* TRACK 24시간 막대 */

@@ -248,6 +248,21 @@
     <div class="seg" role="tablist" aria-label="덤브 화면"><button type="button" role="tab" data-go="dumb/now">캐릭터</button><button type="button" role="tab" data-go="dumb/diary">일지</button><button type="button" role="tab" data-go="dumb/lines">대사</button></div>
     <div class="panel" data-sub="now">
       <div class="card">
+        <div class="head"><h2>오늘의 %</h2><span class="sub" id="mix-now"></span></div>
+        <p class="tip" style="margin-top:2px">하루 가운데 수다모드와 관종모드로 지낼 상한이에요. 모두에게 적용하면 캐릭터마다 0%부터 이 %까지 따로 뽑아서 다 달라요 (수다 30% · 관종 5%로 정하면 수다는 0~30%, 관종은 0~5%). 나머지는 사냥모드예요.</p>
+        <div class="mixbar" id="mix-bar" aria-hidden="true"></div>
+        <label class="mixr"><b>수다모드</b><input type="range" id="mix-talk" min="0" max="100" step="1" style="accent-color:#46BFAE"><output id="mix-talk-n" for="mix-talk"></output></label>
+        <label class="mixr"><b>관종모드</b><input type="range" id="mix-show" min="0" max="100" step="1" style="accent-color:#F0883E"><output id="mix-show-n" for="mix-show"></output></label>
+        <div class="kline" style="margin-top:12px"><span class="chips" id="mix-quick"></span></div>
+        <div class="kline"><span class="chips" id="mix-keep"></span><span class="row" id="mix-go"></span></div>
+        <p class="tip" id="mix-real" style="margin-top:10px"></p>
+      </div>
+      <div class="card">
+        <div class="head"><h2>오늘의 명대사</h2><span class="sub" id="best-day"></span></div>
+        <div class="bubs" id="dumb-best"></div>
+        <p style="margin:10px 0 0"><button type="button" class="btn sm" id="best-more" hidden>더 보기</button></p>
+      </div>
+      <div class="card">
         <div class="head"><h2>덤브액션</h2><div class="chips" id="dumb-rate"></div></div>
         <p class="tip" id="dumb-note"></p>
         <div class="kline" id="dumb-count" style="margin-top:10px"></div>
@@ -265,6 +280,7 @@
         <div class="head"><h2>덤브 일지</h2><input class="input q" id="dumb-q" type="search" placeholder="캐릭터 · 말 찾기" aria-label="일지에서 찾기"></div>
         <div class="chips" id="dumb-days" style="margin-top:10px"></div>
         <div class="chips" id="dumb-kinds" style="margin-top:8px"></div>
+        <div class="bubs" id="day-best" hidden></div>
         <div class="evs tallv" id="dumb-diary"></div>
         <p class="sub" id="dumb-more"></p>
       </div>
@@ -273,6 +289,7 @@
       <div class="card">
         <div class="head"><h2>대사 창고</h2><div class="row"><select class="input sm" id="dumb-spot" aria-label="상황 · 이야깃거리"></select><button type="button" class="btn sm" id="dumb-again">다시 뽑기</button></div></div>
         <p class="tip" id="dumb-total"></p>
+        <div class="kline" style="margin-top:8px"><b>아침 · 밤 말의 기준</b><select class="input sm" id="dumb-tz" aria-label="시간대"><option value="east">미국 동부</option><option value="west">미국 서부</option><option value="eu">영국</option><option value="kr">한국</option></select><span class="sub" id="dumb-hour"></span></div>
         <div class="bubs" id="dumb-bank"></div>
       </div>
       <div class="card">

@@ -1661,7 +1661,8 @@ const ACTIONS = {
   'kpq/again': (b) => kpqAgain(str(b.id, 40)),
   'kpq/stop': (b) => { const t = kpqSet().teams.find((x) => x.id === str(b.id, 40)); if (!t) throw new Bad('이미 끝난 팀이에요', 404); ev('kpq', 'KPQ 그만: ' + kpqNames(t), Date.now()); kpqDrop([t.id], Date.now()); return { ok: true }; },
   // 덤브 탭 (형 2026-12-26): 전체 빈도 · 배우기, 형 대사 넣기 · 빼기, 배운 말 지우기, 지금 관종 · 수다 · 사냥모드로
-  'talk/set': (b) => Talk.act.set(b), 'talk/add': (b) => Talk.act.add(b), 'talk/drop': (b) => Talk.act.drop(b), 'talk/forget': (b) => Talk.act.forget(b), 'talk/stop': () => Talk.act.stop(),
+  'talk/set': (b) => Talk.act.set(b), 'talk/catch': (b) => Talk.act.say(b),
+  'talk/mix': (b) => { const ns = b.names == null ? null : names(b.names); if (ns) ns.forEach((n) => need('cars', n, 'CAR')); if (ns && !ns.length) throw new Bad('캐릭터를 골라 주세요'); return Talk.act.mix(b, ns); }, 'talk/add': (b) => Talk.act.add(b), 'talk/drop': (b) => Talk.act.drop(b), 'talk/forget': (b) => Talk.act.forget(b), 'talk/stop': () => Talk.act.stop(),
   'talk/go': (b) => { const ns = b.names == null ? null : names(b.names); if (ns) ns.forEach((n) => need('cars', n, 'CAR')); if (ns && !ns.length) throw new Bad('캐릭터를 골라 주세요'); return Talk.act.go(b, ns); },
   // RACER 자동: PC마다 자동 TRACK 최대 수 (0 = 끔)
   'auto/set': (b) => { const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요'); need('pcs', String(pc), 'PC'); settings.auto = { ...(settings.auto || {}) }; const n = int(b.max, 0, 200, 0); if (n) settings.auto[pc] = n; else delete settings.auto[pc]; saveSettings(); return { ok: true, auto: settings.auto }; },
@@ -1723,7 +1724,7 @@ async function api(req, res, col, action) {
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') return sendGz(req, res, view());
   if (col === 'live' && req.method === 'GET') return sendGz(req, res, liveView());
-  if (col === 'talk' && req.method === 'GET') return action === 'bank' ? sendGz(req, res, Talk.bank()) : /^\d/.test(action || '') ? sendGz(req, res, { day: action, rows: Talk.day(action) }) : action ? send(res, 404, { error: 'unknown api' }) : sendGz(req, res, Talk.view());
+  if (col === 'talk' && req.method === 'GET') return action === 'bank' ? sendGz(req, res, Talk.bank()) : /^\d/.test(action || '') ? sendGz(req, res, { day: action, rows: Talk.day(action), best: Talk.best(action) }) : action ? send(res, 404, { error: 'unknown api' }) : sendGz(req, res, Talk.view());
   if (col === 'schedule' && req.method === 'GET') { const v = view(); return send(res, 200, { now: v.now, blocks: S.blocks(v.schedule, v.now) }); }
   if (col === 'terms' && req.method === 'GET') return send(res, 200, S.terms());
   if (col === 'report' && req.method === 'GET') return sendGz(req, res, action === 'time' ? { today: kstDay(Date.now()), rec: settings.rec !== false, ...Stats.times(stats) } : reportOf(action));
@@ -1829,7 +1830,7 @@ function fail(res, e) {
 }
 
 init();
-Talk = require('./talk/store.js')(DATA_DIR, { Bad, names: () => db.cars.map((c) => c.char).filter(Boolean), flushMs: Number(process.env.VCW_LOG_FLUSH_MS) || 0 });
+Talk = require('./talk/store.js')(DATA_DIR, { Bad, names: () => db.cars.map((c) => c.char).filter(Boolean), cars: () => db.cars.map((c) => c.name), flushMs: Number(process.env.VCW_LOG_FLUSH_MS) || 0 });
 loadStats(); db.cars.forEach((c) => { if (c.at15) stats.done(c.name, ms(c.at15)); }); saveStats();
 setInterval(() => saveStats(), Number(process.env.VCW_STATS_MS) || 60000).unref();
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(true); if (logBuf.size) flushLogs(); try { Talk.close(); } catch { /* 다음에 */ } process.exit(0); });   // 다시 배포될 때 마지막 1분을 안 잃게

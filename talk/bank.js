@@ -11,8 +11,8 @@ function parse(text) {
     const l = raw.trim(); if (!l || l.startsWith('//')) continue;
     if (l[0] === '!' && /^!\s+[a-z0-9]+$/.test(l)) { at = say[l.slice(1).trim()] = []; continue; }
     if (l[0] === '#') {
-      const [id, hear] = l.slice(1).split('|');
-      at = { id: id.trim(), hear: String(hear || '').split(';').map((x) => x.trim().split(/\s+/).filter(Boolean)).filter((x) => x.length) };
+      const [id, hear, when] = l.slice(1).split('|'), h = /^\s*(\d+)-(\d+)\s*$/.exec(when || '');
+      at = { id: id.trim(), hear: String(hear || '').split(';').map((x) => x.trim().split(/\s+/).filter(Boolean)).filter((x) => x.length), ...(h ? { at: [Number(h[1]), Number(h[2])] } : {}) };   // at: 이 시각에만 꺼내요
       talk.push(at); continue;
     }
     if (Array.isArray(at)) at.push(l);
@@ -69,4 +69,7 @@ function count(data) {
   return all.size;
 }
 
-module.exports = { parse, expand, norm, topic, verOf, count, MARK, VARS };
+// 이름으로 정해지는 숫자 (hyeong AIO의 Field.dumb_hash 와 같은 식)
+function hash(text, salt = 0) { let h = 7; for (const b of Buffer.from(String(text))) h = (h * 31 + b) % 1000003; return (h * 17 + salt * 7919) % 1000003; }
+
+module.exports = { parse, expand, norm, topic, verOf, count, hash, MARK, VARS };

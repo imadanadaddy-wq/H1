@@ -3,6 +3,8 @@
 // "! 이름" = 어떤 일이 생겼을 때의 말. "# 이름 | 알아듣는 단어" = 서로 주고받는 이야기.
 // > 꺼내기   < 대답   - 받기   = 한 번 더   ~ 한참 뒤에 다시
 // 알아듣는 단어: 띄어 쓰면 모두 있어야 하고, ; 로 나누면 그중 하나면 돼요.
+// "# 이름 | 단어 | 5-10" = 그 시각(그 시의 0분부터 끝 시의 59분까지)에만 꺼내는 이야기. 22-4 처럼 자정을 넘겨도 돼요.
+// "! catch" = 유행어. 한 줄이 한 캐릭터의 것이라 { } 를 안 써요. 다른 캐릭터와 안 겹치게 VCW가 나눠 줘요.
 
 ! yay
 {yay|yaay|yesss|woot|wooo|wohoo}{|!|!!}
@@ -299,6 +301,555 @@ $exp% {omg|lol|so close|almost}
 {:)|:D|:P|^^|-3-}
 {nice|ok ok|fair|i see}{| lol}
 {lol|haha} {true|ok|nice|same}
+
+
+! himorning
+{morning|good morning|mornin|gm}{|!|!!| :)| lol}
+{morning|good morning|gm} {all|guys|everyone|team}{|!| :)}
+{ayy|yo|hey} {morning|good morning}{|!| :)}
+{morning|gm} $name{|!| :)}
+{up early|early bird|up already}{|?| lol}
+
+! hinight
+{evening|good evening}{|!| :)}
+{hey|yo|hi} {night crew|night owls|night shift}{|!| lol| :)}
+{still up|ur still up|u r up late}{|?| lol}
+{late night gang|night hunt|night shift time}{|!| lol}
+{hey|yo} {cant sleep too|no sleep either}{|?| lol}
+
+! cyanight
+{gn|good night|nite|night night}{|!| :)| all| guys}
+{gn|good night} {sleep well|sweet dreams|dream of drops}{|!| :)}
+{off to bed|bed time|going to bed} {gn|cya|night}{|!| :)}
+{so late|too sleepy|eyes closing} {gn|night|cya}{|!| T_T| :)}
+
+! catchback
+{there it is|there u go|here we go}{|!| lol| again}
+{every time|every single time|always}{|!| lol}
+{classic|classic u|so u|ur thing}{| lol|!}
+{again|not again|say it again}{|?| lol|!}
+{lol|haha} {what|why|stop|ok|love it|classic}
+{u and that|u and ur sayings|who says that}{|?| lol}
+{im stealing that|that one is mine now|good one}{| lol|!}
+
+! catch
+kimchi mode
+curry vibes
+jackpot
+as the elders say
+broccoli club
+boing boing
+mochi nation
+otter squad
+low battery
+ramen power
+pancake club
+banana power
+no brain just jump
+jelly squad
+salad energy
+and the crowd goes wild
+history remembers
+butter power
+tofu vibes
+oopsie daisy
+drum roll please
+bacon time
+melon mode
+puppy time
+radish gang
+sausage squad
+raccoon time
+chefs kiss
+puppy power
+taco time
+pickle time
+touchdown
+kids these days
+melon squad
+garlic vibes
+onion party
+watch and learn
+choo choo baby
+meatball mode
+garlic nation
+llama energy
+onion gang
+bacon gang
+duck club
+salad nation
+toast vibes
+panda time
+gravity check
+blue potion blues
+grandma taught me that
+tofu club
+extra crispy
+sloth squad
+onion nation
+noodle vibes
+zero skill all heart
+llama gang
+koala power
+curry squad
+those were the days man
+pancake party
+wifi is strong today
+sing of my glory
+radish nation
+cheese party
+pots are my dinner
+noodle energy
+nap attack
+muffin squad
+broccoli gang
+soup gang
+mango vibes
+one with the rope
+goose squad
+kitty power
+goose gang
+skrt skrt
+tofu power
+koala squad
+turnip nation
+onion energy
+yippee
+avocado time
+churro nation
+otter vibes
+pickle energy
+holy moly
+potato nation
+llama club
+taco party
+sharing is caring
+churro party
+ka ching
+my cat approves
+walnut power
+noodle power
+meatball gang
+pickle squad
+one more bite
+turnip power
+totally planned
+koala mode
+otter party
+ask the mushroom
+pickle vibes
+salad mode
+cookie vibes
+llama squad
+crunchy
+pudding mode
+muffin energy
+play that song
+cherry energy
+muffin club
+okie dokie
+sausage energy
+pretzel energy
+for science
+dumpling vibes
+once a noob always a noob
+broccoli time
+wubba lubba
+error 404 mob not found
+for snacks
+sushi party
+snails tremble
+pretzel nation
+hocus pocus
+lasagna time
+taco power
+hamster power
+omelette party
+pickle mode
+famous last words
+penguin energy
+koala party
+parkour
+yoink
+ramen party
+you saw nothing
+kapow
+finders keepers
+melon party
+peanut mode
+many regrets
+soup squad
+kitty mode
+pigeon vibes
+honey gang
+abracadabra
+living the dream
+carrot power
+beep boop
+avocado vibes
+the snail did it
+aim is a myth
+toast nation
+avocado energy
+shazam
+free samples
+ooo shiny
+onion mode
+paparazzi
+panda mode
+potato mode
+who needs armor
+toast squad
+churro mode
+mochi club
+carrot vibes
+lemon mode
+fan club when
+boop
+badabing
+tofu time
+for breakfast
+gravity is rude
+curry mode
+lasagna power
+koala gang
+fast like a snail
+soup club
+banana club
+raccoon club
+raccoon power
+sausage club
+alakazam
+chosen by the slimes
+bacon energy
+goose power
+turtle gang
+hero of the potato
+cheese mode
+cookie energy
+panda energy
+ancient maple secret
+carrot club
+a wise snail once said
+sequel when
+oh my maple
+lasagna party
+dont try this at home
+dumpling club
+walnut mode
+part time hero
+duck gang
+burrito time
+meatball energy
+butter club
+pigeon mode
+donut time
+walnut club
+tell the bards
+hehe boi
+no autographs please
+churro power
+toast power
+statue of me when
+nugget gang
+sushi mode
+honey nation
+hop hop hop
+peanut gang
+turtle party
+panda vibes
+omelette vibes
+big hat energy
+pudding party
+omelette squad
+pudding gang
+avocado squad
+honey energy
+garlic mode
+level up my life
+ramen club
+waffle gang
+donut squad
+winner winner
+hedgehog gang
+penguin club
+panda squad
+walnut nation
+slippery like a slime
+snack attack
+waffle mode
+lasagna vibes
+easy peasy
+popcorn vibes
+quest complete
+walnut party
+treat yourself
+biscuit nation
+the rope betrayed me
+nugget power
+butter nation
+pretzel gang
+strong like a stump
+in this economy
+donut mode
+name a town after me
+donut vibes
+pigeon squad
+to be continued
+cherry club
+sloth time
+mango gang
+worth it
+turtle club
+poof
+pigeon power
+dance party
+kitty nation
+ramen mode
+duck time
+sausage time
+mango nation
+home run
+curry energy
+some regrets
+hamster party
+pudding power
+otter power
+certified jumper
+moonwalk
+burrito gang
+dumpling energy
+puppy club
+burrito party
+soup energy
+fresh out the oven
+tofu energy
+puppy vibes
+sausage gang
+mine mine mine
+lets boogie
+noodle time
+jelly time
+too cool for henesys
+boom shakalaka
+deleted scene
+small bag big dreams
+popcorn time
+carrot energy
+turnip squad
+bonk
+penguin nation
+tiny but mighty
+sushi power
+i came i saw i fell
+slam dunk
+taco vibes
+blame the snail
+respect the grind
+have you tried jumping
+curry time
+lemon time
+dumpling power
+plan b is also jump
+pancake time
+waffle squad
+meatball nation
+cherry gang
+hamster nation
+salad party
+born to jump
+goose mode
+mango energy
+cold noodles
+stunt double please
+raccoon vibes
+kimchi squad
+potato vibes
+popcorn power
+butter mode
+hedgehog club
+zoomies
+wheee
+no regrets
+loading brain
+biscuit time
+burrito club
+bingo bango
+smooth like butter
+garlic power
+radish time
+meatball party
+achievement unlocked
+enemy of all ropes
+honey vibes
+what a day
+noodle club
+penguin vibes
+roll credits
+cookie club
+lemon squad
+kimchi vibes
+banana mode
+bon appetit
+floor is lava
+bacon squad
+waffle power
+jelly party
+hole in one
+salad gang
+mochi time
+pancake nation
+walrus nation
+stars and dreams
+spicy
+jelly vibes
+nobody saw that
+goose party
+nugget mode
+slime tax
+pretzel club
+checkmate
+plot twist
+cheese energy
+yeehaw
+again again
+honey club
+pancake gang
+cherry vibes
+wahoo
+muffin time
+duck party
+walrus mode
+hedgehog vibes
+tippy toes
+lemon energy
+omelette time
+walrus energy
+sleep is for snails
+garlic squad
+melon gang
+dumpling time
+all heart no aim
+noob but proud
+turtle nation
+cheese gang
+coconut power
+duck nation
+pudding squad
+just one more
+melon power
+for my grandma
+puppy energy
+hedgehog nation
+coconut vibes
+llama time
+kimchi nation
+legend of the snail
+carrot time
+tada
+cookie gang
+burrito nation
+rock and roll
+soup time
+kimchi power
+nothing but net
+otter time
+mango club
+hamster club
+my mom says im strong
+avocado mode
+yabba dabba
+muffin gang
+omelette power
+for the vibes
+nugget party
+ramen nation
+kitty squad
+coconut club
+friend of all pigs
+fresh like a red potion
+mochi party
+lemon vibes
+sloth vibes
+sushi gang
+shiny things
+swoosh
+season two
+cheese nation
+walrus gang
+toast mode
+backflip soon
+mochi gang
+banana nation
+popcorn squad
+radish club
+nugget squad
+my dog did it
+pretzel vibes
+raccoon energy
+turnip mode
+nothing can stop me
+cherry nation
+bacon club
+hedgehog energy
+potato squad
+sloth mode
+broccoli energy
+hamster mode
+biscuit gang
+hit first think later
+side quest time
+radish party
+butter party
+peanut energy
+stomp stomp
+coconut time
+mushroom tax
+popcorn party
+sneak attack
+turtle time
+cowabunga
+well done chef
+kitty vibes
+peanut party
+for the mushrooms
+i was never here
+fear my stick
+waffle party
+biscuit party
+coconut energy
+all according to plan
+pigeon nation
+sloth energy
+churro club
+lasagna squad
+back in my day
+walrus party
+hot potato
+turnip vibes
+jelly power
+trust the process
+banana party
+peanut nation
+full time noob
+quiet like a bat
+never lucky always happy
+cookie nation
+taco squad
+professional faller
+whoopsie
+it was the wind
+donut energy
+penguin gang
+i live here now
+biscuit club
+potato power
+ctrl z ctrl z
+pillow fight
+brain empty arms strong
+sushi squad
+splat
+broccoli squad
 
 # exp | exp; xp
 > {hows|how is|how's} {ur|your|the} {exp|xp}{|?| so far| going}
@@ -930,3 +1481,109 @@ $exp% {omg|lol|so close|almost}
 - {ty|thx|ok ty}{|!| :)| lol}
 - {nvm|too lazy|later}{| lol}
 - {nooo|omg|cruel}{| lol| T_T}
+
+# wokeup | just woke; woke up; still waking; waking up | 5-10
+> {just woke up|i just woke up|woke up 5 min ago}{| lol|...| :)}
+> still waking up{| lol|...| T_T}
+< {same|me too}{| lol|!} {need coffee|half asleep|}
+< {go wash ur face|coffee first|breakfast first}{| lol|!}
+< {straight to maple|pro gamer|respect}{| lol|!}
+- {maple is breakfast|exp first|no time}{| lol|!}
+- {eyes still closed|playing with one eye|half asleep}{| lol|...}
+- {lol|haha} {yea|true|maybe later}
+
+# breakfast | breakfast; cereal; pancakes | 5-10
+> {what did u|did u} {have for|eat} breakfast{|?| yet?}
+> {eating|having} {breakfast|cereal|toast for breakfast} rn{| lol| :)}
+> {skipped|forgot} breakfast{| lol| again| T_T}
+< {eggs|cereal|toast|rice|nothing|cold pizza}{| lol|!| :)}
+< {coffee counts|does coffee count}{|?| lol}
+< {save me some|gimme|yum}{| lol|!}
+- {nice|pro|fancy|respect}{|!| lol}
+- {eat something|real food plz|coffee is not food}{| lol|!}
+- {too late|all gone|come over}{| lol| :)}
+
+# earlybird | so early; too early; sun coming; sunrise; birds singing; hear birds | 4-7
+> {its|omg its} {so early|way too early}{| lol| T_T| rn}
+> {the sun is|sun is} coming up{| lol| here|...}
+> {i hear birds|birds are singing} {outside|already}{| lol| T_T}
+< {did u even sleep|go sleep|good morning then}{|?| lol|!}
+< {early bird gets the exp|quiet maps tho|best time to hunt}{| lol|!| :)}
+< {what is sleep|sleep is a myth}{|?| lol}
+- {true|good point|so quiet}{| lol| :)}
+- {maybe later|after this lvl|no sleep}{| lol|!}
+- {lol|haha} {rip me|ok mom|soon}
+
+# lunch | lunch; noon | 11-14
+> {what r u|what u} having for lunch{|?| lol}
+> {lunch time|time for lunch|lunch break}{|!| soon| lol| :)}
+> {should i eat lunch|did u eat lunch}{|?| yet?}
+< {noodles|rice|a sandwich|leftovers|chips}{| lol|!| :)}
+< {go eat|eat first|food first}{|!| lol}
+< {after this bar|1 more lvl|maybe later}{| lol| :)}
+- {bring me some|save me a bite|now im hungry}{| lol|!}
+- {eating at the pc|one hand maple|with one hand}{| lol}
+- {lol|haha} {same|ok|nice}
+
+# naptime | nap; afternoon | 13-17
+> {i need|i want} a nap{| so bad| lol| rn}
+> {afternoon|this afternoon} is so {slow|sleepy|long}{| lol|...}
+< {nap on the rope|sleep on a mushroom|just 5 min}{| lol|!}
+< {same|me too|mood}{| lol| T_T}
+< {no naps|wake up|slap urself}{|!| lol}
+- {5 min turns into 3 hours|i would never wake up}{| lol}
+- {tempting|good idea|dont tempt me}{| lol|!}
+- {lol|haha} {ok|fine|true}
+
+# dinner | dinner; dinner tonight; supper | 17-21
+> {whats for|whats ur} dinner{|?| tonight?}
+> {mom is|my mom is|family is} calling for dinner{| lol| T_T}
+> {dinner was|dinner is} {so good|late|ready}{| lol|!| :)}
+< {pizza|noodles|curry|chicken|leftovers}{| lol|!| :)}
+< {go eat|run|dont let it get cold}{|!| lol}
+< {tell her 5 min|5 more min|one more mob}{| lol|!}
+- {jealous|yum|now im hungry}{|!| lol| T_T}
+- {she knows|5 min she knows|that never works}{| lol| T_T}
+- {after this lvl|soon|ok ok}{| lol|!}
+
+# longday | long day; finally home; got home; after work; after school | 17-22
+> {such a|what a} long day{| lol| T_T| today}
+> {finally home|just got home|got home late}{| lol|!| :)}
+< {same|me too|tell me about it}{| lol| T_T}
+< {now relax|snails fix everything|welcome home}{|!| lol| :)}
+< {what happened|u ok}{|?| lol}
+- {maple time|time to chill|slimes help}{| lol|!| :)}
+- {just tired|too many people|bus was late}{| lol| T_T}
+- {ty|thx|better now}{|!| :)}
+
+# solate | so late; too late; past midnight; midnight; 3am; late at night | 22-3
+> {its|omg its} {so late|past midnight|too late}{| lol| T_T| already}
+> {why am i|why are we} {here|awake} so late{|?| lol}
+< {one more lvl|5 more min|just this bar}{| lol|!}
+< {sleep is for snails|night is young|who needs sleep}{| lol|?|!}
+< {go sleep|bed time|gn soon}{|!| lol| :)}
+- {u first|no u|not yet}{| lol|!}
+- {said that 2 hours ago|same as last night}{| lol| T_T}
+- {lol|haha} {true|ok|we are doomed}
+
+# cantsleep | cant sleep; should sleep; go to bed; asleep; insomnia | 22-4
+> {i cant|cant} sleep{| lol| T_T| again}
+> i should {sleep|go to bed}{| lol|...| soon}
+> {everyone|everybody} at home is asleep{| lol| shh}
+< {count snails|count mushrooms|count slimes}{| lol|!| :)}
+< {same|me neither|join the club}{| lol|!}
+< {warm milk|turn off the pc|close ur eyes}{| lol|!}
+- {i did|100 snails later|it made me hunt}{| lol|...}
+- {after this lvl|soon tm|nooo}{| lol|!}
+- {shh|typing quietly|dont wake them}{| lol|!}
+
+# nightmap | dark outside; at night; tonight; quiet night; hunting night | 20-3
+> {its so|so} dark outside{| lol| here|...}
+> maps are {so quiet|better|creepy} at night{| lol| :)}
+> {hunting all night|how long tonight}{|?| lol}
+< {all ours|love it|so peaceful}{| lol|!| :)}
+< {turn on a light|u scared|boo}{|?| lol|!}
+< {till i drop|till sunrise|one more hour}{| lol|!}
+- {a bit|not scared at all|what was that}{| lol|...|?}
+- {night crew|night shift|best shift}{|!| lol}
+- {lol|haha} {ok|deal|same}
