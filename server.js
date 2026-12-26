@@ -1254,12 +1254,29 @@ function aioSeen(c, b, now) {
   const say = arr(b.say).map((x) => noMail(str(x, 200))).filter(Boolean).slice(0, 5);
   if (say.length) c.say = say; else delete c.say;
   if (num(b.job) != null) c.job = b.job;
+  liveSeen(c, b.live, now);
   if (field) {
     tradeSeen(c, b.trade, now);
     c.pl = num(b.pl); c.sx = num(b.sx); c.pt = num(b.pt); c.pb = b.pb === true;
     if (num(b.map) != null && num(b.sx) != null && (MAPS[b.map] || {}).m) stats.crowd(c.name, b.map, b.sx, now);   // 하루 통계의 혼잡도
   }
 }
+// hyeong AIO의 상태 상자 · 패널에 나오는 값 (형 2026-12-26 "상태문구랑 aio에 있는 거 다 대시보드에, 효율적으로"). 보여 주기만 해요.
+// 15초마다 새로 오는 값이라 메모리에만 둬요 (cars.json이 안 커지고, 서버가 다시 켜져도 15초면 다시 차요). 시간은 남은 초로 와서 때(iso)로 바꿔 둬요
+const live = new Map(), LIVE_MS = 3 * 60000;
+function liveSeen(c, x, now) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) { live.delete(c.name); return; }
+  const o = { at: iso(now) }, obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const t = (v, max) => str(noMail(v), max) || undefined, n = (v, hi = 1e12) => (num(v) == null ? undefined : Math.max(-hi, Math.min(hi, v))), at = (v) => (num(v) == null ? undefined : iso(now + Math.max(0, Math.min(v, 7 * 86400)) * 1000));
+  const r = obj(x.rate), b = obj(x.bag), q = obj(x.q), s = obj(x.set), mark = (v) => (['O', '-', 'X', 'N'].includes(v) ? v : undefined);
+  Object.assign(o, { s: t(x.s, 80), due: at(x.due), hop: at(x.hop), mv: at(x.mv), hp: n(x.hp, 100), mp: n(x.mp, 100), xp: n(x.xp, 100), kpq: t(x.kpq, 120), kpq_last: t(x.kpq_last, 60), gfa: t(x.gfa, 120) });
+  if (num(r.n) >= 5) o.rate = { m: n(r.m) || 0, x: n(r.x) || 0, n: n(r.n, 60) };   // 5분은 모여야 한 시간 값으로 볼 만해요
+  if (x.bag) o.bag = Object.fromEntries(['hp', 'mp', 'star', 'scroll', 'food'].map((k) => [k, n(b[k], 1e6) || 0]));
+  if (x.q) o.q = { done: n(q.done, 99) || 0, all: n(q.all, 99) || 0, on: arr(q.on).slice(0, 3).map((v) => t(v, 40)).filter(Boolean), jane: mark(q.jane), ear: mark(q.ear) };
+  if (x.set) o.set = { by: n(s.by, 9), god: n(s.god, 9), max: n(s.max, 300), kpq: s.kpq === true };
+  live.set(c.name, o);
+}
+const liveNow = (c, now) => { const x = live.get(c.name); return x && now - ms(x.at) < LIVE_MS ? x : undefined; };
 // 거래 제한 (형 2026-12-26): hyeong AIO가 게임 서버의 기록에서 읽은 것 { s, left 초 }. 보여 주기만 해요: 15작의 72시간과 체크 규칙은 그대로.
 // open 풀림 · fixed 확정된 시간 · longer 72시간보다 늘어남 · wait 72시간 세는 중 · review 심사 중(left는 최소) · over 끝남, 서버 확인 전 · bad 못 읽음 · none 기록을 아직 못 받음 · before 15레벨 전
 const TRADE = ['open', 'fixed', 'longer', 'wait', 'review', 'over', 'bad'], TRADE_MAX = 60 * 86400;
@@ -1398,6 +1415,9 @@ function racerView() {
   const px = violetSnap ? violetSnap.proxies : [];
   return { profiles: one('profiles'), proxies: one('proxies'), managed: px.filter((x) => x.managed === true).length, why };
 }
+const carView = ({ secret, ...c }, now) => ({ ...c, has_secret: !!secret, label: labelOf(c), lost_at: lostAt(c, now), ...(c.hold ? { hold: holding(c, now) ? c.hold : undefined } : {}), live: liveNow(c, now) });   // 비밀값은 화면에 안 보내요
+// 화면이 15초마다 읽는 가벼운 것: 방금 소식이 온 캐릭터만. 나머지(TRACK · 고장 · 최근 일 등)는 1분마다 /api/all
+function liveView() { const now = Date.now(); return { now, cars: db.cars.filter((c) => now - ms(c.seen_at) < LIVE_MS).map((c) => carView(c, now)) }; }
 function view() {
   const now = Date.now();
   const sched = schedOf(db.tracks.filter((t) => !t.forming), now), held = rcHeld();
@@ -1406,7 +1426,7 @@ function view() {
     fresh_at: Object.fromEntries(Object.entries(freshNext()).map(([no, t]) => [no, iso(t)])),   // PC마다 다음 새 캐릭터를 켤 수 있는 때
     jobs: Object.keys(JOBS).map((k) => ({ k, pf: jobBase(k), w: jobRate(k), n: db.cars.filter((c) => c.job_k === k && c.state !== 'OUT').length })), perf: tips(now).perf,
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림
-    cars: db.cars.map(({ secret, ...c }) => ({ ...c, has_secret: !!secret, label: labelOf(c), lost_at: lostAt(c, now), ...(c.hold ? { hold: holding(c, now) ? c.hold : undefined } : {}) })),           // 비밀값은 화면에 안 보내요
+    cars: db.cars.map((c) => carView(c, now)),
     components: db.components.map(({ c, d, ...p }) => ({ ...p, has_login: !!(c && d), ...(held.has(p.name) ? { held: true } : {}) })), // 프록시 아이디 · 비번도
     tracks: db.tracks.map((t) => ({ ...t, code: code(t), does: modeOf(t) })),
     faults: db.faults.slice(0, 300),
@@ -1539,6 +1559,7 @@ async function api(req, res, col, action) {
   if (!authorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '로그인이 필요해요' }); }
   if (col === 'login' && req.method === 'POST') return send(res, 200, { ok: true });
   if (col === 'all' && req.method === 'GET') return sendGz(req, res, view());
+  if (col === 'live' && req.method === 'GET') return sendGz(req, res, liveView());
   if (col === 'schedule' && req.method === 'GET') { const v = view(); return send(res, 200, { now: v.now, blocks: S.blocks(v.schedule, v.now) }); }
   if (col === 'terms' && req.method === 'GET') return send(res, 200, S.terms());
   if (col === 'report' && req.method === 'GET') return sendGz(req, res, action === 'time' ? { today: kstDay(Date.now()), rec: settings.rec !== false, ...Stats.times(stats) } : reportOf(action));

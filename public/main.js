@@ -14,6 +14,27 @@ const DOES = { hunt: '사냥', kpq_runner: 'KPQ', meso_farm: '메소 모으기',
 const HOLDS = { gm_evade: 'GM 피하는 중', stay_logged_out: '로그아웃 유지', break: '쉬는 시간', sleep: '자는 시간', daily_cap: '하루 시간 다 씀', stopped: '멈추는 레벨에 닿음' };
 const doesOf = (c) => (c.doing ? DOES[c.doing] || c.doing : '준비 중');
 const working = (v, c) => botFresh(c, v.now) && !c.lost_at && c.stage === 'field' && !['paused', 'off', 'errors'].includes(c.doing);   // 지금 게임 안에서 일하는 봇
+// hyeong AIO 상태 상자의 값 (c.live, 서버 liveSeen). 15초마다 새로 오고, 끊기거나 멈춘 봇의 것은 안 보여요
+const liveOf = (v, c) => (c.live && botFresh(c, v.now) && !c.lost_at ? c.live : null);
+const HOW = ['뿔버섯', '뿔버섯 + Kite', '바이올렛 기본'], GODS = ['끔', '항상 켬', '아무도 없을 때만', '켰다 껐다'], MARKS = { O: '완료', '-': '하는 중', X: '아직', N: '끔' };
+const kilo = (n) => (Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.abs(n) >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n)));
+const soon = (v, t) => { const s = Math.ceil((new Date(t).getTime() - v.now) / 1000), m = Math.ceil(s / 60); return s <= 0 ? '곧' : s < 60 ? s + '초 뒤' : m < 60 ? m + '분 뒤' : Math.floor(m / 60) + '시간 ' + m % 60 + '분 뒤'; };
+const statusOf = (v, c) => { const L = liveOf(v, c); return L && L.s ? L.s + (L.due && new Date(L.due).getTime() > v.now ? ' (' + soon(v, L.due) + ')' : '') : ''; };   // 상태 문구
+const perHour = (r, k) => (r && r[k] != null ? r[k] * 60 / r.n : null), low = (b) => b.hp < 10 || b.mp < 10;
+// [이름, 짧은 글 (MAIN 줄), 긴 글 (카드), 색]. 값이 없는 것은 빠져요
+function liveRows(v, c) {
+  const L = liveOf(v, c); if (!L) return [];
+  const r = L.rate, b = L.bag, q = L.q, s = L.set, out = [], add = (t, a, z, k) => { if (a || z) out.push([t, a, z || a, k || '']); }, join = (...x) => x.filter(Boolean).join(' · ');
+  if (L.kpq) add('KPQ', L.kpq, join(L.kpq, L.kpq_last));
+  if (L.gfa) add('장공', /^(완료|꺼짐)/.test(L.gfa) ? '' : L.gfa.split(' · ')[0], L.gfa, /필요|쉬는/.test(L.gfa) ? 'warn' : '');
+  if (q && q.all) add('퀘스트', q.done < q.all ? q.done + '/' + q.all : '', join(q.done + '/' + q.all + ' 완료', q.on.length ? '하는 중: ' + q.on.join(', ') : '', q.jane ? '제인 ' + MARKS[q.jane] : '', q.ear ? 'KPQ 귀걸이 ' + MARKS[q.ear] : ''));
+  if (r) add('시간당', '메소 ' + kilo(perHour(r, 'm')) + ' · 경험치 ' + kilo(perHour(r, 'x')), '메소 ' + kilo(perHour(r, 'm')) + ' · 경험치 ' + kilo(perHour(r, 'x')) + (r.n < 60 ? ' (최근 ' + r.n + '분으로 계산)' : ''));
+  if (b) add('물약', 'HP ' + num(b.hp) + ' · MP ' + num(b.mp), join('HP ' + num(b.hp), 'MP ' + num(b.mp), b.star ? '표창 ' + num(b.star) : '', '귀환 주문서 ' + num(b.scroll), b.food ? '펫 먹이 ' + num(b.food) : ''), low(b) ? 'warn' : '');
+  if (L.hop || L.mv) add('이동', join(L.hop ? '채널 ' + soon(v, L.hop) : '', L.mv ? '맵 ' + soon(v, L.mv) : '').replace(/ 뒤(?= )/, ''), join(L.hop ? '채널 ' + soon(v, L.hop) : '', L.mv ? '사냥터 ' + soon(v, L.mv) : ''));
+  if (L.hp != null) add('몸 상태', '', join('HP ' + L.hp + '%', L.mp != null ? 'MP ' + L.mp + '%' : '', L.xp != null ? '경험치 ' + Math.floor(L.xp) + '%' : ''), L.hp < 20 ? 'warn' : '');
+  if (s) add('켜 둔 설정', '', join(HOW[s.by] || '', 'KPQ ' + (s.kpq ? '켬' : '끔'), '갓모드 ' + (GODS[s.god || 0] || s.god), s.max ? s.max + '레벨에서 멈춤' : '멈추는 레벨 없음'), s.max ? 'warn' : '');
+  return out;
+}
 // 지금 어디서 무엇을 하는지: [글, 색, 자세히]. 무엇을 할지는 hyeong AIO가 정하고, 여기는 보고 온 것을 보여 주기만 해요
 function botPlace(v, c) {
   if (c.off || c.kill) return offText(c, isOn(v, c));
@@ -35,7 +56,8 @@ function botPlace(v, c) {
   if (c.doing === 'off') return ['사냥 꺼짐', 'bad', 'hyeong AIO 메뉴에서 사냥이 꺼져 있어요. 지금 ' + now];
   if (c.doing === 'errors') return ['오류로 쉬는 중', 'bad', 'hyeong AIO가 오류가 이어져서 쉬고 있어요. 20분 넘게 그대로면 껐다 켜요'];
   if (say) return [now, 'warn', say];
-  return c.doing === 'hunt' ? [now, 'good', '사냥 중'] : [doesOf(c) + ' · ' + now, 'muted', doesOf(c)];
+  const st = statusOf(v, c);
+  return c.doing === 'hunt' ? [now, 'good', st || '사냥 중'] : [doesOf(c) + ' · ' + now, 'muted', st || doesOf(c)];
 }
 // 봇 수는 숫자만, 색으로: 초록 사냥 중 · 주황 봐 줄 것 · 회색 그 밖 (형 12-18 "봇10 보단 그냥 숫자만 컬러 바꿔서")
 function botNums(hunt, warn, idle) {
@@ -180,9 +202,11 @@ function drawCard(v) {
     ['오늘 시간', c.shift ? hhmm(c.shift.start) + '~' + hhmm(c.shift.end) + ' (' + dur(c.shift.hours) + ')' : '-'],
     ['남은 시간', r72 ? el('span', r72c, r72) : c.at15 ? '15 찍음 ' + when(c.at15) : '-'],
     ...(tr ? [['거래 제한', [el('span', trc, tr + ' '), el('small', 'muted', ago(c.trade.at, v.now) + ' 읽음')]]] : []),
-    ['하는 일', botFresh(c, v.now) ? (c.stage === 'field' ? doesOf(c) : '로그인') : '-'], ['루아', c.by || (c.worker_v ? el('span', 'warn', '옛 워커 ' + c.worker_v) : '-')], ['마지막 소식', c.seen_at ? ago(c.seen_at, v.now) : '-'], ['맵', c.map != null ? (c.map_name || c.map) + (c.ch != null ? ' · ch' + c.ch : '') + (c.pt > 1 ? ' · 파티 ' + c.pt + '명' : '') : '-'], ['메소', c.meso != null ? num(c.meso) : '-'],
+    ['하는 일', botFresh(c, v.now) ? statusOf(v, c) || (c.stage === 'field' ? doesOf(c) : '로그인') : '-'], ['루아', c.by || (c.worker_v ? el('span', 'warn', '옛 워커 ' + c.worker_v) : '-')], ['마지막 소식', c.seen_at ? ago(c.seen_at, v.now) : '-'], ['맵', c.map != null ? (c.map_name || c.map) + (c.ch != null ? ' · ch' + c.ch : '') + (c.pt > 1 ? ' · 파티 ' + c.pt + '명' : '') : '-'], ['메소', c.meso != null ? num(c.meso) : '-'],
     ['Violet 프로필', c.violet_id != null ? [String(c.violet_id) + ' ', el('small', tc, ts)] : '없음'], ['설정 프로필', c.pf || '-'], ['마지막 켜기', L ? when(L.at) + (L.n > 1 ? ' (' + L.n + '번째)' : '') : '-'],
     ...(c.check || c.checked_at ? [['RUN 확인', (c.check ? c.check.result + ' ' : '') + when((c.check || {}).at || c.checked_at)]] : [])].map(([a, b]) => { const f = el('div'), x = el('b'); x.append(...kids(b)); f.append(el('span', '', a), x); return f; }));
+  const L2 = liveRows(v, c); $('car-live-h').hidden = !L2.length;
+  $('car-live').replaceChildren(...L2.map(([t, , z, k]) => { const f = el('div'); f.append(el('span', '', t), el('b', k, z)); return f; }));
   if ($('car-edit').contains(document.activeElement) && document.activeElement.matches('input,select')) return;   // 쓰는 중이면 그대로
   const lv = el('input', 'input lv'); lv.type = 'number'; lv.min = 0; lv.max = 300; lv.value = c.level || 0; lv.setAttribute('aria-label', '레벨');
   const st = el('select', 'input sm'); fill(st, S.STATES.map((s) => [s, s + (S.LABEL[s] ? ' · ' + S.LABEL[s] : '')])); st.value = c.state; st.setAttribute('aria-label', '상태');
@@ -257,6 +281,9 @@ function drawPcCards(v) {
       const w = el('div', 'tnow ' + cls, (more ? nm(rc) + ' 추가 · ' : '') + txt); w.title = (more ? '15레벨을 찍은 ' + nm(rc) + '의 하루 추가 플레이 ' + run.min + '분 · ' : '') + txt + (why ? ': ' + why : '');
       const pw = el(rc ? 'button' : 'span', rc ? 'pwr' : ''); if (rc) { pw.type = 'button'; pw.title = nm(rc) + ' 끄기 · 켜기'; pw.setAttribute('aria-label', pw.title); pw.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 1.8v6M4.3 4.2a5.4 5.4 0 1 0 7.4 0"/></svg>'; pw.addEventListener('click', () => carCard(rc.name)); }
       r.append(w, el('div', 'tend', run && run.car ? '~' + hhmm(run.end) : ''), pw); card.append(r);
+      // 둘째 줄: hyeong AIO 상태 상자 그대로 (상태 문구 + 한 줄 요약). 긴 것은 캐릭터 카드에
+      const st = rc && statusOf(v, rc), more2 = st ? liveRows(v, rc) : [];
+      if (st) { const x = el('button', 'tlive'); x.type = 'button'; x.title = more2.map(([t, , z]) => t + ': ' + z).join('\n'); x.append(el('b', '', st), ...more2.filter(([, a]) => a).map(([t, a, , k]) => { const s = el('span', k); s.append(el('i', '', t), ' ' + a); return s; })); x.addEventListener('click', () => carCard(rc.name)); r.append(x); }
     });
     return card;
   }));

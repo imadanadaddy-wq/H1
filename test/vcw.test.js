@@ -241,7 +241,7 @@ test('예전 데이터는 지우지 않고 legacy 폴더로 옮긴 뒤 빈 상�
 
 test('로그인: 토큰 없으면 401, API_TOKEN이면 열려요', async () => {
   const s = await start({ API_TOKEN: 'vcw-login' });
-  assert.strictEqual((await fetch(s.base + '/api/all')).status, 401);
+  assert.strictEqual((await fetch(s.base + '/api/all')).status, 401); assert.strictEqual((await fetch(s.base + '/api/live')).status, 401);
   assert.strictEqual((await post('login', {}, s.base, 'wrong')).status, 401);
   assert.strictEqual((await post('login', {}, s.base, 'vcw-login')).status, 200);
   assert.strictEqual((await fetch(s.base + '/api/all', { headers: { Authorization: 'Bearer vcw-login' } })).status, 200);
@@ -1337,8 +1337,8 @@ test('랜덤 직업 (형 2026-12-20): hyeong AIO가 하는 직업 넷, 직업 �
 
 // TRACK 하나를 다 맞춰서 차례인 게임이 켜진 데까지. fast = 시험용 짧은 시간
 async function running(env, cars = 5) {
-  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', ...env })).base, lua = async (p, body) => (await post('lua/' + p, body, L, 'luatok')).body, wait = (t) => new Promise((r) => setTimeout(r, t));
-  const x = { L, lua, wait, profiles: Array.from({ length: cars }, (_, i) => ({ id: 701 + i, name: 'k' + (701 + i) + '***@x.com', running: false, game: 'classic', proxy_id: 0, settings_profile_id: 0 })) };
+  const { base: L, dir } = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', ...env }), lua = async (p, body) => (await post('lua/' + p, body, L, 'luatok')).body, wait = (t) => new Promise((r) => setTimeout(r, t));
+  const x = { L, dir, lua, wait, profiles: Array.from({ length: cars }, (_, i) => ({ id: 701 + i, name: 'k' + (701 + i) + '***@x.com', running: false, game: 'classic', proxy_id: 0, settings_profile_id: 0 })) };
   x.on = (n, on, o = {}) => { x.profiles = x.profiles.map((p) => ('P' + p.id === n ? { ...p, running: on, ...o } : p)); };
   x.tick = async () => (await lua('tower', { pc: 1, v: '0.4.0', listed: true, settings: [{ id: 1, name: 'VCW 육성' }], proxies: [{ id: 82, ip: '80.0.0.2', port: 8000, managed: false }], profiles: x.profiles })).ops;
   x.of = async (op) => (await x.tick()).filter((o) => o.op === op).map((o) => o.car);
@@ -1383,6 +1383,24 @@ test('거래 제한 (형 2026-12-26 "VCW에 연결"): hyeong AIO가 읽은 상�
   let o; for (let i = 0; i < 2; i++) o = await at({ s: 'open' }); assert.ok(o.t.s === 'open' && !o.t.until && o.r.cmd === 'run' && await said(/풀렸어요/) === 1);
   await x.ask(n, { level: 15, trade: { s: 'open' } }); const c = await x.me(n); assert.ok(c.state === 'WAIT' && c.trade.s === 'open', JSON.stringify(c));
   assert.strictEqual((await at({ s: 'before' })).t, undefined, '새 캐릭터(15레벨 전)면 지워요');
+});
+
+test('hyeong AIO 상태 (형 2026-12-26 "상태문구랑 aio에 있는 거 다 대시보드에"): 정리해서 메모리에만 두고, 가벼운 /api/live로 켜진 것만 보내요', async () => {
+  const x = await running({}), { L, n } = x, at = async (live, b) => { const r = await x.ask(n, { level: 12, live, ...b }); return { r, t: (await x.me(n)).live }; }, sec = (t) => Math.round((Date.parse(t) - Date.now()) / 1000);
+  assert.strictEqual((await at(undefined)).t, undefined, '옛 버전은 안 보내요');
+  const full = { s: '올라프 퀘스트 · 받으러 이동 중', due: 20, hop: 0, mv: 2100, hp: 84, mp: 61, xp: 34.5, rate: { m: 5200, x: 3100, n: 24 }, bag: { hp: 48, mp: 96, star: 0, scroll: 3, food: 41 }, q: { done: 8, all: 14, on: ['올라프 퀘스트'], jane: '-', ear: 'X' }, set: { by: 0, god: 0, max: 40, kpq: true }, kpq: '네 명을 모으는 중', kpq_last: '마지막: 성공', gfa: '진행 중 3/13' };
+  let { r, t } = await at(full); assert.strictEqual(r.cmd, 'run'); assert.ok(t.s === full.s && Math.abs(sec(t.mv) - 2100) < 5 && Math.abs(sec(t.due) - 20) < 5 && sec(t.hop) <= 0, JSON.stringify(t));
+  for (const k of ['hp', 'mp', 'xp', 'rate', 'bag', 'q', 'set', 'kpq', 'kpq_last', 'gfa']) assert.deepStrictEqual(t[k], full[k], k);
+  // 가벼운 것: 소식이 온 캐릭터만, 비밀값 없이, 전부 읽을 때와 같은 모양
+  const get = async (p) => (await fetch(L + '/api/' + p)).json(), li = await get('live'), a = await get('all'); assert.deepStrictEqual(li.cars.map((c) => c.name), [n]); assert.deepStrictEqual(li.cars[0], a.cars.find((c) => c.name === n)); assert.ok(a.cars.length > 1 && !('secret' in li.cars[0]));
+  // 파일에는 안 적어요
+  await new Promise((d) => setTimeout(d, 3300)); const file = fs.readFileSync(path.join(x.dir, 'cars.json'), 'utf8'); assert.ok(/"level":12/.test(file) && !/올라프/.test(file), 'cars.json');
+  // 이상한 값: 잘라 내거나 빼고, 이메일은 가려요. 시간당은 5분은 모여야
+  ({ t } = await at({ s: 'abc@mail.com ' + '가'.repeat(300), hop: -5, mv: 1e15, hp: 'x', bag: { hp: 'x' }, q: { on: 'x', jane: '<b>' }, rate: { m: 9, x: 9, n: 1 }, set: [], zzz: 1 }));
+  assert.ok(t.s.length === 80 && !/mail/.test(t.s) && sec(t.hop) <= 0 && sec(t.mv) <= 7 * 86400 && t.hp === undefined && t.rate === undefined && t.zzz === undefined, JSON.stringify(t)); assert.deepStrictEqual(t.bag, { hp: 0, mp: 0, star: 0, scroll: 0, food: 0 }); assert.deepStrictEqual(t.q, { done: 0, all: 0, on: [] });
+  for (const bad of ['x', 5, [], null]) assert.strictEqual((await at(bad)).t, undefined, '안 오면 지워요');
+  // 로그인 화면의 글도, 끄기 · 켜기 답은 그대로
+  ({ r, t } = await at({ s: '로그인을 기다립니다' }, { stage: 'login', level: undefined })); assert.ok(t.s === '로그인을 기다립니다' && r.cmd === 'run'); assert.strictEqual((await at(full, { level: 15 })).r.cmd, 'stop', '15작이면 그대로 15에서 멈춰요');
 });
 
 test('hyeong AIO 보고 (2026-12-26): 맵 이름 · 하는 일 · 형에게 하는 말을 보여 주고, 로그인을 일부러 기다리는 것과 오류를 가려요. 옛 워커면 알림', async () => {

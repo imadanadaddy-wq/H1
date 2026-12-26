@@ -72,7 +72,13 @@
   window.vcw = { admin, reload, view, status: () => status, onData: (f) => { listeners.push(f); } };
   // 표 안의 칸에 뭔가 쓰는 중이면 다시 그리지 않아요 (쓰던 값이 날아가지 않게)
   const typing = () => { const a = document.activeElement; return !!(a && a.matches('input:not([type=checkbox]),select,textarea') && a.closest('[data-live]')); };
-  setInterval(() => { if (!document.hidden && !typing()) reload(); }, 60000);
-  setInterval(() => { if (status === 'ok' && !document.hidden && !typing()) fire(); }, 30000);   // 72시간 · HOLD 남은 시간 다시 그리기
+  // 15초마다: 켜진 캐릭터만 가볍게 (hyeong AIO도 15초마다 보고해요). 네 번에 한 번은 전부. 못 읽어도 남은 시간은 다시 그려요
+  function soft() {
+    const was = raw, tok = admin.token();
+    return fetch('/api/live', { cache: 'no-store', headers: tok ? { Authorization: 'Bearer ' + tok } : {} }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((d) => { if (raw !== was) return; const by = new Map(d.cars.map((c) => [c.name, c])); raw.cars = raw.cars.map((c) => by.get(c.name) || c); }).catch((e) => console.error(e)).then(() => { if (raw === was && !typing()) fire(); });
+  }
+  let beat = 0;
+  setInterval(() => { beat++; if (document.hidden || typing()) return; if (beat % 4 === 0 || status !== 'ok') reload(); else soft(); }, 15000);
   reload();
 })();

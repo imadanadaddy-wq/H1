@@ -13,6 +13,7 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - VCW가 hyeong AIO에게 하는 말은 `run` / `stop` 하나뿐이에요. 맵 · 채널 · 파티 · 설정은 보내지 않아요.
 - hyeong AIO가 15초마다 하는 보고: 레벨 · 메소 · 맵 · 채널 · 직업 · 하는 일(`doing`: hunt · kpq_runner · meso_farm · fm_buyer · paused · off · errors) · 로그인을 일부러 기다리는 까닭(`hold`) · 형이 봐야 할 말(`say`). 다른 사람 이름은 안 보내요.
 - 거래 제한 (형 2026-12-26 "VCW에 연결"): hyeong AIO가 게임 서버의 기록에서 읽은 상태(`trade`)를 캐릭터 카드와 RACER 표의 「거래 제한」 칸에 보여 줘요: 거래 가능 · 확정 · 연장 · 심사 중 · 남은 시간. 풀리거나 72시간보다 늘어나면 최근 일에 한 줄. **보여 주기만 하고** 15작의 72시간 · 체크 규칙은 그대로예요. 게임에 들어가 있을 때만 새로 읽어서, 꺼져 있으면 마지막으로 읽은 값이에요.
+- hyeong AIO 상태 (형 2026-12-26 "상태문구랑 aio에 있는 거 다 대시보드에, 효율적으로"): 게임 화면의 상태 상자와 패널 값(`live`)을 MAIN의 PC 줄 아래, 캐릭터 카드, MAP 「봇마다」에 보여 줘요: 상태 문구 · 시간당 메소와 경험치 · 물약과 표창 · 다음 채널/맵 이동 · 퀘스트 · 장공 · KPQ · 켜 둔 설정. 보여 주기만 하고, 15초마다 새로 오는 값이라 서버 메모리에만 둬요(파일에 안 적음).
 - hyeong AIO 루아에는 VCW 토큰이 들어가서 이 공개 리포에 두지 않아요. Violet 설정 프로필 **"VCW 육성"에서 hyeong AIO만 켜고** 디유와 VCW WORKER는 꺼요. 옛 워커가 보고해 오면 할 일에 알려요.
 - 설정 프로필은 "VCW 육성" 하나를 모든 게임이 같이 써요 (TRACK마다 따로 복사하던 "육성 1-1"은 이제 안 써요. 다음에 켤 때 타워가 "VCW 육성"으로 돌려요).
 
@@ -147,7 +148,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 하루 한 번(UTC 날짜마다) `DATA_DIR/backups/YYYY-MM-DD/`에 사본을 7일치 남겨요. `backup/restore {day}`로 그날로 되돌리면 지금 것은 `backups/before-restore-<시각>/`에 먼저 남겨요 (3개까지).
 
 ## API (`OPEN_ACCESS`가 아니면 `Authorization: Bearer <API_TOKEN>`)
-- `GET /api/all` : 전체 + 오늘 `schedule` · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health` · `GET /api/logs` : 행동 기록 날짜 목록 · `GET /api/logs/YYYY-MM-DD` : 그날 기록 파일 · `GET /api/report/YYYY-MM-DD`(또는 `today`) : 하루 통계와 제안 · `GET /api/report/time` : 이동 · 사냥 시간 · `POST /api/report/hide` `{id}` 제안 7일 숨기기, `{all:true}` 다시 보기
+- `GET /api/all` : 전체 + 오늘 `schedule` (화면이 1분마다) · `GET /api/live` : 최근 3분 안에 소식이 온 CAR만 (화면이 15초마다, 전체의 약 14분의 1) · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health` · `GET /api/logs` : 행동 기록 날짜 목록 · `GET /api/logs/YYYY-MM-DD` : 그날 기록 파일 · `GET /api/report/YYYY-MM-DD`(또는 `today`) : 하루 통계와 제안 · `GET /api/report/time` : 이동 · 사냥 시간 · `POST /api/report/hide` `{id}` 제안 7일 숨기기, `{all:true}` 다시 보기
 - `POST /api/pcs/upsert` `{rows:[{no, memo, _from?}]}` · `pcs/delete` `{names}`
 - `POST /api/cars/upsert` `{rows:[{line:"이름:비밀값"}]}` · `cars/delete` · `cars/state` `{names, state}` · `cars/level` `{name, level}` · `cars/check` `{name, result:"RUN"|"HOLD", left:"167:48:04"}` · `cars/permit` `{names}`
 - `POST /api/components/upsert` `{rows:[{line:"A:B:C:D"}|{line:"A:B"}|{name, quarantine_until, b_mark, grade}]}` · `components/delete`
@@ -161,7 +162,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/cars/recheck` `{name, what:"delete"|"again"}` : 격리 해제일 확인에서 물어본 CAR를 영구정지로 보고 지우기 / 다시 확인
 - 루아 (`OPEN_ACCESS`여도 늘 `Authorization: Bearer <LUA_TOKEN>` 필요, 타워가 받는 일에 계정 비번이 있어서):
   - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate · norelaunch · delete)을 받아요. delete(영구정지로 확인된 계정의 프로필)는 타워 0.4.0부터, 번호와 이름이 둘 다 맞고 꺼져 있을 때만. 같은 key는 한 번만 (다시 할 땐 새 key). 만들기 · rename은 타워 0.3.0부터, norelaunch(VCW CAR 프로필의 Violet 자동 다시 켜기 끄기, 켜져 있어도)는 0.3.1부터. 이미 꺼진 게임 끄기(not_running)는 된 것으로
-  - `POST /api/lua/worker` : hyeong AIO의 보고(15초마다, 주소는 옛 워커 때 그대로). 받는 것: `{profile_id, v, by, stage, doing, level, meso, map, ch, char, job, pl, sx, pt, pb, hold?:{reason, left}, say?:[…], trade?:{s, left}, box?, log?, now?}`. 답은 `{cmd:"run"|"stop", why?, note?, rec}`뿐이에요 (차례 끝 · 15작의 15 · 허가 대기 · 확인 필요 · OUT이면 stop)
+  - `POST /api/lua/worker` : hyeong AIO의 보고(15초마다, 주소는 옛 워커 때 그대로). 받는 것: `{profile_id, v, by, stage, doing, level, meso, map, ch, char, job, pl, sx, pt, pb, hold?:{reason, left}, say?:[…], trade?:{s, left}, live?:{s, due, hop, mv, hp, mp, xp, rate, bag, q, gfa, kpq, kpq_last, set}, box?, log?, now?}`. 답은 `{cmd:"run"|"stop", why?, note?, rec}`뿐이에요 (차례 끝 · 15작의 15 · 허가 대기 · 확인 필요 · OUT이면 stop)
   - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR / BOX(로그인 파란 창 글)
 - `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, id, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
 - `GET /api/agent?pc=N` : VCW 에이전트 zip. 루아 토큰과 PC 번호가 들어 있어요. 형 결정으로 받을 때 토큰을 묻지 않아요

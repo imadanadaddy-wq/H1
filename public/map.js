@@ -50,11 +50,20 @@
   }
   /* ---- 봇마다: 어디서 무엇을 하는지 ---- */
   function drawBots(v) {
-    grid($('map-bots'), { id: 'mapbots', key: (c) => c.name, rows: v.cars.filter((c) => botFresh(c, v.now)), sort: ['name', 1], empty: halted(v) ? '멈춰 있어서 켜진 봇이 없어요' : '켜진 봇이 없어요', cols: [
+    const list = v.cars.filter((c) => botFresh(c, v.now)), does = (c) => statusOf(v, c) || (c.stage === 'field' ? doesOf(c) : '로그인'), L = (c) => liveOf(v, c) || {};
+    // hyeong AIO가 보낸 값: 한 명이라도 있는 칸만
+    const more = [
+      { k: 'mh', t: '메소/시간', get: (c) => perHour(L(c).rate, 'm'), n: 1, d: -1, cell: (c) => (L(c).rate ? kilo(perHour(L(c).rate, 'm')) : '') }, { k: 'xh', t: '경험치/시간', get: (c) => perHour(L(c).rate, 'x'), n: 1, d: -1, cell: (c) => (L(c).rate ? kilo(perHour(L(c).rate, 'x')) : '') },
+      { k: 'pot', t: '물약 HP / MP', get: (c) => (L(c).bag ? Math.min(L(c).bag.hp, L(c).bag.mp) : null), n: 1, cell: (c) => { const b = L(c).bag; return b ? el('span', low(b) ? 'warn' : '', num(b.hp) + ' / ' + num(b.mp)) : ''; }, hint: '적은 것부터' },
+      { k: 'star', t: '표창', get: (c) => (L(c).bag && L(c).bag.star) || null, n: 1, cell: (c) => (L(c).bag && L(c).bag.star ? num(L(c).bag.star) : '') },
+      { k: 'mv', t: '맵 바꿈', get: (c) => (L(c).mv ? new Date(L(c).mv).getTime() : null), n: 1, cell: (c) => (L(c).mv ? soon(v, L(c).mv) : '') }, { k: 'hop', t: '채널 바꿈', get: (c) => (L(c).hop ? new Date(L(c).hop).getTime() : null), n: 1, cell: (c) => (L(c).hop ? soon(v, L(c).hop) : '') },
+      { k: 'q', t: '퀘스트', get: (c) => (L(c).q && L(c).q.all ? L(c).q.done / L(c).q.all : null), n: 1, d: -1, cell: (c) => { const q = L(c).q; if (!q || !q.all) return ''; const s = el('span', '', q.done + '/' + q.all); s.title = q.on.join(', '); return s; }, hint: '지금 레벨까지의 퀘스트 (장공 빼고)' },
+      { k: 'gfa', t: '장공', get: (c) => L(c).gfa || null, cell: (c) => L(c).gfa || '', c: 'wrap' }, { k: 'kpq', t: 'KPQ', get: (c) => L(c).kpq || null, cell: (c) => L(c).kpq || '', c: 'wrap' }].filter((x) => list.some((c) => x.get(c) != null));
+    grid($('map-bots'), { id: 'mapbots', key: (c) => c.name, rows: list, sort: ['name', 1], empty: halted(v) ? '멈춰 있어서 켜진 봇이 없어요' : '켜진 봇이 없어요', cols: [
       { k: 'name', t: '봇', get: (c) => nm(c), cell: (c) => link(c) }, { k: 'lv', t: '레벨', get: (c) => c.level ?? null, n: 1, d: -1 }, { k: 'job', t: '직업', get: (c) => c.job_k || null, cell: (c) => c.job_k || '' },
-      { k: 'does', t: '하는 일', get: (c) => (c.stage === 'field' ? doesOf(c) : '로그인'), cell: (c) => (c.stage === 'field' ? doesOf(c) : el('span', 'muted', '로그인')) },
+      { k: 'does', t: '하는 일', get: does, cell: (c) => (c.stage === 'field' ? does(c) : el('span', 'muted', does(c))), c: 'wrap', hint: '게임 화면의 hyeong AIO 상태 그대로 (15초마다)' },
       { k: 'now', t: '지금', get: (c) => botPlace(v, c)[0], cell: (c) => { const [x, k, w] = botPlace(v, c), s = el('span', k, x); s.title = w || ''; return s; } },
-      { k: 'ch', t: '채널', get: (c) => c.ch ?? null, n: 1 }, { k: 'sx', t: '다른 사람', get: (c) => c.sx ?? null, n: 1, d: -1 }, { k: 'pt', t: '파티', get: (c) => c.pt || null, n: 1, d: -1, cell: (c) => (c.pt > 1 ? c.pt + '명' : '') },
+      { k: 'ch', t: '채널', get: (c) => c.ch ?? null, n: 1 }, { k: 'sx', t: '다른 사람', get: (c) => c.sx ?? null, n: 1, d: -1 }, { k: 'pt', t: '파티', get: (c) => c.pt || null, n: 1, d: -1, cell: (c) => (c.pt > 1 ? c.pt + '명' : '') }, ...more,
       { k: 'say', t: '알림', get: (c) => (c.say || [])[0] || null, cell: (c) => el('span', 'warn', (c.say || []).join(' · ')), c: 'wrap' }] });
   }
   function mobs(d, n) { const box = el('div', 'mobs'); d.m.slice(0, n).forEach(([mob, c], i) => { const s = el('span'), dot = el('i', 'mobdot'); dot.style.background = MOB[Math.min(i, MOB.length - 1)]; s.append(dot, short(mob) + ' ' + c); box.append(s); }); if (d.m.length > n) box.append(el('span', 'muted', '외 ' + (d.m.length - n) + '종')); return box; }
