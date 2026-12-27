@@ -258,6 +258,18 @@
         <p class="tip" id="mix-real" style="margin-top:10px"></p>
       </div>
       <div class="card">
+        <div class="head"><h2>행동마다 조절</h2><span class="row" id="act-reset"></span></div>
+        <h3 class="acth">마을에서</h3>
+        <p class="tip" style="margin-top:2px">장을 보고 나서 놀 확률이에요. <b>20%가 끝</b>이라 그 위로는 못 올려요. 한 번 놀면 다음 네 번은 그냥 지나가서, 장보기 다섯 번에 한 번을 절대 안 넘어요. 거래 · KPQ · 퀘스트 · 물약처럼 다른 할 일이 생기면 바로 그만두고, 하던 것은 다시 안 해요.</p>
+        <label class="mixr" style="margin-top:8px"><b>놀 확률</b><input type="range" id="town-pct" min="0" max="20" step="1" style="accent-color:#B284FF"><output id="town-pct-n" for="town-pct"></output></label>
+        <div class="kline" style="margin-top:8px"><span class="row" id="town-go"></span><span class="sub" id="town-now"></span></div>
+        <p class="tip" id="town-real"></p>
+        <div class="acts" id="acts-town"></div>
+        <h3 class="acth">사냥할 때</h3>
+        <p class="tip" style="margin-top:2px">관종모드나 수다모드가 걸려 있는 동안에만 나와요. 드물게는 보통의 3분의 1쯤, 자주는 두 배쯤이에요.</p>
+        <div class="acts" id="acts-hunt"></div>
+      </div>
+      <div class="card">
         <div class="head"><h2>오늘의 명대사</h2><span class="sub" id="best-day"></span></div>
         <div class="bubs" id="dumb-best"></div>
         <p style="margin:10px 0 0"><button type="button" class="btn sm" id="best-more" hidden>더 보기</button></p>

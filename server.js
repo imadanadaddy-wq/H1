@@ -1662,7 +1662,9 @@ const ACTIONS = {
   'kpq/stop': (b) => { const t = kpqSet().teams.find((x) => x.id === str(b.id, 40)); if (!t) throw new Bad('이미 끝난 팀이에요', 404); ev('kpq', 'KPQ 그만: ' + kpqNames(t), Date.now()); kpqDrop([t.id], Date.now()); return { ok: true }; },
   // 덤브 탭 (형 2026-12-26): 전체 빈도 · 배우기, 형 대사 넣기 · 빼기, 배운 말 지우기, 지금 관종 · 수다 · 사냥모드로
   'talk/set': (b) => Talk.act.set(b), 'talk/catch': (b) => Talk.act.say(b),
-  'talk/mix': (b) => { const ns = b.names == null ? null : names(b.names); if (ns) ns.forEach((n) => need('cars', n, 'CAR')); if (ns && !ns.length) throw new Bad('캐릭터를 골라 주세요'); return Talk.act.mix(b, ns); }, 'talk/add': (b) => Talk.act.add(b), 'talk/drop': (b) => Talk.act.drop(b), 'talk/forget': (b) => Talk.act.forget(b), 'talk/stop': () => Talk.act.stop(),
+  'talk/mix': (b) => { const ns = b.names == null ? null : names(b.names); if (ns) ns.forEach((n) => need('cars', n, 'CAR')); if (ns && !ns.length) throw new Bad('캐릭터를 골라 주세요'); return Talk.act.mix(b, ns); },
+  'talk/town': (b) => { const ns = b.names == null ? null : names(b.names); if (ns) ns.forEach((n) => need('cars', n, 'CAR')); if (ns && !ns.length) throw new Bad('캐릭터를 골라 주세요'); return Talk.act.town(b, ns); }, 'talk/act': (b) => Talk.act.level(b),
+  'talk/add': (b) => Talk.act.add(b), 'talk/drop': (b) => Talk.act.drop(b), 'talk/forget': (b) => Talk.act.forget(b), 'talk/stop': () => Talk.act.stop(),
   'talk/go': (b) => { const ns = b.names == null ? null : names(b.names); if (ns) ns.forEach((n) => need('cars', n, 'CAR')); if (ns && !ns.length) throw new Bad('캐릭터를 골라 주세요'); return Talk.act.go(b, ns); },
   // RACER 자동: PC마다 자동 TRACK 최대 수 (0 = 끔)
   'auto/set': (b) => { const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요'); need('pcs', String(pc), 'PC'); settings.auto = { ...(settings.auto || {}) }; const n = int(b.max, 0, 200, 0); if (n) settings.auto[pc] = n; else delete settings.auto[pc]; saveSettings(); return { ok: true, auto: settings.auto }; },

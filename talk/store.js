@@ -1,10 +1,18 @@
 // 덤브액션 (형 2026-12-26 "대사를 vcw에 저장해 놓고 불러오는 건 어때요", "그런 채팅을 학습하고"): 대사 나눠 주기 · 형 대사 · 배운 말 · 덤브 일지 · 지금 모드 시키기 · 주간 순위.
 // 무슨 말을 언제 할지는 hyeong AIO가 정해요. 여기서는 말을 모아 두고, 누가 무엇을 했는지 적어 두기만 해요.
+// 마을에서 노는 것 (형 2026-12-27 "절대 마을에서 20% 이상 안 일어나게끔 이건 절대값으로, 그 안에서 내가 더 조절"): 여기서도 게임에서도 20%를 넘는 값은 안 받아요
 // talk.json = 형 대사 · 배운 말 · 빈도 (작음). talk/YYYY-MM-DD.jsonl = 덤브 일지 (한국 날짜, 한 줄에 하나, 14일)
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const B = require('./bank.js');
 
 const RATES = ['low', 'normal', 'high'], MODES = ['show', 'talk', 'hunt'], KEEP_DAYS = 14, SAID_MS = 30 * 60000, KST = 9 * 3600e3, TZ = { east: 'America/New_York', west: 'America/Los_Angeles', eu: 'Europe/London', kr: 'Asia/Seoul' }, SAID_MAX = 20, LEARN_MS = 3600000, POOL_MAX = 3000, OLD_MS = 45 * 864e5;
+const TOWN_MAX = 20, LEVELS = { off: 0, low: 0.35, normal: 1, high: 2.2 };
+// 따로 조절하는 행동. w = [관종모드, 수다모드]일 때 뽑힐 몫 (hyeong AIO 060_town.lua의 WHO와 같은 숫자, 화면에서 몇 번쯤인지 보여 줄 때만 써요)
+const ACTS = [
+  ['sit', 'town', '앉아서 쉬기', 10, 18], ['crowd', 'town', '이야기하는 데 끼기', 12, 18], ['beside', 'town', '남 옆에 앉기', 9, 17], ['poke', 'town', '엎드려서 남의 뒤 치기', 17, 3], ['high', 'town', '높은 데서 구경', 12, 7], ['flap', 'town', '파닥파닥', 11, 5],
+  ['follow', 'town', '졸졸 따라가기', 11, 5], ['fm', 'town', '자유시장에서 점프점프', 9, 7], ['forgot', 'town', '가게로 되돌아가기', 5, 11], ['broke', 'town', '돈 없다고 하기', 4, 9], ['again', 'town', '상점 닫았다가 다시 열기', 6, 6], ['train', 'town', '기차놀이', 0, 0],
+  ['slip', 'hunt', '한 대 더 치기'], ['face', 'hunt', '표정'], ['solo', 'hunt', '혼잣말'], ['lvup', 'hunt', '레벨업 액션'], ['ks', 'hunt', '몬스터를 뺏겼을 때'], ['rope', 'hunt', '괜히 줄 타기'], ['chat', 'hunt', '내 캐릭터끼리 대화'],
+].map(([k, at, ko, show, talk]) => ({ k, at, ko, ...(at === 'town' ? { show, talk } : {}) })), ACT = new Set(ACTS.map((x) => x.k));
 // 배운 말을 넣을 곳: 앞에서부터 맞는 것 하나. 여기에 없고 낱말이 둘 넘으면 이야깃거리(꺼내는 말)로
 const SPOT = [['gratz', /^(gz|gratz|grats|congrats|congratz)\b/, 4], ['thanks', /^(ty|thx|thanks|tyvm)\b/, 4], ['wb', /^(wb|welcome back)\b/, 3], ['brb', /^(brb|bbl|bbs)\b/, 4], ['back', /^(back|im back|re)$/, 3],
   ['cya', /^(bye|cya|gn|later|peace|good night|gotta go|gtg)\b/, 5], ['hi', /^(hi|hey|hello|heya|yo|sup)\b/, 3], ['rip', /^(rip|oof|f)\b/, 3], ['gj', /^(gj|gg|good run|nice run)\b/, 4], ['gogo', /^(gogo|lets go|ready)\b/, 4],
@@ -16,7 +24,7 @@ const MINE_NO = /\b(cc|ch|chan|ks\w*)\b|channel|http|www|\.com|@/i;   // 형 대
 module.exports = (dataDir, opt = {}) => {
   const Bad = opt.Bad || Error, names = opt.names || (() => []), F = path.join(dataDir, 'talk.json'), DIR = path.join(dataDir, 'talk');
   const base = B.parse(fs.readFileSync(path.join(__dirname, 'lines.txt'), 'utf8')), old = { say: base.say, talk: base.talk.filter((t) => !t.at) }, baseV = B.verOf(base), total = B.count(base);
-  let st = { rate: 'normal', learn: true, mine: [], pool: {}, pairs: {}, drop: [], go: [], mix: { all: null, cars: {} }, catch: {}, tz: 'east' }, dirty = false;
+  let st = { rate: 'normal', learn: true, mine: [], pool: {}, pairs: {}, drop: [], go: [], mix: { all: null, cars: {} }, catch: {}, tz: 'east', town: { all: null, cars: {} }, acts: {} }, dirty = false;
   try { st = { ...st, ...JSON.parse(fs.readFileSync(F, 'utf8')) }; } catch { /* 처음 */ }
   const save = () => { fs.writeFileSync(F + '.tmp', JSON.stringify(st)); fs.renameSync(F + '.tmp', F); dirty = false; };
   const day = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10), id = () => Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
@@ -64,6 +72,12 @@ module.exports = (dataDir, opt = {}) => {
       const d = day(now), k = m.id + '/' + d + '/' + car; return { id: m.id + '/' + d, talk: dice(k + '/talk', m.talk), show: dice(k + '/show', m.show), till: m.till, cap: true };
     }
     return null;
+  }
+  // 장을 보고 나서 놀 확률 (0~20%). 모두에게 정한 것은 상한이라 캐릭터마다 · 날마다 0부터 그 %까지 뽑고, 고른 캐릭터에게 정한 것은 그대로. 안 정했으면 게임이 알아서 (그래도 20%까지)
+  const cap = (n) => Math.max(0, Math.min(TOWN_MAX, Math.round(Number(n)) || 0));
+  function townOf(car, now) {
+    const m = st.town.cars[car] || st.town.all; if (!m || m.auto) return null; if (m !== st.town.all) return { pct: cap(m.pct) };
+    return { pct: dice(m.id + '/' + day(now) + '/' + car + '/town', cap(m.pct)), cap: true };
   }
   // 실제로 그렇게 지냈는지: 보고 사이의 시간을 그때 모드에 더해요 (한국 날짜 하루치)
   const SHARE = path.join(DIR, 'today.json'), seenAt = new Map(); let share = { d: '', cars: {} }, shareDirty = false;
@@ -155,16 +169,16 @@ module.exports = (dataDir, opt = {}) => {
     const tv = typeof b.tv === 'string' ? b.tv.slice(0, 60) : null; if (!tv) return {};
     const d = b.dumb && typeof b.dumb === 'object' && !Array.isArray(b.dumb) ? b.dumb : null; if (d) { note(c.name, c.char || '', c.map, c.ch, d, now); spend(c.name, d.mode, now); }
     if (Array.isArray(b.heard)) hear(b.heard, now);
-    const p = now2(now), out = {}, go = goFor(c.name, now), full = b.tf >= 2, m = full ? mixOf(c.name, now) : null, my = full ? catchOf(c.char) : null;   // tf 2 = 시각 · 유행어 · 비율을 아는 파일
+    const p = now2(now), out = {}, go = goFor(c.name, now), full = b.tf >= 2, m = full ? mixOf(c.name, now) : null, my = full ? catchOf(c.char) : null, tw = b.tf >= 3 ? townOf(c.name, now) : null;   // tf 2 = 시각 · 유행어 · 비율을 아는 파일, tf 3 = 마을 확률 · 행동마다 조절도
     if (tv !== p.v) out.talk = { v: p.v, ...(tv.split('/')[0] !== baseV ? { base: { say: base.say, talk: full ? base.talk : old.talk } } : {}), extra: p.extra };
-    out.dumb = { rate: st.rate, ...(go ? { go } : {}), ...(full ? { hour: hourOf(now) } : {}), ...(my ? { catch: my } : {}), ...(m ? { mix: { id: m.id, talk: m.talk, show: m.show, ...(m.till ? { left: Math.max(1, Math.ceil((m.till - now) / 60000)) } : {}) } } : {}) };
+    out.dumb = { rate: st.rate, ...(go ? { go } : {}), ...(full ? { hour: hourOf(now) } : {}), ...(my ? { catch: my } : {}), ...(m ? { mix: { id: m.id, talk: m.talk, show: m.show, ...(m.till ? { left: Math.max(1, Math.ceil((m.till - now) / 60000)) } : {}) } } : {}), ...(tw ? { town: tw.pct } : {}), ...(b.tf >= 3 && Object.keys(st.acts).length ? { acts: st.acts } : {}) };
     if (d && d.mode && d.mode !== 'hunt') { const l = []; for (let i = said.length - 1; i >= 0 && l.length < SAID_MAX; i--) if (said[i].car !== c.name && now - said[i].at < SAID_MS) l.push(said[i].t); out.said = l; }
     return out;
   }
   // 캐릭터 카드 (화면용, 보고마다 새로)
   function card(d) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return undefined; const s = (v, n = 20) => (v == null ? undefined : String(v).slice(0, n)), i = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1e6, Math.round(v))) : undefined);
-    return { who: s(d.who), mode: ['hunt', ...MODES].includes(d.mode) ? d.mode : undefined, left: i(d.left), day: s(d.day), lol: s(d.lol), catch: s(d.catch, 50), emo: s(d.emo), key: i(d.key), town: s(d.town), pal: d.pal && typeof d.pal === 'object' ? { n: s(d.pal.n), m: i(d.pal.m) } : undefined, chat: d.chat === 1 };
+    return { who: s(d.who), mode: ['hunt', ...MODES].includes(d.mode) ? d.mode : undefined, left: i(d.left), day: s(d.day), lol: s(d.lol), catch: s(d.catch, 50), emo: s(d.emo), key: i(d.key), town: s(d.town), pal: d.pal && typeof d.pal === 'object' ? { n: s(d.pal.n), m: i(d.pal.m) } : undefined, chat: d.chat === 1, tp: i(d.tp), trips: i(d.trips), plays: i(d.plays) };
   }
 
   /* ---------- 형이 누르는 것 ---------- */
@@ -198,6 +212,17 @@ module.exports = (dataDir, opt = {}) => {
       if (!cars) st.mix = { all: m, cars: {} }; else for (const c of cars) { if (m) st.mix.cars[c] = m; else if (st.mix.all) st.mix.cars[c] = { auto: true, at: now, till: st.mix.all.till }; else delete st.mix.cars[c]; }
       save(); return { ok: true, mix: m };
     },
+    // 마을: { pct } 는 0~20, auto 면 게임이 알아서. cars 가 없으면 모두 (고른 캐릭터마다 정한 것도 지워요). 바꿀 때까지 그대로예요
+    town(b, cars, now = Date.now()) {
+      let m = null; if (!b.auto) { const x = Math.round(Number(b.pct)); if (b.pct == null || b.pct === '' || !(x >= 0 && x <= TOWN_MAX)) throw new Bad('마을에서 노는 것은 0에서 ' + TOWN_MAX + '%까지예요'); m = { id: id(), pct: x, at: now }; }
+      if (!cars) st.town = { all: m, cars: {} }; else for (const c of cars) { if (m) st.town.cars[c] = m; else if (st.town.all) st.town.cars[c] = { auto: true, at: now }; else delete st.town.cars[c]; }
+      save(); return { ok: true, town: m };
+    },
+    // 행동 하나를 얼마나: off · low · normal · high. reset 이면 모두 보통으로
+    level(b) {
+      if (b.reset) st.acts = {}; else { if (!ACT.has(b.k)) throw new Bad('모르는 행동이에요'); if (!Object.hasOwn(LEVELS, b.v)) throw new Bad('off · low · normal · high 가운데 하나예요'); const a = { ...st.acts }; delete a[b.k]; if (b.v !== 'normal') a[b.k] = b.v; st.acts = a; }
+      save(); return { ok: true, acts: st.acts };
+    },
     say(b) {   // 유행어 바꾸기. 비우면 다시 뽑아요
       const k = catchKey(b.char); if (!k) throw new Bad('캐릭터를 골라 주세요');
       if (!String(b.t || '').trim()) { const was = st.catch[k]; delete st.catch[k]; const all = base.say.catch, used = new Set(Object.values(st.catch).map((x) => B.norm(x.t)).concat(was ? B.norm(was.t) : [])), free = all.filter((x) => !used.has(B.norm(x))); st.catch[k] = { t: free.length ? free[crypto.randomInt(free.length)] : all[0] }; }
@@ -213,7 +238,7 @@ module.exports = (dataDir, opt = {}) => {
   const live = (m, now) => (m && (m.till == null || now < m.till) ? m : null);
   function view(now = Date.now()) {
     const all = [...recent].flatMap(([car, r]) => r.map((x) => ({ ...x, car }))).sort((a, b) => b.at - a.at).slice(0, 300), wait = Object.values(st.pool).filter((p) => p.by.length < 2).length;
-    return { now, v: now2(now).v, lines: total, talks: base.talk.length, says: Object.keys(base.say).length, rate: st.rate, learn: st.learn, mine: st.mine, learned: learned(), wait, go: st.go.filter((g) => now < g.at + g.min * 60000), diary: all, rank: rank(now), best: bestNow(now), tz: st.tz, hour: hourOf(now), catches: st.catch, mix: { all: live(st.mix.all, now), cars: Object.fromEntries(Object.entries(st.mix.cars).filter(([, m]) => live(m, now))), got: Object.fromEntries((opt.cars ? opt.cars() : []).map((c) => [c, mixOf(c, now)]).filter(([, m]) => m).map(([c, m]) => [c, { talk: m.talk, show: m.show, cap: !!m.cap }])) }, share: share.d === day(now) ? share.cars : {}, days: [...Array(KEEP_DAYS)].map((_, i) => day(now - i * 864e5)).filter((d) => fs.existsSync(path.join(DIR, d + '.jsonl'))) };
+    return { now, v: now2(now).v, lines: total, talks: base.talk.length, says: Object.keys(base.say).length, rate: st.rate, learn: st.learn, mine: st.mine, learned: learned(), wait, go: st.go.filter((g) => now < g.at + g.min * 60000), diary: all, rank: rank(now), best: bestNow(now), tz: st.tz, hour: hourOf(now), catches: st.catch, mix: { all: live(st.mix.all, now), cars: Object.fromEntries(Object.entries(st.mix.cars).filter(([, m]) => live(m, now))), got: Object.fromEntries((opt.cars ? opt.cars() : []).map((c) => [c, mixOf(c, now)]).filter(([, m]) => m).map(([c, m]) => [c, { talk: m.talk, show: m.show, cap: !!m.cap }])) }, town: { max: TOWN_MAX, all: st.town.all, cars: st.town.cars, got: Object.fromEntries((opt.cars ? opt.cars() : []).map((c) => [c, townOf(c, now)]).filter(([, m]) => m)) }, acts: { list: ACTS, levels: LEVELS, set: st.acts }, share: share.d === day(now) ? share.cars : {}, days: [...Array(KEEP_DAYS)].map((_, i) => day(now - i * 864e5)).filter((d) => fs.existsSync(path.join(DIR, d + '.jsonl'))) };
   }
   setInterval(() => { try { if (dirty) save(); saveShare(); } catch (e) { console.error('talk:', e.message); } }, opt.saveMs || 60000).unref();
   setInterval(() => tidy(), 3600e3).unref(); tidy();

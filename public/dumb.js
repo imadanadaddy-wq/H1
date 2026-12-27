@@ -38,6 +38,33 @@
     const r = list.map((c) => realOf(c.name)).filter(Boolean), old = list.filter((c) => !dumbOf(V.view(), c).catch).length, avg = (k) => Math.round(r.reduce((s, x) => s + x[k], 0) / r.length);
     $('mix-real').textContent = (r.length ? '오늘 지금까지 실제로는 평균 수다 ' + avg('talk') + '% · 관종 ' + avg('show') + '%예요 (' + r.length + '명). ' : '') + (old ? old + '명은 예전 hyeong AIO 파일이라 %와 유행어를 못 따라와요. 새 파일로 바꿔 주세요.' : '');
   }
+  /* 행동마다 조절 (형 2026-12-27 "행동별 조절을 만들되 절대 마을에서 20% 이상 안 일어나게끔, 그 안에서 내가 더 조절") */
+  const tw = { pct: 20, mine: false }, LV = [['off', '안 함'], ['low', '드물게'], ['normal', '보통'], ['high', '자주']], SELF = 5;   // SELF = 안 정했을 때 게임이 알아서 뽑는 확률의 평균쯤
+  const ONLY = { beside: '사람이 있을 때만', poke: '사람이 있을 때만', follow: '사람이 있을 때만', crowd: '둘 넘게 모여 있을 때만', fm: '헤네시스에서만', broke: '돈이 3만 메소보다 적을 때만', train: '내 캐릭터 셋이 같은 거리에 있을 때 아주 가끔',
+    slip: '몬스터를 잡고 허공에 한 번 더', face: '웃음 · 곤란 · 울음', solo: '좋은 장비를 줍거나 레벨업 직전에', lvup: '점프 · 줄에서 스탯 찍기 · 한마디', ks: '우는 표정 · cc plz', rope: '사냥하다가 줄에 잠깐 매달리기', chat: '게임 메뉴에서 「파티끼리 대화」를 켠 캐릭터만' };
+  const lvOf = (k) => D.acts.set[k] || 'normal';
+  function tally() {   // 장 보기 100번에 몇 번쯤인지. 줄인 만큼은 아무것도 안 하는 쪽으로, 늘린 것은 다른 행동의 몫에서
+    const ts = D.acts.list.filter((x) => x.at === 'town'), p = tw.mine || D.town.all ? tw.pct / 2 : SELF, out = {}; let all = 0;
+    for (const col of ['show', 'talk']) { const W = ts.reduce((s, x) => s + x[col], 0), S = ts.reduce((s, x) => s + x[col] * D.acts.levels[lvOf(x.k)], 0); for (const x of ts) out[x.k] = (out[x.k] || 0) + p * x[col] * D.acts.levels[lvOf(x.k)] / Math.max(W, S) / 2; }
+    for (const k in out) all += out[k]; return { out, all };
+  }
+  function drawActs() {
+    const { out, all } = tally(), n1 = (n) => (n >= 9.95 ? String(Math.round(n)) : n.toFixed(1));
+    for (const at of ['town', 'hunt']) $('acts-' + at).replaceChildren(...D.acts.list.filter((x) => x.at === at).map((x) => {
+      const lv = lvOf(x.k), r = el('div', 'actr' + (lv === 'off' ? ' no' : '')), t = el('div'), g = el('div', 'lvl'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', x.ko);
+      t.append(el('b', '', x.ko), el('small', '', lv === 'off' ? '안 해요' : [at === 'town' && x.k !== 'train' ? '100번에 ' + n1(out[x.k]) + '번쯤' : '', ONLY[x.k]].filter(Boolean).join(' · ')));
+      g.append(...LV.map(([v, ko]) => { const b = el('button', '', ko); b.type = 'button'; b.setAttribute('aria-pressed', String(v === lv)); b.addEventListener('click', () => { if (v !== lv) act('talk/act', { k: x.k, v }, x.ko + ': ' + ko + '. 15초 안에 바뀌어요').then(done); }); return b; })); r.append(t, g); return r;
+    }));
+    $('act-reset').replaceChildren(...(Object.keys(D.acts.set).length ? [btn('모두 보통으로', '', () => act('talk/act', { reset: true }, '행동을 모두 보통으로 되돌렸어요').then(done))] : [])); return all;
+  }
+  function drawTown(list) {
+    const a = D.town.all, n = Object.keys(D.town.cars).length, p = [...ui.dpick]; if (!tw.mine) tw.pct = a ? a.pct : D.town.max; $('town-pct').value = tw.pct; $('town-pct-n').textContent = tw.pct + '%';
+    const back = (j) => { if (j) tw.mine = false; return done(j); }, send = (names) => act('talk/town', { pct: tw.pct, ...(names ? { names } : {}) }, (names ? names.length + '명은 마을에서 놀 확률 ' + tw.pct + '%' : '캐릭터마다 0~' + tw.pct + '% 안에서 뽑았어요') + '. 15초 안에 바뀌어요').then(back), auto = (names) => act('talk/town', { auto: true, ...(names ? { names } : {}) }, '게임이 알아서 뽑아요 (20%까지)').then(back);
+    $('town-go').replaceChildren(btn('모두에게 적용', 'primary', () => { if (!n || confirm('따로 정해 둔 ' + n + '명도 함께 바꿀까요?')) send(); }), ...(p.length ? [btn('고른 ' + p.length + '명은 이 값 그대로', '', () => send(p)), btn('고른 ' + p.length + '명 알아서', '', () => auto(p))] : []), ...(a || n ? [btn('알아서 하게 두기', '', () => auto())] : []));
+    $('town-now').textContent = (a ? '지금: 캐릭터마다 0~' + a.pct + '%에서 날마다 뽑기' : '지금: 게임이 알아서 (캐릭터마다 하루 0~' + D.town.max + '%)') + (n ? ' · 따로 정한 캐릭터 ' + n + '명' : '');
+    const all = drawActs(), L = list.map((c) => dumbOf(V.view(), c)), now = L.filter((d) => d.trips != null), t = now.reduce((s, d) => s + d.trips, 0), k = now.reduce((s, d) => s + (d.plays || 0), 0), old = L.length - now.length;
+    $('town-real').textContent = '모두 합치면 장보기 100번에 ' + (all >= 1 ? Math.round(all) : all.toFixed(1)) + '번쯤이에요. ' + (t ? '실제로는 지금까지 장을 ' + num(t) + '번 봤고, 그중 ' + num(k) + '번 놀았어요 (' + (k / t * 100).toFixed(1) + '%). ' : '') + (old ? old + '명은 예전 hyeong AIO 파일이라 이 조절을 못 따라와요. 새 파일로 바꿔 주세요.' : '');
+  }
   /* 오늘의 명대사 */
   let bestAll = false;
   function chat1(v, w) {
@@ -53,17 +80,18 @@
 
   function drawNow(v) {
     $('dumb-rate').replaceChildren(...RATE.map(([k, t, tip]) => { const b = chip(t, null, () => { if (k !== D.rate) act('talk/set', { rate: k }, '전체 빈도: ' + t).then(done); }, k === D.rate); b.title = tip; return b; }));
-    $('dumb-note').textContent = D.mix.all ? '모드에 걸려 있는 시간은 위에서 정한 %를 따라가요. 조용히 · 보통 · 많이는 그 안에서 말과 행동을 얼마나 자주 하는지예요.' : RATE.find((x) => x[0] === D.rate)[2] + '. 평소에는 사냥모드라 덤브액션이 없고, 가끔 관종모드나 수다모드가 걸려요. 하루마다 따로 뽑아서 하나도 없는 날도, 많은 날도 있어요.';
+    $('dumb-note').textContent = D.mix.all ? '모드에 걸려 있는 시간은 위에서 정한 %를 따라가요. 조용히 · 보통 · 많이는 그 안에서 말과 행동을 얼마나 자주 하는지예요. 마을에서 노는 것은 「행동마다 조절」을 따라가요 (수다 0% · 관종 0%면 마을에서도 안 놀아요).' : RATE.find((x) => x[0] === D.rate)[2] + '. 평소에는 사냥모드라 덤브액션이 없고, 가끔 관종모드나 수다모드가 걸려요. 하루마다 따로 뽑아서 하나도 없는 날도, 많은 날도 있어요.';
     const list = v.cars.filter((c) => dumbOf(v, c)), n = (m) => list.filter((c) => dumbOf(v, c).mode === m).length;
     $('dumb-count').replaceChildren(...['show', 'talk', 'hunt'].map((m) => { const s = el('span', 'kchip', MODE[m][0]); s.style.setProperty('--k', MODE[m][1]); s.append(el('b', '', String(n(m)))); return s; }));
     $('dumb-all').replaceChildren(btn('모두 관종모드', '', () => { if (confirm('켜져 있는 캐릭터를 모두 관종모드로 바꿀까요?')) go1('show'); }), btn('모두 수다모드', '', () => { if (confirm('켜져 있는 캐릭터를 모두 수다모드로 바꿀까요?')) go1('talk'); }), btn('모두 사냥만', '', () => go1('hunt')), ...(D.go.length ? [btn('시킨 것 거두기', 'danger', () => act('talk/stop', {}, '거뒀어요. 이미 바뀐 모드는 정한 시간이 지나면 끝나요').then(done))] : []));
-    const ok = new Set(list.map((c) => c.name)); [...ui.dpick].forEach((x) => { if (!ok.has(x)) ui.dpick.delete(x); }); drawMix(list); drawBest(v);
-    const bar = () => { const p = [...ui.dpick]; $('dumb-pick').hidden = !p.length; $('dumb-pick').replaceChildren(el('b', '', p.length + '명'), ...['show', 'talk', 'hunt'].map((m) => btn(MODE[m][0], m === 'show' ? 'primary' : '', () => go1(m, p))), el('small', 'muted', '%는 위의 「고른 ' + p.length + '명은 이 값 그대로」')); drawBar(); }; bar();
+    const ok = new Set(list.map((c) => c.name)); [...ui.dpick].forEach((x) => { if (!ok.has(x)) ui.dpick.delete(x); }); drawMix(list); drawTown(list); drawBest(v);
+    const bar = () => { const p = [...ui.dpick]; $('dumb-pick').hidden = !p.length; $('dumb-pick').replaceChildren(el('b', '', p.length + '명'), ...['show', 'talk', 'hunt'].map((m) => btn(MODE[m][0], m === 'show' ? 'primary' : '', () => go1(m, p))), el('small', 'muted', '%는 위의 「고른 ' + p.length + '명은 이 값 그대로」')); drawBar(); drawTown(list); }; bar();
     grid($('dumb-list'), { id: 'dumb', key: (c) => c.name, rows: list, pick: ui.dpick, onPick: bar, sort: ['mode', -1], empty: '덤브액션을 알려 온 캐릭터가 없어요. 새 hyeong AIO 파일로 켜진 캐릭터가 15초마다 알려 줘요', cols: [
       { k: 'name', t: '캐릭터', get: (c) => nm(c), cell: (c) => link(c) }, { k: 'lv', t: '레벨', get: (c) => c.level, n: 1, d: -1 }, { k: 'who', t: '성격', get: (c) => dumbOf(v, c).who },
       { k: 'mode', t: '지금', d: -1, get: (c) => ['hunt', 'talk', 'show'].indexOf(dumbOf(v, c).mode), cell: (c) => { const d = dumbOf(v, c), m = MODE[d.mode] || ['', '#8B95A5']; return [tag(m[0], m[1]), d.mode !== 'hunt' && d.left ? el('small', 'muted', ' ' + d.left + '분 남음') : '']; } },
       { k: 'day', t: '오늘', get: (c) => dumbOf(v, c).day, cell: (c) => { const m = pctOf(c.name); return m ? [m.talk + m.show + '%', el('small', 'muted', ' ' + mixText(m))] : dumbOf(v, c).day; }, hint: '형이 정한 % 안에서 이 캐릭터가 뽑은 값. 안 정했으면 하루마다 뽑아요: 조용한 날에는 거의 안 해요' },
       { k: 'real', t: '실제', d: -1, n: 1, get: (c) => { const r = realOf(c.name); return r ? r.talk + r.show : null; }, cell: (c) => { const r = realOf(c.name); if (!r) return ''; const s = el('span', '', Math.round(r.talk + r.show) + '%'); s.title = '수다 ' + Math.round(r.talk) + '% · 관종 ' + Math.round(r.show) + '% (켜져 있던 ' + (r.t / 3600).toFixed(1) + '시간)'; return s; }, hint: '오늘 켜져 있던 시간 가운데 수다모드와 관종모드로 지낸 만큼' },
+      { k: 'tp', t: '마을 놀기', d: -1, n: 1, get: (c) => dumbOf(v, c).tp, cell: (c) => { const d = dumbOf(v, c); return d.tp == null ? '' : [d.tp + '%', d.trips ? el('small', 'muted', ' ' + (d.plays || 0) + '/' + d.trips + '번') : '']; }, hint: '장을 보고 나서 놀 확률과, 지금까지 논 횟수 / 장 본 횟수' },
       { k: 'catch', t: '유행어', get: (c) => catchOf(v, c), cell: (c) => { const t = catchOf(v, c); if (!t) return ''; const b = el('button', 'lk', t); b.type = 'button'; b.title = '누르면 바꿔요'; b.addEventListener('click', () => catchEdit(c, t)); return b; }, hint: '이 캐릭터만 쓰는 말. 누르면 바꿔요' }, { k: 'lol', t: '말버릇', get: (c) => [dumbOf(v, c).lol, dumbOf(v, c).emo].filter(Boolean).join('  ') }, { k: 'key', t: '타자', get: (c) => dumbOf(v, c).key, cell: (c) => { const k = dumbOf(v, c).key; return k ? '글자마다 ' + (k / 1000).toFixed(2) + '초' : ''; }, n: 1 },
       { k: 'town', t: '좋아하는 마을', get: (c) => dumbOf(v, c).town }, { k: 'pal', t: '단짝', get: (c) => (dumbOf(v, c).pal || {}).n, cell: (c) => { const p = dumbOf(v, c).pal; return p ? [p.n, el('small', 'muted', ' 같이 ' + Math.round((p.m || 0) / 60) + '시간')] : ''; }, hint: '세 시간 넘게 같이 사냥한 파티원이에요' },
       { k: 'chat', t: '파티 대화', get: (c) => (dumbOf(v, c).chat ? 1 : 0), cell: (c) => el('span', dumbOf(v, c).chat ? 'good' : 'muted', dumbOf(v, c).chat ? '켬' : '끔'), hint: 'hyeong AIO 메뉴의 「파티끼리 대화」. 켜기 전에 게임 채팅창을 파티로 바꿔 두세요' }] });
@@ -105,6 +133,7 @@
 
   $('dumb-min').replaceChildren(...[5, 15, 30, 60, 120].map((m) => new Option(m + '분', m))); $('dumb-min').value = '15';
   for (const [k, o] of [['talk', 'show'], ['show', 'talk']]) $('mix-' + k).addEventListener('input', (e) => { mx[k] = Number(e.target.value); mx[o] = Math.min(mx[o], 100 - mx[k]); mx.mine = true; if (D) drawBar(); });
+  $('town-pct').addEventListener('input', (e) => { tw.pct = Number(e.target.value); tw.mine = true; $('town-pct-n').textContent = tw.pct + '%'; if (D) drawActs(); });
   $('best-more').addEventListener('click', () => { bestAll = !bestAll; drawBest(V.view()); });
   $('dumb-tz').addEventListener('change', (e) => { act('talk/set', { tz: e.target.value }, '아침 · 밤 말의 기준을 바꿨어요').then(done); e.target.blur(); });
   $('dumb-spot').addEventListener('change', (e) => { spot = e.target.value; e.target.blur(); drawBank(); }); $('dumb-again').addEventListener('click', drawBank);

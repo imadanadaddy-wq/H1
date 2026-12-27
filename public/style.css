@@ -151,6 +151,11 @@ html { scrollbar-gutter: stable; } html:has(.need-gate) { scrollbar-gutter: auto
 .gd .cv .sub { font-size: 12px; } .gd .bub1 b { margin-right: 6px; font-size: 12px; color: var(--muted); } .gd .bub1.c1 { background: rgba(70,191,174,.16); } .gd .bub1.c2 { background: rgba(240,136,62,.16); } .gd .bub1.c3 { background: rgba(178,132,255,.16); }
 .gd .mixbar { display: flex; gap: 2px; height: 26px; margin: 12px 0 10px; border-radius: 8px; overflow: hidden; } .gd .mixbar i { display: grid; place-items: center; min-width: 0; overflow: hidden; font-style: normal; font-size: 12px; font-weight: 600; white-space: nowrap; color: #0F1318; transition: flex-basis .12s; }
 .gd .mixr { display: grid; grid-template-columns: 64px minmax(0, 1fr) 46px; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; } .gd .mixr input { width: 100%; margin: 0; height: 26px; cursor: pointer; } .gd .mixr output { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gd .acth { margin: 16px 0 0; font-size: 13.5px; font-weight: 700; } .gd .head + .acth { margin-top: 8px; }
+.gd .acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr)); gap: 0 32px; margin-top: 8px; } .gd .actr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; word-break: keep-all; }
+.gd .actr b { display: block; font-weight: 600; } .gd .actr small { color: var(--muted); font-size: 12px; } .gd .actr.no b { color: var(--muted); }
+.gd .lvl { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; } .gd .lvl button { appearance: none; border: 0; border-left: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 12.5px; padding: 7px 9px; cursor: pointer; white-space: nowrap; } .gd .lvl button:first-child { border-left: 0; }
+.gd .lvl button:hover { color: var(--fg); } .gd .lvl button[aria-pressed="true"] { background: var(--accent-soft); color: var(--fg); font-weight: 700; } .gd .lvl button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .gd .myf { display: flex; flex-direction: column; gap: 8px; align-items: stretch; } .gd .myf .btn { align-self: flex-start; } .gd .myf textarea { resize: vertical; }
 
 /* TRACK 24시간 막대 */
