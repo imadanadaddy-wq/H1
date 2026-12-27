@@ -2,7 +2,7 @@
 // 무슨 말을 언제 할지는 hyeong AIO가 정해요. 여기서는 보고, 말을 넣고, 지금 모드를 바꾸라고 시키기만 해요. 자료는 GET /api/talk, 대사 창고는 /api/talk/bank
 (() => {
   const MODE = { hunt: ['사냥모드', '#8B95A5'], show: ['관종모드', '#F0883E'], talk: ['수다모드', '#46BFAE'] }, KIND = { say: '말', face: '표정', town: '마을', act: '행동', mode: '모드' };
-  const RATE = [['low', '조용히', '보통의 절반쯤만 나와요'], ['normal', '보통', '캐릭터마다 하루 뽑기 그대로예요'], ['high', '많이', '보통의 1.6배쯤 나와요. 사냥 시간이 조금 줄어요']];
+  const TIMES = [0, 1, 2, 3, 5, 10];   // 8시간에 몇 번까지 (형 2026-12-27 "8시간에 한 3번 정도 일어날까 말까"). 세고 막는 것은 게임이 해요
   const SAY = { yay: '레벨업했을 때', gratz: '남이 레벨업했을 때 축하', thanks: '축하에 고맙다고', lv30: '30레벨', lv50: '50레벨', lv70: '70레벨', job: '전직', omg: '장비를 주웠을 때', omgback: '남이 장비를 주웠을 때', bar: '경험치 95%가 넘었을 때', barback: '곧 레벨업이라는 말에',
     cc: '몬스터를 뺏겼을 때 부탁', oops: '그래도 안 갈 때', brb: '상점 가기 전', okbrb: '다녀오라는 대답', back: '돌아왔을 때', wb: '돌아온 친구에게', hi: '만났을 때 인사', hipal: '단짝을 만났을 때', hiback: '인사에 대답', cya: '쉬러 나갈 때', cyaback: '잘 가라는 대답', rip: '친구가 죽었을 때', dead: '내가 죽었을 때',
     gogo: 'KPQ 시작', gogoback: 'KPQ 시작에 대답', gj: 'KPQ 끝', gjback: 'KPQ 끝에 대답', exphigh: '경험치 대답을 듣고 (80% 넘음)', expmid: '경험치 대답을 듣고 (30% 넘음)', explow: '경험치 대답을 듣고 (30% 아래)', forgot: '물약을 덜 샀을 때', broke: '돈이 없을 때', crowd: '남들 이야기 사이에서', townlol: '한참 뒤 늦은 웃음', fm: '자유시장에서', train: '기차놀이', trainback: '기차놀이에 대답', noans: '아무도 대답을 안 할 때', filler: '맞장구',
@@ -41,18 +41,12 @@
   /* 행동마다 조절 (형 2026-12-27 "행동별 조절을 만들되 절대 마을에서 20% 이상 안 일어나게끔, 그 안에서 내가 더 조절") */
   const tw = { pct: 20, mine: false }, LV = [['off', '안 함'], ['low', '드물게'], ['normal', '보통'], ['high', '자주']], SELF = 5;   // SELF = 안 정했을 때 게임이 알아서 뽑는 확률의 평균쯤
   const ONLY = { beside: '사람이 있을 때만', poke: '사람이 있을 때만', follow: '사람이 있을 때만', crowd: '둘 넘게 모여 있을 때만', fm: '헤네시스에서만', broke: '돈이 3만 메소보다 적을 때만', train: '내 캐릭터 셋이 같은 거리에 있을 때, 10분마다 뽑기',
-    slip: '3~10분마다 뽑아서, 몬스터를 잡고 허공에 한 번 더. 수다모드에서는 이것의 0.4배', face: '웃음 · 곤란 · 울음. 관종모드일 때 {2~7}분마다 뽑기', solo: '장비를 주웠을 때. 레벨업 직전에는 {also}', lvup: '레벨업할 때마다. 점프 · 줄에서 스탯 찍기 · 한마디', ks: '3분 내내 뺏길 때마다 cc plz. 우는 표정은 {also}', rope: '줄에 잠깐 매달리기. 관종모드일 때 {2~7}분마다 뽑기', shy: '맞고 떨어질 때마다 곤란한 표정. 본 사람이 있으면 쳐다보고 등 돌리기, 10분 안에 또 떨어지면 울기', miss: '발판으로 뛰었는데 못 올라가면 굳었다가 곤란한 표정', hi: '사냥터에 막 들어왔을 때 옆 사람을 보고 웃기', bye: '옆 사람을 돌아보고 웃은 다음 출발', chat: '숫자는 수다모드일 때 말을 꺼내는 간격. 게임 메뉴에서 「파티끼리 대화」를 켠 캐릭터만' };
+    slip: '몬스터를 잡고 허공에 한 번 더', face: '웃음 · 곤란 · 울음 가운데 하나', solo: '장비를 주웠을 때나 레벨업 직전에 한마디', lvup: '레벨업하고 점프 · 줄에서 스탯 찍기 · 한마디', ks: '3분 내내 뺏기면 cc plz, 가끔 우는 표정', rope: '줄에 잠깐 매달리기', shy: '맞고 떨어지면 곤란한 표정. 본 사람이 있으면 쳐다보고 등 돌리기, 10분 안에 또 떨어지면 울기', miss: '발판으로 뛰었는데 못 올라가면 굳었다가 곤란한 표정', hi: '사냥터에 막 들어왔을 때 옆 사람을 보고 웃기', bye: '옆 사람을 돌아보고 웃은 다음 출발', chat: '파티에 내 캐릭터만 있을 때. 게임 메뉴에서 「파티끼리 대화」를 켠 캐릭터만' };
   const lvOf = (k) => D.acts.set[k] || 'normal';
-  // 사냥할 때의 확률: 게임(hyeong AIO)이 뽑는 식 그대로. 오늘의 %를 정해 둔 동안에는 조용히 · 많이도 곱해져요
-  const pace = () => (D.mix.all ? { low: 0.5, high: 1.6 }[D.rate] || 1 : 1), pc = (n) => (n > 0 && n < 9.95 && n % 1 ? String(Number(n.toFixed(1))) : String(Math.round(n))) + '%';
-  function odds(x, lv, base = x.pct) {
-    const m = D.acts.levels[lv]; if (x.k === 'train') return base * m;
-    if (x.k === 'face' || x.k === 'rope') { const o = D.acts.list.find((y) => y.k === (x.k === 'face' ? 'rope' : 'face')), a = base * m, b = o.pct * D.acts.levels[lvOf(o.k)]; return a / Math.max(100, a + b) * 100; }   // 둘이 한 번의 뽑기를 나눠 써요
-    const [lo, hi] = Array.isArray(base) ? base : [base, base]; let s = 0; for (let v = lo; v <= hi; v++) s += Math.min(100, v * m * pace()); return s / (hi - lo + 1);
-  }
-  const gap = (x, lv) => { const m = D.acts.levels[lv] * pace(); return m ? (x.every[0] + x.every[1]) / 2 / m : 0; };
-  const numOf = (x, lv) => (lv === 'off' ? (x.every ? '없음' : '0%') : x.every ? Math.max(1, Math.round(gap(x, lv))) + '분' : x.pct ? pc(odds(x, lv)) : pc(tally({ [x.k]: lv }).out[x.k]));
-  const only = (x, lv) => ONLY[x.k] && ONLY[x.k].replace('{also}', pc(odds(x, lv, x.also * (x.k === 'ks' ? Math.max(1, D.acts.levels[lvOf('face')]) : 1)))).replace('{2~7}', () => { const p = pace(); return Math.max(1, Math.round(2 / p)) + '~' + Math.round(7 / p); });
+  // 사냥할 때: 차례가 하나 왔을 때 그 행동이 뽑힐 몫 (게임이 뽑는 식 그대로). 파티 대화는 켠 캐릭터가 있을 때만 다른 행동의 몫에 넣어요
+  let talks = false; const pc = (n) => (n > 0 && n < 9.95 && n % 1 ? String(Number(n.toFixed(1))) : String(Math.round(n))) + '%';
+  function part(x, lv) { let me = 0, all = 0; for (const y of D.acts.list) if (y.part && (y.k === x.k || y.k !== 'chat' || talks)) { const w = y.part * D.acts.levels[y.k === x.k ? lv : lvOf(y.k)]; all += w; if (y.k === x.k) me = w; } return all ? me / all * 100 : 0; }
+  const numOf = (x, lv) => (lv === 'off' ? '0%' : x.part ? pc(part(x, lv)) : x.pct ? pc(x.pct * D.acts.levels[lv]) : pc(tally({ [x.k]: lv }).out[x.k]));
   function tally(as = {}) {   // 장 보기 100번에 몇 번쯤인지. 줄인 만큼은 아무것도 안 하는 쪽으로, 늘린 것은 다른 행동의 몫에서
     const lvOf = (k) => as[k] || D.acts.set[k] || 'normal', ts = D.acts.list.filter((x) => x.at === 'town'), p = tw.mine || D.town.all ? tw.pct / 2 : SELF, out = {}; let all = 0;
     for (const col of ['show', 'talk']) { const W = ts.reduce((s, x) => s + x[col], 0), S = ts.reduce((s, x) => s + x[col] * D.acts.levels[lvOf(x.k)], 0); for (const x of ts) out[x.k] = (out[x.k] || 0) + p * x[col] * D.acts.levels[lvOf(x.k)] / Math.max(W, S) / 2; }
@@ -62,7 +56,7 @@
     const { all } = tally();
     for (const at of ['town', 'hunt']) $('acts-' + at).replaceChildren(...D.acts.list.filter((x) => x.at === at).map((x) => {
       const lv = lvOf(x.k), r = el('div', 'actr' + (lv === 'off' ? ' no' : '')), t = el('div'), g = el('div', 'lvl'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', x.ko);
-      t.append(el('b', '', x.ko), el('small', '', lv === 'off' ? '안 해요' : only(x, lv) || ''));
+      t.append(el('b', '', x.ko), el('small', '', lv === 'off' ? '안 해요' : ONLY[x.k] || ''));
       g.append(...LV.map(([v, ko]) => { const b = el('button', '', ko), n = numOf(x, v); b.append(el('i', '', n)); b.type = 'button'; b.setAttribute('aria-pressed', String(v === lv)); b.setAttribute('aria-label', ko + ' ' + n); b.addEventListener('click', () => { if (v !== lv) act('talk/act', { k: x.k, v }, x.ko + ': ' + ko + '. 15초 안에 바뀌어요').then(done); }); return b; })); r.append(t, g); return r;
     }));
     $('act-reset').replaceChildren(...(Object.keys(D.acts.set).length ? [btn('모두 보통으로', '', () => act('talk/act', { reset: true }, '행동을 모두 보통으로 되돌렸어요').then(done))] : [])); return all;
@@ -72,8 +66,8 @@
     const back = (j) => { if (j) tw.mine = false; return done(j); }, send = (names) => act('talk/town', { pct: tw.pct, ...(names ? { names } : {}) }, (names ? names.length + '명은 마을에서 놀 확률 ' + tw.pct + '%' : '캐릭터마다 0~' + tw.pct + '% 안에서 뽑았어요') + '. 15초 안에 바뀌어요').then(back), auto = (names) => act('talk/town', { auto: true, ...(names ? { names } : {}) }, '게임이 알아서 뽑아요 (20%까지)').then(back);
     $('town-go').replaceChildren(btn('모두에게 적용', 'primary', () => { if (!n || confirm('따로 정해 둔 ' + n + '명도 함께 바꿀까요?')) send(); }), ...(p.length ? [btn('고른 ' + p.length + '명은 이 값 그대로', '', () => send(p)), btn('고른 ' + p.length + '명 알아서', '', () => auto(p))] : []), ...(a || n ? [btn('알아서 하게 두기', '', () => auto())] : []));
     $('town-now').textContent = (a ? '지금: 캐릭터마다 0~' + a.pct + '%에서 날마다 뽑기' : '지금: 게임이 알아서 (캐릭터마다 하루 0~' + D.town.max + '%)') + (n ? ' · 따로 정한 캐릭터 ' + n + '명' : '');
-    const all = drawActs(), L = list.map((c) => dumbOf(V.view(), c)), now = L.filter((d) => d.trips != null), t = now.reduce((s, d) => s + d.trips, 0), k = now.reduce((s, d) => s + (d.plays || 0), 0), old = L.length - now.length;
-    $('town-real').textContent = '모두 합치면 장보기 100번에 ' + (all >= 1 ? Math.round(all) : all.toFixed(1)) + '번쯤이에요. ' + (t ? '실제로는 지금까지 장을 ' + num(t) + '번 봤고, 그중 ' + num(k) + '번 놀았어요 (' + (k / t * 100).toFixed(1) + '%). ' : '') + (old ? old + '명은 예전 hyeong AIO 파일이라 이 조절을 못 따라와요. 새 파일로 바꿔 주세요.' : '');
+    const L = list.map((c) => dumbOf(V.view(), c)); talks = L.some((d) => d.chat); const all = drawActs(), now = L.filter((d) => d.trips != null), t = now.reduce((s, d) => s + d.trips, 0), k = now.reduce((s, d) => s + (d.plays || 0), 0), old = L.length - now.length;
+    $('town-real').textContent = '모두 합치면 장보기 100번에 많아야 ' + (all >= 1 ? Math.round(all) : all.toFixed(1)) + '번쯤이에요 (8시간에 몇 번까지를 다 썼으면 안 놀아요). ' + (t ? '실제로는 지금까지 장을 ' + num(t) + '번 봤고, 그중 ' + num(k) + '번 놀았어요 (' + (k / t * 100).toFixed(1) + '%). ' : '') + (old ? old + '명은 예전 hyeong AIO 파일이라 이 조절을 못 따라와요. 새 파일로 바꿔 주세요.' : '');
   }
   /* 오늘의 명대사 */
   let bestAll = false;
@@ -89,9 +83,9 @@
   const catchEdit = (c, t) => { const x = prompt(nm(c) + '의 유행어 (영어 50자까지, 비우면 다시 뽑기)', t || ''); if (x != null) act('talk/catch', { char: c.char, t: x }, (j) => '유행어: ' + j.t).then(done); };
 
   function drawNow(v) {
-    $('dumb-rate').replaceChildren(...RATE.map(([k, t, tip]) => { const b = chip(t, null, () => { if (k !== D.rate) act('talk/set', { rate: k }, '전체 빈도: ' + t).then(done); }, k === D.rate); b.title = tip; return b; }));
-    $('dumb-note').textContent = D.mix.all ? '모드에 걸려 있는 시간은 위에서 정한 %를 따라가요. 조용히 · 보통 · 많이는 그 안에서 말과 행동을 얼마나 자주 하는지예요. 마을에서 노는 것은 「행동마다 조절」을 따라가요 (수다 0% · 관종 0%면 마을에서도 안 놀아요).' : RATE.find((x) => x[0] === D.rate)[2] + '. 평소에는 사냥모드라 덤브액션이 없고, 가끔 관종모드나 수다모드가 걸려요. 하루마다 따로 뽑아서 하나도 없는 날도, 많은 날도 있어요.';
-    const list = v.cars.filter((c) => dumbOf(v, c)), n = (m) => list.filter((c) => dumbOf(v, c).mode === m).length;
+    $('dumb-times').replaceChildren(...TIMES.concat(TIMES.includes(D.count) ? [] : [D.count]).sort((a, b) => a - b).map((n) => chip(n ? n + '번까지' : '안 함', null, () => { if (n !== D.count) act('talk/set', { count: n }, (n ? '8시간에 ' + n + '번까지' : '덤브액션을 안 해요') + '. 15초 안에 바뀌어요').then(done); }, n === D.count)));
+    const list = v.cars.filter((c) => dumbOf(v, c)), did = list.map((c) => dumbOf(v, c)).filter((d) => d.top != null), late = list.length - did.length, n = (m) => list.filter((c) => dumbOf(v, c).mode === m).length;
+    $('dumb-note').textContent = (did.length ? '지난 8시간에 한 것: 평균 ' + (did.reduce((s, d) => s + (d.n8 || 0), 0) / did.length).toFixed(1) + '번 (' + did.length + '명). ' : '') + (late ? late + '명은 예전 hyeong AIO 파일이라 이 횟수를 못 따라와요. 새 파일로 바꿔 주세요.' : '');
     $('dumb-count').replaceChildren(...['show', 'talk', 'hunt'].map((m) => { const s = el('span', 'kchip', MODE[m][0]); s.style.setProperty('--k', MODE[m][1]); s.append(el('b', '', String(n(m)))); return s; }));
     $('dumb-all').replaceChildren(btn('모두 관종모드', '', () => { if (confirm('켜져 있는 캐릭터를 모두 관종모드로 바꿀까요?')) go1('show'); }), btn('모두 수다모드', '', () => { if (confirm('켜져 있는 캐릭터를 모두 수다모드로 바꿀까요?')) go1('talk'); }), btn('모두 사냥만', '', () => go1('hunt')), ...(D.go.length ? [btn('시킨 것 거두기', 'danger', () => act('talk/stop', {}, '거뒀어요. 이미 바뀐 모드는 정한 시간이 지나면 끝나요').then(done))] : []));
     const ok = new Set(list.map((c) => c.name)); [...ui.dpick].forEach((x) => { if (!ok.has(x)) ui.dpick.delete(x); }); drawMix(list); drawTown(list); drawBest(v);
@@ -99,8 +93,9 @@
     grid($('dumb-list'), { id: 'dumb', key: (c) => c.name, rows: list, pick: ui.dpick, onPick: bar, sort: ['mode', -1], empty: '덤브액션을 알려 온 캐릭터가 없어요. 새 hyeong AIO 파일로 켜진 캐릭터가 15초마다 알려 줘요', cols: [
       { k: 'name', t: '캐릭터', get: (c) => nm(c), cell: (c) => link(c) }, { k: 'lv', t: '레벨', get: (c) => c.level, n: 1, d: -1 }, { k: 'who', t: '성격', get: (c) => dumbOf(v, c).who },
       { k: 'mode', t: '지금', d: -1, get: (c) => ['hunt', 'talk', 'show'].indexOf(dumbOf(v, c).mode), cell: (c) => { const d = dumbOf(v, c), m = MODE[d.mode] || ['', '#8B95A5']; return [tag(m[0], m[1]), d.mode !== 'hunt' && d.left ? el('small', 'muted', ' ' + d.left + '분 남음') : '']; } },
-      { k: 'day', t: '오늘', get: (c) => dumbOf(v, c).day, cell: (c) => { const m = pctOf(c.name); return m ? [m.talk + m.show + '%', el('small', 'muted', ' ' + mixText(m))] : dumbOf(v, c).day; }, hint: '형이 정한 % 안에서 이 캐릭터가 뽑은 값. 안 정했으면 하루마다 뽑아요: 조용한 날에는 거의 안 해요' },
+      { k: 'day', t: '오늘', get: (c) => dumbOf(v, c).day, cell: (c) => { const m = pctOf(c.name); return m ? [m.talk + m.show + '%', el('small', 'muted', ' ' + mixText(m))] : dumbOf(v, c).day; }, hint: '형이 정한 % 안에서 이 캐릭터가 뽑은 값. 안 정했으면 하루마다 뽑아요: 조용한 날에는 0번에서 두 번쯤이에요' },
       { k: 'real', t: '실제', d: -1, n: 1, get: (c) => { const r = realOf(c.name); return r ? r.talk + r.show : null; }, cell: (c) => { const r = realOf(c.name); if (!r) return ''; const s = el('span', '', Math.round(r.talk + r.show) + '%'); s.title = '수다 ' + Math.round(r.talk) + '% · 관종 ' + Math.round(r.show) + '% (켜져 있던 ' + (r.t / 3600).toFixed(1) + '시간)'; return s; }, hint: '오늘 켜져 있던 시간 가운데 수다모드와 관종모드로 지낸 만큼' },
+      { k: 'n8', t: '지난 8시간', d: -1, n: 1, get: (c) => dumbOf(v, c).n8, cell: (c) => { const d = dumbOf(v, c); return d.top == null ? '' : [(d.n8 || 0) + '번', el('small', 'muted', ' / ' + d.top + '번까지')]; }, hint: '덤브액션을 한 횟수. 이어지는 대화나 마을에서 한 번 논 것은 한 번으로 쳐요' },
       { k: 'tp', t: '마을 놀기', d: -1, n: 1, get: (c) => dumbOf(v, c).tp, cell: (c) => { const d = dumbOf(v, c); return d.tp == null ? '' : [d.tp + '%', d.trips ? el('small', 'muted', ' ' + (d.plays || 0) + '/' + d.trips + '번') : '']; }, hint: '장을 보고 나서 놀 확률과, 지금까지 논 횟수 / 장 본 횟수' },
       { k: 'catch', t: '유행어', get: (c) => catchOf(v, c), cell: (c) => { const t = catchOf(v, c); if (!t) return ''; const b = el('button', 'lk', t); b.type = 'button'; b.title = '누르면 바꿔요'; b.addEventListener('click', () => catchEdit(c, t)); return b; }, hint: '이 캐릭터만 쓰는 말. 누르면 바꿔요' }, { k: 'lol', t: '말버릇', get: (c) => [dumbOf(v, c).lol, dumbOf(v, c).emo].filter(Boolean).join('  ') }, { k: 'key', t: '타자', get: (c) => dumbOf(v, c).key, cell: (c) => { const k = dumbOf(v, c).key; return k ? '글자마다 ' + (k / 1000).toFixed(2) + '초' : ''; }, n: 1 },
       { k: 'town', t: '좋아하는 마을', get: (c) => dumbOf(v, c).town }, { k: 'pal', t: '단짝', get: (c) => (dumbOf(v, c).pal || {}).n, cell: (c) => { const p = dumbOf(v, c).pal; return p ? [p.n, el('small', 'muted', ' 같이 ' + Math.round((p.m || 0) / 60) + '시간')] : ''; }, hint: '세 시간 넘게 같이 사냥한 파티원이에요' },

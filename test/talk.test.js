@@ -87,10 +87,18 @@ test('마을에서 놀 확률: 어떻게 정해도 20%를 안 넘고, 모두에�
 
 test('행동마다 조절: 보통이 아닌 것만 보내고, 모르는 행동은 안 받아요', () => {
   const dir = tmp(), S = Store(dir), at = (tf = 3) => S.tick({ tv: V, tf }, { name: 'P1' }, T0).dumb.acts, list = S.view(T0).acts.list; assert.strictEqual(at(), undefined); assert.ok(list.length === 23 && list.filter((x) => x.at === 'town').length === 12 && new Set(list.map((x) => x.k)).size === 23);
-  assert.ok(list.filter((x) => x.at === 'hunt').every((x) => (x.every ? x.every.length === 2 : [x.pct].flat().every((n) => n > 0 && n <= 100))), '사냥 행동마다 화면에 보여 줄 숫자');
+  assert.ok(list.filter((x) => x.at === 'hunt').every((x) => x.part > 0 && x.part <= 100), '사냥 행동마다 화면에 보여 줄 몫');
   S.act.level({ k: 'poke', v: 'off' }); S.act.level({ k: 'fm', v: 'high' }); assert.deepStrictEqual(at(), { poke: 'off', fm: 'high' }); assert.strictEqual(at(2), undefined); S.act.level({ k: 'poke', v: 'normal' }); assert.deepStrictEqual(at(), { fm: 'high' });
   for (const b of [{ k: 'x', v: 'off' }, { k: 'fm', v: 'max' }, { k: 'fm' }, { v: 'off' }, {}, { k: 'fm', v: 'toString' }, { k: '__proto__', v: 'off' }]) assert.throws(() => S.act.level(b), undefined, JSON.stringify(b)); assert.deepStrictEqual(S.view(T0).acts.set, { fm: 'high' });
   S.close(); const R = Store(dir); assert.deepStrictEqual(R.view(T0).acts.set, { fm: 'high' }); R.act.level({ reset: true }); assert.strictEqual(R.tick({ tv: V, tf: 3 }, { name: 'P1' }, T0).dumb.acts, undefined); R.close();
+});
+
+test('8시간에 몇 번까지: 안 정하면 3번, 0번에서 10번까지만, 서버를 다시 켜도 그대로', () => {
+  const dir = tmp(), S = Store(dir), at = (T, tf = 3) => T.tick({ tv: V, tf }, { name: 'P1' }, T0).dumb.count; assert.strictEqual(at(S), 3); assert.strictEqual(S.view(T0).count, 3); assert.strictEqual(at(S, 2), undefined, '예전 파일');
+  for (const count of [-1, 11, 2.5, '3', 'x', NaN, Infinity, {}, [], true]) assert.throws(() => S.act.set({ count }), undefined, String(count)); assert.strictEqual(at(S), 3);
+  S.act.set({ count: 0 }); assert.strictEqual(at(S), 0); S.act.set({ learn: true }); assert.strictEqual(at(S), 0); S.act.set({ count: 10 }); S.close(); const R = Store(dir); assert.strictEqual(at(R), 10); R.close();
+  const f = path.join(dir, 'talk.json'), j = JSON.parse(fs.readFileSync(f, 'utf8')); for (const bad of [99, -3, 'x', null]) { fs.writeFileSync(f, JSON.stringify({ ...j, count: bad })); const Q = Store(dir); assert.strictEqual(at(Q), 3, '저장된 값이 이상하면 3번'); Q.close(); }
+  assert.ok(S.card({ mode: 'hunt', top: 3, n8: 2 }).n8 === 2 && S.card({ top: 'x' }).top === undefined);
 });
 
 test('유행어: 캐릭터마다 하나씩 안 겹치게, 형이 바꾸면 다른 캐릭터도 알아들어요. 시각도 알려 줘요', () => {

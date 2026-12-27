@@ -249,7 +249,7 @@
     <div class="panel" data-sub="now">
       <div class="card">
         <div class="head"><h2>오늘의 %</h2><span class="sub" id="mix-now"></span></div>
-        <p class="tip" style="margin-top:2px">하루 가운데 수다모드와 관종모드로 지낼 상한이에요. 모두에게 적용하면 캐릭터마다 0%부터 이 %까지 따로 뽑아서 다 달라요 (수다 30% · 관종 5%로 정하면 수다는 0~30%, 관종은 0~5%). 나머지는 사냥모드예요.</p>
+        <p class="tip" style="margin-top:2px">하루 가운데 수다모드와 관종모드로 지낼 상한이에요. 모두에게 적용하면 캐릭터마다 0%부터 이 %까지 따로 뽑아서 다 달라요 (수다 30% · 관종 5%로 정하면 수다는 0~30%, 관종은 0~5%). 나머지는 사냥모드예요. 모드가 오래 걸려 있어도 행동은 아래에서 정한 횟수까지만 해요.</p>
         <div class="mixbar" id="mix-bar" aria-hidden="true"></div>
         <label class="mixr"><b>수다모드</b><input type="range" id="mix-talk" min="0" max="100" step="1" style="accent-color:#46BFAE"><output id="mix-talk-n" for="mix-talk"></output></label>
         <label class="mixr"><b>관종모드</b><input type="range" id="mix-show" min="0" max="100" step="1" style="accent-color:#F0883E"><output id="mix-show-n" for="mix-show"></output></label>
@@ -264,10 +264,10 @@
         <label class="mixr" style="margin-top:8px"><b>놀 확률</b><input type="range" id="town-pct" min="0" max="20" step="1" style="accent-color:#B284FF"><output id="town-pct-n" for="town-pct"></output></label>
         <div class="kline" style="margin-top:8px"><span class="row" id="town-go"></span><span class="sub" id="town-now"></span></div>
         <p class="tip" id="town-real"></p>
-        <p class="tip">버튼 아래 숫자는 <b>장을 한 번 볼 때 그 행동이 나올 확률</b>이에요. 위의 놀 확률을 옮기면 같이 바뀌어요.</p>
+        <p class="tip">버튼 아래 숫자는 <b>장을 한 번 볼 때 그 행동이 나올 확률</b>이에요 (횟수가 남아 있을 때). 위의 놀 확률을 옮기면 같이 바뀌어요.</p>
         <div class="acts" id="acts-town"></div>
         <h3 class="acth">사냥할 때</h3>
-        <p class="tip" style="margin-top:2px">관종모드나 수다모드가 걸려 있는 동안에만 나와요. 버튼 아래 숫자는 <b>그 상황이 한 번 생겼을 때 나올 확률</b>이에요. 떨어짐 · 점프 놓침 · 들어와서 인사 · 떠나기 전 인사는 관종모드일 때만, 넷을 합쳐 30분에 한 번까지예요.</p>
+        <p class="tip" style="margin-top:2px">차례가 오면 이 가운데 하나를 뽑아요. 버튼 아래 숫자는 <b>그 행동이 뽑힐 몫</b>이에요. 뽑힌 행동은 그 상황이 와야 하고, 40분 안에 안 오면 다른 것으로 다시 뽑아요. 하나를 늘리면 횟수가 느는 게 아니라 다른 행동이 줄어요.</p>
         <div class="acts" id="acts-hunt"></div>
       </div>
       <div class="card">
@@ -276,7 +276,8 @@
         <p style="margin:10px 0 0"><button type="button" class="btn sm" id="best-more" hidden>더 보기</button></p>
       </div>
       <div class="card">
-        <div class="head"><h2>덤브액션</h2><div class="chips" id="dumb-rate"></div></div>
+        <div class="head"><h2>8시간에 몇 번까지</h2><div class="chips" id="dumb-times"></div></div>
+        <p class="tip" style="margin-top:2px">사냥 · 마을 · 대화를 모두 합친 횟수예요. 캐릭터마다 따로 세고, 언제 할지는 랜덤이에요. 꼭 채우지는 않아서 한 번도 안 하는 때도 있어요. 아래 「지금 바로」로 시킨 것은 횟수에 안 들어가요.</p>
         <p class="tip" id="dumb-note"></p>
         <div class="kline" id="dumb-count" style="margin-top:10px"></div>
         <div class="kline"><b>지금 바로</b><select class="input sm" id="dumb-min" aria-label="몇 분 동안"></select><span class="row" id="dumb-all"></span></div>
