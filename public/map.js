@@ -37,12 +37,12 @@
 
   /* ---- 지금 맵: 봇이 있는 맵 + 최근 7일에 사냥한 맵 ---- */
   function drawNow(v) {
-    const P = perf(), here = new Map(); v.cars.filter((c) => botFresh(c, v.now) && c.stage === 'field' && c.map != null).forEach((c) => { if (!here.has(c.map)) here.set(c.map, []); here.get(c.map).push(c); });
+    const P = perf(), here = new Map(); [...v.cars, ...(v.raw.guests || [])].filter((c) => botFresh(c, v.now) && c.stage === 'field' && c.map != null).forEach((c) => { if (!here.has(c.map)) here.set(c.map, []); here.get(c.map).push(c); });
     const ids = [...new Set([...here.keys(), ...Object.keys(P).map(Number)])], list = ids.map((id) => ({ id, n: at(id), bots: here.get(id) || [], p: P[id] || {} })), top = Math.max(1, ...list.map((m) => m.p.exph || 0)), crowd = (m) => (m.p.crowd ? m.p.crowd.avg : null);
     grid($('map-now'), { id: 'mapnow', key: (m) => m.id, rows: list, sort: ['bots', -1], page: 60, empty: halted(v) ? '멈춰 있어서 켜진 봇이 없고, 최근 7일 기록도 없어요' : '아직 기록이 없어요', onRow: (m) => pick(m.id), cls: (m) => (sel === m.id ? 'on' : ''), cols: [
       { k: 'name', t: '맵', get: (m) => m.n, cell: (m) => [el('b', '', m.n), el('small', 'muted', mobsOf(m.id).slice(0, 2).map(([k, x]) => short(k) + ' ' + x).join(', '))], c: 'two' },
       { k: 'bots', t: '봇', get: (m) => m.bots.length, d: -1, cell: (m) => { if (!m.bots.length) return el('span', 'muted', '—'); const s = el('span', 'nums'); s.append(...numsOf(v, m.bots)); s.title = m.bots.map((c) => nm(c) + ' ' + c.level + '레벨 · ' + (botPlace(v, c)[2] || '')).join('\n'); return s; }, hint: '초록 사냥 중 · 주황 봐 줄 것 · 회색 다른 일' },
-      { k: 'who', t: '누가', cell: (m) => m.bots.slice(0, 4).flatMap((c, i) => [i ? ', ' : '', link(c)]).concat(m.bots.length > 4 ? [' 외 ' + (m.bots.length - 4)] : []), c: 'wrap' },
+      { k: 'who', t: '누가', cell: (m) => m.bots.slice(0, 4).flatMap((c, i) => [i ? ', ' : '', linkOf(c)]).concat(m.bots.length > 4 ? [' 외 ' + (m.bots.length - 4)] : []), c: 'wrap' },
       { k: 'exph', t: '경험치/시간', get: (m) => m.p.exph || null, d: -1, cell: (m) => (m.p.exph ? meter(m.p.exph / top, n0(m.p.exph), m.p.min < 30 ? '#56657C' : '') : el('span', 'muted', '기록 없음')), hint: '우리 봇이 한 시간에 번 양 (최근 7일)' },
       { k: 'meso', t: '메소/시간', get: (m) => m.p.mesoh || null, d: -1, n: 1, cell: (m) => (m.p.mesoh ? n0(m.p.mesoh) : '') },
       { k: 'crowd', t: '혼잡도', get: crowd, cell: (m) => (crowd(m) == null ? el('span', 'muted', '아직 모름') : [crowdTag(crowd(m)), el('span', 'sub', ' ' + crowd(m).toFixed(1) + '명')]), hint: '같은 채널에서 본 다른 사람 평균' },
@@ -50,7 +50,7 @@
   }
   /* ---- 봇마다: 어디서 무엇을 하는지 ---- */
   function drawBots(v) {
-    const list = v.cars.filter((c) => botFresh(c, v.now)), does = (c) => statusOf(v, c) || (c.stage === 'field' ? doesOf(c) : '로그인'), L = (c) => liveOf(v, c) || {};
+    const list = [...v.cars, ...(v.raw.guests || [])].filter((c) => botFresh(c, v.now)), does = (c) => statusOf(v, c) || (c.stage === 'field' ? doesOf(c) : '로그인'), L = (c) => liveOf(v, c) || {};
     // hyeong AIO가 보낸 값: 한 명이라도 있는 칸만
     const more = [
       { k: 'mh', t: '메소/시간', get: (c) => perHour(L(c).rate, 'm'), n: 1, d: -1, cell: (c) => (L(c).rate ? kilo(perHour(L(c).rate, 'm')) : '') }, { k: 'xh', t: '경험치/시간', get: (c) => perHour(L(c).rate, 'x'), n: 1, d: -1, cell: (c) => (L(c).rate ? kilo(perHour(L(c).rate, 'x')) : '') },
@@ -60,7 +60,7 @@
       { k: 'q', t: '퀘스트', get: (c) => (L(c).q && L(c).q.all ? L(c).q.done / L(c).q.all : null), n: 1, d: -1, cell: (c) => { const q = L(c).q; if (!q || !q.all) return ''; const s = el('span', '', q.done + '/' + q.all); s.title = q.on.join(', '); return s; }, hint: '지금 레벨까지의 퀘스트 (장공 빼고)' },
       { k: 'goal', t: '목표', get: (c) => (c.goal ? goalN(v, c)[0] : null), n: 1, d: -1, cell: (c) => goalCell(v, c), hint: 'KPQ · 넬라 · 제인 (고르면 장공까지)' }, { k: 'gfa', t: '장공', get: (c) => L(c).gfa || null, cell: (c) => L(c).gfa || '', c: 'wrap' }, { k: 'kpq', t: 'KPQ', get: (c) => L(c).kpq || null, cell: (c) => L(c).kpq || '', c: 'wrap' }].filter((x) => list.some((c) => x.get(c) != null));
     grid($('map-bots'), { id: 'mapbots', key: (c) => c.name, rows: list, sort: ['name', 1], empty: halted(v) ? '멈춰 있어서 켜진 봇이 없어요' : '켜진 봇이 없어요', cols: [
-      { k: 'name', t: '봇', get: (c) => nm(c), cell: (c) => link(c) }, { k: 'lv', t: '레벨', get: (c) => c.level ?? null, n: 1, d: -1 }, { k: 'job', t: '직업', get: (c) => c.job_k || null, cell: (c) => c.job_k || '' },
+      { k: 'name', t: '봇', get: (c) => nm(c), cell: (c) => linkOf(c) }, { k: 'lv', t: '레벨', get: (c) => c.level ?? null, n: 1, d: -1 }, { k: 'job', t: '직업', get: (c) => c.job_k || null, cell: (c) => c.job_k || '' },
       { k: 'does', t: '하는 일', get: does, cell: (c) => (c.stage === 'field' ? does(c) : el('span', 'muted', does(c))), c: 'wrap', hint: '게임 화면의 hyeong AIO 상태 그대로 (15초마다)' },
       { k: 'now', t: '지금', get: (c) => botPlace(v, c)[0], cell: (c) => { const [x, k, w] = botPlace(v, c), s = el('span', k, x); s.title = w || ''; return s; } },
       { k: 'ch', t: '채널', get: (c) => c.ch ?? null, n: 1 }, { k: 'sx', t: '다른 사람', get: (c) => c.sx ?? null, n: 1, d: -1 }, { k: 'pt', t: '파티', get: (c) => c.pt || null, n: 1, d: -1, cell: (c) => (c.pt > 1 ? c.pt + '명' : '') }, ...more,

@@ -243,14 +243,14 @@ function drawCard(v) {
 
 /* ---------- MAIN ---------- */
 const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', fix: 'warn', eva: 'warn', lv15: 'good', finish: 'good' };   // 색은 문제(빨강 · 주황)와 15레벨(초록)에만
-const EVN = { bad: '문제', attn: '확인', fault: '정지', tower: '타워', agent: '에이전트', helper: '헬퍼', gone: '꺼짐', fix: '자동', eva: '회피', lv15: '15레벨', launch: '켜기', stop: '끄기', hunt: '맵', check: '체크', track: 'TRACK', make: '프로필', quest: '퀘스트', finish: 'FINISH', kpq: 'KPQ' };
-const EVG = [['전체'], ['문제', 'bad', 'attn', 'fault', 'gone', 'eva'], ['켜고 끄기', 'launch', 'stop', 'gone', 'fix'], ['15레벨', 'lv15'], ['퀘스트', 'quest', 'finish', 'kpq'], ['PC', 'tower', 'agent', 'helper'], ['그 밖', 'track', 'make', 'check']];
+const EVN = { bad: '문제', attn: '확인', fault: '정지', tower: '타워', agent: '에이전트', helper: '헬퍼', gone: '꺼짐', fix: '자동', eva: '회피', lv15: '15레벨', launch: '켜기', stop: '끄기', hunt: '맵', check: '체크', track: 'TRACK', make: '프로필', quest: '퀘스트', finish: 'FINISH', kpq: 'KPQ', guest: '등록 안 함' };
+const EVG = [['전체'], ['문제', 'bad', 'attn', 'fault', 'gone', 'eva'], ['켜고 끄기', 'launch', 'stop', 'gone', 'fix'], ['15레벨', 'lv15'], ['퀘스트', 'quest', 'finish', 'kpq'], ['PC', 'tower', 'agent', 'helper'], ['그 밖', 'track', 'make', 'check', 'guest']];
 function tile(label, big, small, go2, o = {}) { const b = el(go2 ? 'button' : 'div', 'stat' + (go2 ? ' hit' : '')); if (go2) { b.type = 'button'; b.addEventListener('click', go2); } if (o.title) b.title = o.title; const n = el('b', o.cls || ''); n.append(...kids(big)); b.append(el('span', '', label), n, ...kids(o.node), el('small', '', small || '')); return b; }
 function drawMain(v) {
   const { raw, count } = v, ts = raw.tracks, off = halted(v);
   const bots = v.cars.filter((c) => botFresh(c, v.now)), up = ts.filter((t) => playing(v, t)).length, on = bots.filter((c) => working(v, c)), hunting = on.filter((c) => c.doing === 'hunt').length, keep = ts.filter((t) => t.does === 'keep').length;
   const last = Math.max(0, ...raw.cars.map((c) => (c.seen_at ? new Date(c.seen_at).getTime() : 0)));
-  $('halt').hidden = !off; $('halt').replaceChildren(el('b', '', '멈춰 있어요'), el('span', '', '타워가 꺼져 있어서 VCW가 게임을 켜지 않아요.' + (last ? ' 마지막 게임 소식 ' + when(last) + '.' : '')));
+  $('halt').hidden = !off || (!raw.pcs.length && !!(raw.guests || []).length); $('halt').replaceChildren(el('b', '', '멈춰 있어요'), el('span', '', '타워가 꺼져 있어서 VCW가 게임을 켜지 않아요.' + (last ? ' 마지막 게임 소식 ' + when(last) + '.' : '')));
   const day0 = Math.floor((v.now + KST) / 864e5) * 864e5 - KST, got = v.cars.filter((c) => c.at15 && new Date(c.at15).getTime() >= day0).length, list = todos(v), spare = freeNew(v).length;
   $('main-stats').replaceChildren(
     tile('켜진 게임', [String(up), el('i', '', ' / ' + ts.length)], off ? '멈춤' : up >= ts.length ? '모두 켜짐' : ts.length - up + '개 꺼짐 · 멈춤', () => go('track'), { node: meter(ts.length ? up / ts.length : 0, '', up >= ts.length ? '#3FB950' : '#E3A33B'), title: '지금 차례인 캐릭터가 2분 안에 소식을 보낸 TRACK / 전체 TRACK' }),
@@ -278,7 +278,39 @@ function drawMain(v) {
   $('nostop-toggle').textContent = ns ? '자동 끄기 다시 켜기' : '자동 끄기 멈춤'; $('nostop-toggle').classList.toggle('danger', ns); $('nostop-toggle').title = '차례가 끝난 게임은 저절로 꺼요. 멈추면 끄지 않고 그대로 둬요';
   $('main-todo').hidden = !list.length; $('todo-more').hidden = list.length <= 6; $('todo-more').textContent = '모두 보기 (' + list.length + ')';
   $('main-todos').replaceChildren(...list.slice(0, 6).map(todoRow));
-  drawPcCards(v); drawEvents(v);
+  drawGuests(v); drawPcCards(v); drawEvents(v);
+}
+/* 등록 안 한 캐릭터 (형 2026-12-27 "한 10개 테스트", "VCW에 보이게"): Violet에서 그냥 켠 게임이 보고해 온 것. 하나라도 있을 때만 나와요. VCW는 켜고 끄지 않아요 */
+const linkOf = (c) => (c.guest ? el('b', '', c.char) : link(c));   // 등록 안 한 캐릭터는 카드가 없어요 (MAIN 표에서 줄을 눌러요)
+const guestOpen = new Set(), playMin = (m) => (m >= 60 ? Math.floor(m / 60) + '시간 ' : '') + m % 60 + '분';
+function guestDoes(v, c) {   // [글, 색]
+  if (!botFresh(c, v.now)) return ['연락 없음 (' + ago(c.seen_at, v.now) + ')', 'bad'];
+  const h = c.hold && (HOLDS[c.hold.why] || '로그인 기다림');
+  if (h) return [h, 'muted']; if (c.stage !== 'field') return ['로그인 화면', 'muted'];
+  return [statusOf(v, c) || doesOf(c), ['paused', 'off', 'errors'].includes(c.doing) ? 'warn' : ''];
+}
+function drawGuests(v) {
+  const list = v.raw.guests || [], up = list.filter((c) => botFresh(c, v.now)), L = (c) => liveOf(v, c) || {}, xh = (c) => perHour(L(c).rate, 'x');
+  $('main-guests').hidden = !list.length; if (!list.length) return;
+  const died = list.reduce((a, c) => a + c.died, 0), still = up.filter((c) => c.still).length;
+  $('guest-sum').textContent = '켜진 것 ' + up.length + ' / ' + list.length + ' · 죽음 모두 ' + died + '번' + (still ? ' · 경험치 멈춤 ' + still + '개' : '');
+  grid($('guest-rows'), { id: 'guests', key: (c) => c.name, rows: list, sort: ['lab', 1], page: 50, open: guestOpen, cols: [
+    { k: 'lab', t: '캐릭터', get: (c) => c.char, cell: (c) => el('b', '', c.char) },
+    { k: 'lv', t: '레벨', get: (c) => c.level ?? null, n: 1, d: -1, cell: (c) => (c.lv0 != null && c.lv0 !== c.level ? c.lv0 + ' → ' + c.level : String(c.level ?? '')), hint: '처음 보고한 레벨 → 지금' },
+    { k: 'map', t: '맵', get: (c) => c.map_name || null, cell: (c) => [el('span', '', c.map_name || ''), el('small', 'muted', c.ch != null ? '채널 ' + c.ch : '')], c: 'two' },
+    { k: 'does', t: '하는 일', get: (c) => guestDoes(v, c)[0], cell: (c) => { const [x, k] = guestDoes(v, c), out = [el('span', k, x)]; if (c.still && botFresh(c, v.now)) out.push(el('small', 'warn', '경험치 ' + playMin(c.still) + '째 그대로')); return out; }, c: 'two' },
+    { k: 'die', t: '죽음', get: (c) => c.died, n: 1, d: -1, cell: (c) => el('span', c.died ? 'bad' : 'muted', c.died + '번'), hint: '처음 보고한 때부터. 줄을 누르면 어디서 죽었는지 나와요' },
+    { k: 'xh', t: '경험치/시간', get: xh, n: 1, d: -1, cell: (c) => (xh(c) == null ? '' : kilo(xh(c))) },
+    { k: 'pot', t: '물약 HP / MP', get: (c) => (L(c).bag ? Math.min(L(c).bag.hp, L(c).bag.mp) : null), n: 1, cell: (c) => { const b = L(c).bag; return b ? el('span', low(b) ? 'warn' : '', num(b.hp) + ' / ' + num(b.mp)) : ''; } },
+    { k: 'min', t: '오늘 게임', get: (c) => (c.today ? c.today.min : null), n: 1, d: -1, cell: (c) => (c.today ? playMin(c.today.min) : '') }],
+    expand: (c) => {
+      const box = el('div'), line = (t, x, k) => { const p = el('p', 'sub ' + (k || '')); p.append(el('b', '', t), ' ' + x); box.append(p); };
+      line('죽은 곳', c.dies.length ? '' : '아직 안 죽었어요');
+      c.dies.forEach((d) => { const p = el('p', 'sub'); p.append(when(d.at) + ' · ' + (d.lv ? d.lv + '레벨 · ' : '')); if (d.map != null) { const b = el('button', 'lk', d.name); b.type = 'button'; b.addEventListener('click', () => openMap(d.map)); p.append(b); } else p.append(d.name); box.append(p); });
+      if (c.died > c.dies.length) line('', '그 전에 ' + (c.died - c.dies.length) + '번 더 (최근 것만 적어 둬요)');
+      liveRows(v, c).forEach(([t, , z, k]) => line(t, z, k)); if (c.say) line('알림', c.say.join(' · '), 'warn');
+      const x = btn('목록에서 빼기', '', () => act('guests/delete', { names: [c.name] }, '목록에서 뺐어요')); x.title = '죽은 곳 기록을 지워요. 아직 켜져 있으면 15초 뒤 처음부터 다시 적어요. 통계는 남아요'; box.append(row(x)); return box;
+    } });
 }
 function drawPcCards(v) {
   const { raw } = v, byPc = new Map(), off = halted(v), nowH = new Date(v.now).getUTCHours() + new Date(v.now).getUTCMinutes() / 60;

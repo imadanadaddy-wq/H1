@@ -33,7 +33,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   '.zip': 'application/zip', '.exe': 'application/vnd.microsoft.portable-executable' };
 
 /* ---------- 저장 ---------- */
-const COLLECTIONS = ['pcs', 'cars', 'components', 'tracks', 'faults', 'events'];
+const COLLECTIONS = ['pcs', 'cars', 'components', 'tracks', 'faults', 'events', 'guests'];   // guests = VCW에 등록 안 하고 보고만 하는 캐릭터 (guestTick)
 const db = {};
 let settings = { start: 0, profiles: { grow: 'VCW 육성', check: 'VCW 체크' }, auto: {}, qwords: [], boxes: [] };   // qwords = 격리 문구, boxes = 최근 로그인 파란 창   // profiles = Violet 설정 프로필 이름 (화면에서 바꿈), auto = PC마다 자동 TRACK 최대 수
 const file = (c) => path.join(DATA_DIR, c + '.json');
@@ -161,7 +161,7 @@ function tips(now = Date.now()) {
     .filter(([, q]) => q && q.eg != null && now - q.at < 180000 && q.at - q.up >= STUCK_MIN * 60000).map(([c, q]) => ({ lab: labelOf(c) || c.name, lv: c.level, map: c.map, min: Math.round((now - q.up) / 60000) }));
   const x = { maps: MAPS, stuck: [...lost, ...stuck], tracks: db.tracks.map((t) => [code(t), t.cars.filter((n) => !n).length]).filter(([, n]) => n), free: db.cars.filter((c) => c.state === 'NEW' && !c.stopped_at && !seatOf(c.name)).length };
   const hid = settings.tips_hidden || {}, sum = stats.sum(7, now), rows = Stats.perf(sum, [...new Set([...Object.keys(sum.maps), ...Object.keys(sum.crowd)])]).rows, list = Stats.suggest(rows, x), perf = {};
-  for (const id in rows) { const r = rows[id]; if (r.min >= 5 || r.crowd) perf[id] = { min: r.min, exph: r.exph, mesoh: r.mesoh, die: r.die, crowd: r.crowd }; }
+  for (const id in rows) { const r = rows[id]; if (r.min >= 5 || r.crowd || r.die) perf[id] = { min: r.min, exph: r.exph, mesoh: r.mesoh, die: r.die, crowd: r.crowd }; }
   tipsAt = now; tipsVal = { list: list.filter((t) => !(now - hid[t.id] < TIP_HIDE_MS)), hidden: list.filter((t) => now - hid[t.id] < TIP_HIDE_MS).length, perf };
   return tipsVal;
 }
@@ -293,7 +293,7 @@ function nextTrackName() { let n = 1; const used = new Set(db.tracks.map((t) => 
 // 형 (2026-12-16): Violet 프로필 이름 = 자리 코드. TRACK 코드 + 그 TRACK에 들어온 순서 글자 (A~D 다음에 들어오면 E, F …)
 // 서버가 기억하고, TRACK 코드가 바뀌면(PC 옮김 등) 타워가 이름을 다시 바꿔요
 const letterOf = (n) => { let out = ''; while (n > 0) { n--; out = String.fromCharCode(65 + (n % 26)) + out; n = Math.floor(n / 26); } return out; };
-const labelOf = (c) => { const t = c && c.home ? find('tracks', c.home) : null; return t && c.letter ? code(t) + '-' + c.letter : null; };
+const labelOf = (c) => { if (c && c.guest) return c.char || '프로필 ' + c.guest; const t = c && c.home ? find('tracks', c.home) : null; return t && c.letter ? code(t) + '-' + c.letter : null; };
 function enter(t, i, c) { t.cars[i] = c.name; t.entered = (t.entered || 0) + 1; c.home = t.name; c.letter = letterOf(t.entered); }
 const ready = (c) => c.violet_id != null || !!c.secret;   // 프로필이 있거나 만들 수 있는 CAR
 
@@ -1239,7 +1239,8 @@ function towerTick(b, now = Date.now()) {
 // 답은 켜 둘지(run) 끌지(stop)뿐이에요: 차례 끝 · 15작에서 15를 찍음 · 허가 대기 · 확인 필요 · 꺼 둠. 맵 · 채널 · 파티 · 설정은 hyeong AIO가 정해요
 function workerTick(b, now = Date.now()) {
   const c = carByVid(b.profile_id);
-  if (!c) return { ok: true, cmd: 'run', note: 'VCW에 없는 프로필이에요 (보고만 받아요)' };
+  if (!c) return guestTick(b, now);
+  if (db.guests.length) guestGone((g) => g.guest === c.violet_id);   // 이제 등록한 캐릭터
   const field = b.stage === 'field';
   if (!field || num(b.level) != null) c.work_at = iso(now);
   if (field && num(b.level) != null && c.attention && byHand(c)) { ev('track', who(c) + ' 형이 직접 켜서 들어감 → 확인 필요 풀림', now); delete c.attention; }
@@ -1252,6 +1253,51 @@ function workerTick(b, now = Date.now()) {
   if (Array.isArray(b.log) && settings.rec !== false) takeLog(c, b, now);
   kpqTidy(now);
   return { ...workerAnswer(c, now), rec: settings.rec !== false, ...(field || kpqTeamOf(c) || kpqGo() != null ? { kpq: kpqNews(c, now) } : {}), ...(field ? { near: nearOf(c, now) } : {}), ...talkTick(b, c, now) };
+}
+// 등록 안 한 캐릭터 (형 2026-12-27 "한 10개 정도 테스트" → "VCW에 보이게 만들기"): Violet 게임 프로필로 켜서 보고해 오면 이름 · 레벨 · 맵 · 죽은 곳을 적고, 행동 기록과 통계에도 넣어요.
+// VCW가 켜거나 끄지 않아요. 답은 늘 "계속"이고 맵 · 파티 · KPQ · 대사는 아무것도 안 보내서, 게임 안에서는 등록 안 했을 때와 똑같이 움직여요.
+// 7일 동안 소식이 없으면 목록에서 빼요 (통계와 행동 기록은 남아요). CAR로 등록하면 그때부터 CAR로만 보여요
+const GUEST_MAX = 200, GUEST_MS = 7 * DAY, DIES_MAX = 30;
+let guestTimer = null;
+const guestSave = () => { if (!guestTimer) guestTimer = setTimeout(() => { guestTimer = null; save('guests'); }, 3000); };
+function guestGone(out) { const keep = db.guests.filter((g) => { if (out(g)) { live.delete(g.name); trails.delete(g.name); return false; } return true; }); if (keep.length !== db.guests.length) { db.guests = keep; guestSave(); } }
+function guestTick(b, now) {
+  const id = Number(b.profile_id), yes = { ok: true, cmd: 'run', note: '등록 안 한 캐릭터예요 (VCW는 기록만 해요)', rec: settings.rec !== false };
+  if (!Number.isInteger(id) || id < 1) return yes;
+  const field = b.stage === 'field', char = str(b.char, 30), lv = field ? num(b.level) : null;
+  let c = db.guests.filter((g) => g.guest === id && (!char || g.char === char)).sort((x, y) => ms(y.seen_at) - ms(x.seen_at))[0];   // 한 프로필의 캐릭터마다 따로. 로그인 화면은 마지막에 하던 캐릭터
+  if (!c) {
+    if (!char) return yes;   // 로그인 화면뿐이면 아직 안 적어요
+    guestGone((g) => !(now - ms(g.seen_at) < GUEST_MS));
+    if (db.guests.length >= GUEST_MAX) return yes;
+    c = { name: '#' + id + ' ' + char, guest: id, char, at: iso(now), lv0: lv, dies: [], died: 0 }; db.guests.push(c);
+    ev('guest', char + ' (등록 안 한 캐릭터) 보고 시작' + (lv ? ', ' + lv + '레벨' : ''), now);
+  }
+  c.seen_at = iso(now); c.stage = str(b.stage, 10);
+  if (b.v) c.worker_v = str(b.v, 12);
+  if (lv != null) { c.level = lv; if (c.lv0 == null) c.lv0 = lv; }
+  if (num(b.map) != null) { c.map = b.map; c.map_name = (MAPS[b.map] || {}).n || '맵 ' + b.map; }
+  if (num(b.ch) != null) c.ch = b.ch;
+  if (num(b.meso) != null) c.meso = b.meso;
+  aioSeen(c, b, now);
+  const off = num(b.now) != null ? now - b.now : 0;
+  const log = arr(b.log).slice(-300).filter((L) => {
+    if (!L || L.k !== 'die') return true;
+    const at = Math.min(now, num(L.t) != null ? L.t + off : now);
+    if (c.dies.some((d) => Math.abs(ms(d.at) - at) < 5000)) return false;   // 답을 못 받아 다시 보낸 줄: 두 번 안 세요
+    c.died++; c.dies = [{ at: iso(at), map: num(L.m) ?? c.map ?? null, lv: c.level || null }, ...c.dies].slice(0, DIES_MAX); return true;
+  });
+  if (log.length && settings.rec !== false) takeLog(c, { log, now: b.now }, now);
+  guestSave();
+  return yes;
+}
+// 화면에: 오늘(한국 날짜)의 게임 시간 · 경험치, 경험치가 안 오른 지 몇 분 (1분 기록으로. 멈춤 · KPQ처럼 안 올라도 되는 일은 빼고)
+function guestsView(now = Date.now()) {
+  const day = (stats.S.days[kstDay(now)] || {}).cars || {};
+  return db.guests.map((c) => {
+    const d = day[c.name], q = stats.last.get(c.name), still = c.stage === 'field' && !NO_EXP.includes(c.doing) && q && q.eg != null && now - q.at < 180000 ? Math.round((q.at - q.up) / 60000) : 0;
+    return { ...carView(c, now), dies: c.dies.map((x) => ({ ...x, name: x.map != null ? (MAPS[x.map] || {}).n || '맵 ' + x.map : '?' })), ...(d ? { today: { min: Math.round(d.min), exp: Math.round(d.exp), meso: Math.round(d.meso) } } : {}), ...(still >= STUCK_MIN ? { still } : {}) };
+  });
 }
 // 덤브액션이 안 돼도 켜고 끄는 답은 그대로 나가게
 function talkTick(b, c, now) { try { return Talk.tick(b, c, now); } catch (e) { console.error('talk:', e && e.stack || e); return {}; } }
@@ -1565,7 +1611,7 @@ function racerView() {
 }
 const carView = ({ secret, ...c }, now) => ({ ...c, has_secret: !!secret, label: labelOf(c), lost_at: lostAt(c, now), ...(c.hold ? { hold: holding(c, now) ? c.hold : undefined } : {}), live: liveNow(c, now) });   // 비밀값은 화면에 안 보내요
 // 화면이 15초마다 읽는 가벼운 것: 방금 소식이 온 캐릭터만. 나머지(TRACK · 고장 · 최근 일 등)는 1분마다 /api/all
-function liveView() { const now = Date.now(); return { now, kpq: { ...kpqSet(), v: KPQ_V }, cars: db.cars.filter((c) => now - ms(c.seen_at) < LIVE_MS).map((c) => carView(c, now)) }; }
+function liveView() { const now = Date.now(); return { now, kpq: { ...kpqSet(), v: KPQ_V }, guests: guestsView(now), cars: db.cars.filter((c) => now - ms(c.seen_at) < LIVE_MS).map((c) => carView(c, now)) }; }
 function view() {
   const now = Date.now(); kpqTidy(now);
   const sched = schedOf(db.tracks.filter((t) => !t.forming), now), held = rcHeld();
@@ -1574,7 +1620,7 @@ function view() {
     fresh_at: Object.fromEntries(Object.entries(freshNext()).map(([no, t]) => [no, iso(t)])),   // PC마다 다음 새 캐릭터를 켤 수 있는 때
     jobs: Object.keys(JOBS).map((k) => ({ k, pf: jobBase(k), w: jobRate(k), n: db.cars.filter((c) => c.job_k === k && c.state !== 'OUT').length })), perf: tips(now).perf,
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림
-    cars: db.cars.map((c) => carView(c, now)),
+    cars: db.cars.map((c) => carView(c, now)), guests: guestsView(now),
     components: db.components.map(({ c, d, ...p }) => ({ ...p, has_login: !!(c && d), ...(held.has(p.name) ? { held: true } : {}) })), // 프록시 아이디 · 비번도
     tracks: db.tracks.map((t) => ({ ...t, code: code(t), does: modeOf(t) })),
     faults: db.faults.slice(0, 300),
@@ -1629,6 +1675,7 @@ const ACTIONS = {
   'pcs/delete': (b) => remove('pcs', b.names),
   'cars/upsert': (b) => upsertCars(b.rows),
   'cars/delete': (b) => remove('cars', b.names, !!b.skip),
+  'guests/delete': (b) => { const r = remove('guests', b.names); names(b.names).forEach((n) => live.delete(n)); return r; },   // 아직 켜져 있으면 다음 보고 때 처음부터 다시 나와요
   'cars/state': (b) => setState(b.names, str(b.state, 20)),
   'cars/level': (b) => reachLevel(str(b.name, 200), b.level),
   // 장공까지 할지 (선택): on = true · false, null이면 전체 설정대로

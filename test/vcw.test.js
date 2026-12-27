@@ -1597,3 +1597,30 @@ test('KPQ로 묶어 보낸 캐릭터는 목표를 다 끝내도 팀이 끝날 �
   assert.strictEqual((await post('kpq/send', { names: [n, ...rest] }, L)).status, 200); assert.strictEqual((await say(n, 'O')).cmd, 'run'); assert.strictEqual((await x.me(n)).state, 'RUN');
   for (const k of rest) await say(k, 'O'); assert.strictEqual((await all(L)).kpq.teams.length, 0); assert.strictEqual((await x.me(n)).state, 'FINISH'); assert.strictEqual((await say(n, 'O')).cmd, 'stop');
 });
+
+test('등록 안 한 캐릭터 (형 2026-12-27 "한 10개 테스트", "VCW에 보이게"): 답은 늘 계속, 레벨 · 맵 · 죽은 곳을 적고 통계에 넣고, 껐다 켜도 남고, 등록하면 CAR로만', async () => {
+  const x = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok', VCW_LOG_FLUSH_MS: '50' }), get = async (p, b = x.base) => (await fetch(b + '/api/' + p)).json(), one = async (n, b) => (await get('all', b)).guests.filter((g) => g.char === n)[0];
+  const say = async (id, b, base = x.base) => (await post('lua/worker', { profile_id: id, v: '0.8.0', by: 'hyeong AIO 0.2.78', stage: 'field', doing: 'hunt', now: Date.now(), ...b }, base, 'luatok')).body;
+  assert.deepStrictEqual((await get('all')).guests, []);
+  // 로그인 화면뿐이면 아직 안 적고, 이상한 번호도 오류가 아니에요
+  for (const id of [901, 'x', null, -3, 1.5]) assert.strictEqual((await say(id, { stage: 'login', char: undefined })).cmd, 'run'); assert.strictEqual((await say('x', { char: 'Zz', level: 10 })).cmd, 'run'); assert.strictEqual((await get('all')).guests.length, 0);
+  const t = Date.now(), min = (k, eg) => ({ k: 's', t: t - 60000 * k, lv: 14, m: 10001021, eg, mg: 0, ep: 5 });
+  let r = await say(901, { char: 'Aa', level: 13, map: 10001021, ch: 2, w: 1, now: t, log: [min(3, 0), min(2, 500), min(1, 900), { k: 'die', t: t - 30000, m: 10001021 }], live: { s: '사냥 중', bag: { hp: 3, mp: 50 }, rate: { m: 10, x: 900, n: 10 } } });
+  assert.ok(r.ok && r.cmd === 'run' && r.rec === true && /등록 안 한/.test(r.note)); for (const k of ['near', 'kpq', 'talk', 'said', 'mix']) assert.ok(!(k in r), '게임에 다른 것은 안 보내요: ' + k);
+  await say(901, { char: 'Aa', level: 14, map: 10001020, ch: 3, now: t, log: [{ k: 'die', t: t - 30000, m: 10001021 }, { k: 'die', t: t - 1000, m: 10001020 }] });   // 앞의 것은 답을 못 받아 다시 보낸 줄
+  let g = await one('Aa'); assert.ok(g.lv0 === 13 && g.level === 14 && g.map === 10001020 && g.ch === 3 && g.died === 2, JSON.stringify(g)); assert.deepStrictEqual(g.dies.map((d) => [d.map, d.lv]), [[10001020, 14], [10001021, 13]]); assert.ok(g.dies[1].name && !/^맵 /.test(g.dies[1].name));
+  assert.ok(g.today.min === 2 && g.today.exp === 900, JSON.stringify(g.today)); assert.deepStrictEqual((await get('live')).guests.map((c) => c.char), ['Aa']);
+  await say(901, { stage: 'login', char: undefined }); g = await one('Aa'); assert.ok(g.stage === 'login' && g.level === 14, '로그인 화면은 그 캐릭터의 것');
+  // 같은 프로필의 다른 캐릭터는 따로. 통계(하루 · 맵)에도 들어가고, CAR · TRACK에는 안 섞여요
+  await say(901, { char: 'Bb', level: 30, map: 10001021 }); let v = await get('all'); assert.deepStrictEqual(v.guests.map((c) => [c.char, c.died]), [['Aa', 2], ['Bb', 0]]); assert.strictEqual(v.cars.length, 0);
+  const rep = await get('report'); assert.ok(rep.cars.some((c) => c.lab === 'Aa' && c.exp === 900 && c.die === 2), JSON.stringify(rep.cars));
+  assert.strictEqual(v.events.filter((e) => e.kind === 'guest').length, 2);
+  // 껐다 켜도 남아요
+  await new Promise((d) => setTimeout(d, 3300)); x.srv.kill(); await new Promise((d) => x.srv.once('exit', d)); const y = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' }, x.dir); g = await one('Aa', y.base); assert.ok(g.died === 2 && g.dies.length === 2); const pf = (await get('all', y.base)).perf; assert.ok(pf[10001021].die === 1 && pf[10001020].die === 1, '죽은 그 맵에 세요: ' + JSON.stringify(pf));
+  // 목록에서 빼기: 아직 켜져 있으면 처음부터
+  assert.strictEqual((await post('guests/delete', { names: [g.name] }, y.base)).body.removed, 1); assert.strictEqual(await one('Aa', y.base), undefined); await say(901, { char: 'Aa', level: 15, map: 10001021 }, y.base); g = await one('Aa', y.base); assert.ok(g.died === 0 && g.lv0 === 15);
+  // 15레벨이어도 안 끄고, CAR로 등록하면 CAR로만 보여요
+  assert.strictEqual((await say(901, { char: 'Aa', level: 16 }, y.base)).cmd, 'run');
+  await post('pcs/upsert', { rows: [{ no: 1 }] }, y.base); const tower = () => post('lua/tower', { pc: 1, v: '0.4.0', listed: true, settings: [], proxies: [], profiles: [{ id: 901, name: 'a***@x.com', running: true, game: 'classic', proxy_id: 0, settings_profile_id: 0 }] }, y.base, 'luatok');
+  await tower(); await post('racer/import', { what: 'profiles' }, y.base); await tower(); v = await get('all', y.base); assert.ok(v.cars.some((c) => c.violet_id === 901), JSON.stringify(v.cars)); await say(901, { char: 'Aa', level: 16 }, y.base); assert.deepStrictEqual((await get('all', y.base)).guests, []);
+});

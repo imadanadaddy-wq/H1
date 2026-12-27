@@ -56,6 +56,11 @@
   <section id="p-main" class="page" hidden>
     <div class="halt" id="halt" hidden></div>
     <div class="stats" id="main-stats"></div>
+    <div class="card" id="main-guests" hidden>
+      <div class="head"><h2>등록 안 한 캐릭터</h2><span class="sub" id="guest-sum"></span></div>
+      <p class="sub">Violet에서 그냥 켠 캐릭터예요. VCW는 켜고 끄지 않고 기록만 해요. 줄을 누르면 죽은 곳이 나와요. 맵마다 성적은 <button type="button" class="lk" data-go="map/now">MAP 「지금 맵」</button>에 모여요.</p>
+      <div id="guest-rows" data-live></div>
+    </div>
     <div class="card" id="main-todo" hidden>
       <div class="head"><h2>할 일</h2><button type="button" class="btn sm" id="todo-more" data-go="fault/todo">모두 보기</button></div>
       <div id="main-todos" style="margin-top:6px"></div>

@@ -86,6 +86,9 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - **새 캐릭터 순서 (12-18):** 새 캐릭터를 하나씩 켤 때 TRACK 번호순이 아니라 오래 기다린 것부터.
 - **행동 기록 (형 2026-12-17):** 맵 이동 · 게임 단계 · NPC 대화 · 알림창 · 창 · 레벨 업 · 죽음 · 큰 피해(HP 50% 아래) · 회피 동작(사람 수만) · 1분 기록(레벨 · 경험치 · 메소 · HP/MP · 번 메소/경험치)을 바뀔 때만 적어 15초 보고에 붙여요 (요청 수는 그대로, 회피 동작만 바로). 서버는 시각을 서버 시계로 맞춰 `logs/YYYY-MM-DD.jsonl`(한국 날짜)에 3초마다 붙이고, 지난 날짜는 `.jsonl.gz`로 압축, 30일 보관. 게임이 꺼지면 그 CAR의 마지막 2분을 최근 일의 "게임이 꺼짐"에 붙여요. 회피 동작은 최근 일에. PC 탭의 「받기」에서 날짜별로 받고, 끄면(`logs/set {on:false}`) 워커가 안 보내요. 다른 사람 이름 · 채팅(초대 · 거래 알림창 글 포함)은 안 적어요. 사냥 · 메소 · 성장 통계용.
 - **루아 다시 올리기:** 타워 · 체크가 보낸 버전이 리포 `lua/`의 버전과 다르면 MAIN 할 일에 보여요.
+- **등록 안 한 캐릭터 (형 2026-12-27 "한 10개 테스트", "VCW에 보이게"):** VCW에 없는 프로필의 게임이 보고해 오면 MAIN 「등록 안 한 캐릭터」 표에 나와요 (하나라도 있을 때만): 레벨(처음 → 지금) · 맵 · 하는 일 · 죽은 곳과 때 · 경험치/시간 · 물약 · 오늘 게임 시간 · 경험치가 30분 넘게 그대로인지. 행동 기록 · 통계 · MAP에도 같이 모여요.
+  - VCW는 켜고 끄지 않아요. 답은 늘 "계속"이고 맵 · 파티 · KPQ · 대사는 보내지 않아서 게임 안에서는 똑같이 움직여요.
+  - 로그인해서 캐릭터 이름이 온 뒤부터 적고, 한 프로필의 캐릭터마다 따로 적어요. 7일 동안 소식이 없거나 「목록에서 빼기」를 누르면 빠져요 (통계는 남아요). CAR로 등록하면 CAR로만 보여요. 200개까지.
 - **형이 따로 켠 게임:** 자리에 없는 프로필이 켜져 있으면 TRACK에 넣지 않아요.
 - **최근 일:** 켜기 · 끄기 · 15 · 확인 필요 · 격리 · 만들기 · 타워 끊김을 `events`에 남기고 MAIN에 보여요 (최근 1000개 보관 · 화면엔 200개, 계정 이메일은 안 남김).
 
@@ -171,15 +174,16 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - `test/vcw.test.js` · `test/talk.test.js` : `npm test` · `test/lua-fake.js` : 타워 · 체크 루아를 가짜 게임으로 `npm run test:lua`
 
 ## 데이터
-`DATA_DIR`(Railway 볼륨 `/data`)에 `pcs.json`, `cars.json`, `components.json`, `tracks.json`, `faults.json`, `settings.json`, `events.json`, `talk.json`(형 대사 · 배운 말 · 빈도), 덤브 일지 `talk/`.
+`DATA_DIR`(Railway 볼륨 `/data`)에 `pcs.json`, `cars.json`, `components.json`, `tracks.json`, `faults.json`, `settings.json`, `events.json`, `guests.json`(등록 안 한 캐릭터), `talk.json`(형 대사 · 배운 말 · 빈도), 덤브 일지 `talk/`.
 처음 뜰 때 `_schema`가 3이 아니면 예전 파일을 지우지 않고 `DATA_DIR/legacy-v<옛 번호>-<시각>/`으로 옮긴 뒤 빈 데이터로 시작해요.
 CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/api/all`)으로는 안 나가요.
 하루 한 번(UTC 날짜마다) `DATA_DIR/backups/YYYY-MM-DD/`에 사본을 7일치 남겨요. `backup/restore {day}`로 그날로 되돌리면 지금 것은 `backups/before-restore-<시각>/`에 먼저 남겨요 (3개까지).
 
 ## API (`OPEN_ACCESS`가 아니면 `Authorization: Bearer <API_TOKEN>`)
-- `GET /api/all` : 전체 + 오늘 `schedule` (화면이 1분마다) · `GET /api/live` : 최근 3분 안에 소식이 온 CAR만 (화면이 15초마다, 전체의 약 14분의 1) · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health` · `GET /api/logs` : 행동 기록 날짜 목록 · `GET /api/logs/YYYY-MM-DD` : 그날 기록 파일 · `GET /api/report/YYYY-MM-DD`(또는 `today`) : 하루 통계와 제안 · `GET /api/report/time` : 이동 · 사냥 시간 · `POST /api/report/hide` `{id}` 제안 7일 숨기기, `{all:true}` 다시 보기
+- `GET /api/all` : 전체 + 오늘 `schedule` (화면이 1분마다) · `GET /api/live` : 최근 3분 안에 소식이 온 CAR와 등록 안 한 캐릭터 `guests` (화면이 15초마다, 전체의 약 14분의 1) · `GET /api/schedule` : 오늘 구간(ms) · `GET /api/terms` · `GET /health` · `GET /api/logs` : 행동 기록 날짜 목록 · `GET /api/logs/YYYY-MM-DD` : 그날 기록 파일 · `GET /api/report/YYYY-MM-DD`(또는 `today`) : 하루 통계와 제안 · `GET /api/report/time` : 이동 · 사냥 시간 · `POST /api/report/hide` `{id}` 제안 7일 숨기기, `{all:true}` 다시 보기
 - `POST /api/pcs/upsert` `{rows:[{no, memo, _from?}]}` · `pcs/delete` `{names}`
 - `POST /api/cars/upsert` `{rows:[{line:"이름:비밀값"}]}` · `cars/delete` · `cars/state` `{names, state}` · `cars/level` `{name, level}` · `cars/check` `{name, result:"RUN"|"HOLD", left:"167:48:04"}` · `cars/permit` `{names}`
+- `POST /api/guests/delete` `{names}` : 등록 안 한 캐릭터를 목록에서 빼기
 - `POST /api/components/upsert` `{rows:[{line:"A:B:C:D"}|{line:"A:B"}|{name, quarantine_until, b_mark, grade}]}` · `components/delete`
 - `POST /api/tracks/build` `{pc, count}` · `tracks/edit` `{name, pc?, component?, mode?}` · `tracks/seat` `{track, seat:"A"~"D", car}` · `tracks/delete`
 - `POST /api/faults/report` `{track | component, car?, why?}`

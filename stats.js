@@ -66,7 +66,7 @@ function make(saved) {
       reach(L, o.lv, t, p ? Math.min(95000, Math.max(0, t - p.at)) / 60000 : 0); dirty = true; return;
     }
     if (o.k === 'map' || o.k === 'st') { if (p) p.moved = true; return; }
-    if (o.k === 'hit' || o.k === 'die') { if (!p || t - p.at > 95000) return; cell(t, p.m, p.lv)[o.k === 'hit' ? 3 : 4]++; const c = day(t).cars[car]; if (c) c[o.k] = (c[o.k] || 0) + 1; dirty = true; return; }
+    if (o.k === 'hit' || o.k === 'die') { if (!p || t - p.at > 95000) return; cell(t, o.k === 'die' && o.m != null ? o.m : p.m, p.lv)[o.k === 'hit' ? 3 : 4]++; const c = day(t).cars[car]; if (c) c[o.k] = (c[o.k] || 0) + 1; dirty = true; return; }
     if (o.k !== 's' || !(o.lv >= 1) || o.m == null) return;
     dirty = true;
     const q = { at: t, m: o.m, lv: o.lv, eg: o.eg, mg: o.mg, up: p && o.eg != null && t - p.at < 300000 && o.eg === p.eg ? p.up : t, hold: null }, d = day(t), L = S.life[car] || (S.life[car] = { lv0: o.lv, at0: t, min: 0 });
