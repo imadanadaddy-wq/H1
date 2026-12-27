@@ -75,7 +75,7 @@ function takeLog(c, b, now) {
   const off = num(b.now) != null ? now - b.now : 0, trail = trails.get(c.name) || [], lab = labelOf(c);
   for (const L of b.log.slice(-300)) {
     if (!L || typeof L !== 'object' || typeof L.k !== 'string') continue;
-    const at = Math.min(now, num(L.t) != null ? L.t + off : now), o = { at };
+    const at = Math.max(now - 30 * DAY, Math.min(now, num(L.t) != null ? L.t + off : now)), o = { at };   // 시각이 이상한 줄도 날짜로 읽히게 (30일 안으로)
     for (const k of LOG_NUM) if (num(L[k]) != null) o[k] = L[k];
     for (const k of LOG_STR) if (typeof L[k] === 'string') o[k] = L[k].slice(0, 120);
     if (typeof L.ok === 'boolean') o.ok = L.ok;                        // CC · 경로 · 프로필 만들기가 됐는지 (2026-12-18: 빠져 있었음)
@@ -1261,14 +1261,15 @@ const GUEST_MAX = 200, GUEST_MS = 7 * DAY, DIES_MAX = 30;
 let guestTimer = null;
 const guestSave = () => { if (!guestTimer) guestTimer = setTimeout(() => { guestTimer = null; save('guests'); }, 3000); };
 function guestGone(out) { const keep = db.guests.filter((g) => { if (out(g)) { live.delete(g.name); trails.delete(g.name); return false; } return true; }); if (keep.length !== db.guests.length) { db.guests = keep; guestSave(); } }
+const guestSweep = (now = Date.now()) => guestGone((g) => !(now - ms(g.seen_at) < GUEST_MS));   // 켤 때와 한 시간마다도 봐요 (새 캐릭터가 안 와도 7일 지난 것은 빠지게)
 function guestTick(b, now) {
   const id = Number(b.profile_id), yes = { ok: true, cmd: 'run', note: '등록 안 한 캐릭터예요 (VCW는 기록만 해요)', rec: settings.rec !== false };
   if (!Number.isInteger(id) || id < 1) return yes;
-  const field = b.stage === 'field', char = str(b.char, 30), lv = field ? num(b.level) : null;
+  const field = b.stage === 'field', char = str(b.char, 30).trim(), lv = field ? num(b.level) : null;
   let c = db.guests.filter((g) => g.guest === id && (!char || g.char === char)).sort((x, y) => ms(y.seen_at) - ms(x.seen_at))[0];   // 한 프로필의 캐릭터마다 따로. 로그인 화면은 마지막에 하던 캐릭터
   if (!c) {
     if (!char) return yes;   // 로그인 화면뿐이면 아직 안 적어요
-    guestGone((g) => !(now - ms(g.seen_at) < GUEST_MS));
+    guestSweep(now);
     if (db.guests.length >= GUEST_MAX) return yes;
     c = { name: '#' + id + ' ' + char, guest: id, char, at: iso(now), lv0: lv, dies: [], died: 0 }; db.guests.push(c);
     ev('guest', char + ' (등록 안 한 캐릭터) 보고 시작' + (lv ? ', ' + lv + '레벨' : ''), now);
@@ -1283,7 +1284,7 @@ function guestTick(b, now) {
   const off = num(b.now) != null ? now - b.now : 0;
   const log = arr(b.log).slice(-300).filter((L) => {
     if (!L || L.k !== 'die') return true;
-    const at = Math.min(now, num(L.t) != null ? L.t + off : now);
+    const at = Math.max(now - 30 * DAY, Math.min(now, num(L.t) != null ? L.t + off : now));   // 시각이 이상해도 날짜로 읽히게 (행동 기록과 같은 30일 안으로)
     if (c.dies.some((d) => Math.abs(ms(d.at) - at) < 5000)) return false;   // 답을 못 받아 다시 보낸 줄: 두 번 안 세요
     c.died++; c.dies = [{ at: iso(at), map: num(L.m) ?? c.map ?? null, lv: c.level || null }, ...c.dies].slice(0, DIES_MAX); return true;
   });
@@ -1298,6 +1299,46 @@ function guestsView(now = Date.now()) {
     const d = day[c.name], q = stats.last.get(c.name), still = c.stage === 'field' && !NO_EXP.includes(c.doing) && q && q.eg != null && now - q.at < 180000 ? Math.round((q.at - q.up) / 60000) : 0;
     return { ...carView(c, now), dies: c.dies.map((x) => ({ ...x, name: x.map != null ? (MAPS[x.map] || {}).n || '맵 ' + x.map : '?' })), ...(d ? { today: { min: Math.round(d.min), exp: Math.round(d.exp), meso: Math.round(d.meso) } } : {}), ...(still >= STUCK_MIN ? { still } : {}) };
   });
+}
+// 버그 리포트 (형 2026-12-27 "버그 보내는 칸 이런 거 다 이제 vcw로"): hyeong AIO 메뉴 「버그 리포트」의 보내기. 예전에는 스크립트 제작자 서버로 가던 것을 VCW가 받아요.
+// 글 한 덩이(text/plain)로 와요. 줄마다 이름=값: text(적은 글) · profile(게임 프로필 번호) · lv · map · row(설정) · log(최근 5분 기록). 이름 · 이메일 · IP는 루아가 가려서 보내요.
+// 답은 한 줄: "ok\t번호" (받음) · "busy\t까닭" (잠시 뒤 다시) · "bad\t까닭" (못 읽음). 최근 BUG_MAX개만 두고, 글은 DATA_DIR/bugs/<번호>.txt.gz
+const BUG_DIR = path.join(DATA_DIR, 'bugs'), BUG_INDEX = path.join(BUG_DIR, 'index.json'), BUG_MAX = 50, BUG_BYTES = 2000000, BUG_BURST = 20, BUG_BURST_MS = 600000;
+let bugs = { no: 0, rows: [] };
+// 목록 파일이 깨졌으면: 읽히는 줄만 쓰고, 번호는 남아 있는 글 파일보다 뒤에서 이어요 (옛 글을 덮어쓰지 않게)
+function bugLoad() {
+  let f = null, bad = false;
+  try { f = JSON.parse(fs.readFileSync(BUG_INDEX, 'utf8')); } catch (e) { bad = e.code !== 'ENOENT'; }
+  const rows = f && Array.isArray(f.rows) ? f.rows.filter((x) => x && Number.isInteger(x.no) && x.no > 0 && typeof x.id === 'string' && typeof x.text === 'string') : [];
+  let onDisk = 0; try { for (const n of fs.readdirSync(BUG_DIR)) { const m = /^(\d{1,9})\.txt\.gz$/.exec(n); if (m) onDisk = Math.max(onDisk, Number(m[1])); } } catch { /* 폴더가 아직 없음 */ }
+  bugs = { no: Math.max(Number(f && f.no) || 0, onDisk, ...rows.map((x) => x.no)), rows };
+  if (bad || (f && Array.isArray(f.rows) && rows.length !== f.rows.length)) console.error('bugs: 목록 파일(index.json)을 다 읽지 못했어요. 읽힌 ' + rows.length + '개만 보여요. 번호는 ' + (bugs.no + 1) + '번부터 이어요');
+}
+const bugFile = (no) => path.join(BUG_DIR, no + '.txt.gz');
+function bugSave() { fs.mkdirSync(BUG_DIR, { recursive: true }); fs.writeFileSync(BUG_INDEX + '.tmp', JSON.stringify(bugs)); fs.renameSync(BUG_INDEX + '.tmp', BUG_INDEX); }
+function bugDrop(nos) { const out = bugs.rows.filter((x) => nos.includes(x.no)); for (const x of out) { try { fs.rmSync(bugFile(x.no), { force: true }); } catch { /* 이미 없음 */ } } if (out.length) { bugs.rows = bugs.rows.filter((x) => !nos.includes(x.no)); bugSave(); } return out.length; }
+function bugIn(text, now = Date.now()) {
+  if (typeof text !== 'string' || !text.trim()) return 'bad\tempty';
+  if (Buffer.byteLength(text) > BUG_BYTES) return 'bad\ttoo big';
+  const f = {};
+  for (const line of text.split('\n', 60)) { const m = /^([a-z]+)=([\s\S]*)$/.exec(line.replace(/\r$/, '')); if (m && !(m[1] in f) && m[1] !== 'row' && m[1] !== 'log') f[m[1]] = m[2]; }
+  if (f.v !== '1' || !/^[0-9a-f]{16}$/.test(f.id || '') || f.text == null) return 'bad\tformat';
+  const again = bugs.rows.find((x) => x.id === f.id); if (again) return 'ok\t' + again.no;   // 답을 못 받아 다시 보낸 것
+  if (bugs.rows.filter((x) => now - ms(x.at) < BUG_BURST_MS).length >= BUG_BURST) return 'busy\ttoo many';
+  const pid = /^\d{1,12}$/.test(f.profile || '') ? Number(f.profile) : null, c = pid != null ? carByVid(pid) : null, g = pid != null && !c ? db.guests.filter((x) => x.guest === pid).sort((x, y) => ms(y.seen_at) - ms(x.seen_at))[0] : null;
+  const n = (v) => (/^-?\d{1,12}$/.test(v || '') ? Number(v) : null), map = n(f.map), no = ++bugs.no;
+  const row = { no, id: f.id, at: iso(now), who: c ? who(c) : g ? labelOf(g) : pid != null ? '프로필 ' + pid : '?', ...(c ? { car: c.name } : {}), profile: pid, text: noMail(str(f.text.replace(/\\n/g, ' '), 300)),
+    lv: n(f.lv), map, map_name: map != null ? (MAPS[map] || {}).n || '맵 ' + map : null, ch: n(f.ch), job: n(f.job), stage: str(f.stage, 20), version: str(f.version, 20), build: str(f.build, 40), bytes: Buffer.byteLength(text) };
+  fs.mkdirSync(BUG_DIR, { recursive: true }); fs.writeFileSync(bugFile(no), zlib.gzipSync(text.replace(/^text=(.*)$/m, (l, t) => 'text=' + noMail(t))));   // 적은 글 속 메일 주소는 보관하는 글에서도 가려요 (기록 · 설정은 루아가 가려서 보내요)
+  bugs.rows.unshift(row); bugDrop(bugs.rows.slice(BUG_MAX).map((x) => x.no)); bugSave();
+  ev('bug', row.who + ' 버그 리포트 ' + no + '번: ' + str(row.text, 100), now);
+  return 'ok\t' + no;
+}
+function serveBug(res, no) {
+  const x = bugs.rows.find((y) => y.no === Number(no));
+  if (!x || !fs.existsSync(bugFile(x.no))) return send(res, 404, { error: '없는 리포트예요' });
+  let body; try { body = zlib.gunzipSync(fs.readFileSync(bugFile(x.no))); } catch { return send(res, 404, { error: '글 파일이 깨져서 못 읽어요' }); }
+  return send(res, 200, body, 'text/plain; charset=utf-8');
 }
 // 덤브액션이 안 돼도 켜고 끄는 답은 그대로 나가게
 function talkTick(b, c, now) { try { return Talk.tick(b, c, now); } catch (e) { console.error('talk:', e && e.stack || e); return {}; } }
@@ -1620,7 +1661,7 @@ function view() {
     fresh_at: Object.fromEntries(Object.entries(freshNext()).map(([no, t]) => [no, iso(t)])),   // PC마다 다음 새 캐릭터를 켤 수 있는 때
     jobs: Object.keys(JOBS).map((k) => ({ k, pf: jobBase(k), w: jobRate(k), n: db.cars.filter((c) => c.job_k === k && c.state !== 'OUT').length })), perf: tips(now).perf,
     pcs: db.pcs.map((p) => ({ ...p, driver: driverOf(Number(p.name), now), held: heldPcs.has(Number(p.name)) })),   // driver: 이 PC의 TRACK을 맡는 타워의 PC 번호 (총괄 타워), held: 에이전트가 없어 켜기를 기다림
-    cars: db.cars.map((c) => carView(c, now)), guests: guestsView(now),
+    cars: db.cars.map((c) => carView(c, now)), guests: guestsView(now), bugs: bugs.rows,
     components: db.components.map(({ c, d, ...p }) => ({ ...p, has_login: !!(c && d), ...(held.has(p.name) ? { held: true } : {}) })), // 프록시 아이디 · 비번도
     tracks: db.tracks.map((t) => ({ ...t, code: code(t), does: modeOf(t) })),
     faults: db.faults.slice(0, 300),
@@ -1657,6 +1698,14 @@ function authorized(req) {
   if (OPEN_ACCESS) return true;
   return same((req.headers.authorization || '').replace(/^Bearer\s+/i, ''), API_TOKEN);
 }
+function readText(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { reject(new Bad('요청이 너무 커요', 413)); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
 function readJson(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
@@ -1675,6 +1724,7 @@ const ACTIONS = {
   'pcs/delete': (b) => remove('pcs', b.names),
   'cars/upsert': (b) => upsertCars(b.rows),
   'cars/delete': (b) => remove('cars', b.names, !!b.skip),
+  'bugs/delete': (b) => ({ ok: true, removed: bugDrop((Array.isArray(b.nos) ? b.nos : [b.nos]).map(Number).filter(Number.isInteger)) }),
   'guests/delete': (b) => { const r = remove('guests', b.names); names(b.names).forEach((n) => live.delete(n)); return r; },   // 아직 켜져 있으면 다음 보고 때 처음부터 다시 나와요
   'cars/state': (b) => setState(b.names, str(b.state, 20)),
   'cars/level': (b) => reachLevel(str(b.name, 200), b.level),
@@ -1760,6 +1810,7 @@ const ACTIONS = {
 async function api(req, res, col, action) {
   if (col === 'lua') {
     if (!luaAuthorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '루아 토큰이 맞지 않아요' }); }
+    if (action === 'report' && req.method === 'POST') return send(res, 200, bugIn(await readText(req)), 'text/plain; charset=utf-8');   // 버그 리포트: 글 한 덩이, 답도 한 줄
     if (!LUA[action] || req.method !== 'POST') return send(res, 404, { error: 'unknown api' });
     return send(res, 200, LUA[action](await readJson(req)));
   }
@@ -1777,6 +1828,7 @@ async function api(req, res, col, action) {
   if (col === 'schedule' && req.method === 'GET') { const v = view(); return send(res, 200, { now: v.now, blocks: S.blocks(v.schedule, v.now) }); }
   if (col === 'terms' && req.method === 'GET') return send(res, 200, S.terms());
   if (col === 'report' && req.method === 'GET') return sendGz(req, res, action === 'time' ? { today: kstDay(Date.now()), rec: settings.rec !== false, ...Stats.times(stats) } : reportOf(action));
+  if (col === 'bugs' && req.method === 'GET') return action ? serveBug(res, action) : send(res, 200, { rows: bugs.rows });
   if (col === 'logs' && req.method === 'GET') return action ? serveLog(res, action) : send(res, 200, { rec: settings.rec !== false, days: logDays() });
   const fn = ACTIONS[col + '/' + action];
   if (!fn) return send(res, 404, { error: 'unknown api' });
@@ -1878,11 +1930,12 @@ function fail(res, e) {
   try { send(res, status, { error: e instanceof Bad ? e.message : '서버 오류' }); } catch { /* 이미 닫힘 */ }
 }
 
-init();
+init(); bugLoad(); guestSweep();
+setInterval(() => guestSweep(), 3600 * 1000).unref();
 Talk = require('./talk/store.js')(DATA_DIR, { Bad, names: () => db.cars.map((c) => c.char).filter(Boolean), cars: () => db.cars.map((c) => c.name), flushMs: Number(process.env.VCW_LOG_FLUSH_MS) || 0 });
 loadStats(); db.cars.forEach((c) => { if (c.at15) stats.done(c.name, ms(c.at15)); }); saveStats();
 setInterval(() => saveStats(), Number(process.env.VCW_STATS_MS) || 60000).unref();
-for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(true); if (logBuf.size) flushLogs(); try { Talk.close(); } catch { /* 다음에 */ } process.exit(0); });   // 다시 배포될 때 마지막 1분을 안 잃게
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(true); if (logBuf.size) flushLogs(); if (guestTimer) { clearTimeout(guestTimer); guestTimer = null; try { save('guests'); } catch { /* 다음에 */ } } try { Talk.close(); } catch { /* 다음에 */ } process.exit(0); });   // 다시 배포될 때 마지막 1분을 안 잃게
 backupDaily();
 setInterval(() => backupDaily(), 3600 * 1000).unref();
 logHousekeep();
@@ -1901,7 +1954,7 @@ http.createServer((req, res) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
       return url.pathname === '/api/kit' ? serveKit(req, res, url) : url.pathname === '/api/update' ? serveUpdate(req, res, url) : url.pathname === '/api/agent' ? serveVcwAgent(req, res, url) : serveAgent(req, res);
     }
-    const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+|\d{4}-\d{2}-\d{2}))?$/);   // 날짜는 행동 기록 받기 (/api/logs/2026-12-17)
+    const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+|\d{4}-\d{2}-\d{2}))?$/) || url.pathname.match(/^\/api\/(bugs)\/(\d{1,9})$/);   // 날짜는 행동 기록 받기 (/api/logs/2026-12-17), 번호는 버그 리포트 읽기 (/api/bugs/12)
     if (m) return api(req, res, m[1], m[2]).catch((e) => fail(res, e));
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
     return serveStatic(req, res, url.pathname);

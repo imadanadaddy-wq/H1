@@ -1609,11 +1609,12 @@ test('등록 안 한 캐릭터 (형 2026-12-27 "한 10개 테스트", "VCW에 �
   assert.ok(r.ok && r.cmd === 'run' && r.rec === true && /등록 안 한/.test(r.note)); for (const k of ['near', 'kpq', 'talk', 'said', 'mix']) assert.ok(!(k in r), '게임에 다른 것은 안 보내요: ' + k);
   await say(901, { char: 'Aa', level: 14, map: 10001020, ch: 3, now: t, log: [{ k: 'die', t: t - 30000, m: 10001021 }, { k: 'die', t: t - 1000, m: 10001020 }] });   // 앞의 것은 답을 못 받아 다시 보낸 줄
   let g = await one('Aa'); assert.ok(g.lv0 === 13 && g.level === 14 && g.map === 10001020 && g.ch === 3 && g.died === 2, JSON.stringify(g)); assert.deepStrictEqual(g.dies.map((d) => [d.map, d.lv]), [[10001020, 14], [10001021, 13]]); assert.ok(g.dies[1].name && !/^맵 /.test(g.dies[1].name));
-  assert.ok(g.today.min === 2 && g.today.exp === 900, JSON.stringify(g.today)); assert.deepStrictEqual((await get('live')).guests.map((c) => c.char), ['Aa']);
+  const edge = new Date(t + 9 * 3600e3).getUTCHours() === 0 && new Date(t + 9 * 3600e3).getUTCMinutes() < 4;   // 한국 자정 바로 뒤 3분은 1분 기록이 이틀에 걸쳐요
+  if (!edge) assert.ok(g.today.min === 2 && g.today.exp === 900, JSON.stringify(g.today)); assert.deepStrictEqual((await get('live')).guests.map((c) => c.char), ['Aa']);
   await say(901, { stage: 'login', char: undefined }); g = await one('Aa'); assert.ok(g.stage === 'login' && g.level === 14, '로그인 화면은 그 캐릭터의 것');
   // 같은 프로필의 다른 캐릭터는 따로. 통계(하루 · 맵)에도 들어가고, CAR · TRACK에는 안 섞여요
   await say(901, { char: 'Bb', level: 30, map: 10001021 }); let v = await get('all'); assert.deepStrictEqual(v.guests.map((c) => [c.char, c.died]), [['Aa', 2], ['Bb', 0]]); assert.strictEqual(v.cars.length, 0);
-  const rep = await get('report'); assert.ok(rep.cars.some((c) => c.lab === 'Aa' && c.exp === 900 && c.die === 2), JSON.stringify(rep.cars));
+  const rep = await get('report'); assert.ok(rep.cars.some((c) => c.lab === 'Aa' && (edge || c.exp === 900) && c.die === 2), JSON.stringify(rep.cars));
   assert.strictEqual(v.events.filter((e) => e.kind === 'guest').length, 2);
   // 껐다 켜도 남아요
   await new Promise((d) => setTimeout(d, 3300)); x.srv.kill(); await new Promise((d) => x.srv.once('exit', d)); const y = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' }, x.dir); g = await one('Aa', y.base); assert.ok(g.died === 2 && g.dies.length === 2); const pf = (await get('all', y.base)).perf; assert.ok(pf[10001021].die === 1 && pf[10001020].die === 1, '죽은 그 맵에 세요: ' + JSON.stringify(pf));
@@ -1623,4 +1624,66 @@ test('등록 안 한 캐릭터 (형 2026-12-27 "한 10개 테스트", "VCW에 �
   assert.strictEqual((await say(901, { char: 'Aa', level: 16 }, y.base)).cmd, 'run');
   await post('pcs/upsert', { rows: [{ no: 1 }] }, y.base); const tower = () => post('lua/tower', { pc: 1, v: '0.4.0', listed: true, settings: [], proxies: [], profiles: [{ id: 901, name: 'a***@x.com', running: true, game: 'classic', proxy_id: 0, settings_profile_id: 0 }] }, y.base, 'luatok');
   await tower(); await post('racer/import', { what: 'profiles' }, y.base); await tower(); v = await get('all', y.base); assert.ok(v.cars.some((c) => c.violet_id === 901), JSON.stringify(v.cars)); await say(901, { char: 'Aa', level: 16 }, y.base); assert.deepStrictEqual((await get('all', y.base)).guests, []);
+});
+
+test('등록 안 한 캐릭터: 끄는 순간의 것도 남고, 7일 소식 없으면 켤 때 빠지고, 이상한 시각 · 이름도 견뎌요', async () => {
+  const x = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' }), get = async (p, b = x.base) => (await fetch(b + '/api/' + p)).json();
+  const say = async (id, b, base = x.base) => post('lua/worker', { profile_id: id, v: '0.8.0', by: 'hyeong AIO 0.2.78', stage: 'field', doing: 'hunt', now: Date.now(), ...b }, base, 'luatok');
+  // 시각이 이상한 죽음 줄: 오류 없이 한 번만 세요 (다시 보내도)
+  for (let i = 0; i < 2; i++) assert.strictEqual((await say(902, { char: 'Cc', level: 12, map: 10001021, log: [{ k: 'die', t: -1e300, m: 10001021 }] })).status, 200);
+  let g = (await get('all')).guests[0]; assert.ok(g.died === 1 && g.dies.length === 1, JSON.stringify(g));
+  // 30자에서 잘린 이름 끝의 빈칸: 그래도 목록에서 뺄 수 있어요
+  await say(903, { char: 'a'.repeat(29) + ' b', level: 10, map: 10001021 }); g = (await get('all')).guests.find((c) => c.guest === 903); assert.strictEqual(g.char, 'a'.repeat(29));
+  assert.strictEqual((await post('guests/delete', { names: [g.name] }, x.base)).body.removed, 1);
+  // 바로 꺼도 (3초 모아 적기 전에) 죽은 기록이 남아요
+  await say(902, { char: 'Cc', level: 13, map: 10001021, log: [{ k: 'die', t: Date.now() - 20000, m: 10001021 }] }); x.srv.kill(); await new Promise((d) => x.srv.once('exit', d));
+  const file = path.join(x.dir, 'guests.json'), G = JSON.parse(fs.readFileSync(file, 'utf8')); assert.ok(G.length === 1 && G[0].died === 2 && G[0].level === 13, JSON.stringify(G));
+  // 8일 동안 소식이 없던 것은 켤 때 빠져요 (새 캐릭터가 안 와도)
+  G.push({ ...G[0], name: '#904 Old', guest: 904, char: 'Old', seen_at: new Date(Date.now() - 8 * 86400e3).toISOString() }); fs.writeFileSync(file, JSON.stringify(G));
+  const y = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' }, x.dir); assert.deepStrictEqual((await get('all', y.base)).guests.map((c) => c.char), ['Cc']);
+});
+test('버그 리포트 (형 2026-12-27 "버그 보내는 칸 이런 거 다 이제 vcw로"): 게임 메뉴의 보내기를 VCW가 받아 적고, 다시 보낸 것은 한 번만, 최근 50개만, 지우기', async () => {
+  const x = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' }), get = async (p, b = x.base) => (await fetch(b + '/api/' + p)).json();
+  const send = async (text, b = x.base, tok = 'luatok') => { const r = await fetch(b + '/api/lua/report', { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: text }); return [r.status, (await r.text()).trim()]; };
+  const body = (id, o = {}) => ['v=1', 'id=' + id, 'version=0.2.78', 'build=auto_leveling', 'profile=' + (o.profile ?? 901), 'text=' + (o.text ?? '줄에 매달려서\\n안 내려와요'), 'stage=FIELD', 'world=1', 'ch=3', 'map=10001021', 'lv=14', 'job=410', 'row=hacks.godmode\tfalse', 'row=lua.auto_leveling.x\ttext=가짜 글', 'log=2000\tmoving to the rope', 'log=100\t[?] stuck'].join('\n') + '\n';
+  assert.deepStrictEqual((await get('all')).bugs, []);
+  // 토큰이 없으면 안 받아요. 이상한 글은 "bad", 오류가 아니에요
+  assert.strictEqual((await send(body('00000000000000a1'), x.base, '')).at(0), 401); assert.strictEqual((await send(body('00000000000000a1'), x.base, 'wrong')).at(0), 401);
+  for (const bad of ['', '   ', 'hello', 'v=2\nid=00000000000000a1\ntext=x\n', 'v=1\nid=zz\ntext=x\n', 'v=1\nid=00000000000000a1\n']) assert.deepStrictEqual(await send(bad), [200, /\S/.test(bad) ? 'bad\tformat' : 'bad\tempty'], JSON.stringify(bad));
+  assert.strictEqual((await get('all')).bugs.length, 0);
+  // 등록 안 한 캐릭터가 보낸 것: 이름으로 나오고, 글은 그대로 읽혀요
+  await post('lua/worker', { profile_id: 901, v: '0.8.0', by: 'hyeong AIO 0.2.78', stage: 'field', doing: 'hunt', char: 'Aa', level: 14, map: 10001021 }, x.base, 'luatok');
+  assert.deepStrictEqual(await send(body('00000000000000a1')), [200, 'ok\t1']); assert.deepStrictEqual(await send(body('00000000000000a1')), [200, 'ok\t1'], '답을 못 받아 다시 보낸 것은 같은 번호');
+  let v = await get('all'), b = v.bugs[0]; assert.strictEqual(v.bugs.length, 1);
+  assert.ok(b.no === 1 && b.who === 'Aa' && b.profile === 901 && b.lv === 14 && b.map === 10001021 && b.ch === 3 && b.job === 410 && b.stage === 'FIELD' && b.version === '0.2.78' && b.text === '줄에 매달려서 안 내려와요' && b.map_name && !/^맵 /.test(b.map_name), JSON.stringify(b));
+  assert.strictEqual(await (await fetch(x.base + '/api/bugs/1')).text(), body('00000000000000a1')); assert.strictEqual((await fetch(x.base + '/api/bugs/9')).status, 404); assert.deepStrictEqual((await get('bugs')).rows.map((r) => r.no), [1]);
+  assert.ok(v.events.some((e) => e.kind === 'bug' && /Aa 버그 리포트 1번: 줄에/.test(e.text)), JSON.stringify(v.events));
+  // 모르는 프로필 · 프로필 없음 · 이메일: 번호만, 이메일은 가려요. 설정 줄의 text=는 적은 글이 아니에요
+  assert.deepStrictEqual(await send(body('00000000000000a2', { profile: 77, text: 'me@mail.com 이 멈춤' })), [200, 'ok\t2']); assert.deepStrictEqual(await send(body('00000000000000a3', { profile: '' })), [200, 'ok\t3']);
+  v = await get('all'); assert.deepStrictEqual(v.bugs.map((r) => [r.no, r.who]), [[3, '?'], [2, '프로필 77'], [1, 'Aa']]); assert.ok(!/mail/.test(v.bugs[1].text) && /멈춤/.test(v.bugs[1].text));
+  const kept = await (await fetch(x.base + '/api/bugs/2')).text(); assert.ok(!/me@mail/.test(kept) && /^text=\*\*\* 이 멈춤$/m.test(kept) && /^row=lua\.auto_leveling\.x\ttext=가짜 글$/m.test(kept), '보관한 글에서도 적은 글 속 메일은 가려요: ' + kept.slice(0, 200));
+  // 한꺼번에 너무 많으면 잠시 뒤에 (10분에 20개)
+  for (let i = 4; i <= 20; i++) assert.deepStrictEqual(await send(body('00000000000000' + (16 + i).toString(16))), [200, 'ok\t' + i]); assert.deepStrictEqual(await send(body('00000000000000ff')), [200, 'busy\ttoo many']);
+  // 껐다 켜도 남고, 50개를 넘으면 오래된 것부터 지워요
+  x.srv.kill(); await new Promise((d) => x.srv.once('exit', d));
+  const idx = path.join(x.dir, 'bugs', 'index.json'), I = JSON.parse(fs.readFileSync(idx, 'utf8')); assert.ok(I.no === 20 && I.rows.length === 20 && fs.existsSync(path.join(x.dir, 'bugs', '1.txt.gz')));
+  const old = new Date(Date.now() - 3600e3).toISOString(); I.rows.forEach((r) => { r.at = old; }); for (let n = 21; n <= 50; n++) { I.rows.unshift({ ...I.rows[0], no: n, id: 'x' + n, at: old }); fs.copyFileSync(path.join(x.dir, 'bugs', '1.txt.gz'), path.join(x.dir, 'bugs', n + '.txt.gz')); } I.no = 50; fs.writeFileSync(idx, JSON.stringify(I));
+  const y = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' }, x.dir); assert.strictEqual((await get('all', y.base)).bugs.length, 50);
+  assert.deepStrictEqual(await send(body('00000000000000b1'), y.base), [200, 'ok\t51']); v = await get('all', y.base); assert.ok(v.bugs.length === 50 && v.bugs[0].no === 51 && v.bugs.at(-1).no === 2 && !fs.existsSync(path.join(x.dir, 'bugs', '1.txt.gz')) && fs.existsSync(path.join(x.dir, 'bugs', '2.txt.gz')));
+  // 지우기
+  assert.deepStrictEqual((await post('bugs/delete', { nos: [51, 2, 999, 'x'] }, y.base)).body, { ok: true, removed: 2 }); v = await get('all', y.base); assert.ok(v.bugs.length === 48 && !fs.existsSync(path.join(x.dir, 'bugs', '51.txt.gz')) && (await fetch(y.base + '/api/bugs/51')).status === 404);
+  // 줄 끝이 CRLF여도 읽어요. 긴 글은 목록에는 300자, 보관한 글에는 전부
+  assert.deepStrictEqual(await send(['v=1', 'id=00000000000000d1', 'profile=901', 'text=' + '가'.repeat(500), 'lv=14', ''].join('\r\n'), y.base), [200, 'ok\t52']); v = await get('all', y.base);
+  assert.ok(v.bugs[0].no === 52 && v.bugs[0].text.length === 300 && v.bugs[0].lv === 14 && v.bugs[0].who === 'Aa', JSON.stringify(v.bugs[0])); assert.ok((await (await fetch(y.base + '/api/bugs/52')).text()).includes('text=' + '가'.repeat(500)));
+  // 글 파일이 깨졌어도 죽지 않고(404), 지울 수 있어요
+  fs.writeFileSync(path.join(x.dir, 'bugs', '52.txt.gz'), 'garbage'); assert.strictEqual((await fetch(y.base + '/api/bugs/52')).status, 404); assert.deepStrictEqual((await post('bugs/delete', { nos: [52] }, y.base)).body, { ok: true, removed: 1 });
+  // 목록 파일이 깨졌으면: 읽히는 줄만 쓰고, 번호는 남아 있는 글 파일 뒤에서 이어요 (옛 글을 안 덮어써요)
+  y.srv.kill(); await new Promise((d) => y.srv.once('exit', d));
+  const J = JSON.parse(fs.readFileSync(idx, 'utf8')), n0 = J.rows.length; J.rows.push(null, { no: 'x' }); fs.writeFileSync(idx, JSON.stringify(J));
+  let z = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' }, x.dir); v = await get('all', z.base); assert.ok(v.bugs.length === n0 && v.bugs.every((r) => r && r.no > 0), '이상한 줄은 빼요');
+  assert.deepStrictEqual(await send(body('00000000000000e1'), z.base), [200, 'ok\t53']); z.srv.kill(); await new Promise((d) => z.srv.once('exit', d));
+  fs.writeFileSync(idx, '{"no":5,"rows":[{"no"'); z = await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' }, x.dir); assert.deepStrictEqual((await get('all', z.base)).bugs, []);
+  assert.deepStrictEqual(await send(body('00000000000000e2'), z.base), [200, 'ok\t54'], '깨진 목록 뒤에도 번호는 이어요'); assert.ok(fs.existsSync(path.join(x.dir, 'bugs', '53.txt.gz')) && fs.existsSync(path.join(x.dir, 'bugs', '54.txt.gz')));
+  // 너무 큰 글은 안 받아요
+  assert.deepStrictEqual(await send(body('00000000000000c1') + 'log=1\t' + 'x'.repeat(2000001) + '\n', z.base), [200, 'bad\ttoo big']);
 });

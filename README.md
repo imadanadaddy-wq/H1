@@ -89,6 +89,9 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - **등록 안 한 캐릭터 (형 2026-12-27 "한 10개 테스트", "VCW에 보이게"):** VCW에 없는 프로필의 게임이 보고해 오면 MAIN 「등록 안 한 캐릭터」 표에 나와요 (하나라도 있을 때만): 레벨(처음 → 지금) · 맵 · 하는 일 · 죽은 곳과 때 · 경험치/시간 · 물약 · 오늘 게임 시간 · 경험치가 30분 넘게 그대로인지. 행동 기록 · 통계 · MAP에도 같이 모여요.
   - VCW는 켜고 끄지 않아요. 답은 늘 "계속"이고 맵 · 파티 · KPQ · 대사는 보내지 않아서 게임 안에서는 똑같이 움직여요.
   - 로그인해서 캐릭터 이름이 온 뒤부터 적고, 한 프로필의 캐릭터마다 따로 적어요. 7일 동안 소식이 없거나 「목록에서 빼기」를 누르면 빠져요 (통계는 남아요). CAR로 등록하면 CAR로만 보여요. 200개까지.
+- **버그 리포트 (형 2026-12-27 "버그 보내는 칸 이런 거 다 이제 VCW로"):** hyeong AIO 「버그 리포트」 칸에 글을 적고 「보내기」를 누르면 그 글 · 최근 5분 기록 · 설정이 VCW로 와요 (예전에는 스크립트 제작자 서버로 갔어요). MAIN 「버그 리포트」 표에 번호 · 보낸 때 · 누가 · 레벨 · 맵 · 적은 글이 나오고, 줄을 누르면 기록과 설정이 열려요. 「글 전체 받기」로 파일을 받고 「지우기」로 지워요.
+  - 가장 새 것 50개까지 두고 넘치면 오래된 것부터 지워요. 하나에 2MB까지, 10분에 20개까지. 같은 리포트를 다시 보내면 같은 번호예요.
+  - 게임 화면에는 「보냈습니다. 리포트 번호 N」이 나와요. 기록과 설정 안의 캐릭터 이름 · 메일 · IP는 AIO가 보내기 전에 가려요 (원래 하던 대로). 적은 글 속 메일 주소는 VCW가 가려서 보관해요. 목록에는 적은 글 앞 300자만, 줄을 눌러 여는 창에는 전부 나와요. 글을 못 읽게 된 리포트도 그 창에서 지울 수 있어요. 누가 보냈는지는 프로필 번호로 알아요.
 - **형이 따로 켠 게임:** 자리에 없는 프로필이 켜져 있으면 TRACK에 넣지 않아요.
 - **최근 일:** 켜기 · 끄기 · 15 · 확인 필요 · 격리 · 만들기 · 타워 끊김을 `events`에 남기고 MAIN에 보여요 (최근 1000개 보관 · 화면엔 200개, 계정 이메일은 안 남김).
 
@@ -174,7 +177,7 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - `test/vcw.test.js` · `test/talk.test.js` : `npm test` · `test/lua-fake.js` : 타워 · 체크 루아를 가짜 게임으로 `npm run test:lua`
 
 ## 데이터
-`DATA_DIR`(Railway 볼륨 `/data`)에 `pcs.json`, `cars.json`, `components.json`, `tracks.json`, `faults.json`, `settings.json`, `events.json`, `guests.json`(등록 안 한 캐릭터), `talk.json`(형 대사 · 배운 말 · 빈도), 덤브 일지 `talk/`.
+`DATA_DIR`(Railway 볼륨 `/data`)에 `pcs.json`, `cars.json`, `components.json`, `tracks.json`, `faults.json`, `settings.json`, `events.json`, `guests.json`(등록 안 한 캐릭터), 버그 리포트 `bugs/`(`index.json` + 번호마다 `N.txt.gz`), `talk.json`(형 대사 · 배운 말 · 빈도), 덤브 일지 `talk/`.
 처음 뜰 때 `_schema`가 3이 아니면 예전 파일을 지우지 않고 `DATA_DIR/legacy-v<옛 번호>-<시각>/`으로 옮긴 뒤 빈 데이터로 시작해요.
 CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/api/all`)으로는 안 나가요.
 하루 한 번(UTC 날짜마다) `DATA_DIR/backups/YYYY-MM-DD/`에 사본을 7일치 남겨요. `backup/restore {day}`로 그날로 되돌리면 지금 것은 `backups/before-restore-<시각>/`에 먼저 남겨요 (3개까지).
@@ -184,6 +187,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/pcs/upsert` `{rows:[{no, memo, _from?}]}` · `pcs/delete` `{names}`
 - `POST /api/cars/upsert` `{rows:[{line:"이름:비밀값"}]}` · `cars/delete` · `cars/state` `{names, state}` · `cars/level` `{name, level}` · `cars/check` `{name, result:"RUN"|"HOLD", left:"167:48:04"}` · `cars/permit` `{names}`
 - `POST /api/guests/delete` `{names}` : 등록 안 한 캐릭터를 목록에서 빼기
+- `GET /api/bugs` : 버그 리포트 목록 `{rows}` (`/api/all`의 `bugs`와 같음) · `GET /api/bugs/<번호>` : 그 리포트의 글 전체 (text/plain) · `POST /api/bugs/delete` `{nos:[번호]}`
 - `POST /api/components/upsert` `{rows:[{line:"A:B:C:D"}|{line:"A:B"}|{name, quarantine_until, b_mark, grade}]}` · `components/delete`
 - `POST /api/tracks/build` `{pc, count}` · `tracks/edit` `{name, pc?, component?, mode?}` · `tracks/seat` `{track, seat:"A"~"D", car}` · `tracks/delete`
 - `POST /api/faults/report` `{track | component, car?, why?}`
@@ -196,6 +200,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - 루아 (`OPEN_ACCESS`여도 늘 `Authorization: Bearer <LUA_TOKEN>` 필요, 타워가 받는 일에 계정 비번이 있어서):
   - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate · norelaunch · delete)을 받아요. delete(영구정지로 확인된 계정의 프로필)는 타워 0.4.0부터, 번호와 이름이 둘 다 맞고 꺼져 있을 때만. 같은 key는 한 번만 (다시 할 땐 새 key). 만들기 · rename은 타워 0.3.0부터, norelaunch(VCW CAR 프로필의 Violet 자동 다시 켜기 끄기, 켜져 있어도)는 0.3.1부터. 이미 꺼진 게임 끄기(not_running)는 된 것으로
   - `POST /api/lua/worker` : hyeong AIO의 보고(15초마다, 주소는 옛 워커 때 그대로). 받는 것: `{profile_id, v, by, stage, doing, level, meso, map, ch, w?(월드), char, job, pl, sx, pt, pb, hold?:{reason, left}, say?:[…], trade?:{s, left}, live?:{s, due, hop, mv, hp, mp, xp, rate, bag, q, gfa, kpq, kpq_last, set}, tv?(대사 판), dumb?:{who, mode, left, day, lol, emo, key, town, pal, chat, run, notes:[{n, ago, ko, m}]}, heard?:[{t, a?, by}], box?, log?, now?}`. 답은 `{cmd:"run"|"stop", why?, note?, rec, kpq?:{did:[…], off:[…], held?:[…], go?, team?:{id, ch, names:[넷]}}, near?:[{name, level, map, ch}], talk?:{v, base?, extra:{say, talk}}, dumb?:{rate, count?, go?:{id, mode, min}}, said?:[…]}`뿐이에요 (차례 끝 · 15작의 15 · 허가 대기 · 확인 필요 · OUT이면 stop). `kpq`는 게임끼리 못 보는 것만: KPQ 퀘스트를 끝낸 캐릭터(did)와 KPQ를 꺼 뒀거나 100초 넘게 소식이 없는 캐릭터(off), 21~30레벨만. 누가 갈지는 hyeong AIO가 정해요 (안 끝낸 캐릭터가 네 명이 안 될 때만 끝낸 캐릭터가 도와요, 형 2026-12-26). `near`는 같은 월드 · 같은 맵에 45초 안에 소식이 있던 내 캐릭터예요: 서로를 남으로 안 보고 파티를 맺거나 채널을 나누게 알려만 줘요(정하는 것은 hyeong AIO)
+  - `POST /api/lua/report` : hyeong AIO의 버그 리포트 (text/plain, 앞머리에 `v=1` · `id=<16자리>` · `text=…` · `profile=…` 줄). 답은 글 한 줄: `ok<탭>번호` · `busy<탭>too many` · `bad<탭>까닭`
   - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR / BOX(로그인 파란 창 글)
 - `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, id, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
 - `GET /api/agent?pc=N` : VCW 에이전트 zip. 루아 토큰과 PC 번호가 들어 있어요. 형 결정으로 받을 때 토큰을 묻지 않아요

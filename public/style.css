@@ -191,7 +191,9 @@ html { scrollbar-gutter: stable; } html:has(.need-gate) { scrollbar-gutter: auto
 .gd th[data-k="tm0"] { --p: #199E70; } .gd th[data-k="tm1"] { --p: #E0702F; } .gd th[data-k="tm2"] { --p: #4C8DFF; } .gd th[data-k="tm3"] { --p: #D55181; } .gd th[data-k^="tm"] .sortb::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 3px; background: var(--p); margin-right: 5px; }
 .gd td.pc small { display: inline-block; width: 36px; margin-left: 4px; font-size: 12px; } .gd td.nm small { margin-left: 8px; font-size: 12px; } .gd #p-report th.wide { width: 34%; } .gd .grid tr.sel td { background: var(--accent-soft); }
 
-/* 창: 캐릭터 카드 · 넣기 · 찾기 */
+/* 창: 캐릭터 카드 · 넣기 · 찾기 · 버그 리포트 */
+.gd #dlg-bug { width: min(980px, calc(100vw - 28px)); } .gd #bug-text { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; margin-top: 4px; }
+.gd .buglog { margin: 6px 0 0; padding: 10px 12px; max-height: 46vh; overflow: auto; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; font: 12px/1.55 ui-monospace, Consolas, monospace; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; } @media (max-width: 640px) { .gd .buglog { max-height: 32vh; } }
 .gd dialog { width: min(640px, calc(100vw - 28px)); max-height: calc(100vh - 40px); box-sizing: border-box; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); font: inherit; overflow: auto; } .gd dialog::backdrop { background: rgba(0,0,0,.6); }
 .gd .dlg { padding: 16px 18px; } .gd .dlg > * + * { margin-top: 12px; } .gd .dlg > .head { flex-wrap: nowrap; align-items: flex-start; }
 .gd .pline { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); } .gd #car-acts > .row { padding: 8px 0; border-top: 1px solid var(--line); } .gd #car-edit { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; } .gd .lb { width: 58px; font-size: 13px; color: var(--muted); } .gd .fold > summary { cursor: pointer; font-weight: 600; color: var(--muted); } .gd .fold > summary:hover { color: var(--fg); }

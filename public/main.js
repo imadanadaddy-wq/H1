@@ -243,8 +243,8 @@ function drawCard(v) {
 
 /* ---------- MAIN ---------- */
 const EVC = { bad: 'bad', attn: 'bad', fault: 'bad', tower: 'warn', agent: 'warn', helper: 'warn', gone: 'warn', fix: 'warn', eva: 'warn', lv15: 'good', finish: 'good' };   // 색은 문제(빨강 · 주황)와 15레벨(초록)에만
-const EVN = { bad: '문제', attn: '확인', fault: '정지', tower: '타워', agent: '에이전트', helper: '헬퍼', gone: '꺼짐', fix: '자동', eva: '회피', lv15: '15레벨', launch: '켜기', stop: '끄기', hunt: '맵', check: '체크', track: 'TRACK', make: '프로필', quest: '퀘스트', finish: 'FINISH', kpq: 'KPQ', guest: '등록 안 함' };
-const EVG = [['전체'], ['문제', 'bad', 'attn', 'fault', 'gone', 'eva'], ['켜고 끄기', 'launch', 'stop', 'gone', 'fix'], ['15레벨', 'lv15'], ['퀘스트', 'quest', 'finish', 'kpq'], ['PC', 'tower', 'agent', 'helper'], ['그 밖', 'track', 'make', 'check', 'guest']];
+const EVN = { bad: '문제', attn: '확인', fault: '정지', tower: '타워', agent: '에이전트', helper: '헬퍼', gone: '꺼짐', fix: '자동', eva: '회피', lv15: '15레벨', launch: '켜기', stop: '끄기', hunt: '맵', check: '체크', track: 'TRACK', make: '프로필', quest: '퀘스트', finish: 'FINISH', kpq: 'KPQ', guest: '등록 안 함', bug: '리포트' };
+const EVG = [['전체'], ['문제', 'bad', 'attn', 'fault', 'gone', 'eva'], ['켜고 끄기', 'launch', 'stop', 'gone', 'fix'], ['15레벨', 'lv15'], ['퀘스트', 'quest', 'finish', 'kpq'], ['PC', 'tower', 'agent', 'helper'], ['그 밖', 'track', 'make', 'check', 'guest', 'bug']];
 function tile(label, big, small, go2, o = {}) { const b = el(go2 ? 'button' : 'div', 'stat' + (go2 ? ' hit' : '')); if (go2) { b.type = 'button'; b.addEventListener('click', go2); } if (o.title) b.title = o.title; const n = el('b', o.cls || ''); n.append(...kids(big)); b.append(el('span', '', label), n, ...kids(o.node), el('small', '', small || '')); return b; }
 function drawMain(v) {
   const { raw, count } = v, ts = raw.tracks, off = halted(v);
@@ -278,7 +278,7 @@ function drawMain(v) {
   $('nostop-toggle').textContent = ns ? '자동 끄기 다시 켜기' : '자동 끄기 멈춤'; $('nostop-toggle').classList.toggle('danger', ns); $('nostop-toggle').title = '차례가 끝난 게임은 저절로 꺼요. 멈추면 끄지 않고 그대로 둬요';
   $('main-todo').hidden = !list.length; $('todo-more').hidden = list.length <= 6; $('todo-more').textContent = '모두 보기 (' + list.length + ')';
   $('main-todos').replaceChildren(...list.slice(0, 6).map(todoRow));
-  drawGuests(v); drawPcCards(v); drawEvents(v);
+  drawGuests(v); drawBugs(v); drawPcCards(v); drawEvents(v);
 }
 /* 등록 안 한 캐릭터 (형 2026-12-27 "한 10개 테스트", "VCW에 보이게"): Violet에서 그냥 켠 게임이 보고해 온 것. 하나라도 있을 때만 나와요. VCW는 켜고 끄지 않아요 */
 const linkOf = (c) => (c.guest ? el('b', '', c.char) : link(c));   // 등록 안 한 캐릭터는 카드가 없어요 (MAIN 표에서 줄을 눌러요)
@@ -311,6 +311,35 @@ function drawGuests(v) {
       liveRows(v, c).forEach(([t, , z, k]) => line(t, z, k)); if (c.say) line('알림', c.say.join(' · '), 'warn');
       const x = btn('목록에서 빼기', '', () => act('guests/delete', { names: [c.name] }, '목록에서 뺐어요')); x.title = '죽은 곳 기록을 지워요. 아직 켜져 있으면 15초 뒤 처음부터 다시 적어요. 통계는 남아요'; box.append(row(x)); return box;
     } });
+}
+/* 버그 리포트 (형 2026-12-27 "버그 보내는 칸 이런 거 다 이제 vcw로"): 게임 메뉴에서 보낸 글 + 그때의 최근 5분 기록 · 설정. 하나라도 있을 때만 나와요 */
+const STAGES = { FIELD: '게임 안', LOGIN: '로그인 화면', LOGO: '로고', LOADING: '불러오는 중', CASH_SHOP: '캐시샵', AUCTION_HOUSE: '경매장', INTER_STAGE: '넘어가는 중', GATEWAY: '입구', UNKNOWN: '모름' };
+async function bugCard(x) {
+  const fact = (t, val) => { const d = el('div'); d.append(el('span', 'sub', t), el('b', '', val)); return d; }, c = x.car && V.view().carBy.get(x.car);
+  $('bug-title').textContent = '버그 리포트 ' + x.no + '번'; $('bug-text').textContent = x.text || '(적은 글 없음)';
+  $('bug-facts').replaceChildren(...[['보낸 때', when(x.at)], ['누가', x.who], ['레벨', x.lv], ['맵', x.map_name && x.map_name + (x.ch != null ? ' · 채널 ' + x.ch : '')], ['화면', STAGES[x.stage] || x.stage], ['스크립트', [x.version, x.build].filter(Boolean).join(' · ')], ['크기', kb(x.bytes)]].filter(([, val]) => val != null && val !== '').map(([t, val]) => fact(t, String(val))));
+  $('bug-log').textContent = '읽는 중…'; $('bug-set').textContent = ''; $('bug-log-n').textContent = ''; $('bug-rows-n').textContent = '설정';
+  const del = btn('지우기', 'danger', async () => { if (await act('bugs/delete', { nos: [x.no] }, x.no + '번을 지웠어요')) $('dlg-bug').close(); });
+  $('bug-acts').replaceChildren(del, ...(c ? [link(c)] : []));   // 글을 못 읽어도 지울 수는 있게 먼저 달아요
+  $('dlg-bug').dataset.no = x.no; if (!$('dlg-bug').open) $('dlg-bug').showModal();
+  let text = null;
+  try { const tok = A.token(), r = await fetch('/api/bugs/' + x.no, { cache: 'no-store', headers: tok ? { Authorization: 'Bearer ' + tok } : {} }); if (!r.ok) throw new Error('HTTP ' + r.status); text = await r.text(); }
+  catch (e) { if ($('dlg-bug').dataset.no === String(x.no)) $('bug-log').textContent = '읽지 못했어요 (' + e.message + ')'; return; }
+  if ($('dlg-bug').dataset.no !== String(x.no)) return;   // 그사이 다른 리포트를 열었어요
+  const L = text.split('\n'), logs = L.filter((l) => l.startsWith('log=')), rows = L.filter((l) => l.startsWith('row=')), full = L.find((l) => l.startsWith('text='));
+  if (full && full.length > 5) $('bug-text').textContent = full.slice(5).replace(/\\n/g, '\n');   // 목록에는 앞 300자만 있어요. 여기서는 적은 글 전부, 줄바꿈도 그대로
+  $('bug-log').textContent = logs.map((l) => { const m = /^log=(\d+)\t(.*)$/.exec(l); return m ? (m[1] / 1000).toFixed(1).padStart(6) + '초 전  ' + m[2].replace(/\\n/g, '\n            ') : l; }).join('\n') || '(기록 없음)';
+  $('bug-log-n').textContent = logs.length + '줄 · 맨 아래가 보내기 바로 전'; $('bug-set').textContent = rows.map((l) => l.slice(4).replace('\t', ' = ')).join('\n'); $('bug-rows-n').textContent = '설정 ' + rows.length + '줄';
+  requestAnimationFrame(() => { $('bug-log').scrollTop = $('bug-log').scrollHeight; });
+  const save = btn('글 전체 받기', '', () => { const a = el('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'vcw-bug-' + x.no + '.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); });
+  $('bug-acts').prepend(save);
+}
+function drawBugs(v) {
+  const list = v.raw.bugs || []; $('main-bugs').hidden = !list.length; if (!list.length) return;
+  $('bug-sum').textContent = list.length + '개 · 마지막 ' + ago(list[0].at, v.now);
+  grid($('bug-rows'), { id: 'bugs', key: (x) => x.no, rows: list, sort: ['no', -1], page: 10, onRow: bugCard, cols: [
+    { k: 'no', t: '번호', get: (x) => x.no, n: 1, d: -1 }, { k: 'at', t: '보낸 때', get: (x) => x.at, cell: (x) => when(x.at), d: -1 }, { k: 'who', t: '누가', get: (x) => x.who, cell: (x) => el('b', '', x.who) },
+    { k: 'lv', t: '레벨', get: (x) => x.lv ?? null, n: 1, d: -1 }, { k: 'map', t: '맵', get: (x) => x.map_name || null }, { k: 'text', t: '적은 글', get: (x) => x.text, cell: (x) => (x.text.length > 120 ? x.text.slice(0, 120) + '…' : x.text), c: 'two' }] });
 }
 function drawPcCards(v) {
   const { raw } = v, byPc = new Map(), off = halted(v), nowH = new Date(v.now).getUTCHours() + new Date(v.now).getUTCMinutes() / 60;
