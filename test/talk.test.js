@@ -87,6 +87,7 @@ test('마을에서 놀 확률: 어떻게 정해도 20%를 안 넘고, 모두에�
 
 test('행동마다 조절: 보통이 아닌 것만 보내고, 모르는 행동은 안 받아요', () => {
   const dir = tmp(), S = Store(dir), at = (tf = 3) => S.tick({ tv: V, tf }, { name: 'P1' }, T0).dumb.acts, list = S.view(T0).acts.list; assert.strictEqual(at(), undefined); assert.ok(list.length === 23 && list.filter((x) => x.at === 'town').length === 12 && new Set(list.map((x) => x.k)).size === 23);
+  assert.ok(list.filter((x) => x.at === 'hunt').every((x) => (x.every ? x.every.length === 2 : [x.pct].flat().every((n) => n > 0 && n <= 100))), '사냥 행동마다 화면에 보여 줄 숫자');
   S.act.level({ k: 'poke', v: 'off' }); S.act.level({ k: 'fm', v: 'high' }); assert.deepStrictEqual(at(), { poke: 'off', fm: 'high' }); assert.strictEqual(at(2), undefined); S.act.level({ k: 'poke', v: 'normal' }); assert.deepStrictEqual(at(), { fm: 'high' });
   for (const b of [{ k: 'x', v: 'off' }, { k: 'fm', v: 'max' }, { k: 'fm' }, { v: 'off' }, {}, { k: 'fm', v: 'toString' }, { k: '__proto__', v: 'off' }]) assert.throws(() => S.act.level(b), undefined, JSON.stringify(b)); assert.deepStrictEqual(S.view(T0).acts.set, { fm: 'high' });
   S.close(); const R = Store(dir); assert.deepStrictEqual(R.view(T0).acts.set, { fm: 'high' }); R.act.level({ reset: true }); assert.strictEqual(R.tick({ tv: V, tf: 3 }, { name: 'P1' }, T0).dumb.acts, undefined); R.close();

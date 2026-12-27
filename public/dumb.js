@@ -40,20 +40,30 @@
   }
   /* 행동마다 조절 (형 2026-12-27 "행동별 조절을 만들되 절대 마을에서 20% 이상 안 일어나게끔, 그 안에서 내가 더 조절") */
   const tw = { pct: 20, mine: false }, LV = [['off', '안 함'], ['low', '드물게'], ['normal', '보통'], ['high', '자주']], SELF = 5;   // SELF = 안 정했을 때 게임이 알아서 뽑는 확률의 평균쯤
-  const ONLY = { beside: '사람이 있을 때만', poke: '사람이 있을 때만', follow: '사람이 있을 때만', crowd: '둘 넘게 모여 있을 때만', fm: '헤네시스에서만', broke: '돈이 3만 메소보다 적을 때만', train: '내 캐릭터 셋이 같은 거리에 있을 때 아주 가끔',
-    slip: '몬스터를 잡고 허공에 한 번 더', face: '웃음 · 곤란 · 울음', solo: '좋은 장비를 줍거나 레벨업 직전에', lvup: '점프 · 줄에서 스탯 찍기 · 한마디', ks: '우는 표정 · cc plz', rope: '사냥하다가 줄에 잠깐 매달리기', shy: '곤란한 표정. 본 사람이 있으면 쳐다보고 등 돌리기, 10분 안에 또 떨어지면 울기', miss: '발판으로 뛰었는데 못 올라가면 굳었다가 곤란한 표정', hi: '사냥터에 막 들어왔을 때 옆 사람을 보고 웃기', bye: '옆 사람을 돌아보고 웃은 다음 출발', chat: '게임 메뉴에서 「파티끼리 대화」를 켠 캐릭터만' };
+  const ONLY = { beside: '사람이 있을 때만', poke: '사람이 있을 때만', follow: '사람이 있을 때만', crowd: '둘 넘게 모여 있을 때만', fm: '헤네시스에서만', broke: '돈이 3만 메소보다 적을 때만', train: '내 캐릭터 셋이 같은 거리에 있을 때, 10분마다 뽑기',
+    slip: '3~10분마다 뽑아서, 몬스터를 잡고 허공에 한 번 더. 수다모드에서는 이것의 0.4배', face: '웃음 · 곤란 · 울음. 관종모드일 때 {2~7}분마다 뽑기', solo: '장비를 주웠을 때. 레벨업 직전에는 {also}', lvup: '레벨업할 때마다. 점프 · 줄에서 스탯 찍기 · 한마디', ks: '3분 내내 뺏길 때마다 cc plz. 우는 표정은 {also}', rope: '줄에 잠깐 매달리기. 관종모드일 때 {2~7}분마다 뽑기', shy: '맞고 떨어질 때마다 곤란한 표정. 본 사람이 있으면 쳐다보고 등 돌리기, 10분 안에 또 떨어지면 울기', miss: '발판으로 뛰었는데 못 올라가면 굳었다가 곤란한 표정', hi: '사냥터에 막 들어왔을 때 옆 사람을 보고 웃기', bye: '옆 사람을 돌아보고 웃은 다음 출발', chat: '숫자는 수다모드일 때 말을 꺼내는 간격. 게임 메뉴에서 「파티끼리 대화」를 켠 캐릭터만' };
   const lvOf = (k) => D.acts.set[k] || 'normal';
-  function tally() {   // 장 보기 100번에 몇 번쯤인지. 줄인 만큼은 아무것도 안 하는 쪽으로, 늘린 것은 다른 행동의 몫에서
-    const ts = D.acts.list.filter((x) => x.at === 'town'), p = tw.mine || D.town.all ? tw.pct / 2 : SELF, out = {}; let all = 0;
+  // 사냥할 때의 확률: 게임(hyeong AIO)이 뽑는 식 그대로. 오늘의 %를 정해 둔 동안에는 조용히 · 많이도 곱해져요
+  const pace = () => (D.mix.all ? { low: 0.5, high: 1.6 }[D.rate] || 1 : 1), pc = (n) => (n > 0 && n < 9.95 && n % 1 ? String(Number(n.toFixed(1))) : String(Math.round(n))) + '%';
+  function odds(x, lv, base = x.pct) {
+    const m = D.acts.levels[lv]; if (x.k === 'train') return base * m;
+    if (x.k === 'face' || x.k === 'rope') { const o = D.acts.list.find((y) => y.k === (x.k === 'face' ? 'rope' : 'face')), a = base * m, b = o.pct * D.acts.levels[lvOf(o.k)]; return a / Math.max(100, a + b) * 100; }   // 둘이 한 번의 뽑기를 나눠 써요
+    const [lo, hi] = Array.isArray(base) ? base : [base, base]; let s = 0; for (let v = lo; v <= hi; v++) s += Math.min(100, v * m * pace()); return s / (hi - lo + 1);
+  }
+  const gap = (x, lv) => { const m = D.acts.levels[lv] * pace(); return m ? (x.every[0] + x.every[1]) / 2 / m : 0; };
+  const numOf = (x, lv) => (lv === 'off' ? (x.every ? '없음' : '0%') : x.every ? Math.max(1, Math.round(gap(x, lv))) + '분' : x.pct ? pc(odds(x, lv)) : pc(tally({ [x.k]: lv }).out[x.k]));
+  const only = (x, lv) => ONLY[x.k] && ONLY[x.k].replace('{also}', pc(odds(x, lv, x.also * (x.k === 'ks' ? Math.max(1, D.acts.levels[lvOf('face')]) : 1)))).replace('{2~7}', () => { const p = pace(); return Math.max(1, Math.round(2 / p)) + '~' + Math.round(7 / p); });
+  function tally(as = {}) {   // 장 보기 100번에 몇 번쯤인지. 줄인 만큼은 아무것도 안 하는 쪽으로, 늘린 것은 다른 행동의 몫에서
+    const lvOf = (k) => as[k] || D.acts.set[k] || 'normal', ts = D.acts.list.filter((x) => x.at === 'town'), p = tw.mine || D.town.all ? tw.pct / 2 : SELF, out = {}; let all = 0;
     for (const col of ['show', 'talk']) { const W = ts.reduce((s, x) => s + x[col], 0), S = ts.reduce((s, x) => s + x[col] * D.acts.levels[lvOf(x.k)], 0); for (const x of ts) out[x.k] = (out[x.k] || 0) + p * x[col] * D.acts.levels[lvOf(x.k)] / Math.max(W, S) / 2; }
     for (const k in out) all += out[k]; return { out, all };
   }
   function drawActs() {
-    const { out, all } = tally(), n1 = (n) => (n >= 9.95 ? String(Math.round(n)) : n.toFixed(1));
+    const { all } = tally();
     for (const at of ['town', 'hunt']) $('acts-' + at).replaceChildren(...D.acts.list.filter((x) => x.at === at).map((x) => {
       const lv = lvOf(x.k), r = el('div', 'actr' + (lv === 'off' ? ' no' : '')), t = el('div'), g = el('div', 'lvl'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', x.ko);
-      t.append(el('b', '', x.ko), el('small', '', lv === 'off' ? '안 해요' : [at === 'town' && x.k !== 'train' ? '100번에 ' + n1(out[x.k]) + '번쯤' : '', ONLY[x.k]].filter(Boolean).join(' · ')));
-      g.append(...LV.map(([v, ko]) => { const b = el('button', '', ko); b.type = 'button'; b.setAttribute('aria-pressed', String(v === lv)); b.addEventListener('click', () => { if (v !== lv) act('talk/act', { k: x.k, v }, x.ko + ': ' + ko + '. 15초 안에 바뀌어요').then(done); }); return b; })); r.append(t, g); return r;
+      t.append(el('b', '', x.ko), el('small', '', lv === 'off' ? '안 해요' : only(x, lv) || ''));
+      g.append(...LV.map(([v, ko]) => { const b = el('button', '', ko), n = numOf(x, v); b.append(el('i', '', n)); b.type = 'button'; b.setAttribute('aria-pressed', String(v === lv)); b.setAttribute('aria-label', ko + ' ' + n); b.addEventListener('click', () => { if (v !== lv) act('talk/act', { k: x.k, v }, x.ko + ': ' + ko + '. 15초 안에 바뀌어요').then(done); }); return b; })); r.append(t, g); return r;
     }));
     $('act-reset').replaceChildren(...(Object.keys(D.acts.set).length ? [btn('모두 보통으로', '', () => act('talk/act', { reset: true }, '행동을 모두 보통으로 되돌렸어요').then(done))] : [])); return all;
   }

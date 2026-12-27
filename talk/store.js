@@ -7,12 +7,13 @@ const B = require('./bank.js');
 
 const RATES = ['low', 'normal', 'high'], MODES = ['show', 'talk', 'hunt'], KEEP_DAYS = 14, SAID_MS = 30 * 60000, KST = 9 * 3600e3, TZ = { east: 'America/New_York', west: 'America/Los_Angeles', eu: 'Europe/London', kr: 'Asia/Seoul' }, SAID_MAX = 20, LEARN_MS = 3600000, POOL_MAX = 3000, OLD_MS = 45 * 864e5;
 const TOWN_MAX = 20, LEVELS = { off: 0, low: 0.35, normal: 1, high: 2.2 };
-// 따로 조절하는 행동. w = [관종모드, 수다모드]일 때 뽑힐 몫 (hyeong AIO 060_town.lua의 WHO와 같은 숫자, 화면에서 몇 번쯤인지 보여 줄 때만 써요)
+// 따로 조절하는 행동. 마을은 [관종모드, 수다모드]일 때 뽑힐 몫 (hyeong AIO 060_town.lua의 WHO), 사냥은 「보통」일 때 나올 확률 % 또는 [가장 낮게, 가장 높게] (060_dumb · 060_scene · 084_fight_slip …).
+// 게임과 같은 숫자이고, 화면에 몇 %인지 보여 줄 때만 써요. also = 같은 행동의 다른 때, every = 확률이 아니라 몇 분마다인지
 const ACTS = [
   ['sit', 'town', '앉아서 쉬기', 10, 18], ['crowd', 'town', '이야기하는 데 끼기', 12, 18], ['beside', 'town', '남 옆에 앉기', 9, 17], ['poke', 'town', '엎드려서 남의 뒤 치기', 17, 3], ['high', 'town', '높은 데서 구경', 12, 7], ['flap', 'town', '파닥파닥', 11, 5],
-  ['follow', 'town', '졸졸 따라가기', 11, 5], ['fm', 'town', '자유시장에서 점프점프', 9, 7], ['forgot', 'town', '가게로 되돌아가기', 5, 11], ['broke', 'town', '돈 없다고 하기', 4, 9], ['again', 'town', '상점 닫았다가 다시 열기', 6, 6], ['train', 'town', '기차놀이', 0, 0],
-  ['slip', 'hunt', '한 대 더 치기'], ['face', 'hunt', '표정'], ['solo', 'hunt', '혼잣말'], ['lvup', 'hunt', '레벨업 액션'], ['ks', 'hunt', '몬스터를 뺏겼을 때'], ['rope', 'hunt', '괜히 줄 타기'], ['shy', 'hunt', '떨어지고 민망해하기'], ['miss', 'hunt', '점프 놓치고 민망해하기'], ['hi', 'hunt', '들어와서 인사'], ['bye', 'hunt', '떠나기 전 인사'], ['chat', 'hunt', '내 캐릭터끼리 대화'],
-].map(([k, at, ko, show, talk]) => ({ k, at, ko, ...(at === 'town' ? { show, talk } : {}) })), ACT = new Set(ACTS.map((x) => x.k));
+  ['follow', 'town', '졸졸 따라가기', 11, 5], ['fm', 'town', '자유시장에서 점프점프', 9, 7], ['forgot', 'town', '가게로 되돌아가기', 5, 11], ['broke', 'town', '돈 없다고 하기', 4, 9], ['again', 'town', '상점 닫았다가 다시 열기', 6, 6], ['train', 'town', '기차놀이', 0, 0, null, 2.5],
+  ['slip', 'hunt', '한 대 더 치기', [30, 60]], ['face', 'hunt', '표정', 65], ['solo', 'hunt', '혼잣말', 35, 45], ['lvup', 'hunt', '레벨업 액션', 70], ['ks', 'hunt', '몬스터를 뺏겼을 때', 80, 50], ['rope', 'hunt', '괜히 줄 타기', 35], ['shy', 'hunt', '떨어지고 민망해하기', 40], ['miss', 'hunt', '점프 놓치고 민망해하기', 35], ['hi', 'hunt', '들어와서 인사', 45], ['bye', 'hunt', '떠나기 전 인사', 45], ['chat', 'hunt', '내 캐릭터끼리 대화', null, null, [1.5, 6]],
+].map(([k, at, ko, a, b, every, own]) => ({ k, at, ko, ...(at === 'town' ? { show: a, talk: b, ...(own ? { pct: own } : {}) } : every ? { every } : { pct: a, ...(b ? { also: b } : {}) }) })), ACT = new Set(ACTS.map((x) => x.k));
 // 배운 말을 넣을 곳: 앞에서부터 맞는 것 하나. 여기에 없고 낱말이 둘 넘으면 이야깃거리(꺼내는 말)로
 const SPOT = [['gratz', /^(gz|gratz|grats|congrats|congratz)\b/, 4], ['thanks', /^(ty|thx|thanks|tyvm)\b/, 4], ['wb', /^(wb|welcome back)\b/, 3], ['brb', /^(brb|bbl|bbs)\b/, 4], ['back', /^(back|im back|re)$/, 3],
   ['cya', /^(bye|cya|gn|later|peace|good night|gotta go|gtg)\b/, 5], ['hi', /^(hi|hey|hello|heya|yo|sup)\b/, 3], ['rip', /^(rip|oof|f)\b/, 3], ['gj', /^(gj|gg|good run|nice run)\b/, 4], ['gogo', /^(gogo|lets go|ready)\b/, 4],
