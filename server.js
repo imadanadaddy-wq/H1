@@ -1570,7 +1570,10 @@ function workerAnswer(c, now) {
   if ((!cur || cur.car !== c.name) && s && late(c, now)) return { ok: true, cmd: 'run', note: '차례는 끝났지만 KPQ가 끝날 때까지 기다려요' };
   if (s && s.seat >= seatsOf(t)) return { ok: true, cmd: 'stop', why: '3교대라 ' + S.SEATS[s.seat] + '는 대기 (' + code(t) + ')' };
   if (!cur || cur.car !== c.name) return { ok: true, cmd: 'stop', why: s ? '차례 끝 (' + code(t) + '-' + S.SEATS[s.seat] + ')' : '15레벨 추가 플레이 시간이 아님' };
-  return { ok: true, cmd: 'run', note: turnOf(t, cur) };
+  // 퇴근 버릇 (형 2026-12-28 "3 4 10"): 이 차례가 몇 초 남았는지 알려 줘요. hyeong AIO가 끝나기 조금 전에 안전한 자리나 마을로 가요.
+  // KPQ 중이면 안 알려요 (차례가 끝나도 KPQ를 마칠 때까지 달려서 끝이 정해져 있지 않아요)
+  const left = c.doing === 'kpq_runner' ? null : S.left(cur, now);
+  return { ok: true, cmd: 'run', note: turnOf(t, cur), ...(left == null ? {} : { left }) };
 }
 // 체크 결과: RUN / HOLD(남은 시간) / NO_LEMON(사러 가기는 [미처리]) / ERROR
 function checkTick(b, now = Date.now()) {

@@ -285,10 +285,13 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   assert.strictEqual(r.ops.length, 1, '프록시 · 설정이 맞으면 고치기 없음');
   const runner = launches[0].car;
   assert.strictEqual((await lua('tower', { ...withPx, profiles: prof() })).body.ops.length, 0, '켜기는 교대마다 한 번만 (안 켜져도 다시 안 보냄)');
-  assert.strictEqual((await lua('worker', { profile_id: ids[runner], level: 3, map: 10000, meso: 50, v: '0.1.0' })).body.cmd, 'run');
+  { const w = (await lua('worker', { profile_id: ids[runner], level: 3, map: 10000, meso: 50, v: '0.1.0' })).body; assert.strictEqual(w.cmd, 'run');
+    assert.ok(Number.isInteger(w.left) && w.left >= 0 && w.left <= 6.5 * 3600, '퇴근 버릇: 차례가 몇 초 남았는지 알려 줘요 (' + w.left + ')');
+    const k = (await lua('worker', { profile_id: ids[runner], level: 3, map: 10000, meso: 50, v: '0.1.0', doing: 'kpq_runner' })).body; assert.ok(k.cmd === 'run' && k.left === undefined, 'KPQ 중에는 남은 시간을 안 알려요');
+    assert.strictEqual((await lua('worker', { profile_id: ids[runner], level: 3, map: 10000, meso: 50, v: '0.1.0', doing: 'hunt' })).body.cmd, 'run'); }
   { const v0 = await all(L); assert.strictEqual(car(v0, runner).worker_v, '0.1.0', '보고 형식 번호를 기억해요'); assert.match(v0.lua.tower, /^\d+\.\d+\.\d+$/, '리포 루아 버전을 화면에 줘요'); assert.ok(v0.lua.check && !v0.lua.worker); }
   const other = Object.keys(ids).find((n) => n !== runner);
-  assert.strictEqual((await lua('worker', { profile_id: ids[other], level: 1 })).body.cmd, 'stop', '차례가 아니면 멈춤');
+  { const w = (await lua('worker', { profile_id: ids[other], level: 1 })).body; assert.strictEqual(w.cmd, 'stop', '차례가 아니면 멈춤'); assert.strictEqual(w.left, undefined, '멈추라는 답에는 남은 시간이 없어요'); }
   r = (await lua('tower', { ...withPx, profiles: prof({ [runner]: true, [other]: true }) })).body;
   assert.deepStrictEqual(r.ops.map((o) => o.op + ':' + o.car), ['terminate:' + other], '차례 아닌 CAR는 끄고, 차례인 CAR는 이미 켜져 있음');
   // 끄기 멈춤 (형 2026-12-18, 프로필 작업용): 워커는 늘 계속, 타워도 끄기를 안 보내요. 풀면 다시 꺼요

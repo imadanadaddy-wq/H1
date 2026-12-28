@@ -150,6 +150,14 @@
     return { ...(schedule.find((s) => s.track === tr.name && s.car === tr.cars[i] && !s.min) || { track: tr.name, seat: SEATS[i], car: tr.cars[i] }), over: true };
   }
 
-  const api = { setTerms, terms, build, blocks, current, running, lengths, seeded, SHIFT, SHIFT3, seatsOf, SEATS, STARTS, STATES, LABEL, RUNNING, WAIT_MS, EXTRA, asks, stuckOff, QUESTS, GOAL_LV, KPQ_LV, needs, goalLeft, goalDone };
+  /* 그 칸이 끝날 때까지 남은 시간 (초). 퇴근 버릇 (형 2026-12-28): hyeong AIO가 끝나기 조금 전에 마무리해요.
+     KPQ를 마치느라 이어 달리는 칸(over)은 끝이 정해져 있지 않아서 null */
+  function left(row, now) {
+    if (!row || row.over || row.start == null || row.end == null) return null;
+    const h = (now % (24 * H)) / H, x = [h, h + 24, h - 24].find((y) => row.start <= y && y < row.end);
+    return x == null ? null : Math.max(0, Math.round((row.end - x) * 3600));
+  }
+
+  const api = { setTerms, terms, build, blocks, current, running, left, lengths, seeded, SHIFT, SHIFT3, seatsOf, SEATS, STARTS, STATES, LABEL, RUNNING, WAIT_MS, EXTRA, asks, stuckOff, QUESTS, GOAL_LV, KPQ_LV, needs, goalLeft, goalDone };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.VCWSchedule = api;
 })(this);
