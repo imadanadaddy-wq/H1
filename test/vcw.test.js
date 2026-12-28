@@ -286,9 +286,7 @@ test('루아: 토큰 없이는 막히고, 타워는 프로필 만들기 · 켜�
   const runner = launches[0].car;
   assert.strictEqual((await lua('tower', { ...withPx, profiles: prof() })).body.ops.length, 0, '켜기는 교대마다 한 번만 (안 켜져도 다시 안 보냄)');
   { const w = (await lua('worker', { profile_id: ids[runner], level: 3, map: 10000, meso: 50, v: '0.1.0' })).body; assert.strictEqual(w.cmd, 'run');
-    assert.ok(Number.isInteger(w.left) && w.left >= 0 && w.left <= 6.5 * 3600, '퇴근 버릇: 차례가 몇 초 남았는지 알려 줘요 (' + w.left + ')');
-    const k = (await lua('worker', { profile_id: ids[runner], level: 3, map: 10000, meso: 50, v: '0.1.0', doing: 'kpq_runner' })).body; assert.ok(k.cmd === 'run' && k.left === undefined, 'KPQ 중에는 남은 시간을 안 알려요');
-    assert.strictEqual((await lua('worker', { profile_id: ids[runner], level: 3, map: 10000, meso: 50, v: '0.1.0', doing: 'hunt' })).body.cmd, 'run'); }
+    assert.ok(Number.isInteger(w.left) && w.left >= 0 && w.left <= 6.5 * 3600, '퇴근 버릇: 차례가 몇 초 남았는지 알려 줘요 (' + w.left + ')'); }
   { const v0 = await all(L); assert.strictEqual(car(v0, runner).worker_v, '0.1.0', '보고 형식 번호를 기억해요'); assert.match(v0.lua.tower, /^\d+\.\d+\.\d+$/, '리포 루아 버전을 화면에 줘요'); assert.ok(v0.lua.check && !v0.lua.worker); }
   const other = Object.keys(ids).find((n) => n !== runner);
   { const w = (await lua('worker', { profile_id: ids[other], level: 1 })).body; assert.strictEqual(w.cmd, 'stop', '차례가 아니면 멈춤'); assert.strictEqual(w.left, undefined, '멈추라는 답에는 남은 시간이 없어요'); }
@@ -1352,6 +1350,16 @@ async function running(env, cars = 5) {
   x.t = (await all(L)).tracks[0]; x.fit = async () => { const v = await all(L); x.profiles = x.profiles.map((p) => { const c = car(v, 'P' + p.id); return c && c.label ? { ...p, name: c.label, proxy_id: 82, settings_profile_id: 1 } : p; }); }; await x.fit();
   x.n = (await x.of('launch'))[0]; x.on(x.n, true); await x.tick(); return x;
 }
+
+test('퇴근 버릇 (형 2026-12-28): 달리는 CAR에게 차례가 몇 초 남았는지 알려 주고, KPQ 중에는 안 알려요', async () => {
+  const x = await running({}), { n } = x;
+  let r = await x.ask(n, { level: 5, doing: 'hunt' });
+  assert.ok(r.cmd === 'run' && Number.isInteger(r.left) && r.left >= 0 && r.left <= 6.5 * 3600, JSON.stringify(r).slice(0, 200));
+  r = await x.ask(n, { level: 5, doing: 'kpq_runner' });
+  assert.ok(r.cmd === 'run' && r.left === undefined, 'KPQ 중에는 남은 시간을 안 알려요: ' + JSON.stringify(r).slice(0, 200));
+  r = await x.ask(n, { level: 5, doing: 'hunt' });
+  assert.ok(r.cmd === 'run' && Number.isInteger(r.left), '사냥으로 돌아오면 다시 알려 줘요');
+});
 
 test('15작 · 계속 키우기 (형 2026-12-26): 기본은 15작, 계속 키우기 TRACK은 15에서 안 멈추고 같은 자리, 쉬던 15레벨도 앉힐 수 있음', async () => {
   const x = await running({}), { L, n, t } = x; let v = await all(L);
