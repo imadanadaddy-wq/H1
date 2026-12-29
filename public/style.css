@@ -241,3 +241,5 @@ html { scrollbar-gutter: stable; } html:has(.need-gate) { scrollbar-gutter: auto
 .gd.need-gate > :not(.gate) { display: none !important; }
 /* 휴대폰: 사냥 · 이동 숫자가 먼저 보이게 막대를 줄이고 비율 글은 막대에만 */
 @media (max-width: 700px) { .gd td.pc small, .gd #tm-bots [data-k="bar"], .gd #tm-bots td:nth-child(3) { display: none; } .gd #p-report .stk { min-width: 62px; } .gd td.nm small { display: block; margin: 0; } .gd #p-report [data-sub="time"] :is(th, td) { padding-left: 7px; padding-right: 7px; } }
+.rawlog { margin: 10px 0 0; max-height: 420px; overflow: auto; padding: 10px 12px; border-radius: 10px; background: #0B0F14; font: 12px/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rawlog .bad { color: #FF7B72; }

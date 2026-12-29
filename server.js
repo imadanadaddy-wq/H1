@@ -24,6 +24,7 @@ for (const k of ['tower', 'check']) {
   try { const m = fs.readFileSync(path.join(__dirname, 'lua', 'vcw_' + k + '.lua'), 'utf8').match(/version\s*=\s*"([\d.]+)"/); if (m) LUA_LATEST[k] = m[1]; } catch { /* 없으면 안 보여 줌 */ }
 }
 const SCHEMA = '3';
+let Raw = null;                                // 실시간 기록 (raw.js, init 뒤에)
 let Talk = null;                               // 덤브액션: 대사 · 형 대사 · 배운 말 · 덤브 일지 (talk/store.js, init 뒤에)
 const MAX_BODY = 10 * 1024 * 1024;
 const DAY = 24 * 3600 * 1000;
@@ -1590,7 +1591,14 @@ function checkTick(b, now = Date.now()) {
   else save('cars');
   return { ok: true, state: c.state };
 }
-const LUA = { tower: towerTick, worker: workerTick, check: checkTick };
+// 새 캐릭터를 만드는 중이면(nm = 이미 써 본 이름들) 이름을 나눠 줘요. 등록 안 한 프로필에도 (형 2026-12-29 "서버에 저장한 걸 불러온다던지")
+function workerNamed(b) {
+  const a = workerTick(b), id = Number(b.profile_id);
+  if (b.nm && typeof b.nm === 'object' && b.stage !== 'field' && Number.isInteger(id) && id > 0) try { a.names = Talk.name('P' + id, b.nm); } catch (e) { console.error('names:', e && e.stack || e); }
+  if (Raw.on(id)) a.raw = true;
+  return a;
+}
+const LUA = { tower: towerTick, worker: workerNamed, check: checkTick, raw: (b) => Raw.take(b) };
 const LUA_TOKEN = process.env.LUA_TOKEN || process.env.HUB_LUA_TOKEN || '';
 // 루아 주소는 OPEN_ACCESS여도 늘 토큰이 있어야 해요 (타워가 받는 일에 계정 비번이 들어 있어서)
 function luaAuthorized(req) { const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, ''); return same(got, LUA_TOKEN) || same(got, API_TOKEN); }
@@ -1673,7 +1681,7 @@ function view() {
     helpers: [...helpers].map(([pc, h]) => ({ pc, at: iso(h.at), v: h.v, alive: h.alive, starts: h.starts, claude: h.claude, lost: !!h.lost, waking: h.waking || null, asked: helperWake.has(pc), reports: h.reports || [],
       auto: helperAuto(h), old: vnum(h.v) < vnum(HELPER_V) ? HELPER_V : undefined, updating: roll && roll.pc === pc ? roll.to : undefined, bad: rollBad.get(pc), restarting: helperCmd.get(pc) === 'restart' || undefined })),
     agents: [...agents].map(([pc, a]) => ({ pc, at: iso(a.at), v: a.v, old: vnum(a.v) < vnum(AGENT_V) ? AGENT_V : undefined, rows: a.rows, login: a.login, online: a.online, computer: a.computer, note: a.note, lost: !!a.lost, ready: agentReady(pc, now), dup: agentDup(pc, now), queue: (agentQ.get(pc) || []).length, log: a.log.slice(-20), care: a.care })),
-    kpq: { ...kpqSet(), v: KPQ_V }, lua: LUA_LATEST, backups: backups(), logs: { rec: settings.rec !== false, days: logDaysCached() }, violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
+    kpq: { ...kpqSet(), v: KPQ_V }, lua: LUA_LATEST, backups: backups(), logs: { rec: settings.rec !== false, days: logDaysCached() }, stream: Raw.view(), violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
     creates: { hour: (settings.creates || []).filter((t) => now - t < HOUR).length, cap: CREATE_CAP, next_at: (settings.creates || []).length ? iso(Math.min(...settings.creates) + HOUR) : null },
   };
 }
@@ -1764,7 +1772,7 @@ const ACTIONS = {
   'talk/set': (b) => Talk.act.set(b), 'talk/catch': (b) => Talk.act.say(b),
   'talk/mix': (b) => { const ns = b.names == null ? null : names(b.names); if (ns) ns.forEach((n) => need('cars', n, 'CAR')); if (ns && !ns.length) throw new Bad('캐릭터를 골라 주세요'); return Talk.act.mix(b, ns); },
   'talk/town': (b) => { const ns = b.names == null ? null : names(b.names); if (ns) ns.forEach((n) => need('cars', n, 'CAR')); if (ns && !ns.length) throw new Bad('캐릭터를 골라 주세요'); return Talk.act.town(b, ns); }, 'talk/act': (b) => Talk.act.level(b),
-  'talk/add': (b) => Talk.act.add(b), 'talk/drop': (b) => Talk.act.drop(b), 'talk/forget': (b) => Talk.act.forget(b), 'talk/stop': () => Talk.act.stop(),
+  'talk/add': (b) => Talk.act.add(b), 'talk/drop': (b) => Talk.act.drop(b), 'talk/forget': (b) => Talk.act.forget(b), 'talk/stop': () => Talk.act.stop(), 'talk/names': (b) => Talk.act.names(b),
   'talk/go': (b) => { const ns = b.names == null ? null : names(b.names); if (ns) ns.forEach((n) => need('cars', n, 'CAR')); if (ns && !ns.length) throw new Bad('캐릭터를 골라 주세요'); return Talk.act.go(b, ns); },
   // RACER 자동: PC마다 자동 TRACK 최대 수 (0 = 끔)
   'auto/set': (b) => { const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요'); need('pcs', String(pc), 'PC'); settings.auto = { ...(settings.auto || {}) }; const n = int(b.max, 0, 200, 0); if (n) settings.auto[pc] = n; else delete settings.auto[pc]; saveSettings(); return { ok: true, auto: settings.auto }; },
@@ -1787,6 +1795,7 @@ const ACTIONS = {
     return { ok: true };
   },
   'worker/nostop': (b) => { settings.nostop = !!b.on; saveSettings(); ev('track', '끄기 ' + (settings.nostop ? '멈춤 (VCW가 게임을 끄지 않아요)' : '다시 켬'), Date.now()); return { ok: true, nostop: settings.nostop }; },
+  'raw/set': (b) => { settings.raw = b.on ? { at: iso(Date.now()) } : null; saveSettings(); ev('track', '실시간 기록 ' + (settings.raw ? '켬' : '끔'), Date.now()); return { ok: true, ...Raw.view() }; },
   'logs/set': (b) => { settings.rec = !!b.on; saveSettings(); ev('track', '행동 기록 ' + (settings.rec ? '켬' : '끔'), Date.now()); return { ok: true, rec: settings.rec }; },
   'cars/retry': (b) => { names(b.names).forEach((n) => { const c = need('cars', n, 'CAR'); if (b.what === 'launch') { delete c.launch; delete c.tries; delete c.attention; delete c.gone_at; } else if (b.what === 'check') delete c.check_req; else { delete c.make; delete c.upd; } }); save('cars'); return { ok: true }; },
   // 캐릭터 하나 끄기 · 켜기 · 껐다 켜기 (형 2026-12-18)
@@ -1832,6 +1841,7 @@ async function api(req, res, col, action) {
   if (col === 'terms' && req.method === 'GET') return send(res, 200, S.terms());
   if (col === 'report' && req.method === 'GET') return sendGz(req, res, action === 'time' ? { today: kstDay(Date.now()), rec: settings.rec !== false, ...Stats.times(stats) } : reportOf(action));
   if (col === 'bugs' && req.method === 'GET') return action ? serveBug(res, action) : send(res, 200, { rows: bugs.rows });
+  if (col === 'raw' && req.method === 'GET') { const q = new URL(req.url, 'http://localhost').searchParams; return sendGz(req, res, q.get('id') ? Raw.lines(q.get('id'), q.get('after'), q.get('n'), action) : { ...Raw.view(), days: Raw.days() }); }
   if (col === 'logs' && req.method === 'GET') return action ? serveLog(res, action) : send(res, 200, { rec: settings.rec !== false, days: logDays() });
   const fn = ACTIONS[col + '/' + action];
   if (!fn) return send(res, 404, { error: 'unknown api' });
@@ -1935,7 +1945,8 @@ function fail(res, e) {
 
 init(); bugLoad(); guestSweep();
 setInterval(() => guestSweep(), 3600 * 1000).unref();
-Talk = require('./talk/store.js')(DATA_DIR, { Bad, names: () => db.cars.map((c) => c.char).filter(Boolean), cars: () => db.cars.map((c) => c.name), flushMs: Number(process.env.VCW_LOG_FLUSH_MS) || 0 });
+Raw = require('./raw.js')(DATA_DIR, { on: () => settings.raw, day: kstDay, noMail, who: (id) => { const c = carByVid(id) || db.guests.filter((g) => g.guest === id).sort((x, y) => ms(y.seen_at) - ms(x.seen_at))[0]; return c ? c.char || c.name : '프로필 ' + id; } });
+Talk = require('./talk/store.js')(DATA_DIR, { Bad, names: () => db.cars.map((c) => c.char).filter(Boolean), taken: () => [...db.cars, ...db.guests].map((c) => c.char).filter(Boolean), cars: () => db.cars.map((c) => c.name), flushMs: Number(process.env.VCW_LOG_FLUSH_MS) || 0 });
 loadStats(); db.cars.forEach((c) => { if (c.at15) stats.done(c.name, ms(c.at15)); }); saveStats();
 setInterval(() => saveStats(), Number(process.env.VCW_STATS_MS) || 60000).unref();
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(true); if (logBuf.size) flushLogs(); if (guestTimer) { clearTimeout(guestTimer); guestTimer = null; try { save('guests'); } catch { /* 다음에 */ } } try { Talk.close(); } catch { /* 다음에 */ } process.exit(0); });   // 다시 배포될 때 마지막 1분을 안 잃게

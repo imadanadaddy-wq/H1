@@ -86,3 +86,28 @@ async function getLog(day) {   // 토큰을 실어 받아서 파일로 저장 (�
 $('log-toggle').addEventListener('click', () => { const on = !((V.view() || {}).raw || {}).logs?.rec; if (on || confirm('행동 기록을 끌까요?\nhyeong AIO가 기록을 보내지 않고, 쌓인 파일은 그대로 남아요.')) act('logs/set', { on }, on ? '행동 기록 켬' : '행동 기록 끔'); });
 $('dl-all').addEventListener('click', () => { DL.filter((d) => d.all).forEach((d, i) => setTimeout(() => { const a = el('a'); a.href = d.h; a.setAttribute('download', ''); document.body.append(a); a.click(); a.remove(); }, i * 500)); toast('받기 시작했어요'); });
 $('pc-form').addEventListener('submit', async (ev) => { ev.preventDefault(); const f = ev.target.elements; if (await act('pcs/upsert', { rows: [{ no: f.no.value, memo: f.memo.value }] }, 'PC ' + f.no.value + ' 저장')) { ev.target.reset(); $('dlg-pc').close(); } });
+
+/* 실시간 기록 (형 2026-12-29 "바이올렛 로그를 실시간으로"): 캐릭터를 고르면 3초마다 새 줄만 받아 붙여요 */
+(() => {
+  let id = null, last = 0, busy = false, st = null;
+  const box = $('raw-log'), get = async (q) => { const r = await fetch('/api/raw' + q, { cache: 'no-store', headers: A.token() ? { Authorization: 'Bearer ' + A.token() } : {} }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+  const BAD = /error|failed|attempt to|died|death|stuck|\[!\]/i, clock = (t) => new Date(t + 9 * 3600e3).toISOString().slice(11, 19);
+  function head() {
+    $('raw-toggle').textContent = st.on ? '끄기' : '켜기'; $('raw-toggle').classList.toggle('danger', st.on);
+    $('raw-sum').textContent = st.on ? (st.cars.length ? '받는 중 ' + st.cars.length + '명' : '켜짐, 아직 온 기록이 없어요') : '꺼짐';
+    $('raw-cars').replaceChildren(...st.cars.map((c) => chip(c.name, null, () => { id = c.id; last = 0; box.replaceChildren(); box.hidden = false; tick(); }, c.id === id)));
+  }
+  async function tick() {
+    if (busy || document.hidden || !box.closest('.panel').offsetParent) return; busy = true;
+    try {
+      st = await get(''); if (id && !st.cars.some((c) => c.id === id)) { id = null; box.hidden = true; } head();
+      if (id) {
+        const want = id, j = await get('?id=' + id + '&after=' + last + '&n=300'); if (want !== id) return;
+        const low = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+        box.append(...j.rows.map((r) => el('div', BAD.test(r.s) ? 'bad' : '', clock(r.at) + '  ' + r.s))); last = j.last; while (box.childElementCount > 800) box.firstChild.remove(); if (low) box.scrollTop = box.scrollHeight;
+      }
+    } catch (e) { $('raw-sum').textContent = '못 읽었어요 (' + e.message + ')'; } finally { busy = false; }
+  }
+  $('raw-toggle').addEventListener('click', () => act('raw/set', { on: !(st && st.on) }, (j) => (j.on ? '켰어요. 켜져 있는 게임은 15초 안에 보내기 시작해요' : '껐어요')).then(tick));
+  setInterval(tick, 3000);
+})();

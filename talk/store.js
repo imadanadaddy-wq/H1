@@ -4,7 +4,7 @@
 // 모두 합쳐 8시간에 몇 번까지 (형 2026-12-27 "8시간에 한 3번 정도 일어날까 말까"): 세고 막는 것은 게임(hyeong AIO 060_budget.lua)이 하고, 여기서는 그 숫자만 정해요
 // talk.json = 형 대사 · 배운 말 · 빈도 (작음). talk/YYYY-MM-DD.jsonl = 덤브 일지 (한국 날짜, 한 줄에 하나, 14일)
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const B = require('./bank.js');
+const B = require('./bank.js'), Names = require('./names.js');
 
 const RATES = ['low', 'normal', 'high'], MODES = ['show', 'talk', 'hunt'], KEEP_DAYS = 14, SAID_MS = 30 * 60000, KST = 9 * 3600e3, TZ = { east: 'America/New_York', west: 'America/Los_Angeles', eu: 'Europe/London', kr: 'Asia/Seoul' }, SAID_MAX = 20, LEARN_MS = 3600000, POOL_MAX = 3000, OLD_MS = 45 * 864e5;
 const TOWN_MAX = 20, COUNT = 3, COUNT_MAX = 10, LEVELS = { off: 0, low: 0.35, normal: 1, high: 2.2 };
@@ -28,6 +28,7 @@ module.exports = (dataDir, opt = {}) => {
   const base = B.parse(fs.readFileSync(path.join(__dirname, 'lines.txt'), 'utf8')), old = { say: base.say, talk: base.talk.filter((t) => !t.at) }, baseV = B.verOf(base), total = B.count(base);
   let st = { rate: 'normal', count: COUNT, learn: true, mine: [], pool: {}, pairs: {}, drop: [], go: [], mix: { all: null, cars: {} }, catch: {}, tz: 'east', town: { all: null, cars: {} }, acts: {} }, dirty = false;
   try { st = { ...st, ...JSON.parse(fs.readFileSync(F, 'utf8')) }; } catch { /* 처음 */ }
+  const Nm = Names({ Bad, taken: opt.taken || names }); st.names = Nm.fix(st.names);
   const times = (n) => (Number.isInteger(n) && n >= 0 && n <= COUNT_MAX ? n : COUNT); st.count = times(st.count);
   const save = () => { fs.writeFileSync(F + '.tmp', JSON.stringify(st)); fs.renameSync(F + '.tmp', F); dirty = false; };
   const day = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10), id = () => Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
@@ -178,6 +179,8 @@ module.exports = (dataDir, opt = {}) => {
     if (d && d.mode && d.mode !== 'hunt') { const l = []; for (let i = said.length - 1; i >= 0 && l.length < SAID_MAX; i--) if (said[i].car !== c.name && now - said[i].at < SAID_MS) l.push(said[i].t); out.said = l; }
     return out;
   }
+  // 새 캐릭터를 만드는 중인 게임에 줄 이름. by 는 게임 프로필, tried 는 이미 써 본 이름
+  function name(by, tried, now = Date.now()) { const g = Nm.give(st.names, by, tried, now); if (g.changed) save(); return g.names; }
   // 캐릭터 카드 (화면용, 보고마다 새로)
   function card(d) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return undefined; const s = (v, n = 20) => (v == null ? undefined : String(v).slice(0, n)), i = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1e6, Math.round(v))) : undefined);
@@ -208,6 +211,7 @@ module.exports = (dataDir, opt = {}) => {
       st.go = st.go.filter((g) => now < g.at + g.min * 60000).slice(-50); const g = { id: id(), mode: b.mode, min, at: now, cars }; st.go.push(g); save(); return { ok: true, id: g.id, min };
     },
     stop() { st.go = []; save(); return { ok: true }; },
+    names(b) { const m = Nm.mine(st.names, b.t); save(); return { ok: true, ...m }; },
     // 비율: { talk, show } 는 퍼센트, keep 이면 내일도 그대로, auto 면 하루마다 뽑기로. cars 가 없으면 모두 (고른 캐릭터마다 정한 것도 지워요)
     mix(b, cars, now = Date.now()) {
       const n = (v) => { const x = Math.round(Number(v)); if (v == null || v === '' || !(x >= 0 && x <= 100)) throw new Bad('비율은 0에서 100까지'); return x; };
@@ -241,9 +245,9 @@ module.exports = (dataDir, opt = {}) => {
   const live = (m, now) => (m && (m.till == null || now < m.till) ? m : null);
   function view(now = Date.now()) {
     const all = [...recent].flatMap(([car, r]) => r.map((x) => ({ ...x, car }))).sort((a, b) => b.at - a.at).slice(0, 300), wait = Object.values(st.pool).filter((p) => p.by.length < 2).length;
-    return { now, v: now2(now).v, lines: total, talks: base.talk.length, says: Object.keys(base.say).length, rate: st.rate, count: st.count, learn: st.learn, mine: st.mine, learned: learned(), wait, go: st.go.filter((g) => now < g.at + g.min * 60000), diary: all, rank: rank(now), best: bestNow(now), tz: st.tz, hour: hourOf(now), catches: st.catch, mix: { all: live(st.mix.all, now), cars: Object.fromEntries(Object.entries(st.mix.cars).filter(([, m]) => live(m, now))), got: Object.fromEntries((opt.cars ? opt.cars() : []).map((c) => [c, mixOf(c, now)]).filter(([, m]) => m).map(([c, m]) => [c, { talk: m.talk, show: m.show, cap: !!m.cap }])) }, town: { max: TOWN_MAX, all: st.town.all, cars: st.town.cars, got: Object.fromEntries((opt.cars ? opt.cars() : []).map((c) => [c, townOf(c, now)]).filter(([, m]) => m)) }, acts: { list: ACTS, levels: LEVELS, set: st.acts }, share: share.d === day(now) ? share.cars : {}, days: [...Array(KEEP_DAYS)].map((_, i) => day(now - i * 864e5)).filter((d) => fs.existsSync(path.join(DIR, d + '.jsonl'))) };
+    return { now, names: Nm.view(st.names), v: now2(now).v, lines: total, talks: base.talk.length, says: Object.keys(base.say).length, rate: st.rate, count: st.count, learn: st.learn, mine: st.mine, learned: learned(), wait, go: st.go.filter((g) => now < g.at + g.min * 60000), diary: all, rank: rank(now), best: bestNow(now), tz: st.tz, hour: hourOf(now), catches: st.catch, mix: { all: live(st.mix.all, now), cars: Object.fromEntries(Object.entries(st.mix.cars).filter(([, m]) => live(m, now))), got: Object.fromEntries((opt.cars ? opt.cars() : []).map((c) => [c, mixOf(c, now)]).filter(([, m]) => m).map(([c, m]) => [c, { talk: m.talk, show: m.show, cap: !!m.cap }])) }, town: { max: TOWN_MAX, all: st.town.all, cars: st.town.cars, got: Object.fromEntries((opt.cars ? opt.cars() : []).map((c) => [c, townOf(c, now)]).filter(([, m]) => m)) }, acts: { list: ACTS, levels: LEVELS, set: st.acts }, share: share.d === day(now) ? share.cars : {}, days: [...Array(KEEP_DAYS)].map((_, i) => day(now - i * 864e5)).filter((d) => fs.existsSync(path.join(DIR, d + '.jsonl'))) };
   }
   setInterval(() => { try { if (dirty) save(); saveShare(); } catch (e) { console.error('talk:', e.message); } }, opt.saveMs || 60000).unref();
   setInterval(() => tidy(), 3600e3).unref(); tidy();
-  return { tick, card, act, view, bank: () => ({ v: baseV, say: base.say, talk: base.talk }), day: (d) => { if (buf.size) flush(); return readDay(d); }, best: (d) => best(readDay(d)), close: () => { if (buf.size) flush(); if (dirty) save(); saveShare(); }, baseV };
+  return { tick, name, card, act, view, sample: Nm.sample, bank: () => ({ v: baseV, say: base.say, talk: base.talk }), day: (d) => { if (buf.size) flush(); return readDay(d); }, best: (d) => best(readDay(d)), close: () => { if (buf.size) flush(); if (dirty) save(); saveShare(); }, baseV };
 };
