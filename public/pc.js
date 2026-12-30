@@ -38,7 +38,7 @@ function pcEdit(v, p) {
   const { raw } = v, box = el('div', 'tedit'), hp = (raw.helpers || []).find((x) => String(x.pc) === p.name), ag = (raw.agents || []).find((x) => String(x.pc) === p.name), live = hp && !hp.lost, ts = raw.tracks.filter((t) => String(t.pc) === p.name).sort(trackOrder), c = careOfPc(v, p);
   const down = (text, href, title) => { const a = el('a', 'btn sm', text); a.href = href + encodeURIComponent(p.name); a.setAttribute('download', ''); if (title) a.title = title; return a; };
   const wake = btn('서포터 깨우기', '', () => { const why = prompt('PC ' + p.name + ' 서포터에게 무엇을 살펴 달라고 할까요?', '상태 확인'); if (why) act('helpers/wake', { pc: Number(p.name), why }, '다음 헬퍼 연락 때(1분 안) 깨어나요'); }); wake.disabled = !live; wake.title = '그 PC의 Claude Code가 깨어나 살펴보고 보고해요';
-  box.append(row(down('설치 키트 받기', '/api/kit?pc='),
+  box.append(row(down('설치 키트 받기', '/api/kit?pc='), down('타워 루아 받기', '/api/tower?pc=', 'PC ' + p.name + '번과 토큰이 채워진 vcw_tower.lua (v' + ((raw.lua || {}).tower || '?') + '). Violet 스크립트 폴더에 넣고, 타워용 게임 프로필에서 켜 주세요. 타워는 한 PC(보통 PC 1)에만 둬요'),
     // 헬퍼 0.2.0부터는 새 버전이 저절로 들어가요. 그 전 헬퍼가 있는 PC는 업데이트 파일 한 번, 헬퍼가 없는 PC는 에이전트만
     !hp || !hp.auto ? down(hp ? '업데이트 받기' : '에이전트만 받기', hp ? '/api/update?pc=' : '/api/agent?pc=', hp ? '그 PC에서 받아 더블클릭 한 번. 게임과 Violet 로그인은 그대로예요. 그 뒤로는 새 버전이 저절로 들어가요' : '') : null,
     live && hp.auto ? btn('에이전트 다시 켜기', '', () => { if (confirm('PC ' + p.name + ' 에이전트를 껐다 켤까요? 게임은 안 꺼져요.')) act('helpers/restart', { pc: Number(p.name) }, '1분 안에 다시 켜요'); }) : null,
@@ -54,8 +54,11 @@ function pcEdit(v, p) {
   return box;
 }
 function drawPc(v) {
+  // VCW에 없는 PC 번호로 연락하는 타워: 바로 넣을 수 있게 (넣기 전에는 타워가 아무 일도 못 받아요)
+  let kn = $('pc-knocks'); if (!kn) { kn = el('div', ''); kn.id = 'pc-knocks'; $('pc-rows').before(kn); }
+  kn.replaceChildren(...(v.raw.knocks || []).map((k) => row(el('span', 'warn', 'PC ' + k.pc + ' 타워(v' + (k.v || '?') + ')가 연락하고 있는데 VCW에 PC ' + k.pc + '번이 없어요 · ' + ago(k.at, v.now)), btn('PC ' + k.pc + ' 넣기', '', () => act('pcs/upsert', { rows: [{ no: k.pc }] }, 'PC ' + k.pc + '번을 넣었어요. 다음 타워 연락(10초)부터 일을 줘요')))));
   const { raw } = v, of = (p) => raw.tracks.filter((t) => String(t.pc) === p.name), ag = (p) => (raw.agents || []).find((x) => String(x.pc) === p.name), hp = (p) => (raw.helpers || []).find((x) => String(x.pc) === p.name), on = (p) => of(p).filter((t) => playing(v, t)).length;
-  grid($('pc-rows'), { id: 'pc', key: (p) => p.name, rows: raw.pcs, sort: ['no', 1], empty: 'PC가 아직 없어요. 「+ PC 넣기」로 넣어 주세요.', open: ui.openPcs, expand: (p) => pcEdit(v, p), cols: [
+  grid($('pc-rows'), { id: 'pc', key: (p) => p.name, rows: raw.pcs, sort: ['no', 1], empty: 'PC가 아직 없어요. 「+ PC 넣기」로 넣고, 그 줄을 눌러 「타워 루아 받기」로 받은 루아를 Violet에 올려 주세요.', open: ui.openPcs, expand: (p) => pcEdit(v, p), cols: [
     { k: 'no', t: 'PC', get: (p) => p.no, cell: (p) => [el('span', 'pcno', p.name), p.memo ? el('span', 'sub', ' ' + p.memo) : null] },
     { k: 'on', t: '켜진 게임', get: on, d: -1, cell: (p) => { const n = on(p), t = of(p).length; return meter(t ? n / t : 0, n + ' / ' + t, n >= t ? '#3FB950' : '#E3A33B', 'TRACK ' + t + '개 중 지금 게임이 켜진 수'); } },
     { k: 'mem', t: '메모리', get: (p) => { const c = careOfPc(v, p); return c ? c.used / c.limit : null; }, d: -1, hint: '예약된 메모리 / 쓸 수 있는 전부 (램 + 가상 메모리)', cell: (p) => { const c = careOfPc(v, p); return c ? meter(c.used / c.limit, Math.round(c.used) + '/' + Math.round(c.limit) + 'GB', c.low ? '#F05252' : heat(c.used / c.limit)) : el('span', 'muted', '—'); } },

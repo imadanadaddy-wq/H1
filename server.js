@@ -1039,11 +1039,13 @@ function masterPc(now) { const live = db.pcs.filter((p) => towerLive(p, now)).ma
 function drivenBy(pc, now) { const out = new Set([pc]); if (masterPc(now) === pc) for (const p of db.pcs) { const n = Number(p.name); if (Number.isFinite(n) && !towerLive(p, now)) out.add(n); } return out; }
 const driverOf = (no, now) => (towerLive(find('pcs', String(no)), now) ? no : masterPc(now));
 const BACK_MS = 5 * 60 * 1000;   // 꺼진 지 이 안에 다시 켜졌고 Violet 자동 다시 켜기가 켜져 있으면 저절로 되살아난 것
+const knocks = new Map();   // VCW에 없는 PC 번호로 연락한 타워 (PC 탭에 보여서 바로 넣게): pc → { at, v }
 const heldPcs = new Set();   // 에이전트가 없어서 켜기를 기다리는 PC (최근 일에는 한 번만)
 function towerTick(b, now = Date.now()) {
   const pc = int(b.pc, 1, 9999, null); if (!pc) throw new Bad('PC 번호가 필요해요');
   const p = find('pcs', String(pc));
-  if (!p) return { ok: true, ops: [], note: 'VCW에 PC ' + pc + '번이 없어요 (PC 탭에서 넣어 주세요)' };
+  if (!p) { if (!knocks.has(pc)) ev('tower', 'PC ' + pc + ' 타워가 연락했는데 VCW에 그 PC가 없어요 (PC 탭에서 넣어 주세요)', now); knocks.set(pc, { at: now, v: str(b.v, 12) }); return { ok: true, ops: [], note: 'VCW에 PC ' + pc + '번이 없어요 (PC 탭에서 넣어 주세요)' }; }
+  knocks.delete(pc);
   if (p.tower_lost) { ev('tower', 'PC ' + pc + ' 타워 다시 연락 (' + Math.round((now - ms(p.tower_at)) / 60000) + '분 끊겼음)', now); delete p.tower_lost; }
   p.tower_at = iso(now); p.tower_v = str(b.v, 12);
   const drives = drivenBy(pc, now);   // 이 타워가 맡는 PC: 자기 PC + (총괄이면) 타워가 없는 PC
@@ -1681,7 +1683,7 @@ function view() {
     helpers: [...helpers].map(([pc, h]) => ({ pc, at: iso(h.at), v: h.v, alive: h.alive, starts: h.starts, claude: h.claude, lost: !!h.lost, waking: h.waking || null, asked: helperWake.has(pc), reports: h.reports || [],
       auto: helperAuto(h), old: vnum(h.v) < vnum(HELPER_V) ? HELPER_V : undefined, updating: roll && roll.pc === pc ? roll.to : undefined, bad: rollBad.get(pc), restarting: helperCmd.get(pc) === 'restart' || undefined })),
     agents: [...agents].map(([pc, a]) => ({ pc, at: iso(a.at), v: a.v, old: vnum(a.v) < vnum(AGENT_V) ? AGENT_V : undefined, rows: a.rows, login: a.login, online: a.online, computer: a.computer, note: a.note, lost: !!a.lost, ready: agentReady(pc, now), dup: agentDup(pc, now), queue: (agentQ.get(pc) || []).length, log: a.log.slice(-20), care: a.care })),
-    kpq: { ...kpqSet(), v: KPQ_V }, lua: LUA_LATEST, backups: backups(), logs: { rec: settings.rec !== false, days: logDaysCached() }, stream: Raw.view(), violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
+    kpq: { ...kpqSet(), v: KPQ_V }, lua: LUA_LATEST, knocks: [...knocks].filter(([, k]) => now - k.at < 120000).map(([pc, k]) => ({ pc, at: iso(k.at), v: k.v })), backups: backups(), logs: { rec: settings.rec !== false, days: logDaysCached() }, stream: Raw.view(), violet: violetSnap, auto: settings.auto || {}, racer: racerView(), qwords: settings.qwords || [], boxes: settings.boxes || [],
     creates: { hour: (settings.creates || []).filter((t) => now - t < HOUR).length, cap: CREATE_CAP, next_at: (settings.creates || []).length ? iso(Math.min(...settings.creates) + HOUR) : null },
   };
 }
@@ -1885,6 +1887,25 @@ function serveUpdate(req, res, url) {
   res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="VCW-update-pc' + pc + '.cmd"', 'Cache-Control': 'no-store' });
   res.end(fillKit('UPDATE.cmd', originOf(req), pc));
 }
+// 타워 루아 받기 (2026-12-30: 초기화 뒤 타워를 다시 붙이기 쉽게): 리포의 lua/vcw_tower.lua에 서버 주소 · 루아 토큰 · PC 번호를 채워 줘요.
+// 키트 · 에이전트 받기와 같은 문 (그것들에도 같은 토큰이 들어 있어요). 칸을 못 찾으면 빈 채로 주지 않고 알려요
+function fillTower(origin, pc) {
+  let s = fs.readFileSync(path.join(__dirname, 'lua', 'vcw_tower.lua'), 'utf8'), n = 0;
+  const put = (re, v) => { s = s.replace(re, (m, a, b) => { n++; return a + v + b; }); };
+  put(/^(local SERVER\s*=\s*")[^"]*(")/m, origin);
+  put(/^(local TOKEN\s*=\s*")[^"]*(")/m, LUA_TOKEN.replace(/[\\"\r\n]/g, ''));
+  put(/^(local PC\s*=\s*)\d+()/m, String(pc));
+  if (n !== 3) throw new Error('vcw_tower.lua의 CONFIG 칸(SERVER · TOKEN · PC)을 못 찾았어요');
+  return crlf(Buffer.from(s, 'utf8'));
+}
+function serveTower(req, res, url) {
+  if (!LUA_TOKEN) return send(res, 503, { error: '서버에 루아 토큰(LUA_TOKEN)이 없어요' });
+  const pc = int(url.searchParams.get('pc'), 1, 9999, null);
+  if (!pc) return send(res, 400, { error: NO_PC });
+  let buf; try { buf = fillTower(originOf(req), pc); } catch (e) { return fail(res, e); }
+  res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="vcw_tower_pc' + pc + '.lua"', 'Cache-Control': 'no-store' });
+  res.end(req.method === 'HEAD' ? undefined : buf);
+}
 function serveKit(req, res, url) {
   if (!LUA_TOKEN) return send(res, 503, { error: '서버에 루아 토큰(LUA_TOKEN)이 없어요' });
   const pc = int(url.searchParams.get('pc'), 1, 9999, null);
@@ -1964,9 +1985,9 @@ http.createServer((req, res) => {
     let url;
     try { url = new URL(req.url, 'http://localhost'); } catch { return send(res, 400, 'bad request', 'text/plain'); }
     if (url.pathname === '/health') return send(res, 200, { ok: true, build: BUILD });
-    if (url.pathname === '/api/agent' || url.pathname === '/api/agent/hub' || url.pathname === '/api/kit' || url.pathname === '/api/update') {
+    if (url.pathname === '/api/agent' || url.pathname === '/api/agent/hub' || url.pathname === '/api/kit' || url.pathname === '/api/tower' || url.pathname === '/api/update') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
-      return url.pathname === '/api/kit' ? serveKit(req, res, url) : url.pathname === '/api/update' ? serveUpdate(req, res, url) : url.pathname === '/api/agent' ? serveVcwAgent(req, res, url) : serveAgent(req, res);
+      return url.pathname === '/api/tower' ? serveTower(req, res, url) : url.pathname === '/api/kit' ? serveKit(req, res, url) : url.pathname === '/api/update' ? serveUpdate(req, res, url) : url.pathname === '/api/agent' ? serveVcwAgent(req, res, url) : serveAgent(req, res);
     }
     const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+|\d{4}-\d{2}-\d{2}))?$/) || url.pathname.match(/^\/api\/(bugs)\/(\d{1,9})$/);   // 날짜는 행동 기록 받기 (/api/logs/2026-12-17), 번호는 버그 리포트 읽기 (/api/bugs/12)
     if (m) return api(req, res, m[1], m[2]).catch((e) => fail(res, e));

@@ -116,6 +116,7 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 
 ## 새 PC 설치 · 헬퍼 (형 2026-12-17)
 - **구조:** 형(관리자) → 총괄 Claude Code (형 PC) → PC마다 서포터 Claude Code → 에이전트.
+- **타워 다시 붙이기 (2026-12-30):** PC 탭에서 「+ PC 넣기」 → 그 줄의 「타워 루아 받기」(`GET /api/tower?pc=N`, 번호 · 토큰이 채워져 와요) → Violet에 올려 켜기. VCW에 없는 PC 번호로 연락하는 타워는 PC 탭 맨 위와 최근 일에 보이고, 거기서 바로 넣을 수 있어요. 12-26 초기화로 PC가 다 지워져서, 넣기 전에는 타워가 일을 못 받아요.
 - **설치 키트:** PC 탭의 그 PC 줄에서 「설치 키트 받기」로 `GET /api/kit?pc=N`을 받아요. 번호가 없으면 주지 않아요. 「받기」에는 두지 않아요 (번호를 잘못 깔지 않게). zip을 풀고 `INSTALL.cmd`를 두 번 누르면 돼요.
   - 프로그램: VC++ 2013 · 2015-2022, Nexon 런처, FixPing, Discord, 리모트티(창을 띄움)
   - 파일: Violet 런처 `battlement.zip`, MapleTile, 24122024
@@ -207,6 +208,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, id, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
 - `GET /api/agent?pc=N` : VCW 에이전트 zip. 루아 토큰과 PC 번호가 들어 있어요. 형 결정으로 받을 때 토큰을 묻지 않아요
 - `GET /api/agent/hub` : 예전 허브용 에이전트 (레거시)
+- `GET /api/tower?pc=N` : 타워 루아(`lua/vcw_tower.lua`)에 서버 주소 · 루아 토큰 · PC 번호를 채운 것. 키트처럼 토큰을 묻지 않아요
 - `GET /api/kit?pc=N` : 새 PC 설치 키트 zip. 에이전트 받기처럼 토큰을 묻지 않아요
 - `POST /api/helper/tick` : 헬퍼 연락 (루아 토큰 필요). 보내는 것: `{pc, v, alive, starts_30m, claude}`(`peek: true`면 보기만). 받는 것: `{agent:{v, ago_s, login, online, ready, lost, note}, wake?}`
 - `POST /api/helper/report` : 서포터 보고 `{pc, why, text}` (루아 토큰 필요)

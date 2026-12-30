@@ -1698,3 +1698,18 @@ test('버그 리포트 (형 2026-12-27 "버그 보내는 칸 이런 거 다 이�
   // 너무 큰 글은 안 받아요
   assert.deepStrictEqual(await send(body('00000000000000c1') + 'log=1\t' + 'x'.repeat(2000001) + '\n', z.base), [200, 'bad\ttoo big']);
 });
+
+test('타워 루아 받기: 번호 · 토큰 · 주소가 채워지고, 없는 PC 번호로 연락한 타워는 PC 탭에 보여요', async () => {
+  const L = (await start({ OPEN_ACCESS: '1', LUA_TOKEN: 'luatok' })).base;
+  assert.strictEqual((await fetch(L + '/api/tower')).status, 400, '번호 없이는 안 줘요');
+  const r = await fetch(L + '/api/tower?pc=3'), lua = await r.text();
+  assert.strictEqual(r.status, 200); assert.match(r.headers.get('content-disposition'), /vcw_tower_pc3\.lua/);
+  assert.match(lua, /^local TOKEN\s*=\s*"luatok"/m); assert.match(lua, /^local PC\s*=\s*3\b/m); assert.ok(lua.includes('local SERVER   = "' + L + '"'), '서버 주소는 받은 곳');
+  assert.match(lua, /version = "\d+\.\d+\.\d+"/, '리포의 타워 그대로');
+  const tick = (pc) => post('lua/tower', { pc, v: '0.4.0' }, L, 'luatok');
+  assert.match((await tick(3)).body.note, /PC 3번이 없어요/);
+  let v = await all(L); assert.deepStrictEqual(v.knocks.map((k) => [k.pc, k.v]), [[3, '0.4.0']]); assert.ok(v.events.some((e) => e.kind === 'tower' && /PC 3 타워가 연락/.test(e.text)));
+  await tick(3); assert.strictEqual((await all(L)).events.filter((e) => /PC 3 타워가 연락/.test(e.text)).length, 1, '최근 일에는 한 번만');
+  await post('pcs/upsert', { rows: [{ no: 3 }] }, L); await tick(3);
+  v = await all(L); assert.deepStrictEqual(v.knocks, []); assert.strictEqual(v.pcs[0].tower_v, '0.4.0'); assert.strictEqual(v.pcs[0].driver, 3, 'PC를 넣으면 바로 총괄 타워');
+});
