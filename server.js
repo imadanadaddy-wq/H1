@@ -30,7 +30,7 @@ const RULE = {
   live: MIN,              // 타워가 이 안에 연락했으면 살아 있음
 };
 
-let db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [] };   // holds: 격리한 프록시 ('ip:port' → { at, why, account }), last: 프록시를 마지막으로 붙인 때 (오래 쉰 것부터 돌려 써요)
+let db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] };   // holds: 격리한 프록시 ('ip:port' → { at, why, account }), last: 프록시를 마지막으로 붙인 때 (오래 쉰 것부터 돌려 써요)
 let snap = null;                                             // 타워가 마지막으로 보낸 Violet 목록
 const knocks = new Map();                                    // VCW에 없는 PC 번호로 연락한 타워
 let dirty = false;
@@ -210,6 +210,32 @@ function result(r, now) {
   save();
 }
 
+/* ---------- 로그 받기 ---------- */
+// 봇(비버 AIO 등)의 「로그 전송 · 보낼 곳」에 넣는 주소: /api/log/<열쇠>. 디스코드 웹훅과 같은 모양(content · embeds)이면 글만 뽑고, 아니면 온 그대로 남겨요.
+// 주소에 머리글(Authorization)을 못 실으니 열쇠를 주소에 넣어요. 열쇠는 루아 토큰에서 만든 다른 값이라 주소가 새도 루아 토큰은 안 새요
+const LOG_KEY = LUA_TOKEN ? crypto.createHmac('sha256', LUA_TOKEN).update('vcw-log').digest('hex').slice(0, 24) : '';
+function logIn(body, now = Date.now()) {
+  let text = String(body || '').trim(), j = null;
+  const mp = text.match(/^--(\S+)\r?\n/);   // 파일을 붙여 보내는 모양(multipart): payload_json이 있으면 그것만, 없으면 칸마다 내용만
+  if (mp) {
+    const parts = text.split('--' + mp[1]).map((x) => { const i = x.search(/\r?\n\r?\n/); return i < 0 ? null : { head: x.slice(0, i), body: x.slice(i).trim() }; }).filter(Boolean);
+    const pj = parts.find((x) => /name="payload_json"/.test(x.head)); text = pj ? pj.body : parts.map((x) => x.body).join('\n');
+    const files = pj ? parts.filter((x) => x !== pj && /filename="[^"]*\.(txt|log|json|csv)"/i.test(x.head)).map((x) => x.body) : [];
+    if (files.length) { logIn(files.join('\n'), now); }
+  }
+  try { j = JSON.parse(text); } catch { /* 글 그대로 */ }
+  if (j && typeof j === 'object') {
+    const out = [];
+    if (typeof j.username === 'string' && j.username) out.push('[' + j.username + ']');
+    if (typeof j.content === 'string' && j.content) out.push(j.content);
+    for (const e of arr(j.embeds)) { if (e && e.title) out.push(String(e.title)); if (e && e.description) out.push(String(e.description)); for (const f of arr(e && e.fields)) out.push(String(f.name || '') + ': ' + String(f.value || '')); if (e && e.footer && e.footer.text) out.push(String(e.footer.text)); }
+    if (out.length) text = out.join('\n');
+  }
+  if (!text) return false;
+  db.logs.unshift({ at: iso(now), text: text.slice(0, 2000) }); if (db.logs.length > 1000) db.logs.length = 1000; save();
+  return true;
+}
+
 /* ---------- 화면 ---------- */
 function view(now = Date.now()) {
   const used = new Map();   // 프록시 번호 → 지금 그것을 쓰는 계정 (자리에 앉았거나 켜져 있는 것)
@@ -228,7 +254,7 @@ function view(now = Date.now()) {
     now, rule: { level: RULE.level, chars: RULE.chars, afk_min: RULE.afk / MIN, trade_h: RULE.trade / 60 / MIN, tries: RULE.tries, settings: SETTINGS }, tower_v: TOWER_V,
     pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: towerLive(p, now), wait: p.wait || null })),
     knocks: [...knocks].filter(([, k]) => now - k.at < 2 * MIN).map(([pc, k]) => ({ pc, at: iso(k.at), v: k.v })),
-    accounts, proxies, violet_at: snap ? snap.at : null, events: db.events.slice(0, 200),
+    accounts, proxies, violet_at: snap ? snap.at : null, events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
 }
 
@@ -266,14 +292,15 @@ function same(got, want) { if (!want) return false; const a = Buffer.from(String
 const bearer = (req) => (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
 const authorized = (req) => OPEN_ACCESS || same(bearer(req), API_TOKEN);
 const luaAuthorized = (req) => same(bearer(req), LUA_TOKEN) || same(bearer(req), API_TOKEN);   // 루아는 OPEN_ACCESS여도 늘 토큰
-function readJson(req) {
+function readText(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
     req.on('data', (c) => { size += c.length; if (size > 5e6) { reject(new Bad('요청이 너무 커요', 413)); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(new Bad('JSON이 아니에요')); } });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
 }
+async function readJson(req) { const t = await readText(req); try { return t ? JSON.parse(t) : {}; } catch { throw new Bad('JSON이 아니에요'); } }
 // 타워 루아 받기: 서버 주소 · 루아 토큰 · PC 번호를 채워 줘요 (로그인한 사람만)
 function towerLua(origin, pc) {
   let s = fs.readFileSync(path.join(__dirname, 'lua', 'vcw_tower.lua'), 'utf8'), n = 0;
@@ -291,6 +318,12 @@ async function handle(req, res) {
     if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
     return send(res, 200, tick(await readJson(req), now));
   }
+  if (url.pathname.startsWith('/api/log/')) {   // 로그 받기: 주소의 열쇠가 맞으면 무엇이든 받아요 (디스코드 웹훅처럼 204)
+    if (!LOG_KEY || !same(url.pathname.split('/')[3] || '', LOG_KEY)) return send(res, 401, { error: '주소가 맞지 않아요' });
+    if (req.method !== 'POST') return send(res, 200, { ok: true, note: '여기로 POST하면 VCW가 로그를 받아요' });
+    logIn(await readText(req), now); res.writeHead(204, SECURITY); return res.end();
+  }
+  if (url.pathname === '/api/logs/clear' && req.method === 'POST') { if (!authorized(req)) return send(res, 401, { error: '로그인이 필요해요' }); db.logs = []; save(); return send(res, 200, { ok: true }); }
   if (url.pathname.startsWith('/api/')) {
     if (!authorized(req)) return send(res, 401, { error: '로그인이 필요해요' });
     const what = url.pathname.slice(5);
@@ -322,4 +355,4 @@ if (require.main === module) {
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { tick, view, ACTIONS, RULE, flush, lostCheck, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [] }; snap = null; knocks.clear(); } };
+module.exports = { tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; knocks.clear(); } };

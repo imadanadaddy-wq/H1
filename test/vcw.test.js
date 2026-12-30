@@ -119,3 +119,14 @@ test('PC가 둘이면 각자 자기 자리만 켜고, 프록시는 서로 겹치
   assert.strictEqual(by(1), 1); assert.strictEqual(by(2), 2); const on = V.view(W.t).accounts.filter((a) => a.pc); assert.strictEqual(new Set(on.map((a) => a.proxy_id)).size, 3); assert.deepStrictEqual(on.map((a) => a.name).sort(), ['1-001', '2-001', '2-002']);
   pcSave({ no: 2, seats: 1 }, W.t); assert.strictEqual(by(2), 1, '자리 수를 줄이면 대기로');
 });
+
+test('봇 로그 받기: 디스코드 웹훅 모양이면 글만 뽑고, 아니면 온 그대로', () => {
+  V.reset();
+  V.logIn(JSON.stringify({ username: 'Beaver', content: 'hello', embeds: [{ title: 'Level up', description: 'now 21', fields: [{ name: 'Char', value: 'Mango' }] }] }), T0);
+  V.logIn('plain line', T0 + 1000); assert.strictEqual(V.logIn('   ', T0), false);
+  { const b = '--XX', mk = (h, t) => b + '\r\nContent-Disposition: form-data; ' + h + '\r\n\r\n' + t + '\r\n';
+    V.logIn(mk('name="payload_json"', '{"content":"multi"}') + mk('name="file"; filename="a.log"', 'line1\nline2') + b + '--\r\n', T0 - 1000);
+    assert.deepStrictEqual(V.view(T0).logs.slice(0, 2).map((l) => l.text), ['multi', 'line1\nline2'], '파일로 보내도 글만'); }
+  assert.strictEqual(V.view(T0).logs.length, 4);
+  const L = V.view(T0 + 2000).logs; assert.strictEqual(L[2].text, 'plain line'); assert.strictEqual(L[3].text, '[Beaver]\nhello\nLevel up\nnow 21\nChar: Mango');
+});

@@ -68,8 +68,13 @@ function draw() {
 
   const EV = { ban: ['bad', '밴'], done: ['good', '완료'], level: ['info', '레벨'], seat: ['muted', '자리'], launch: ['warn', '켜기'], tower: ['warn', '타워'], pc: ['muted', 'PC'] };
   $('events').replaceChildren(...(v.events.length ? v.events.map((e) => { const [c, t] = EV[e.kind] || ['muted', e.kind]; return el('div', '', el('time', '', when(e.at)), el('span', 'k ' + c, t), el('span', '', e.text)); }) : [el('p', 'empty', '아직 없어요.')]));
+  const url = v.log_path ? location.origin + v.log_path : '';
+  $('log-url').textContent = url || '서버에 루아 토큰이 없어서 받을 수 없어요'; $('log-copy').hidden = !url; $('log-copy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('주소를 복사했어요'); } catch { prompt('이 주소를 복사해 주세요', url); } };
+  $('log-line').textContent = v.logs.length ? '마지막 ' + ago(v.logs[0].at, now) : ''; $('log-clear').hidden = !v.logs.length;
+  $('logs').replaceChildren(...(v.logs.length ? v.logs.map((l) => el('div', '', el('time', '', when(l.at) + kst(l.at).slice(16, 19)), el('span', '', l.text))) : [el('p', 'empty', '아직 받은 로그가 없어요. 주소를 넣고 「시험 전송」을 눌러 보세요.')]));
 }
 async function load() { try { V = await api('all'); draw(); } catch (e) { toast(e.message, true); } }
 $('pc-add').addEventListener('submit', (e) => { e.preventDefault(); const no = Number($('pc-no').value), s = $('pc-seats').value.trim(); if (!no) return toast('PC 번호를 넣어 주세요', true); act('pcs/save', { no, ...(s ? { seats: Number(s) } : {}) }, 'PC ' + no + '번을 넣었어요'); $('pc-no').value = ''; $('pc-seats').value = ''; });
+$('log-clear').addEventListener('click', () => { if (confirm('받은 봇 로그를 모두 비울까요?')) act('logs/clear', {}, '비웠어요'); });
 $('q').addEventListener('input', () => V && draw());
 load(); setInterval(load, 10000);

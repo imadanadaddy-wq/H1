@@ -39,6 +39,12 @@
   </section>
 
   <section class="card">
+    <div class="head"><h2>봇 로그</h2><div class="row"><span id="log-line" class="sub"></span><button type="button" class="btn" id="log-copy">보낼 곳 주소 복사</button><button type="button" class="btn danger" id="log-clear">비우기</button></div></div>
+    <p class="sub">봇의 「로그 전송 · 보낼 곳」에 이 주소를 넣으면 여기에 쌓여요: <code id="log-url"></code></p>
+    <div id="logs" class="events logs"></div>
+  </section>
+
+  <section class="card">
     <div class="head"><h2>최근 일</h2></div>
     <div id="events" class="events"></div>
   </section>

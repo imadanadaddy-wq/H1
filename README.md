@@ -36,5 +36,6 @@ Violet의 빈 계정에 프록시를 붙이고, PC의 자리에 넣어 켜고, �
 ## API
 - `POST /api/lua/tower` : 타워 연락. 프로필 · 프록시 · 켜진 게임 · 지난 일의 결과를 받고, 할 일(`set` = 프록시 · 이름 · 설정 프로필 · `launch` · `terminate` · `norelaunch`)을 줘요
 - `GET /api/all` : 화면이 읽는 것 전부
+- `POST /api/log/<열쇠>` : 봇 로그 받기. 화면 「봇 로그」의 「보낼 곳 주소 복사」로 나온 주소를 봇의 「로그 전송 · 보낼 곳」에 넣어요. 디스코드 웹훅 모양이면 글만 뽑아요 (최근 1000개)
 - `GET /api/tower?pc=N` : 채워진 타워 루아
 - `POST /api/pcs/save` · `pcs/delete` · `accounts/state` · `proxies/hold` · `proxies/release`

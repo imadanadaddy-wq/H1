@@ -47,3 +47,6 @@ input { background: var(--bg); color: var(--text); border: 1px solid var(--line)
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #21262d; border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; }
 .toast.bad { border-color: var(--red); }
 @media (max-width: 640px) { header, main { padding-left: 12px; padding-right: 12px; } .events div { grid-template-columns: 96px 1fr; } .events div span.k { display: none; } }
+code { background: #21262d; padding: 1px 6px; border-radius: 6px; word-break: break-all; }
+.logs div { grid-template-columns: 110px 1fr; }
+.logs span { white-space: pre-wrap; word-break: break-word; }
