@@ -29,19 +29,19 @@ function draw() {
   $('rule').textContent = '캐릭터 ' + v.rule.chars + '개가 ' + v.rule.level + '레벨이 된 뒤 마을에서 ' + v.rule.afk_min + '분 가만히 있으면 완료 · 켜기 ' + v.rule.tries + '번 모두 게임 안에 못 들어가면 밴 의심 · 설정 프로필 「' + v.rule.settings + '」';
   $('clock').textContent = '한국 ' + kst(now).slice(11, 19);
   const liveCount = v.pcs.filter((p) => p.live).length, al = $('alert');
-  const msg = !v.pcs.length ? 'PC가 아직 없어요. 아래에서 PC 번호와 자리 수를 넣고, 그 줄의 「타워 루아 받기」로 받은 파일을 Violet에 올려 켜 주세요.' : !liveCount ? '연락하는 타워가 없어요. 타워가 켜져야 프록시를 붙이고 게임을 켜요.' : v.pcs.some((p) => p.wait) || A.some((a) => /남은 프록시가 없어요/.test(a.wait || '')) ? '쉬는 프록시가 없어서 빈 자리를 못 채우고 있어요. 격리를 풀거나 Violet에 프록시를 더 넣어 주세요.' : '';
+  const msg = !v.pcs.length ? 'PC가 아직 없어요. 아래에서 PC 번호와 자리 수를 넣고, 「타워 루아 받기」로 받은 파일을 Violet 설정 프로필 「' + v.rule.settings + '」에서 켜 주세요.' : v.old && !liveCount ? '예전 타워 루아(v' + v.old.v + ')가 연락하고 있어서 멈춰 있어요. 「타워 루아 받기」로 새로 받아 「' + v.rule.settings + '」에 넣어 주세요.' : !liveCount ? '연락하는 게임이 없어요. PC마다 첫 게임을 하나 켜 주세요. 그 게임이 프록시를 붙이고 나머지를 켜요.' : v.pcs.some((p) => p.wait) || A.some((a) => /남은 프록시가 없어요/.test(a.wait || '')) ? '쉬는 프록시가 없어서 빈 자리를 못 채우고 있어요. 격리를 풀거나 Violet에 프록시를 더 넣어 주세요.' : '';
   al.hidden = !msg; al.textContent = msg;
   const tile = (n, t, cls) => el('div', 'tile', el('b', cls || '', String(n)), el('span', '', t));
   $('tiles').replaceChildren(tile(by('run').length + ' / ' + v.pcs.reduce((s, p) => s + p.seats, 0), '진행 중 / 자리'), tile(by('new').length, '대기'), tile(by('done').length, '완료', by('done').length ? 'good' : ''), tile(by('ban').length, '밴 의심', by('ban').length ? 'bad' : ''), tile(free, '쉬는 프록시', free ? '' : 'warn'), tile(held, '격리한 프록시', held ? 'bad' : ''));
 
-  $('knocks').replaceChildren(...v.knocks.map((k) => el('div', 'knock', 'PC ' + k.pc + ' 타워(v' + (k.v || '?') + ')가 연락하고 있는데 VCW에 PC ' + k.pc + '번이 없어요 · ' + ago(k.at, now), btn('PC ' + k.pc + ' 넣기', () => act('pcs/save', { no: k.pc }, 'PC ' + k.pc + '번을 넣었어요')))));
-  table($('pcs'), ['PC', '타워', '자리', '앉은 계정', ''], v.pcs.map((p) => {
-    const on = A.filter((a) => a.pc === p.no), dl = el('a', 'btn', '타워 루아 받기'); dl.href = '/api/tower?pc=' + p.no; dl.setAttribute('download', '');
-    if (token) dl.addEventListener('click', async (e) => { e.preventDefault(); try { const r = await fetch(dl.href, { headers: { Authorization: 'Bearer ' + token } }); if (!r.ok) throw new Error('받기 안 됨 ' + r.status); const u = URL.createObjectURL(await r.blob()), a = el('a'); a.href = u; a.download = 'vcw_tower_pc' + p.no + '.lua'; a.click(); URL.revokeObjectURL(u); } catch (x) { toast(x.message, true); } });
-    const tw = p.live ? tag(p.tower_v === v.tower_v ? 'good' : 'warn', 'v' + (p.tower_v || '?') + ' · ' + ago(p.tower_at, now), p.tower_v === v.tower_v ? '' : '새 타워 루아는 v' + v.tower_v + '이에요. 다시 받아 올려 주세요') : tag(p.tower_at ? 'bad' : 'muted', p.tower_at ? '끊김 · ' + ago(p.tower_at, now) : '연락 없음');
-    return el('tr', '', el('td', 'num', el('b', '', String(p.no)), p.memo ? el('span', 'sub', ' ' + p.memo) : null, null), el('td', '', tw), el('td', 'num', on.length + ' / ' + p.seats),
-      el('td', 'wrap', on.map((a) => { const s = el('span', 'seat', a.name || '#' + a.id, el('span', a.in_game ? 'good' : a.running ? 'warn' : 'muted', a.in_game ? ' Lv.' + (a.level || '?') : a.running ? ' 로그인 중' : ' 꺼짐')); s.title = '#' + a.id; return s; }), Array.from({ length: Math.max(0, p.seats - on.length) }, () => el('span', 'seat emptyseat', '빈 자리'))),
-      el('td', '', el('div', 'row', dl, btn('자리 수', () => { const n = prompt('PC ' + p.no + ' 자리 수 (0~99)', p.seats); if (n != null && n !== '') act('pcs/save', { no: p.no, seats: Number(n) }, '자리 수를 바꿨어요'); }), btn('메모', () => { const m = prompt('PC ' + p.no + ' 메모', p.memo); if (m != null) act('pcs/save', { no: p.no, memo: m }); }), btn('지우기', () => { if (confirm('PC ' + p.no + '를 지울까요? 앉아 있던 계정은 대기로 돌아가고 게임은 꺼져요.')) act('pcs/delete', { no: p.no }, '지웠어요'); }, 'danger'))));
+  $('knocks').replaceChildren(...v.lost.map((g) => el('div', 'knock', (g.name || '#' + g.id) + (g.char ? ' (' + g.char + ')' : '') + ' 게임이 켜져 있는데 몇 번 PC인지 몰라요' + (g.state === 'done' || g.state === 'ban' ? ' (' + STATE[g.state][1] + ' 계정)' : ''),
+    g.state === 'done' || g.state === 'ban' ? null : v.pcs.map((p) => btn('PC ' + p.no, () => act('accounts/pc', { id: g.id, pc: p.no }, 'PC ' + p.no + '로 정했어요'))))));
+  table($('pcs'), ['PC', '연락', '자리', '앉은 계정', ''], v.pcs.map((p) => {
+    const on = A.filter((a) => a.pc === p.no);
+    const tw = p.live ? tag(p.tower_v === v.tower_v ? 'good' : 'warn', '게임 ' + p.games + '개 · v' + (p.tower_v || '?'), p.tower_v === v.tower_v ? '' : '새 타워 루아는 v' + v.tower_v + '이에요. 다시 받아 올려 주세요') : tag(p.tower_at ? 'bad' : 'muted', p.tower_at ? '끊김 · ' + ago(p.tower_at, now) : '연락 없음');
+    return el('tr', '', el('td', 'num', el('b', '', String(p.no)), p.memo ? el('span', 'sub', ' ' + p.memo) : null, null), el('td', '', tw, p.first ? el('div', p.first.ready ? 'warn' : 'sub', p.first.ready ? '이 PC에서 ' + p.first.name + ' 켜기' : p.first.name + ' 준비 중' + (p.first.wait ? ' · ' + p.first.wait : '')) : null), el('td', 'num', on.length + ' / ' + p.seats),
+      el('td', 'wrap', on.map((a) => { const s = el('span', 'seat', a.name || '#' + a.id, el('span', a.in_game ? 'good' : a.running ? 'warn' : 'muted', a.in_game ? ' Lv.' + (a.level || '?') : a.running ? ' 로그인 중' : ' 꺼짐')); s.title = '#' + a.id + (p.guard === a.id ? ' · 자동 다시 켜기' : ''); return s; }), Array.from({ length: Math.max(0, p.seats - on.length) }, () => el('span', 'seat emptyseat', '빈 자리'))),
+      el('td', '', el('div', 'row', btn('자리 수', () => { const n = prompt('PC ' + p.no + ' 자리 수 (0~99)', p.seats); if (n != null && n !== '') act('pcs/save', { no: p.no, seats: Number(n) }, '자리 수를 바꿨어요'); }), btn('메모', () => { const m = prompt('PC ' + p.no + ' 메모', p.memo); if (m != null) act('pcs/save', { no: p.no, memo: m }); }), btn('지우기', () => { if (confirm('PC ' + p.no + '를 지울까요? 앉아 있던 계정은 대기로 돌아가고 게임은 꺼져요.')) act('pcs/delete', { no: p.no }, '지웠어요'); }, 'danger'))));
   }), 'PC가 아직 없어요.');
 
   const counts = { all: A.length, run: by('run').length, new: by('new').length, done: by('done').length, ban: by('ban').length };
@@ -60,7 +60,7 @@ function draw() {
   }), A.length ? '맞는 계정이 없어요.' : '타워가 Violet 계정 목록을 보내면 여기에 나와요.');
 
   const PX = { hold: ['bad', '격리'], dup: ['warn', '겹침'], used: ['info', '쓰는 중'], free: ['good', '쉬는 중'], managed: ['muted', 'Violet 프록시'] }, order = ['hold', 'dup', 'free', 'used', 'managed'], nameOf = new Map(A.map((a) => [a.id, a.name || '#' + a.id]));
-  $('px-line').textContent = v.violet_at ? '타워가 보낸 목록 · ' + ago(v.violet_at, now) : '타워 연락이 아직 없어요';
+  $('px-line').textContent = v.violet_at ? '게임이 보낸 목록 · ' + ago(v.violet_at, now) : '게임 연락이 아직 없어요';
   table($('proxies'), ['프록시', '상태', '쓰는 계정', '격리', ''], v.proxies.slice().sort((x, y) => order.indexOf(x.state) - order.indexOf(y.state) || x.key.localeCompare(y.key, undefined, { numeric: true })).map((x) => el('tr', '',
     el('td', 'num', x.key, x.id == null ? el('span', 'sub', ' · Violet에 없음') : null), el('td', '', tag(...PX[x.state])), el('td', '', x.accounts.map((id) => nameOf.get(id) || '#' + id).join(', ')),
     el('td', 'wrap', x.hold ? [x.hold.why, el('span', 'sub', ' · ' + when(x.hold.at))] : ''),
@@ -74,6 +74,7 @@ function draw() {
   $('logs').replaceChildren(...(v.logs.length ? v.logs.map((l) => el('div', '', el('time', '', when(l.at) + kst(l.at).slice(16, 19)), el('span', '', l.text))) : [el('p', 'empty', '아직 받은 로그가 없어요. 주소를 넣고 「시험 전송」을 눌러 보세요.')]));
 }
 async function load() { try { V = await api('all'); draw(); } catch (e) { toast(e.message, true); } }
+$('lua').addEventListener('click', async (e) => { if (!token) return; e.preventDefault(); try { const r = await fetch('/api/tower', { headers: { Authorization: 'Bearer ' + token } }); if (!r.ok) throw new Error('받기 안 됨 ' + r.status); const u = URL.createObjectURL(await r.blob()), a = el('a'); a.href = u; a.download = 'vcw_tower.lua'; a.click(); URL.revokeObjectURL(u); } catch (x) { toast(x.message, true); } });
 $('pc-add').addEventListener('submit', (e) => { e.preventDefault(); const no = Number($('pc-no').value), s = $('pc-seats').value.trim(); if (!no) return toast('PC 번호를 넣어 주세요', true); act('pcs/save', { no, ...(s ? { seats: Number(s) } : {}) }, 'PC ' + no + '번을 넣었어요'); $('pc-no').value = ''; $('pc-seats').value = ''; });
 $('log-clear').addEventListener('click', () => { if (confirm('받은 봇 로그를 모두 비울까요?')) act('logs/clear', {}, '비웠어요'); });
 $('q').addEventListener('input', () => V && draw());

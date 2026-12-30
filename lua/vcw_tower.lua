@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.6.0",
+    version = "0.7.0",
     author = "VCW",
-    description = "VCW 타워 (PC마다 하나): Violet의 게임 프로필 · 프록시 · 켜진 게임(레벨 · 맵 · 캐릭터 이름)을 VCW에 보내고, 받은 일(프록시 · 이름 · 설정 프로필 맞추기 · 켜기 · 끄기)만 해요. 판단은 VCW 서버가 해요. 같은 일은 key마다 한 번만.",
+    description = "VCW 타워 (모든 게임에 똑같은 파일 하나): VCW 서버에 연락하고 받은 일만 해요 (프록시 · 이름 · 설정 프로필 맞추기, 이 PC에서 다음 게임 켜기, 끄기). PC 번호는 서버가 알아요.",
     load = true,
 }
 local VERSION = plugin.version
@@ -10,12 +10,12 @@ local VERSION = plugin.version
 -- ============================ CONFIG ============================
 local SERVER   = "https://vcw.up.railway.app"
 local TOKEN    = ""            -- 루아 토큰 (VCW 화면의 「타워 루아 받기」로 받으면 채워져 와요)
-local PC       = 0             -- 이 PC의 번호 (VCW 화면의 PC 번호)
-local EVERY_MS = 10000         -- 서버에 묻는 간격
+local EVERY_MS = 10000         -- 서버에 묻는 간격 (짧은 연락. 목록 전체는 서버가 달라고 할 때만)
 local OP_GAP   = 1200          -- Violet: 요청은 한 번에 5개, 그 뒤 1초에 1개
 -- ================================================================
--- 보내는 것: 게임 프로필(id · 이름 · 켜짐 · 프록시 id · 설정 프로필 id), 프록시(id · 주소 · 포트), 설정 프로필(id · 이름), 켜진 게임(프로필 id · 레벨 · 맵 · 캐릭터 이름), 지난 일의 결과.
--- 받는 것: set(그 프로필의 프록시 · 이름 · 설정 프로필 바꾸기) · launch(켜기, 이 PC에서) · terminate(끄기) · norelaunch(Violet 자동 다시 켜기 끄기).
+-- 늘 보내는 것: 이 게임의 프로필 id, Violet 계정 번호(다른 계정과 안 섞이게), 지난 일의 결과.
+-- 서버가 달라고 할 때만: 게임 프로필(id · 이름 · 켜짐 · 프록시 id · 설정 프로필 id · 자동 다시 켜기), 프록시(id · 주소 · 포트), 설정 프로필(id · 이름), 켜진 게임(프로필 id · 레벨 · 맵 · 캐릭터 이름).
+-- 받는 것: set(그 프로필의 프록시 · 이름 · 설정 프로필 · 자동 다시 켜기 바꾸기) · launch(켜기, 이 PC에서) · terminate(끄기) · norelaunch(Violet 자동 다시 켜기 끄기).
 -- 계정 이메일 · 비번은 읽지도 받지도 않아요.
 
 local json = {}
@@ -119,6 +119,7 @@ local function run(op)
         if op.proxy_id then ch.proxy_id = op.proxy_id end
         if op.pname then ch.name = op.pname end
         if op.settings_id then ch.settings_profile_id = op.settings_id end
+        if op.relaunch ~= nil then ch.auto_relaunch = op.relaunch end
         req, why = core.game_profiles.update(op.profile_id, ch)
     elseif op.op == "norelaunch" then req, why = core.game_profiles.update(op.profile_id, { auto_relaunch = false })
     elseif op.op == "launch" then req, why = core.game_profiles.launch(op.profile_id)
@@ -135,26 +136,35 @@ function on_game_profile_result(request_id, r)
     result(op, r.ok, r.error)
 end
 
-local function snapshot()
-    local b = { pc = PC, v = VERSION, profiles = {}, proxies = {}, settings = {}, sessions = {}, results = st.results }
-    local list = core.game_profiles.list()
-    for _, p in ipairs(list or {}) do
-        b.profiles[#b.profiles + 1] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id or 0, settings_profile_id = p.settings_profile_id or 0, current = p.is_current == true, game = p.game }
+local function beat(me)
+    return { me = me.id, uid = tostring(core.get_user_id()), v = VERSION, results = st.results }
+end
+
+-- Violet 목록 전체. 하나라도 아직 안 왔으면(막 연결했을 때) nil: 빈 목록을 보내면 서버가 게임이 다 꺼진 줄 알아요
+local function snapshot(b)
+    local list, proxies, sessions = core.game_profiles.list(), core.game_profiles.proxies(), core.get_active_sessions()
+    if not list or not proxies or not sessions then return b end
+    if list[1] and list[1].truncated then return b end
+    b.profiles, b.proxies, b.settings, b.sessions = {}, {}, {}, {}
+    for _, p in ipairs(list) do
+        b.profiles[#b.profiles + 1] = { id = p.id, name = p.name, running = p.running == true, relaunch = p.auto_relaunch == true, proxy_id = p.proxy_id or 0, settings_profile_id = p.settings_profile_id or 0, game = p.game }
     end
-    for _, x in ipairs(core.game_profiles.proxies() or {}) do b.proxies[#b.proxies + 1] = { id = x.id, ip = x.ip, port = x.port, managed = x.managed == true } end
+    for _, x in ipairs(proxies) do b.proxies[#b.proxies + 1] = { id = x.id, ip = x.ip, port = x.port, managed = x.managed == true } end
     for _, x in ipairs(core.profiles.list() or {}) do b.settings[#b.settings + 1] = { id = x.id, name = x.name } end
-    for _, s in ipairs(core.get_active_sessions() or {}) do
+    for _, s in ipairs(sessions) do
         if s.profile_id then
             b.sessions[#b.sessions + 1] = { profile_id = s.profile_id, in_game = s.in_game, level = s.level, map = s.map_id, map_name = s.map_name, char = s.character_name }
         end
     end
-    b.listed = list ~= nil
+    b.listed = true
     return b
 end
 
-local function ask()
+local function ask(me)
     st.busy = true
-    local body = json.encode(snapshot())   -- 지난 일의 결과를 담은 뒤에 비워요
+    local b = beat(me)
+    if st.full then st.full = false; b = snapshot(b) end
+    local body = json.encode(b)   -- 지난 일의 결과를 담은 뒤에 비워요
     local sent = st.results
     st.results = {}
     core.http.post(SERVER .. "/api/lua/tower", body, "application/json", { ["Authorization"] = "Bearer " .. TOKEN }, function(resp)
@@ -167,6 +177,7 @@ local function ask()
         st.warned = {}
         local ok, data = pcall(json.decode, resp.body)
         if not ok or type(data) ~= "table" then return core.log_error("[VCW 타워] 서버 답을 못 읽었어요") end
+        if data.full then st.full = true; st.next_at = 0 end   -- 목록을 달래요: 바로 한 번 더
         if data.note and data.note ~= st.note then st.note = data.note; log(data.note) end
         for _, op in ipairs(type(data.ops) == "table" and data.ops or {}) do
             if type(op) == "table" and op.key and not st.seen[op.key] then   -- 같은 일은 한 번만 (다시 할 땐 서버가 새 key)
@@ -179,7 +190,7 @@ end
 
 function on_tick(stage)
     local t = now()
-    if not st.started then st.started = true; log("v" .. VERSION .. " PC " .. tostring(PC) .. " 시작") end
+    if not st.started then st.started = true; st.next_at = t + math.random(0, EVERY_MS); log("v" .. VERSION .. " 시작") end   -- 게임마다 때를 흩어요
     if #st.ops > 0 and t - st.op_at >= OP_GAP then
         st.op_at = t
         local op = table.remove(st.ops, 1)
@@ -187,7 +198,10 @@ function on_tick(stage)
         if not ok then result(op, false, "lua:" .. tostring(err)) end
     end
     if st.busy or t < st.next_at then return end
-    if PC <= 0 or TOKEN == "" then return warn_once("cfg", "CONFIG의 PC 번호와 TOKEN을 넣어 주세요") end
+    if TOKEN == "" then return warn_once("cfg", "TOKEN이 비어 있어요. VCW 화면의 「타워 루아 받기」로 받아 주세요") end
+    if not core.game_profiles.list() then return end   -- Violet 목록을 기다려요
+    local me = core.game_profiles.get_current()
+    if not me then return warn_once("me", "Violet 게임 프로필로 켠 게임이 아니라서 쉬어요") end
     st.next_at = t + EVERY_MS
-    ask()
+    ask(me)
 end

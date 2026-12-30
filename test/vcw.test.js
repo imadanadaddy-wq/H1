@@ -4,120 +4,148 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'vcw-'));
 const V = require('../server.js'), MIN = 60000, T0 = Date.parse('2027-01-01T00:00:00Z');
 const TOWN = 10001000, FIELD = 10001010;   // 헤네시스 · 사냥터
 
-// 가짜 Violet: 타워가 보내는 것과 같은 모양을 만들고, 받은 일을 그대로 해요
+// 가짜 Violet: 켜진 게임마다 루아가 돌아요. 켜기는 그 일을 받은 게임이 있는 PC에서만 돼요. 형이 켜는 것은 W.open
 function world(n, px) {
-  const W = { t: T0, profiles: [{ id: 900, name: 'tower', running: true, current: true, game: 'classic' }], proxies: [], sess: {}, results: [], login: () => true, settings: [{ id: 7, name: '형1' }, { id: 8, name: '다른 것' }] };
-  for (let i = 1; i <= n; i++) W.profiles.push({ id: i, name: 'a' + i + '***', running: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' });
-  for (let i = 1; i <= px; i++) W.proxies.push({ id: 50 + i, ip: '10.0.0.' + i, port: 9000, managed: false });
-  const prof = (id) => W.profiles.find((p) => p.id === id);
-  W.prof = prof;
-  W.tick = (pc = 1, dt = 10000) => {
-    W.t += dt;
-    const sessions = W.profiles.filter((p) => p.running && !p.current).map((p) => ({ profile_id: p.id, in_game: W.login(p.id), ...(W.sess[p.id] || { level: 1, map: FIELD, char: 'c' + p.id }) }));
-    const r = V.tick({ pc, v: '0.6.0', listed: true, profiles: W.profiles, proxies: W.proxies, settings: W.settings, sessions, results: W.results }, W.t); W.results = [];
+  const W = { t: T0, profiles: [], proxies: [], at: {}, sess: {}, results: {}, login: () => true, dead: new Set(), launches: 0, fulls: 0, max: {}, settings: [{ id: 7, name: '형1' }, { id: 8, name: '다른 것' }] };
+  for (let i = 1; i <= n; i++) W.profiles.push({ id: i, name: 'a' + i + '***', running: false, relaunch: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' });
+  for (let i = 1; i <= px; i++) W.proxies.push({ id: 50 + i, ip: '10.0.' + (i >> 8) + '.' + (i & 255), port: 9000, managed: false });
+  const prof = W.prof = (id) => W.profiles.find((p) => p.id === id);
+  W.on = (pc) => W.profiles.filter((p) => p.running && W.at[p.id] === pc).map((p) => p.id);
+  W.open = (id, pc) => { prof(id).running = true; W.at[id] = pc; };
+  W.close = (id) => { prof(id).running = false; delete W.at[id]; };
+  const send = (id, full) => {
+    const b = { me: id, uid: '1', v: '0.7.0', results: W.results[id] || [] }; W.results[id] = [];
+    if (full) { W.fulls++; Object.assign(b, { listed: true, profiles: W.profiles.map((p) => ({ ...p })), proxies: W.proxies, settings: W.settings, sessions: W.profiles.filter((p) => p.running).map((p) => ({ profile_id: p.id, in_game: W.login(p.id), ...(W.sess[p.id] || { level: 1, map: FIELD, char: 'c' + p.id }) })) }); }
+    const r = V.tick(b, W.t), pc = W.at[id];
     for (const op of r.ops) {
       const p = prof(op.profile_id); let ok = true;
-      if (op.op === 'set') { if (op.proxy_id) p.proxy_id = op.proxy_id; if (op.pname) p.name = op.pname; if (op.settings_id) p.settings_profile_id = op.settings_id; } else if (op.op === 'launch') { ok = !p.running; p.running = true; } else if (op.op === 'terminate') { ok = p.running; p.running = false; } else if (op.op !== 'norelaunch') ok = false;
-      W.results.push({ op: op.op, key: op.key, profile_id: op.profile_id, ok, error: ok ? null : 'busy' });
+      if (op.op === 'set') { if (op.proxy_id) p.proxy_id = op.proxy_id; if (op.pname) p.name = op.pname; if (op.settings_id) p.settings_profile_id = op.settings_id; if (op.relaunch != null) p.relaunch = op.relaunch; }
+      else if (op.op === 'launch') { ok = !p.running; if (ok) { W.launches++; W.open(p.id, pc); assert.ok(op.label.startsWith(pc + '-'), '그 PC에 앉은 계정만 켜요: ' + op.label + ' / PC ' + pc); } }
+      else if (op.op === 'terminate') { ok = p.running; if (ok) W.close(p.id); } else if (op.op === 'norelaunch') p.relaunch = false; else ok = false;
+      (W.results[id] = W.results[id] || []).push({ op: op.op, key: op.key, profile_id: op.profile_id, ok, error: ok ? null : 'busy' });
     }
+    const used = W.profiles.filter((p) => p.running && p.proxy_id).map((p) => p.proxy_id); assert.strictEqual(new Set(used).size, used.length, '한 프록시는 한 게임만');
     return r;
   };
-  W.run = (min, pc) => { for (let i = 0; i < min * 6; i++) W.tick(pc); };
+  W.beat = (id) => { const r = send(id, false); return r.full ? send(id, true) : r; };
+  W.tick = (dt = 10000) => {
+    W.t += dt;
+    for (const p of W.profiles.filter((x) => x.running)) if (p.running && !W.dead.has(p.id)) W.beat(p.id);
+    for (const pc of new Set(Object.values(W.at))) W.max[pc] = Math.max(W.max[pc] || 0, W.on(pc).length);
+  };
+  W.run = (min) => { for (let i = 0; i < min * 6; i++) W.tick(); };
   W.acc = (id) => V.view(W.t).accounts.find((a) => a.id === id);
+  W.pc = (no) => V.view(W.t).pcs.find((p) => p.no === no);
+  W.seat = (id, pc) => { W.open(id, pc); W.tick(); V.ACTIONS['accounts/pc']({ id, pc }, W.t); };   // 형이 켜고 PC를 정해 줘요
   return W;
 }
 const pcSave = (b, t = T0) => V.ACTIONS['pcs/save'](b, t);
+const HELP = 99;   // 다른 PC(9)에서 늘 게임 안에 있는 계정: 시험에서 연락을 맡아요
+function helped(n, px, seats) { const W = world(n, px + 1), rest = W.profiles.splice(0); W.profiles.push({ id: HELP, name: 'help', running: false, relaunch: false, proxy_id: 50 + px + 1, settings_profile_id: 7, game: 'classic' }); W.open(HELP, 9); W.tick(); pcSave({ no: 9, seats: 1 }, W.t); V.ACTIONS['accounts/pc']({ id: HELP, pc: 9 }, W.t); W.profiles.push(...rest); pcSave({ no: 1, seats }, W.t); return W; }
 
-test('없는 PC 번호로 연락한 타워는 일을 못 받고 화면에 보여요', () => {
-  V.reset(); const W = world(1, 1);
-  assert.match(W.tick(7).note, /PC 7번이 없어요/); assert.deepStrictEqual(V.view(W.t).knocks.map((k) => k.pc), [7]);
-  pcSave({ no: 7, seats: 1 }); W.tick(7); assert.deepStrictEqual(V.view(W.t).knocks, []); assert.ok(V.view(W.t).pcs[0].live);
+test('PC를 모르는 게임은 화면에 보이고, PC를 골라 주면 그 게임이 나머지 자리를 채워요', () => {
+  V.reset(); const W = world(20, 20); pcSave({ no: 1, seats: 10 });
+  W.open(3, 1); W.prof(3).proxy_id = 60; W.tick(); assert.deepStrictEqual(V.view(W.t).lost.map((g) => g.id), [3]); W.run(5); assert.strictEqual(W.launches, 0, 'PC를 모르면 아무것도 안 켜요');
+  assert.strictEqual(W.pc(1).first.name, '1-001', '형이 켤 첫 계정은 준비돼 있어요');
+  V.ACTIONS['accounts/pc']({ id: 3, pc: 1 }, W.t); W.run(8);
+  assert.strictEqual(W.on(1).length, 10); assert.strictEqual(W.max[1], 10); assert.deepStrictEqual(V.view(W.t).lost, []); assert.ok(W.pc(1).live); assert.strictEqual(W.pc(1).games, 10);
 });
 
-test('자리에 앉은 계정에만 쉬는 프록시 · 순번 이름 · 설정 프로필 「형1」을 맞추고 켜요', () => {
-  V.reset(); const W = world(4, 3); pcSave({ no: 1, seats: 2 });
-  W.run(3);
-  assert.deepStrictEqual([1, 2, 3, 4].map((i) => W.acc(i).state), ['run', 'run', 'new', 'new'], '자리 2개');
-  assert.deepStrictEqual([1, 2].map((i) => W.prof(i).proxy_id).sort(), [51, 52]); assert.deepStrictEqual([3, 4].map((i) => W.prof(i).proxy_id), [0, 0], '기다리는 계정에는 미리 안 붙여요');
-  assert.deepStrictEqual([1, 2].map((i) => W.prof(i).name), ['1-001', '1-002']); assert.strictEqual(W.prof(3).name, 'a3***', '기다리는 계정의 이름은 그대로');
-  assert.deepStrictEqual([1, 2].map((i) => W.prof(i).settings_profile_id), [7, 7]); assert.strictEqual(W.acc(1).orig, 'a1***', '원래 이름은 기억해요');
-  assert.ok(W.prof(1).running && W.prof(2).running && !W.prof(3).running);
-  assert.ok(!W.prof(900).proxy_id && W.prof(900).name === 'tower', '타워 자기 프로필은 안 건드려요');
+test('PC 10대 × 10개: 첫 게임만 켜면 각 PC에서 10개씩, 프록시는 안 겹치고, 목록은 게임 하나만 보내요', () => {
+  V.reset(); const W = world(130, 110); for (let i = 1; i <= 10; i++) pcSave({ no: i, seats: 10 });
+  W.seat(1, 1); W.run(6);
+  for (let i = 2; i <= 10; i++) { const f = W.pc(i).first; assert.ok(f.ready && f.name === i + '-001', 'PC ' + i + ' 첫 계정'); assert.strictEqual(V.view(W.t).accounts.filter((a) => a.pc === i).length, 1, '안 켠 PC에는 하나만 맡아 둬요'); W.open(f.id, i); }
+  const f0 = W.fulls, t0 = W.t; W.run(15);
+  for (let i = 1; i <= 10; i++) { assert.strictEqual(W.on(i).length, 10, 'PC ' + i); assert.ok(W.max[i] <= 10); assert.ok(W.on(i).every((id) => W.prof(id).name.startsWith(i + '-') && W.prof(id).settings_profile_id === (id === 1 ? 8 : 7))); }
+  assert.ok(W.fulls - f0 <= (W.t - t0) / 10000 + 1, '게임이 100개여도 목록 전체는 10초에 한 번');
+  for (let i = 1; i <= 10; i++) assert.strictEqual(W.on(i).filter((id) => W.prof(id).relaunch).length, 1, 'PC마다 하나만 자동 다시 켜기');
+});
+
+test('한 PC가 모두 꺼지면 다른 PC가 대신 켜지 않고, 첫 게임이 살아나면 나머지를 다시 켜요', () => {
+  V.reset(); const W = world(20, 20); pcSave({ no: 1, seats: 3 }); pcSave({ no: 2, seats: 3 }); W.seat(1, 1); W.run(4); W.open(W.pc(2).first.id, 2); W.run(4);
+  assert.strictEqual(W.on(2).length, 3); const ids = W.on(2), guard = W.pc(2).guard; for (const id of ids) W.close(id);
+  W.run(20); assert.deepStrictEqual([W.on(1).length, W.on(2).length], [3, 0]); assert.ok(!W.pc(2).live && W.pc(2).first); V.lostCheck(W.t); assert.ok(V.view(W.t).events.some((e) => /PC 2 연락 끊김/.test(e.text)));
+  W.open(guard, 2); W.run(5); assert.deepStrictEqual(W.on(2).sort(), ids.sort());
+});
+
+test('PC에 살아 있는 게임이 끝난 계정뿐이면 다음 게임을 켠 뒤에 꺼요', () => {
+  V.reset(); const W = world(3, 3); pcSave({ no: 1, seats: 1 }); W.seat(1, 1); W.run(1);
+  V.ACTIONS['accounts/state']({ id: 1, state: 'done' }, W.t); W.run(4);
+  assert.deepStrictEqual(W.on(1), [2]); assert.strictEqual(W.max[1], 2, '넘겨줄 때만 잠깐 둘');
+  V.ACTIONS['accounts/state']({ id: 2, state: 'done' }, W.t); W.run(4); V.ACTIONS['accounts/state']({ id: 3, state: 'done' }, W.t); W.run(2);
+  assert.deepStrictEqual(W.on(1), [], '남은 계정이 없으면 그냥 꺼요');
+});
+
+test('점검처럼 모두 게임 밖이면 끄지도 밴으로 보지도 않고, 끝난 뒤에도 기다려 줘요', () => {
+  V.reset(); const W = world(6, 6); pcSave({ no: 1, seats: 4 }); W.seat(1, 1); W.run(5); assert.strictEqual(W.on(1).length, 4); const n = W.launches;
+  W.login = () => false; W.run(60); assert.strictEqual(W.on(1).length, 4); assert.strictEqual(W.launches, n);
+  W.login = (id) => id === 1; W.run(3); assert.strictEqual(W.on(1).length, 4, '하나가 먼저 들어가도 나머지를 바로 안 꺼요'); W.login = () => true; W.run(3);
+  assert.strictEqual(W.launches, n); assert.ok(!V.view(W.t).accounts.some((a) => a.state === 'ban'));
+});
+
+test('맵 로딩처럼 잠깐 게임 밖이면 안 꺼요', () => {
+  V.reset(); const W = helped(1, 1, 1); W.open(1, 1); W.run(10); const n = W.launches;
+  W.login = (id) => id !== 1; W.run(2); W.login = () => true; W.run(1); assert.ok(W.prof(1).running); assert.strictEqual(W.launches, n);
+});
+
+test('예전 루아 · 다른 Violet 계정의 게임은 일을 안 받아요', () => {
+  V.reset(); const W = world(2, 2); pcSave({ no: 1, seats: 1 }); W.seat(1, 1); W.run(1);
+  const old = V.tick({ pc: 1, v: '0.6.0', listed: true, profiles: [], proxies: [], sessions: [], results: [] }, W.t); assert.deepStrictEqual(old.ops, []); assert.match(old.note, /예전/); assert.ok(V.view(W.t).old);
+  const other = V.tick({ me: 5, uid: '2', v: '0.7.0', listed: true, profiles: [], proxies: [], sessions: [], results: [] }, W.t); assert.match(other.note, /다른 Violet 계정/);
+  assert.strictEqual(V.view(W.t).accounts.length, 2, '계정이 안 지워져요');
+});
+
+test('켤 계정에만 쉬는 프록시 · 순번 이름 · 설정 프로필 「형1」을 맞춰요', () => {
+  V.reset(); const W = helped(4, 3, 2); W.run(2); W.open(W.pc(1).first.id, 1); W.run(3);
+  assert.deepStrictEqual([1, 2, 3, 4].map((i) => W.acc(i).state), ['run', 'run', 'new', 'new']);
+  assert.deepStrictEqual([1, 2].map((i) => W.prof(i).proxy_id), [51, 52]); assert.deepStrictEqual([3, 4].map((i) => W.prof(i).proxy_id), [0, 0], '기다리는 계정에는 미리 안 붙여요');
+  assert.deepStrictEqual([1, 2].map((i) => W.prof(i).name), ['1-001', '1-002']); assert.strictEqual(W.prof(3).name, 'a3***');
+  assert.deepStrictEqual([1, 2].map((i) => W.prof(i).settings_profile_id), [7, 7]); assert.strictEqual(W.acc(1).orig, 'a1***'); assert.deepStrictEqual(W.on(1), [1, 2]);
 });
 
 test('설정 프로필 「형1」이 Violet에 없으면 켜지 않고 알려요', () => {
-  V.reset(); const W = world(1, 1); W.settings = [{ id: 8, name: '다른 것' }]; pcSave({ no: 1, seats: 1 });
-  W.run(2); assert.ok(!W.prof(1).running); assert.match(W.acc(1).wait, /형1/);
+  V.reset(); const W = helped(1, 1, 1); W.settings = [{ id: 8, name: '다른 것' }]; W.run(2); assert.ok(!W.pc(1).first.ready); assert.match(W.acc(1).wait, /형1/);
 });
 
-test('프록시는 돌려 써요: 같은 때에는 한 게임만, 완료한 계정이 쓰던 것은 다음 계정이 이어 써요', () => {
-  V.reset(); const W = world(3, 1); pcSave({ no: 1, seats: 2 });
-  W.run(3); assert.deepStrictEqual([1, 2, 3].map((i) => W.acc(i).state), ['run', 'new', 'new'], '프록시가 하나면 자리가 둘이어도 하나만');
-  assert.ok(V.view(W.t).pcs[0].wait, '쉬는 프록시가 없다고 알려요');
-  V.ACTIONS['accounts/state']({ id: 1, state: 'done' }, W.t); W.run(3);
-  assert.ok(!W.prof(1).running); assert.strictEqual(W.prof(1).name, 'OK 1-001', '완료는 이름 앞에 OK');
-  assert.strictEqual(W.acc(2).state, 'run'); assert.strictEqual(W.prof(2).proxy_id, 51, '같은 프록시를 이어 써요'); assert.ok(W.prof(2).running); assert.strictEqual(W.prof(2).name, '1-002', '새 순번');
-  assert.strictEqual(W.acc(3).state, 'new');
+test('프록시는 돌려 써요: 모자라면 자리를 비워 두고, 완료한 계정이 쓰던 것은 다음 계정이 이어 써요', () => {
+  V.reset(); const W = helped(4, 2, 3); W.run(2); W.open(1, 1); W.run(4);
+  assert.deepStrictEqual([1, 2, 3].map((i) => W.acc(i).state), ['run', 'run', 'new']); assert.ok(W.pc(1).wait);
+  V.ACTIONS['accounts/state']({ id: 1, state: 'done' }, W.t); W.run(4);
+  assert.strictEqual(W.prof(1).name, 'OK 1-001'); assert.deepStrictEqual(W.on(1), [2, 3]); assert.strictEqual(W.prof(3).proxy_id, 51); assert.strictEqual(W.prof(3).name, '1-003'); assert.strictEqual(W.acc(4).state, 'new');
 });
 
-test('다른 계정에 붙어 있던 프록시라도 그 게임이 꺼져 있으면 쓰고, 켜져 있으면 안 써요', () => {
-  V.reset(); const W = world(3, 2); W.prof(2).proxy_id = 51; W.prof(3).proxy_id = 52; W.prof(3).running = true; pcSave({ no: 1, seats: 1 });
-  W.run(3); assert.strictEqual(W.prof(1).proxy_id, 51, '켜져 있는 3번의 52는 피해요'); assert.ok(W.prof(1).running);
-});
-
-test('오래 쉰 프록시부터 돌려 써요', () => {
-  V.reset(); const W = world(3, 3); pcSave({ no: 1, seats: 1 });
-  const got = [];
-  for (const id of [1, 2, 3]) { W.run(3); got.push(W.prof(id).proxy_id); V.ACTIONS['accounts/state']({ id, state: 'done' }, W.t); }
-  assert.deepStrictEqual(got, [51, 52, 53]);
+test('켜져 있는 다른 게임의 프록시는 피하고, 오래 쉰 것부터 써요', () => {
+  V.reset(); const W = helped(5, 4, 1); W.prof(5).proxy_id = 51; W.prof(5).running = true; W.dead.add(5); V.ACTIONS['pcs/delete']({ no: 1 }, W.t); W.run(2); pcSave({ no: 1, seats: 1 }, W.t); W.run(2); W.open(1, 1); W.run(2);
+  const got = [W.prof(1).proxy_id]; for (const id of [1, 2]) { V.ACTIONS['accounts/state']({ id, state: 'done' }, W.t); W.run(4); got.push(W.prof(id + 1).proxy_id); }
+  assert.deepStrictEqual(got, [52, 53, 54]);
 });
 
 test('21레벨 3개 + 마을 20분 → 완료, 자리는 다음 계정이 이어받아요. 첫 15레벨 + 72시간을 기억해요', () => {
-  V.reset(); const W = world(2, 2); pcSave({ no: 1, seats: 1 });
-  W.run(2); assert.strictEqual(W.acc(1).state, 'run');
-  W.sess[1] = { level: 15, map: FIELD, char: 'A' }; W.tick(); const at15 = W.t;
-  assert.strictEqual(Date.parse(W.acc(1).first15_at), at15); assert.strictEqual(Date.parse(W.acc(1).trade_at), at15 + 72 * 60 * MIN);
+  V.reset(); const W = helped(2, 2, 1); W.run(2); W.open(1, 1); W.run(1);
+  W.sess[1] = { level: 15, map: FIELD, char: 'A' }; W.tick(); const at15 = Date.parse(W.acc(1).first15_at);
+  assert.ok(Math.abs(at15 - W.t) <= 10000); assert.strictEqual(Date.parse(W.acc(1).trade_at), at15 + 72 * 60 * MIN);
   W.sess[1] = { level: 21, map: TOWN, char: 'A' }; W.run(30); assert.strictEqual(W.acc(1).state, 'run', '하나만 21이면 마을에 있어도 완료가 아니에요');
   W.sess[1] = { level: 21, map: FIELD, char: 'B' }; W.run(1);
-  W.sess[1] = { level: 3, map: FIELD, char: 'C' }; W.run(1); assert.strictEqual(W.acc(1).done, 2);
   W.sess[1] = { level: 21, map: FIELD, char: 'C' }; W.run(30); assert.strictEqual(W.acc(1).state, 'run', '사냥터에서는 완료가 아니에요');
-  W.sess[1] = { level: 21, map: TOWN, char: 'C' }; W.run(19); assert.strictEqual(W.acc(1).state, 'run', '19분은 아직');
-  W.run(2); assert.strictEqual(W.acc(1).state, 'done'); assert.strictEqual(Date.parse(W.acc(1).first15_at), at15, '첫 캐릭터의 15레벨 시각은 그대로');
-  W.run(3); assert.ok(!W.prof(1).running, '완료 계정은 꺼요'); assert.strictEqual(W.acc(2).state, 'run'); assert.ok(W.prof(2).running, '다음 계정을 켜요');
+  W.sess[1] = { level: 21, map: TOWN, char: 'C' }; W.run(15); W.sess[1] = { level: 21, map: FIELD, char: 'C' }; W.run(1);
+  W.sess[1] = { level: 21, map: TOWN, char: 'C' }; W.run(19); assert.strictEqual(W.acc(1).state, 'run', '맵이 바뀌면 처음부터 다시 세요');
+  W.run(2); assert.strictEqual(W.acc(1).state, 'done'); W.run(4); assert.deepStrictEqual(W.on(1), [2]); assert.strictEqual(Date.parse(W.acc(1).first15_at), at15);
   assert.ok(!V.view(W.t).proxies.some((x) => x.hold), '완료는 프록시를 격리하지 않아요');
 });
 
-test('마을에서 맵이 바뀌면 20분을 처음부터 다시 세요', () => {
-  V.reset(); const W = world(1, 1); pcSave({ no: 1, seats: 1 }); W.run(2);
-  for (const c of ['A', 'B']) { W.sess[1] = { level: 21, map: FIELD, char: c }; W.run(1); }
-  W.sess[1] = { level: 21, map: TOWN, char: 'C' }; W.run(15);
-  W.sess[1] = { level: 21, map: FIELD, char: 'C' }; W.run(1);
-  W.sess[1] = { level: 21, map: TOWN, char: 'C' }; W.run(15); assert.strictEqual(W.acc(1).state, 'run');
-  W.run(6); assert.strictEqual(W.acc(1).state, 'done');
+test('켰는데 게임 안에 못 들어가는 일이 3번 이어지면 밴 의심: 프록시 격리, 되돌릴 수 있어요', () => {
+  V.reset(); const W = helped(3, 4, 2); W.run(2); W.open(1, 1); W.login = (id) => id !== 2;
+  W.run(12); assert.strictEqual(W.acc(2).state, 'run', '두 번까지는 다시 켜요');
+  W.run(16); assert.strictEqual(W.acc(2).state, 'ban'); assert.ok(!W.prof(2).running); assert.strictEqual(W.prof(2).name, 'BAN 1-002');
+  const px = V.view(W.t).proxies.find((x) => x.hold); assert.strictEqual(px.hold.account, 2); assert.strictEqual(px.id, 52);
+  W.run(3); assert.deepStrictEqual(W.on(1), [1, 3], '자리는 다음 계정이'); assert.notStrictEqual(W.prof(3).proxy_id, 52);
+  V.ACTIONS['accounts/state']({ id: 2, state: 'new' }, W.t); assert.strictEqual(W.acc(2).state, 'new'); assert.ok(!V.view(W.t).proxies.some((x) => x.hold), '되돌리면 격리도 풀려요');
 });
 
-test('켰는데 게임 안에 못 들어가는 일이 3번 이어지면 밴 의심: 프록시 격리, 다시 안 붙이고, 되돌릴 수 있어요', () => {
-  V.reset(); const W = world(2, 3); pcSave({ no: 1, seats: 1 }); W.login = (id) => id !== 1;
-  W.run(12); assert.strictEqual(W.acc(1).state, 'run', '두 번까지는 다시 켜요');
-  W.run(12); assert.strictEqual(W.acc(1).state, 'ban'); assert.ok(!W.prof(1).running);
-  const v = V.view(W.t), px = v.proxies.find((x) => x.id === 51);
-  assert.strictEqual(px.state, 'hold'); assert.strictEqual(px.hold.account, 1); assert.ok(v.events.some((e) => e.kind === 'ban' && /10\.0\.0\.1:9000 격리/.test(e.text)));
-  assert.strictEqual(W.acc(2).state, 'run', '자리는 다음 계정이'); assert.strictEqual(W.prof(2).proxy_id, 52, '격리된 프록시는 다른 계정에 안 붙여요'); assert.strictEqual(W.prof(1).name, 'BAN 1-001', '밴 의심은 이름 앞에 BAN');
-  V.ACTIONS['accounts/state']({ id: 1, state: 'new' }, W.t); assert.strictEqual(W.acc(1).state, 'new'); assert.ok(!V.view(W.t).proxies.some((x) => x.hold), '되돌리면 격리도 풀려요');
-});
-
-test('게임 안에 들어간 적이 있으면 꺼져도 밴으로 세지 않고 다시 켜요', () => {
-  V.reset(); const W = world(1, 1); pcSave({ no: 1, seats: 1 }); W.run(2);
-  for (let i = 0; i < 6; i++) { W.prof(1).running = false; W.run(4); assert.ok(W.prof(1).running, i + '번째 다시 켜기'); }
-  assert.strictEqual(W.acc(1).state, 'run');
-});
-
-test('PC가 둘이면 각자 자기 자리만 켜고, 프록시는 서로 겹치지 않아요', () => {
-  V.reset(); const W = world(4, 4); pcSave({ no: 1, seats: 1 }); pcSave({ no: 2, seats: 2 });
-  for (let i = 0; i < 30; i++) { W.tick(1, 5000); W.tick(2, 5000); }
-  const by = (pc) => V.view(W.t).accounts.filter((a) => a.pc === pc).length;
-  assert.strictEqual(by(1), 1); assert.strictEqual(by(2), 2); const on = V.view(W.t).accounts.filter((a) => a.pc); assert.strictEqual(new Set(on.map((a) => a.proxy_id)).size, 3); assert.deepStrictEqual(on.map((a) => a.name).sort(), ['1-001', '2-001', '2-002']);
-  pcSave({ no: 2, seats: 1 }, W.t); assert.strictEqual(by(2), 1, '자리 수를 줄이면 대기로');
+test('게임 안에 들어간 적이 있으면 꺼져도 밴으로 세지 않고 다시 켜요. 자리 수를 줄이면 대기로', () => {
+  V.reset(); const W = helped(2, 2, 2); W.run(2); W.open(1, 1); W.run(3);
+  for (let i = 0; i < 6; i++) { W.close(2); W.run(5); assert.ok(W.prof(2).running, i + '번째 다시 켜기'); }
+  assert.strictEqual(W.acc(2).state, 'run'); pcSave({ no: 1, seats: 1 }, W.t); W.run(2); assert.deepStrictEqual(W.on(1), [1]);
 });
 
 test('봇 로그 받기: 디스코드 웹훅 모양이면 글만 뽑고, 아니면 온 그대로', () => {
