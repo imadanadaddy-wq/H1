@@ -1,22 +1,22 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.4.0",
+    version = "0.5.0",
     author = "VCW",
-    description = "VCW 타워 (PC마다 하나): VCW CAR로 게임 프로필을 만들고 (1시간 25개까지, 서버가 나눠 줌), 이름을 자리 코드(1-1-A)로 맞추고, 지금 차례인 CAR를 켜고, 차례가 끝난 CAR를 꺼요. VCW CAR 프로필의 Violet 자동 다시 켜기는 꺼요 (0.3.1). 영구정지로 확인된 계정의 게임 프로필은 서버가 시키면 지워요 (0.4.0). 판단은 VCW 서버가, 타워는 받은 일만. 같은 일은 key마다 한 번만 (다시 할 땐 서버가 새 key).",
+    description = "VCW 타워 (PC마다 하나): Violet의 게임 프로필 · 프록시 · 켜진 게임(레벨 · 맵 · 캐릭터 이름)을 VCW에 보내고, 받은 일(프록시 붙이기 · 켜기 · 끄기)만 해요. 판단은 VCW 서버가 해요. 같은 일은 key마다 한 번만.",
     load = true,
 }
-local VERSION = plugin.version   -- 불러올 때 붙잡아 둠 (2026-12-17: 게임이 닫힐 때 보고에 다른 버전 값이 실려 온 적이 있어서)
+local VERSION = plugin.version
 
 -- ============================ CONFIG ============================
 local SERVER   = "https://vcw.up.railway.app"
-local TOKEN    = ""            -- 루아 토큰 (리포에는 비워 둠, 형 PC 사본에만 들어감)
-local PC       = 0             -- 이 PC의 번호 (VCW PC 탭의 번호)
+local TOKEN    = ""            -- 루아 토큰 (VCW 화면의 「타워 루아 받기」로 받으면 채워져 와요)
+local PC       = 0             -- 이 PC의 번호 (VCW 화면의 PC 번호)
 local EVERY_MS = 10000         -- 서버에 묻는 간격
 local OP_GAP   = 1200          -- Violet: 요청은 한 번에 5개, 그 뒤 1초에 1개
 -- ================================================================
--- 보내는 것: 이 계정의 게임 프로필(id · 이름 · 켜짐 · 프록시 id · 설정 프로필 id), 프록시(id · 주소 · 포트), 설정 프로필(id · 이름),
--- 켜진 게임(프로필 id · 레벨 · 맵 · 채널 · 캐릭터 이름), 지난 일의 결과. 이메일 · 비번은 Violet이 읽게 해 주지 않아 보낼 수도 없어요.
--- 받는 것: 할 일(create · update · rename · launch · terminate · norelaunch · delete). 계정 이메일 · 비번은 create에서 core.game_profiles.create로만 가고 기록하지 않아요.
+-- 보내는 것: 게임 프로필(id · 이름 · 켜짐 · 프록시 id), 프록시(id · 주소 · 포트), 켜진 게임(프로필 id · 레벨 · 맵 · 캐릭터 이름), 지난 일의 결과.
+-- 받는 것: proxy(그 프로필에 프록시 붙이기) · launch(켜기, 이 PC에서) · terminate(끄기) · norelaunch(Violet 자동 다시 켜기 끄기).
+-- 계정 이메일 · 비번은 읽지도 받지도 않아요.
 
 local json = {}
 do
@@ -107,113 +107,42 @@ local function now() return core.get_system_time().epoch end
 local function log(m) core.log("[VCW 타워] " .. m) end
 local function warn_once(k, m) if not st.warned[k] then st.warned[k] = true; core.log_warning("[VCW 타워] " .. m) end end
 
-local function result(op, ok, err, extra)
-    local r = { op = op.op, car = op.car, key = op.key, ok = ok, error = err }
-    for k, v in pairs(extra or {}) do r[k] = v end
-    st.results[#st.results + 1] = r
+local function result(op, ok, err)
+    st.results[#st.results + 1] = { op = op.op, key = op.key, profile_id = op.profile_id, ok = ok, error = err }
     if ok then log(op.op .. " " .. tostring(op.label) .. " 됨") else core.log_error("[VCW 타워] " .. op.op .. " " .. tostring(op.label) .. " 안 됨: " .. tostring(err)) end
 end
 
-local function settings_id(name)
-    if not name or name == "" then return 0 end
-    for _, s in ipairs(core.profiles.list() or {}) do if s.name == name then return s.id end end
-    return nil
-end
-local function proxy_id(ip, port)
-    for _, x in ipairs(core.game_profiles.proxies() or {}) do if x.ip == ip and x.port == port then return x.id end end
-    return nil
-end
-
--- 받은 일 하나 (create · update는 프록시가 없으면 먼저 만들고 이어서)
 local function run(op)
-    if op.op == "create" or op.op == "update" then
-        local sid = settings_id(op.settings)
-        if not sid then return result(op, false, "no_settings_profile:" .. tostring(op.settings)) end
-        local pid = 0
-        if op.ip and op.ip ~= "" then
-            pid = op.proxy_id_new or proxy_id(op.ip, op.port)
-            if not pid then
-                if op.proxy_tried then return result(op, false, "proxy_failed") end
-                op.proxy_tried = true
-                local px = { name = op.ip .. ":" .. tostring(op.port), type = "socks5", ip = op.ip, port = op.port }
-                if op.user and op.user ~= "" then px.username, px.password = op.user, op.pass or "" end
-                local req, why = core.game_profiles.create_proxy(px)
-                op.user, op.pass = nil, nil
-                if not req then return result(op, false, why) end
-                st.pending[req] = { op = op, step = "proxy" }
-                return
-            end
-        end
-        local req, why
-        if op.op == "create" then
-            req, why = core.game_profiles.create({ email = op.email, password = op.password, name = op.pname, settings_profile_id = sid, proxy_id = pid })   -- 이름은 서버가 준 자리 코드만 (없으면 비워 둠)
-            op.email, op.password = nil, nil
-        else
-            local ch = { settings_profile_id = sid, proxy_id = pid }
-            if op.pname then ch.name = op.pname end
-            req, why = core.game_profiles.update(op.profile_id, ch)
-        end
-        if not req then return result(op, false, why) end
-        st.pending[req] = { op = op }
-    elseif op.op == "norelaunch" then   -- 0.3.1: Violet 자동 다시 켜기만 끔 (VCW가 끈 게임을 Violet이 다시 켜지 않게, 켜져 있어도 됨)
-        local req, why = core.game_profiles.update(op.profile_id, { auto_relaunch = false })
-        if not req then return result(op, false, why) end
-        st.pending[req] = { op = op }
-    elseif op.op == "rename" then   -- 이름만 (자리를 떠난 CAR의 이름표가 바뀌었을 때)
-        local req, why = core.game_profiles.update(op.profile_id, { name = op.pname })
-        if not req then return result(op, false, why) end
-        st.pending[req] = { op = op }
-    elseif op.op == "launch" then
-        local opt = nil
-        if op.settings and op.settings ~= "" then
-            local sid = settings_id(op.settings)
-            if not sid then return result(op, false, "no_settings_profile:" .. tostring(op.settings)) end
-            opt = { settings_profile_id = sid }
-        end
-        local req, why = core.game_profiles.launch(op.profile_id, opt)
-        if not req then return result(op, false, why) end
-        st.pending[req] = { op = op }
-    elseif op.op == "delete" then   -- 0.4.0 (형 2026-12-18 "정지 계정은 VCW와 Violet 모두에서 삭제"): 되돌릴 수 없어서, 번호와 이름이 둘 다 서버가 말한 그 프로필이고 꺼져 있을 때만
-        local p = core.game_profiles.get(op.profile_id)
-        if not p then return result(op, true) end   -- 이미 없음
-        if p.is_current or p.running or not op.pname or op.pname == "" or p.name ~= op.pname then return result(op, false, "not_that_profile") end
-        local req, why = core.game_profiles.delete(op.profile_id)
-        if not req then return result(op, false, why) end
-        st.pending[req] = { op = op }
-    elseif op.op == "terminate" then
-        local req, why = core.game_profiles.terminate(op.profile_id)
-        if not req then return result(op, false, why) end
-        st.pending[req] = { op = op }
-    else
-        result(op, false, "unknown_op")
-    end
+    local req, why
+    if op.op == "proxy" then req, why = core.game_profiles.update(op.profile_id, { proxy_id = op.proxy_id })
+    elseif op.op == "norelaunch" then req, why = core.game_profiles.update(op.profile_id, { auto_relaunch = false })
+    elseif op.op == "launch" then req, why = core.game_profiles.launch(op.profile_id)
+    elseif op.op == "terminate" then req, why = core.game_profiles.terminate(op.profile_id)
+    else return result(op, false, "unknown_op") end
+    if not req then return result(op, false, why) end
+    st.pending[req] = op
 end
 
 function on_game_profile_result(request_id, r)
-    local p = st.pending[request_id]
-    if not p then return end
+    local op = st.pending[request_id]
+    if not op then return end
     st.pending[request_id] = nil
-    if p.step == "proxy" then
-        if r.ok and r.proxy_id then p.op.proxy_id_new = r.proxy_id; table.insert(st.ops, 1, p.op)
-        else result(p.op, false, "proxy:" .. tostring(r.error)) end
-        return
-    end
-    result(p.op, r.ok, r.error, { profile_id = r.profile_id })
+    result(op, r.ok, r.error)
 end
 
 local function snapshot()
-    local b = { pc = PC, v = VERSION, profiles = {}, proxies = {}, settings = {}, sessions = {}, results = st.results }
-    for _, p in ipairs(core.game_profiles.list() or {}) do
-        b.profiles[#b.profiles + 1] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id or 0, settings_profile_id = p.settings_profile_id or 0, current = p.is_current == true, game = p.game, auto_relaunch = p.auto_relaunch == true }
+    local b = { pc = PC, v = VERSION, profiles = {}, proxies = {}, sessions = {}, results = st.results }
+    local list = core.game_profiles.list()
+    for _, p in ipairs(list or {}) do
+        b.profiles[#b.profiles + 1] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id or 0, current = p.is_current == true, game = p.game }
     end
-    for _, x in ipairs(core.game_profiles.proxies() or {}) do b.proxies[#b.proxies + 1] = { id = x.id, ip = x.ip, port = x.port, managed = x.managed == true, auth = x.auth == true } end
-    for _, s in ipairs(core.profiles.list() or {}) do b.settings[#b.settings + 1] = { id = s.id, name = s.name } end
+    for _, x in ipairs(core.game_profiles.proxies() or {}) do b.proxies[#b.proxies + 1] = { id = x.id, ip = x.ip, port = x.port, managed = x.managed == true } end
     for _, s in ipairs(core.get_active_sessions() or {}) do
         if s.profile_id then
-            b.sessions[#b.sessions + 1] = { profile_id = s.profile_id, in_game = s.in_game, level = s.level, map = s.map_id, map_name = s.map_name, ch = s.channel_id, char = s.character_name }
+            b.sessions[#b.sessions + 1] = { profile_id = s.profile_id, in_game = s.in_game, level = s.level, map = s.map_id, map_name = s.map_name, char = s.character_name }
         end
     end
-    b.listed = core.game_profiles.list() ~= nil
+    b.listed = list ~= nil
     return b
 end
 
@@ -234,7 +163,7 @@ local function ask()
         if not ok or type(data) ~= "table" then return core.log_error("[VCW 타워] 서버 답을 못 읽었어요") end
         if data.note and data.note ~= st.note then st.note = data.note; log(data.note) end
         for _, op in ipairs(type(data.ops) == "table" and data.ops or {}) do
-            if type(op) == "table" and op.key and not st.seen[op.key] then   -- 같은 일은 한 번만 (켜기는 교대마다 한 번)
+            if type(op) == "table" and op.key and not st.seen[op.key] then   -- 같은 일은 한 번만 (다시 할 땐 서버가 새 key)
                 st.seen[op.key] = true
                 st.ops[#st.ops + 1] = op
             end

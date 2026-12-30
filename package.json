@@ -1,21 +1,17 @@
 {
-  "name": "v1-league",
+  "name": "vcw",
   "version": "1.0.0",
   "private": true,
-  "description": "V1 League monitoring dashboard",
+  "description": "VCW: Violet 계정에 프록시를 붙이고 PC 자리에 넣어 켜는 타워 서버",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/*.test.js",
-    "test:lua": "node test/lua-fake.js"
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=20"
   },
-  "dependencies": {
-    "adm-zip": "^0.5.18"
-  },
   "devDependencies": {
-    "fengari": "^0.1.4"
+    "fengari": "^0.1.5"
   }
 }

@@ -1,63 +1,75 @@
-// 탭 이동 · 그리기 · 찾기 · 접속 화면. 마지막에 불러요 (화면마다의 그리기가 다 있어야 해서)
-const PAGES = { main: drawMain, track: drawTrack, racer: drawRacer, map: () => drawMap(), kpq: (v) => drawKpq(v), dumb: () => drawDumb(), report: () => drawReport(), fault: drawFault, pc: drawPc };
-const SUBS = { track: ['time', 'set'], racer: ['car', 'comp', 'violet', 'tool'], map: ['now', 'bots', 'find'], dumb: ['now', 'diary', 'lines'], report: ['day', 'time', 'tips'], fault: ['todo', 'out', 'log', 'word'], pc: ['list', 'kit', 'dl'] };
-const OLD = { car: 'racer/car', comp: 'racer/comp', dl: 'pc/dl' };   // 예전 주소(#car 등)로 와도 열리게
-
-/* 주소 = #탭/칸. 뒤로 가기 단추도 돼요 */
-function show(path) {
-  let [tab, sub] = String(path || '').split('/'); if (OLD[tab]) [tab, sub] = OLD[tab].split('/'); if (!PAGES[tab]) tab = 'main';
-  const subs = SUBS[tab]; if (subs) ui.sub[tab] = subs.includes(sub) ? sub : ui.sub[tab] || subs[0];
-  ui.tab = tab;
-  document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.go === tab)));
-  document.querySelectorAll('.page').forEach((p) => { p.hidden = p.id !== 'p-' + tab; });
-  if (subs) { document.querySelectorAll('#p-' + tab + ' .seg button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.go === tab + '/' + ui.sub[tab]))); document.querySelectorAll('#p-' + tab + ' [data-sub]').forEach((x) => { x.hidden = !x.dataset.sub.split(' ').includes(ui.sub[tab]); }); }
-  render();
+// VCW 화면: 요약 · PC(자리) · 계정 · 프록시 · 최근 일. 10초마다 /api/all을 다시 읽어요.
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat()) if (k != null && k !== false) e.append(k); return e; }
+function btn(text, on, cls) { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.addEventListener('click', on); return b; }
+const tag = (cls, text, title) => { const t = el('span', 'tag ' + cls, text); if (title) t.title = title; return t; };
+let token = localStorage.getItem('vcw-token') || '', V = null, filter = 'all';
+function toast(text, bad) { const t = $('toast'); t.textContent = text; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
+async function api(path, body) {
+  for (let i = 0; i < 2; i++) {
+    const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401 && !i) { const t = prompt('VCW 토큰'); if (!t) throw new Error('로그인이 필요해요'); token = t.trim(); localStorage.setItem('vcw-token', token); continue; }
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || '서버 답 ' + r.status); return j;
+  }
 }
-function go(path) { const was = location.hash; show(path); const now = '#' + ui.tab + (ui.sub[ui.tab] ? '/' + ui.sub[ui.tab] : ''); if (now !== was) { history.pushState(null, '', now); scrollTo(0, 0); } }
-window.addEventListener('popstate', () => show(location.hash.slice(1)));
-
-function render() {
-  const root = document.querySelector('.gd'); root.classList.toggle('need-login', V.status() === 'login'); root.classList.toggle('need-gate', V.status() === 'gate');
-  const v = V.view(); if (!v) { if (V.status() === 'error') toast('서버에서 자료를 못 읽었어요', true); return; }
-  const n = todos(v).length; $('todo-n').textContent = n || ''; $('tip-n').textContent = v.raw.tips || ''; document.title = (n ? '(' + n + ') ' : '') + 'VCW';
-  document.querySelectorAll('[data-tips]').forEach((e) => { e.textContent = v.raw.tips || ''; });
-  try { PAGES[ui.tab](v); } catch (e) { console.error(ui.tab, e); }   // 보이는 탭만 그려요
-  if ($('dlg-car').open) drawCard(v);
+async function act(path, body, done) { try { await api(path, body); if (done) toast(done); await load(); } catch (e) { toast(e.message, true); } }
+const kst = (t) => new Date(new Date(t).getTime() + 9 * 3600000).toISOString();
+const when = (t) => (t ? kst(t).slice(5, 16).replace('T', ' ') : '');
+function ago(t, now) { if (!t) return ''; const s = Math.max(0, Math.round((now - new Date(t).getTime()) / 1000)); return s < 60 ? s + '초 전' : s < 3600 ? Math.floor(s / 60) + '분 전' : s < 172800 ? Math.floor(s / 3600) + '시간 전' : Math.floor(s / 86400) + '일 전'; }
+function left(t, now) { const m = Math.round((new Date(t).getTime() - now) / 60000); return m <= 0 ? null : m < 60 ? m + '분' : Math.floor(m / 60) + '시간 ' + (m % 60) + '분'; }
+const STATE = { new: ['muted', '대기'], run: ['info', '진행 중'], done: ['good', '완료'], ban: ['bad', '밴 의심'] };
+function table(t, heads, rows, empty) {
+  t.replaceChildren(el('thead', '', el('tr', '', heads.map((h) => el('th', '', h)))), el('tbody', '', rows.length ? rows : el('tr', '', (() => { const td = el('td', 'empty', empty); td.colSpan = heads.length; return td; })())));
 }
-V.onData(render);
+const name = (a) => [a.name || '이름 없음', el('span', 'sub', ' #' + a.id)];
 
-/* ---------- 찾기: / 또는 Ctrl+K. 캐릭터 · TRACK · 맵 · COMPONENTS · PC · 화면 ---------- */
-const SPOTS = [['MAIN', 'main'], ['TRACK 시간표', 'track/time'], ['TRACK 만들기 · 설정 · 자동 · 15작 · 계속 키우기', 'track/set'], ['CAR', 'racer/car'], ['COMPONENTS', 'racer/comp'], ['Violet 프로필', 'racer/violet'], ['도구: 리스트 비교 · 정리', 'racer/tool'], ['지금 맵', 'map/now'], ['봇마다 하는 일', 'map/bots'], ['맵 찾기', 'map/find'], ['KPQ 네 명씩 묶어 보내기 · 자동', 'kpq'], ['덤브액션: 성격 · 관종모드 · 수다모드', 'dumb/now'], ['덤브 일지', 'dumb/diary'], ['형 대사 넣기 · 배운 말 · 대사 창고', 'dumb/lines'],
-  ['하루 통계', 'report/day'], ['이동 · 사냥 시간', 'report/time'], ['제안', 'report/tips'], ['할 일 · 허가 대기 · 확인 필요', 'fault/todo'], ['격리된 계정', 'fault/out'], ['고장 기록', 'fault/log'], ['격리 문구', 'fault/word'], ['PC', 'pc/list'], ['새 PC 설치', 'pc/kit'], ['받기 · DOWNLOAD · 행동 기록', 'pc/dl']];
-let found = [], at = 0;
-function search() {
-  const v = V.view(), q = $('find-q').value.trim().toLowerCase(), has = (...xs) => xs.some((x) => x != null && String(x).toLowerCase().includes(q)); if (!v) return;
-  const put = (list, kind, name, sub, run) => list.map((x) => ({ kind, name: name(x), sub: sub(x), run: () => run(x) })), first = (a, b) => a.name.toLowerCase().indexOf(q) - b.name.toLowerCase().indexOf(q) || cmp(a.name, b.name);
-  const maps = q.length > 1 && window.findMaps ? findMaps(q) : [];
-  found = !q ? put(SPOTS, '화면', (x) => x[0], () => '', (x) => go(x[1])) : [
-    ...put(v.cars.filter((c) => has(nm(c), c.name, c.char, c.track && c.track.code + '-' + c.seat)), 'CAR', nm, (c) => c.state + ' · 레벨 ' + (c.level || 0) + (c.track ? ' · ' + c.track.code + '-' + c.seat + ' 자리' : ''), (c) => carCard(c.name)).sort(first).slice(0, 8),
-    ...put(v.raw.tracks.filter((t) => has(t.code)), 'TRACK', (t) => t.code, (t) => t.component || '', (t) => { ui.openTracks.add(t.name); ui.tpc = ''; go('track/time'); }).sort(first).slice(0, 4),
-    ...put(maps, '맵', (m) => m.n, (m) => m.a, (m) => openMap(m.id)).slice(0, 6),
-    ...put(v.comps.filter((p) => has(p.name, p.b_mark)), 'COMPONENTS', (p) => p.name, (p) => (p.track ? p.track.code : p.quarLeft > 0 ? '격리' : '쉼'), (p) => { ui.cfilter = ''; ui.csearch = $('comp-search').value = p.name; go('racer/comp'); }).slice(0, 4),
-    ...put(v.raw.pcs.filter((p) => has('pc ' + p.name, p.memo)), 'PC', pcName, () => '', (p) => { ui.openPcs.add(p.name); go('pc/list'); }).slice(0, 4), ...put(SPOTS.filter((x) => has(x[0])), '화면', (x) => x[0], () => '', (x) => go(x[1]))];
-  at = 0; paintFound();
-}
-function paintFound() {
-  $('find-list').replaceChildren(...(found.length ? found.map((x, i) => { const b = el('button', 'fd' + (i === at ? ' on' : '')); b.type = 'button'; b.append(el('span', 'evk', x.kind), el('b', '', x.name), el('span', 'sub', x.sub)); b.addEventListener('click', () => pickFound(i)); return b; }) : [el('p', 'sub', '없어요')]));
-  const on = $('find-list').children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
-}
-function pickFound(i) { const x = found[i]; if (!x) return; $('dlg-find').close(); x.run(); }
-function openFind() { $('find-q').value = ''; search(); if (!$('dlg-find').open) $('dlg-find').showModal(); $('find-q').focus(); }
-$('find-open').addEventListener('click', openFind); $('find-q').addEventListener('input', search);
-$('find-q').addEventListener('keydown', (e) => { if (e.isComposing) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % (found.length || 1); paintFound(); } else if (e.key === 'Enter') { e.preventDefault(); pickFound(at); } });
-document.addEventListener('keydown', (e) => { if (V.status() !== 'ok' || document.querySelector('dialog[open]')) return; if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !e.target.closest('input,textarea,select'))) { e.preventDefault(); openFind(); } });
+function draw() {
+  const v = V, now = v.now, A = v.accounts, by = (s) => A.filter((a) => a.state === s);
+  const free = v.proxies.filter((x) => x.state === 'free').length, held = v.proxies.filter((x) => x.state === 'hold').length;
+  $('rule').textContent = '캐릭터 ' + v.rule.chars + '개가 ' + v.rule.level + '레벨이 된 뒤 마을에서 ' + v.rule.afk_min + '분 가만히 있으면 완료 · 켜기 ' + v.rule.tries + '번 모두 게임 안에 못 들어가면 밴 의심';
+  $('clock').textContent = '한국 ' + kst(now).slice(11, 19);
+  const liveCount = v.pcs.filter((p) => p.live).length, al = $('alert');
+  const msg = !v.pcs.length ? 'PC가 아직 없어요. 아래에서 PC 번호와 자리 수를 넣고, 그 줄의 「타워 루아 받기」로 받은 파일을 Violet에 올려 켜 주세요.' : !liveCount ? '연락하는 타워가 없어요. 타워가 켜져야 프록시를 붙이고 게임을 켜요.' : by('new').some((a) => /남은 프록시가 없어요/.test(a.wait || '')) ? '남은 프록시가 없어서 기다리는 계정이 있어요. Violet에 프록시를 더 넣어 주세요.' : '';
+  al.hidden = !msg; al.textContent = msg;
+  const tile = (n, t, cls) => el('div', 'tile', el('b', cls || '', String(n)), el('span', '', t));
+  $('tiles').replaceChildren(tile(by('run').length + ' / ' + v.pcs.reduce((s, p) => s + p.seats, 0), '진행 중 / 자리'), tile(by('new').length, '대기'), tile(by('done').length, '완료', by('done').length ? 'good' : ''), tile(by('ban').length, '밴 의심', by('ban').length ? 'bad' : ''), tile(free, '남은 프록시', free ? '' : 'warn'), tile(held, '격리한 프록시', held ? 'bad' : ''));
 
-/* ---------- 접속 화면 · 로그인 (허브 시절 그대로: 로고 다섯 번) ---------- */
-(() => { const box = $('gate-dust'); for (let k = 0; k < 42; k++) { const i = document.createElement('i'), z = 1 + Math.random() * 2.2;
-  i.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;width:' + z.toFixed(1) + 'px;height:' + z.toFixed(1) + 'px;animation-duration:' + (14 + Math.random() * 22).toFixed(1) + 's;animation-delay:-' + (Math.random() * 36).toFixed(1) + 's;--dx:' + Math.round(Math.random() * 120 - 60) + 'px;--o:' + (.25 + Math.random() * .55).toFixed(2); box.append(i); } })();
-(() => { let n = 0, t; const logo = $('gate-logo');
-  logo.addEventListener('click', () => { n++; clearTimeout(t); t = setTimeout(() => { n = 0; }, 2500); logo.classList.remove('is-tap'); void logo.offsetWidth; logo.classList.add('is-tap'); if (n >= 5) { n = 0; A.enter(); } }); })();
-$('login-form').addEventListener('submit', async (ev) => { ev.preventDefault(); const t = ev.target.elements.token.value.trim(); try { await A.login(t); ev.target.reset(); $('login-msg').textContent = ''; } catch (e) { $('login-msg').textContent = e.message; } });
-$('logout-btn').addEventListener('click', () => A.logout());
-(() => { const e = $('clock'), tick = () => { e.textContent = '한국 ' + new Date(Date.now() + KST).toISOString().slice(11, 19); }; tick(); setInterval(tick, 1000); })();
-show(location.hash.slice(1));
+  $('knocks').replaceChildren(...v.knocks.map((k) => el('div', 'knock', 'PC ' + k.pc + ' 타워(v' + (k.v || '?') + ')가 연락하고 있는데 VCW에 PC ' + k.pc + '번이 없어요 · ' + ago(k.at, now), btn('PC ' + k.pc + ' 넣기', () => act('pcs/save', { no: k.pc }, 'PC ' + k.pc + '번을 넣었어요')))));
+  table($('pcs'), ['PC', '타워', '자리', '앉은 계정', ''], v.pcs.map((p) => {
+    const on = A.filter((a) => a.pc === p.no), dl = el('a', 'btn', '타워 루아 받기'); dl.href = '/api/tower?pc=' + p.no; dl.setAttribute('download', '');
+    if (token) dl.addEventListener('click', async (e) => { e.preventDefault(); try { const r = await fetch(dl.href, { headers: { Authorization: 'Bearer ' + token } }); if (!r.ok) throw new Error('받기 안 됨 ' + r.status); const u = URL.createObjectURL(await r.blob()), a = el('a'); a.href = u; a.download = 'vcw_tower_pc' + p.no + '.lua'; a.click(); URL.revokeObjectURL(u); } catch (x) { toast(x.message, true); } });
+    const tw = p.live ? tag(p.tower_v === v.tower_v ? 'good' : 'warn', 'v' + (p.tower_v || '?') + ' · ' + ago(p.tower_at, now), p.tower_v === v.tower_v ? '' : '새 타워 루아는 v' + v.tower_v + '이에요. 다시 받아 올려 주세요') : tag(p.tower_at ? 'bad' : 'muted', p.tower_at ? '끊김 · ' + ago(p.tower_at, now) : '연락 없음');
+    return el('tr', '', el('td', 'num', el('b', '', String(p.no)), p.memo ? el('span', 'sub', ' ' + p.memo) : null, v.master === p.no ? el('span', 'sub', ' · 프록시 담당') : null), el('td', '', tw), el('td', 'num', on.length + ' / ' + p.seats),
+      el('td', 'wrap', on.map((a) => { const s = el('span', 'seat', a.name || '#' + a.id, el('span', a.in_game ? 'good' : a.running ? 'warn' : 'muted', a.in_game ? ' Lv.' + (a.level || '?') : a.running ? ' 로그인 중' : ' 꺼짐')); s.title = '#' + a.id; return s; }), Array.from({ length: Math.max(0, p.seats - on.length) }, () => el('span', 'seat emptyseat', '빈 자리'))),
+      el('td', '', el('div', 'row', dl, btn('자리 수', () => { const n = prompt('PC ' + p.no + ' 자리 수 (0~99)', p.seats); if (n != null && n !== '') act('pcs/save', { no: p.no, seats: Number(n) }, '자리 수를 바꿨어요'); }), btn('메모', () => { const m = prompt('PC ' + p.no + ' 메모', p.memo); if (m != null) act('pcs/save', { no: p.no, memo: m }); }), btn('지우기', () => { if (confirm('PC ' + p.no + '를 지울까요? 앉아 있던 계정은 대기로 돌아가고 게임은 꺼져요.')) act('pcs/delete', { no: p.no }, '지웠어요'); }, 'danger'))));
+  }), 'PC가 아직 없어요.');
+
+  const counts = { all: A.length, run: by('run').length, new: by('new').length, done: by('done').length, ban: by('ban').length };
+  $('filter').replaceChildren(...[['all', '전체'], ['run', '진행 중'], ['new', '대기'], ['done', '완료'], ['ban', '밴 의심']].map(([k, t]) => { const b = el('button', '', t + ' ' + counts[k]); b.type = 'button'; b.setAttribute('aria-pressed', String(filter === k)); b.addEventListener('click', () => { filter = k; draw(); }); return b; }));
+  const q = $('q').value.trim().toLowerCase();
+  const rows = A.filter((a) => (filter === 'all' || a.state === filter) && (!q || [a.name, a.id, a.proxy, a.char].some((x) => x != null && String(x).toLowerCase().includes(q))));
+  table($('accounts'), ['계정', '상태', 'PC', '프록시', v.rule.level + '레벨 캐릭터', '지금', '첫 15레벨 + ' + v.rule.trade_h + '시간', ''], rows.map((a) => {
+    const [cls, text] = STATE[a.state], trade = a.trade_at && left(a.trade_at, now), afk = a.afk_since ? Math.floor((now - new Date(a.afk_since).getTime()) / 60000) : null;
+    const nowCell = a.state === 'done' ? '완료 ' + when(a.done_at) : a.state === 'ban' ? [el('span', 'bad', a.ban_why || ''), el('span', 'sub', ' ' + when(a.ban_at))] : a.in_game ? [(a.char || '?') + ' Lv.' + (a.level || '?') + ' · ' + (a.map_name || ''), afk != null && a.done >= v.rule.chars ? el('span', 'good', ' · 마을 대기 ' + afk + '/' + v.rule.afk_min + '분') : null] : a.running ? el('span', 'warn', '로그인 중' + (a.tries ? ' (켜기 ' + a.tries + '/' + v.rule.tries + ')' : '')) : a.state === 'run' ? el('span', 'muted', a.launch_err ? '켜기 안 됨: ' + a.launch_err : '켜기를 기다려요' + (a.tries ? ' (' + a.tries + '/' + v.rule.tries + ')' : '')) : el('span', a.wait ? 'warn' : 'muted', a.wait || '자리를 기다려요');
+    const ops = el('div', 'row');
+    if (a.state === 'ban' || a.state === 'done') ops.append(btn('되돌리기', () => { if (confirm((a.name || '#' + a.id) + '를 대기로 되돌릴까요?' + (a.state === 'ban' ? ' 격리한 프록시도 풀려요.' : ''))) act('accounts/state', { id: a.id, state: 'new' }, '대기로 되돌렸어요'); }));
+    else ops.append(btn('완료', () => { if (confirm((a.name || '#' + a.id) + '를 완료로 표시할까요? 켜져 있으면 꺼요.')) act('accounts/state', { id: a.id, state: 'done' }, '완료로 표시했어요'); }), btn('밴', () => { if (confirm((a.name || '#' + a.id) + '를 밴으로 표시하고 프록시를 격리할까요?')) act('accounts/state', { id: a.id, state: 'ban' }, '밴으로 표시했어요'); }, 'danger'));
+    return el('tr', '', el('td', '', name(a), a.gone ? el('span', 'sub', ' · Violet에서 없어짐') : null), el('td', '', tag(cls, text)), el('td', 'num', a.pc ? String(a.pc) : a.was_pc ? el('span', 'muted', '(' + a.was_pc + ')') : ''), el('td', 'num', a.proxy || el('span', 'muted', a.proxy_id ? 'Violet 프록시' : '없음')),
+      el('td', '', el('span', 'chars', a.chars.length ? a.chars.map((c) => { const s = el('span', c.max >= v.rule.level ? 'ok' : '', String(c.max)); s.title = c.name; return s; }) : el('span', 'muted', '아직 없음')), el('span', 'sub', ' ' + a.done + '/' + v.rule.chars)),
+      el('td', 'wrap', nowCell), el('td', 'num', a.first15_at ? [when(a.trade_at), el('span', trade ? 'sub' : 'good', trade ? ' · ' + trade + ' 남음' : ' · 지남')] : el('span', 'muted', '—')), el('td', '', ops));
+  }), A.length ? '맞는 계정이 없어요.' : '타워가 Violet 계정 목록을 보내면 여기에 나와요.');
+
+  const PX = { hold: ['bad', '격리'], dup: ['warn', '겹침'], used: ['info', '쓰는 중'], free: ['good', '남음'], managed: ['muted', 'Violet 프록시'] }, order = ['hold', 'dup', 'free', 'used', 'managed'], nameOf = new Map(A.map((a) => [a.id, a.name || '#' + a.id]));
+  $('px-line').textContent = v.violet_at ? '타워가 보낸 목록 · ' + ago(v.violet_at, now) : '타워 연락이 아직 없어요';
+  table($('proxies'), ['프록시', '상태', '쓰는 계정', '격리', ''], v.proxies.slice().sort((x, y) => order.indexOf(x.state) - order.indexOf(y.state) || x.key.localeCompare(y.key, undefined, { numeric: true })).map((x) => el('tr', '',
+    el('td', 'num', x.key, x.id == null ? el('span', 'sub', ' · Violet에 없음') : null), el('td', '', tag(...PX[x.state])), el('td', '', x.accounts.map((id) => nameOf.get(id) || '#' + id).join(', ')),
+    el('td', 'wrap', x.hold ? [x.hold.why, el('span', 'sub', ' · ' + when(x.hold.at))] : ''),
+    el('td', '', x.hold ? btn('격리 풀기', () => { if (confirm(x.key + ' 격리를 풀까요? 다시 계정에 붙일 수 있게 돼요.')) act('proxies/release', { key: x.key }, '격리를 풀었어요'); }) : x.managed ? '' : btn('격리', () => { if (confirm(x.key + '를 격리할까요? 새 계정에 붙이지 않아요.')) act('proxies/hold', { key: x.key }, '격리했어요'); }, 'danger')))), '타워가 Violet 프록시 목록을 보내면 여기에 나와요.');
+
+  const EV = { ban: ['bad', '밴'], done: ['good', '완료'], level: ['info', '레벨'], seat: ['muted', '자리'], launch: ['warn', '켜기'], tower: ['warn', '타워'], pc: ['muted', 'PC'] };
+  $('events').replaceChildren(...(v.events.length ? v.events.map((e) => { const [c, t] = EV[e.kind] || ['muted', e.kind]; return el('div', '', el('time', '', when(e.at)), el('span', 'k ' + c, t), el('span', '', e.text)); }) : [el('p', 'empty', '아직 없어요.')]));
+}
+async function load() { try { V = await api('all'); draw(); } catch (e) { toast(e.message, true); } }
+$('pc-add').addEventListener('submit', (e) => { e.preventDefault(); const no = Number($('pc-no').value), s = $('pc-seats').value.trim(); if (!no) return toast('PC 번호를 넣어 주세요', true); act('pcs/save', { no, ...(s ? { seats: Number(s) } : {}) }, 'PC ' + no + '번을 넣었어요'); $('pc-no').value = ''; $('pc-seats').value = ''; });
+$('q').addEventListener('input', () => V && draw());
+load(); setInterval(load, 10000);
