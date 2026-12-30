@@ -62,8 +62,8 @@
       <div id="guest-rows" data-live></div>
     </div>
     <div class="card" id="main-bugs" hidden>
-      <div class="head"><h2>버그 리포트</h2><span class="sub" id="bug-sum"></span></div>
-      <p class="sub">게임 메뉴 「시작」의 「버그 리포트」에서 보낸 글이에요. 줄을 누르면 그때의 최근 5분 기록과 설정이 나와요. 최근 50개만 남겨요.</p>
+      <div class="head"><h2>버그 리포트 · 막힘 사진</h2><span class="sub" id="bug-sum"></span></div>
+      <p class="sub">게임 메뉴에서 형이 적어 보낸 글과, 막히거나 죽거나 오류가 났을 때 게임이 스스로 보낸 화면 사진이에요. 줄을 누르면 사진과 그때의 최근 5분 기록이 나와요. 적은 글은 50개, 스스로 보낸 것은 60개까지 남겨요.</p>
       <div id="bug-rows" data-live></div>
     </div>
     <div class="card" id="main-todo" hidden>
@@ -467,6 +467,7 @@
   <dialog id="dlg-bug" aria-label="버그 리포트"><div class="dlg">
     <div class="head"><h2 id="bug-title"></h2><button type="button" class="btn sm" data-close>닫기</button></div>
     <p id="bug-text"></p>
+    <div class="bugshot" id="bug-shot"></div>
     <div class="facts" id="bug-facts"></div>
     <h3>최근 5분 기록 <span class="sub" id="bug-log-n"></span></h3>
     <pre class="buglog" id="bug-log" tabindex="0"></pre>

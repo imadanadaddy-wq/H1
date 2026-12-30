@@ -93,6 +93,10 @@ VCW 운영 화면과 서버예요 (https://vcw.up.railway.app, 이 리포 = H1).
 - **버그 리포트 (형 2026-12-27 "버그 보내는 칸 이런 거 다 이제 VCW로"):** hyeong AIO 「버그 리포트」 칸에 글을 적고 「보내기」를 누르면 그 글 · 최근 5분 기록 · 설정이 VCW로 와요 (예전에는 스크립트 제작자 서버로 갔어요). MAIN 「버그 리포트」 표에 번호 · 보낸 때 · 누가 · 레벨 · 맵 · 적은 글이 나오고, 줄을 누르면 기록과 설정이 열려요. 「글 전체 받기」로 파일을 받고 「지우기」로 지워요.
   - 가장 새 것 50개까지 두고 넘치면 오래된 것부터 지워요. 하나에 2MB까지, 10분에 20개까지. 같은 리포트를 다시 보내면 같은 번호예요.
   - 게임 화면에는 「보냈습니다. 리포트 번호 N」이 나와요. 기록과 설정 안의 캐릭터 이름 · 메일 · IP는 AIO가 보내기 전에 가려요 (원래 하던 대로). 적은 글 속 메일 주소는 VCW가 가려서 보관해요. 목록에는 적은 글 앞 300자만, 줄을 눌러 여는 창에는 전부 나와요. 글을 못 읽게 된 리포트도 그 창에서 지울 수 있어요. 누가 보냈는지는 프로필 번호로 알아요.
+- **막힘 사진 (형 2026-12-30 "시작하자"):** hyeong AIO가 막히거나(4분째 같은 자리 · 20분째 경험치도 메소도 그대로 · 8분째 게임에 못 들어감) 죽거나 스크립트 오류가 나면, 게임 화면 사진 한 장과 최근 5분 기록을 스스로 보내요. 「버그 리포트 · 막힘 사진」 표의 「무엇」 칸에 막힘 · 죽음 · 오류로 나오고, 줄을 누르면 사진과 기록이 같이 열려요.
+  - 쉬는 시간 · 체력 회복 · 파티 기다리기처럼 일부러 서 있는 때는 안 보내요. 캐릭터마다 하루에 막힘 6번 · 죽음 6번 · 오류 4번까지, 사이는 2분 넘게. AIO 「막힘 사진 보내기」 칸으로 꺼요.
+  - 스스로 온 것은 60개까지 두고 넘치면 스스로 온 것 가운데 오래된 것부터 지워요. 손으로 보낸 리포트 50개는 따로 세서 밀려나지 않아요. 리포트를 지우면 사진도 지워져요.
+  - 사진을 못 찍었으면(게임 창이 내려가 있음 등) 기록만 오고 그 까닭이 나와요. **사진에는 캐릭터 이름과 채팅이 그대로 보여요.** 기록 글의 이름 · 메일 · IP는 전처럼 가려요.
 - **형이 따로 켠 게임:** 자리에 없는 프로필이 켜져 있으면 TRACK에 넣지 않아요.
 - **최근 일:** 켜기 · 끄기 · 15 · 확인 필요 · 격리 · 만들기 · 타워 끊김을 `events`에 남기고 MAIN에 보여요 (최근 1000개 보관 · 화면엔 200개, 계정 이메일은 안 남김).
 
@@ -188,7 +192,7 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
 - `POST /api/pcs/upsert` `{rows:[{no, memo, _from?}]}` · `pcs/delete` `{names}`
 - `POST /api/cars/upsert` `{rows:[{line:"이름:비밀값"}]}` · `cars/delete` · `cars/state` `{names, state}` · `cars/level` `{name, level}` · `cars/check` `{name, result:"RUN"|"HOLD", left:"167:48:04"}` · `cars/permit` `{names}`
 - `POST /api/guests/delete` `{names}` : 등록 안 한 캐릭터를 목록에서 빼기
-- `GET /api/bugs` : 버그 리포트 목록 `{rows}` (`/api/all`의 `bugs`와 같음) · `GET /api/bugs/<번호>` : 그 리포트의 글 전체 (text/plain) · `POST /api/bugs/delete` `{nos:[번호]}`
+- `GET /api/bugs` : 버그 리포트 목록 `{rows}` (`/api/all`의 `bugs`와 같음) · `GET /api/bugs/<번호>` : 그 리포트의 글 전체 (text/plain) · `POST /api/bugs/delete` `{nos:[번호]}` · `GET /api/shots/<번호>` : 막힘 사진 (image/jpeg)
 - `POST /api/components/upsert` `{rows:[{line:"A:B:C:D"}|{line:"A:B"}|{name, quarantine_until, b_mark, grade}]}` · `components/delete`
 - `POST /api/tracks/build` `{pc, count}` · `tracks/edit` `{name, pc?, component?, mode?}` · `tracks/seat` `{track, seat:"A"~"D", car}` · `tracks/delete`
 - `POST /api/faults/report` `{track | component, car?, why?}`
@@ -202,7 +206,8 @@ CAR 비밀값과 COMPONENTS 아이디 · 비번은 서버에만 있고 화면(`/
   - `POST /api/lua/tower` : 타워(PC마다)가 프로필 · 프록시 · 켜진 게임을 보내고 할 일(create · update · rename · launch · terminate · norelaunch · delete)을 받아요. delete(영구정지로 확인된 계정의 프로필)는 타워 0.4.0부터, 번호와 이름이 둘 다 맞고 꺼져 있을 때만. 같은 key는 한 번만 (다시 할 땐 새 key). 만들기 · rename은 타워 0.3.0부터, norelaunch(VCW CAR 프로필의 Violet 자동 다시 켜기 끄기, 켜져 있어도)는 0.3.1부터. 이미 꺼진 게임 끄기(not_running)는 된 것으로
   - `POST /api/lua/raw` `{profile_id, now, lines:[{t, s}]}` : 실시간 기록. 켜져 있을 때만(보고의 답 `raw:true`) hyeong AIO가 4초마다 콘솔에 쓴 줄을 보내요. 답은 `{on, n}`
   - `POST /api/lua/worker` : hyeong AIO의 보고(15초마다, 주소는 옛 워커 때 그대로). 받는 것: `{profile_id, v, by, stage, doing, level, meso, map, ch, w?(월드), char, job, pl, sx, pt, pb, hold?:{reason, left}, say?:[…], trade?:{s, left}, live?:{s, due, hop, mv, hp, mp, xp, rate, bag, q, gfa, kpq, kpq_last, set}, tv?(대사 판), dumb?:{who, mode, left, day, lol, emo, key, town, pal, chat, run, notes:[{n, ago, ko, m}]}, heard?:[{t, a?, by}], nm?:[안 된 이름](캐릭터를 만드는 중이면. 답에 `names`가 와요), box?, log?, now?}`. 답은 `{cmd:"run"|"stop", why?, note?, rec, kpq?:{did:[…], off:[…], held?:[…], go?, team?:{id, ch, names:[넷]}}, near?:[{name, level, map, ch}], talk?:{v, base?, extra:{say, talk}}, dumb?:{rate, count?, go?:{id, mode, min}}, said?:[…]}`뿐이에요 (차례 끝 · 15작의 15 · 허가 대기 · 확인 필요 · OUT이면 stop). `kpq`는 게임끼리 못 보는 것만: KPQ 퀘스트를 끝낸 캐릭터(did)와 KPQ를 꺼 뒀거나 100초 넘게 소식이 없는 캐릭터(off), 21~30레벨만. 누가 갈지는 hyeong AIO가 정해요 (안 끝낸 캐릭터가 네 명이 안 될 때만 끝낸 캐릭터가 도와요, 형 2026-12-26). `near`는 같은 월드 · 같은 맵에 45초 안에 소식이 있던 내 캐릭터예요: 서로를 남으로 안 보고 파티를 맺거나 채널을 나누게 알려만 줘요(정하는 것은 hyeong AIO)
-  - `POST /api/lua/report` : hyeong AIO의 버그 리포트 (text/plain, 앞머리에 `v=1` · `id=<16자리>` · `text=…` · `profile=…` 줄). 답은 글 한 줄: `ok<탭>번호` · `busy<탭>too many` · `bad<탭>까닭`
+  - `POST /api/lua/report` : hyeong AIO의 버그 리포트 (text/plain, 앞머리에 `v=1` · `id=<16자리>` · `text=…` · `profile=…` 줄). 답은 글 한 줄: `ok<탭>번호` · `busy<탭>too many` · `bad<탭>까닭`. 스스로 보낸 것은 `kind=stuck|death|error` 줄이 더 있고, 사진을 못 찍었으면 `shot=<까닭>` 줄도 있어요
+  - `POST /api/lua/shot?id=<16자리>` : 막힘 사진 (JPEG, 2.2MB까지). 같은 id의 리포트가 먼저 와 있어야 하고 하나에 한 장, 10분 안에
   - `POST /api/lua/check` : 체크 결과 RUN / HOLD(남은 시간) / NO_LEMON / ERROR / BOX(로그인 파란 창 글)
 - `POST /api/agent/tick` : 에이전트 연락 (루아 토큰 필요). 보내는 것: `{pc, v, id, computer, login, online, note, results:[{key, car, ok, error}], log}`. 받는 것: `{ops:[{op:'launch', key, car, profile, label}]}`. 한 번 준 켜기는 다시 안 줘요
 - `GET /api/agent?pc=N` : VCW 에이전트 zip. 루아 토큰과 PC 번호가 들어 있어요. 형 결정으로 받을 때 토큰을 묻지 않아요

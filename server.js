@@ -1304,6 +1304,9 @@ function guestsView(now = Date.now()) {
 // 버그 리포트 (형 2026-12-27 "버그 보내는 칸 이런 거 다 이제 vcw로"): hyeong AIO 메뉴 「버그 리포트」의 보내기. 예전에는 스크립트 제작자 서버로 가던 것을 VCW가 받아요.
 // 글 한 덩이(text/plain)로 와요. 줄마다 이름=값: text(적은 글) · profile(게임 프로필 번호) · lv · map · row(설정) · log(최근 5분 기록). 이름 · 이메일 · IP는 루아가 가려서 보내요.
 // 답은 한 줄: "ok\t번호" (받음) · "busy\t까닭" (잠시 뒤 다시) · "bad\t까닭" (못 읽음). 최근 BUG_MAX개만 두고, 글은 DATA_DIR/bugs/<번호>.txt.gz
+// 막힘 사진 (형 2026-12-30): 막히거나 죽거나 오류가 나면 AIO가 스스로 보내요. 같은 글에 kind=stuck|death|error 줄이 있고, 사진은 POST /api/lua/shot?id=<글의 id> 로 따로 와요 (JPEG 그대로, <번호>.jpg).
+// 손으로 보낸 글과 따로 세요: 스스로 보낸 것이 아무리 많아도 형이 보낸 50개는 안 밀려요
+const BUG_KINDS = ['stuck', 'death', 'error'], AUTO_MAX = 60, AUTO_BURST = 40, SHOT_BYTES = 2200000, SHOT_LATE_MS = 600000;
 const BUG_DIR = path.join(DATA_DIR, 'bugs'), BUG_INDEX = path.join(BUG_DIR, 'index.json'), BUG_MAX = 50, BUG_BYTES = 2000000, BUG_BURST = 20, BUG_BURST_MS = 600000;
 let bugs = { no: 0, rows: [] };
 // 목록 파일이 깨졌으면: 읽히는 줄만 쓰고, 번호는 남아 있는 글 파일보다 뒤에서 이어요 (옛 글을 덮어쓰지 않게)
@@ -1315,9 +1318,9 @@ function bugLoad() {
   bugs = { no: Math.max(Number(f && f.no) || 0, onDisk, ...rows.map((x) => x.no)), rows };
   if (bad || (f && Array.isArray(f.rows) && rows.length !== f.rows.length)) console.error('bugs: 목록 파일(index.json)을 다 읽지 못했어요. 읽힌 ' + rows.length + '개만 보여요. 번호는 ' + (bugs.no + 1) + '번부터 이어요');
 }
-const bugFile = (no) => path.join(BUG_DIR, no + '.txt.gz');
+const bugFile = (no) => path.join(BUG_DIR, no + '.txt.gz'), shotFile = (no) => path.join(BUG_DIR, no + '.jpg');
 function bugSave() { fs.mkdirSync(BUG_DIR, { recursive: true }); fs.writeFileSync(BUG_INDEX + '.tmp', JSON.stringify(bugs)); fs.renameSync(BUG_INDEX + '.tmp', BUG_INDEX); }
-function bugDrop(nos) { const out = bugs.rows.filter((x) => nos.includes(x.no)); for (const x of out) { try { fs.rmSync(bugFile(x.no), { force: true }); } catch { /* 이미 없음 */ } } if (out.length) { bugs.rows = bugs.rows.filter((x) => !nos.includes(x.no)); bugSave(); } return out.length; }
+function bugDrop(nos) { const out = bugs.rows.filter((x) => nos.includes(x.no)); for (const x of out) for (const f of [bugFile(x.no), shotFile(x.no)]) { try { fs.rmSync(f, { force: true }); } catch { /* 이미 없음 */ } } if (out.length) { bugs.rows = bugs.rows.filter((x) => !nos.includes(x.no)); bugSave(); } return out.length; }
 function bugIn(text, now = Date.now()) {
   if (typeof text !== 'string' || !text.trim()) return 'bad\tempty';
   if (Buffer.byteLength(text) > BUG_BYTES) return 'bad\ttoo big';
@@ -1325,15 +1328,31 @@ function bugIn(text, now = Date.now()) {
   for (const line of text.split('\n', 60)) { const m = /^([a-z]+)=([\s\S]*)$/.exec(line.replace(/\r$/, '')); if (m && !(m[1] in f) && m[1] !== 'row' && m[1] !== 'log') f[m[1]] = m[2]; }
   if (f.v !== '1' || !/^[0-9a-f]{16}$/.test(f.id || '') || f.text == null) return 'bad\tformat';
   const again = bugs.rows.find((x) => x.id === f.id); if (again) return 'ok\t' + again.no;   // 답을 못 받아 다시 보낸 것
-  if (bugs.rows.filter((x) => now - ms(x.at) < BUG_BURST_MS).length >= BUG_BURST) return 'busy\ttoo many';
+  const kind = BUG_KINDS.includes(f.kind) ? f.kind : null, same = (x) => !!x.kind === !!kind;
+  if (bugs.rows.filter((x) => same(x) && now - ms(x.at) < BUG_BURST_MS).length >= (kind ? AUTO_BURST : BUG_BURST)) return 'busy\ttoo many';
   const pid = /^\d{1,12}$/.test(f.profile || '') ? Number(f.profile) : null, c = pid != null ? carByVid(pid) : null, g = pid != null && !c ? db.guests.filter((x) => x.guest === pid).sort((x, y) => ms(y.seen_at) - ms(x.seen_at))[0] : null;
   const n = (v) => (/^-?\d{1,12}$/.test(v || '') ? Number(v) : null), map = n(f.map), no = ++bugs.no;
-  const row = { no, id: f.id, at: iso(now), who: c ? who(c) : g ? labelOf(g) : pid != null ? '프로필 ' + pid : '?', ...(c ? { car: c.name } : {}), profile: pid, text: noMail(str(f.text.replace(/\\n/g, ' '), 300)),
+  const row = { no, id: f.id, at: iso(now), ...(kind ? { kind, ...(/^[a-z_]{1,30}$/.test(f.shot || '') ? { noshot: f.shot } : {}) } : {}), who: c ? who(c) : g ? labelOf(g) : pid != null ? '프로필 ' + pid : '?', ...(c ? { car: c.name } : {}), profile: pid, text: noMail(str(f.text.replace(/\\n/g, ' '), 300)),
     lv: n(f.lv), map, map_name: map != null ? (MAPS[map] || {}).n || '맵 ' + map : null, ch: n(f.ch), job: n(f.job), stage: str(f.stage, 20), version: str(f.version, 20), build: str(f.build, 40), bytes: Buffer.byteLength(text) };
   fs.mkdirSync(BUG_DIR, { recursive: true }); fs.writeFileSync(bugFile(no), zlib.gzipSync(text.replace(/^text=(.*)$/m, (l, t) => 'text=' + noMail(t))));   // 적은 글 속 메일 주소는 보관하는 글에서도 가려요 (기록 · 설정은 루아가 가려서 보내요)
-  bugs.rows.unshift(row); bugDrop(bugs.rows.slice(BUG_MAX).map((x) => x.no)); bugSave();
-  ev('bug', row.who + ' 버그 리포트 ' + no + '번: ' + str(row.text, 100), now);
+  bugs.rows.unshift(row); bugDrop(bugs.rows.filter(same).slice(kind ? AUTO_MAX : BUG_MAX).map((x) => x.no)); bugSave();
+  ev('bug', row.who + (kind ? ' 막힘 사진 ' : ' 버그 리포트 ') + no + '번: ' + str(row.text, 100), now);
   return 'ok\t' + no;
+}
+// 그 글의 사진 한 장. 글이 먼저 와 있어야 하고(id로 찾아요), 스스로 보낸 글에만, 한 번만 받아요. 다시 보낸 것은 그대로 "ok"
+function shotIn(id, buf, now = Date.now()) {
+  const x = bugs.rows.find((y) => y.kind && y.id === id);
+  if (!x || now - ms(x.at) > SHOT_LATE_MS) return 'bad\tno report';
+  if (x.shot) return 'ok\t' + x.no;
+  if (buf.length > SHOT_BYTES) return 'bad\ttoo big';
+  if (buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) return 'bad\tnot a jpeg';
+  fs.mkdirSync(BUG_DIR, { recursive: true }); fs.writeFileSync(shotFile(x.no), buf); x.shot = buf.length; bugSave();
+  return 'ok\t' + x.no;
+}
+function serveShot(res, no) {
+  const x = bugs.rows.find((y) => y.no === Number(no) && y.shot);
+  let body = null; try { body = x && fs.readFileSync(shotFile(x.no)); } catch { /* 파일이 없음 */ }
+  return body ? send(res, 200, body, 'image/jpeg') : send(res, 404, { error: '사진이 없어요' });
 }
 function serveBug(res, no) {
   const x = bugs.rows.find((y) => y.no === Number(no));
@@ -1596,6 +1615,7 @@ function workerNamed(b) {
   const a = workerTick(b), id = Number(b.profile_id);
   if (b.nm && typeof b.nm === 'object' && b.stage !== 'field' && Number.isInteger(id) && id > 0) try { a.names = Talk.name('P' + id, b.nm); } catch (e) { console.error('names:', e && e.stack || e); }
   if (Raw.on(id)) a.raw = true;
+  if (b.sh === 1) a.shot = true;   // 막힘 사진을 받을 줄 안다고 알려 줘요 (물어본 AIO에게만)
   return a;
 }
 const LUA = { tower: towerTick, worker: workerNamed, check: checkTick, raw: (b) => Raw.take(b) };
@@ -1709,14 +1729,15 @@ function authorized(req) {
   if (OPEN_ACCESS) return true;
   return same((req.headers.authorization || '').replace(/^Bearer\s+/i, ''), API_TOKEN);
 }
-function readText(req) {
+function readBytes(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
     req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { reject(new Bad('요청이 너무 커요', 413)); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }
+const readText = async (req) => (await readBytes(req)).toString('utf8');
 function readJson(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
@@ -1823,6 +1844,7 @@ async function api(req, res, col, action) {
   if (col === 'lua') {
     if (!luaAuthorized(req)) { await new Promise((r) => setTimeout(r, 400)); return send(res, 401, { error: '루아 토큰이 맞지 않아요' }); }
     if (action === 'report' && req.method === 'POST') return send(res, 200, bugIn(await readText(req)), 'text/plain; charset=utf-8');   // 버그 리포트: 글 한 덩이, 답도 한 줄
+    if (action === 'shot' && req.method === 'POST') return send(res, 200, shotIn(new URL(req.url, 'http://localhost').searchParams.get('id') || '', await readBytes(req)), 'text/plain; charset=utf-8');   // 막힘 사진: JPEG 그대로
     if (!LUA[action] || req.method !== 'POST') return send(res, 404, { error: 'unknown api' });
     return send(res, 200, LUA[action](await readJson(req)));
   }
@@ -1841,6 +1863,7 @@ async function api(req, res, col, action) {
   if (col === 'terms' && req.method === 'GET') return send(res, 200, S.terms());
   if (col === 'report' && req.method === 'GET') return sendGz(req, res, action === 'time' ? { today: kstDay(Date.now()), rec: settings.rec !== false, ...Stats.times(stats) } : reportOf(action));
   if (col === 'bugs' && req.method === 'GET') return action ? serveBug(res, action) : send(res, 200, { rows: bugs.rows });
+  if (col === 'shots' && action && req.method === 'GET') return serveShot(res, action);
   if (col === 'raw' && req.method === 'GET') { const q = new URL(req.url, 'http://localhost').searchParams; return sendGz(req, res, q.get('id') ? Raw.lines(q.get('id'), q.get('after'), q.get('n'), action) : { ...Raw.view(), days: Raw.days() }); }
   if (col === 'logs' && req.method === 'GET') return action ? serveLog(res, action) : send(res, 200, { rec: settings.rec !== false, days: logDays() });
   const fn = ACTIONS[col + '/' + action];
@@ -1968,7 +1991,7 @@ http.createServer((req, res) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
       return url.pathname === '/api/kit' ? serveKit(req, res, url) : url.pathname === '/api/update' ? serveUpdate(req, res, url) : url.pathname === '/api/agent' ? serveVcwAgent(req, res, url) : serveAgent(req, res);
     }
-    const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+|\d{4}-\d{2}-\d{2}))?$/) || url.pathname.match(/^\/api\/(bugs)\/(\d{1,9})$/);   // 날짜는 행동 기록 받기 (/api/logs/2026-12-17), 번호는 버그 리포트 읽기 (/api/bugs/12)
+    const m = url.pathname.match(/^\/api\/([a-z]+)(?:\/([a-z]+|\d{4}-\d{2}-\d{2}))?$/) || url.pathname.match(/^\/api\/(bugs|shots)\/(\d{1,9})$/);   // 날짜는 행동 기록 받기 (/api/logs/2026-12-17), 번호는 버그 리포트 읽기 (/api/bugs/12)
     if (m) return api(req, res, m[1], m[2]).catch((e) => fail(res, e));
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed', 'text/plain');
     return serveStatic(req, res, url.pathname);

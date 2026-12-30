@@ -16,7 +16,7 @@ const doesOf = (c) => (c.doing ? DOES[c.doing] || c.doing : '준비 중');
 const working = (v, c) => botFresh(c, v.now) && !c.lost_at && c.stage === 'field' && !['paused', 'off', 'errors'].includes(c.doing);   // 지금 게임 안에서 일하는 봇
 // hyeong AIO 상태 상자의 값 (c.live, 서버 liveSeen). 15초마다 새로 오고, 끊기거나 멈춘 봇의 것은 안 보여요
 const liveOf = (v, c) => (c.live && botFresh(c, v.now) && !c.lost_at ? c.live : null);
-const HOW = ['뿔버섯', '뿔버섯 + Kite', '바이올렛 기본'], GODS = ['끔', '항상 켬', '아무도 없을 때만', '켰다 껐다'], MARKS = { O: '완료', '-': '하는 중', X: '아직', N: '끔' };
+const HOW = ['hyeong AIO', 'hyeong AIO + Kite', '바이올렛 기본'], GODS = ['끔', '항상 켬', '아무도 없을 때만', '켰다 껐다'], MARKS = { O: '완료', '-': '하는 중', X: '아직', N: '끔' };
 const kilo = (n) => (Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.abs(n) >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n)));
 const soon = (v, t) => { const s = Math.ceil((new Date(t).getTime() - v.now) / 1000), m = Math.ceil(s / 60); return s <= 0 ? '곧' : s < 60 ? s + '초 뒤' : m < 60 ? m + '분 뒤' : Math.floor(m / 60) + '시간 ' + m % 60 + '분 뒤'; };
 const statusOf = (v, c) => { const L = liveOf(v, c); return L && L.s ? L.s + (L.due && new Date(L.due).getTime() > v.now ? ' (' + soon(v, L.due) + ')' : '') : ''; };   // 상태 문구
@@ -314,16 +314,25 @@ function drawGuests(v) {
 }
 /* 버그 리포트 (형 2026-12-27 "버그 보내는 칸 이런 거 다 이제 vcw로"): 게임 메뉴에서 보낸 글 + 그때의 최근 5분 기록 · 설정. 하나라도 있을 때만 나와요 */
 const STAGES = { FIELD: '게임 안', LOGIN: '로그인 화면', LOGO: '로고', LOADING: '불러오는 중', CASH_SHOP: '캐시샵', AUCTION_HOUSE: '경매장', INTER_STAGE: '넘어가는 중', GATEWAY: '입구', UNKNOWN: '모름' };
+const KINDS = { stuck: '막힘', death: '죽음', error: '오류' };   // 스스로 보낸 것 (막힘 사진)
+const NOSHOT = { minimized: '게임 창이 내려가 있어서', no_window: '게임 창을 못 찾아서', capture_failed: '화면이 안 찍혀서', off: '사진은 꺼 둬서' };
 async function bugCard(x) {
   const fact = (t, val) => { const d = el('div'); d.append(el('span', 'sub', t), el('b', '', val)); return d; }, c = x.car && V.view().carBy.get(x.car);
-  $('bug-title').textContent = '버그 리포트 ' + x.no + '번'; $('bug-text').textContent = x.text || '(적은 글 없음)';
-  $('bug-facts').replaceChildren(...[['보낸 때', when(x.at)], ['누가', x.who], ['레벨', x.lv], ['맵', x.map_name && x.map_name + (x.ch != null ? ' · 채널 ' + x.ch : '')], ['화면', STAGES[x.stage] || x.stage], ['스크립트', [x.version, x.build].filter(Boolean).join(' · ')], ['크기', kb(x.bytes)]].filter(([, val]) => val != null && val !== '').map(([t, val]) => fact(t, String(val))));
+  $('bug-title').textContent = (x.kind ? '막힘 사진 ' : '버그 리포트 ') + x.no + '번'; $('bug-text').textContent = x.text || '(적은 글 없음)';
+  $('bug-shot').replaceChildren(...(x.kind && !x.shot ? [el('p', 'sub', (NOSHOT[x.noshot] || '사진이 안 와서') + ' 사진 없이 기록만 왔어요')] : []));
+  $('bug-facts').replaceChildren(...[['무엇', KINDS[x.kind]], ['보낸 때', when(x.at)], ['누가', x.who], ['레벨', x.lv], ['맵', x.map_name && x.map_name + (x.ch != null ? ' · 채널 ' + x.ch : '')], ['화면', STAGES[x.stage] || x.stage], ['스크립트', [x.version, x.build].filter(Boolean).join(' · ')], ['크기', kb(x.bytes)]].filter(([, val]) => val != null && val !== '').map(([t, val]) => fact(t, String(val))));
   $('bug-log').textContent = '읽는 중…'; $('bug-set').textContent = ''; $('bug-log-n').textContent = ''; $('bug-rows-n').textContent = '설정';
   const del = btn('지우기', 'danger', async () => { if (await act('bugs/delete', { nos: [x.no] }, x.no + '번을 지웠어요')) $('dlg-bug').close(); });
   $('bug-acts').replaceChildren(del, ...(c ? [link(c)] : []));   // 글을 못 읽어도 지울 수는 있게 먼저 달아요
   $('dlg-bug').dataset.no = x.no; if (!$('dlg-bug').open) $('dlg-bug').showModal();
+  const get = (p) => { const tok = A.token(); return fetch(p, { cache: 'no-store', headers: tok ? { Authorization: 'Bearer ' + tok } : {} }); };
+  if (x.shot) get('/api/shots/' + x.no).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status)))).then((b) => {   // 로그인 토큰이 있어야 할 때도 보이게 주소 대신 받아서 넣어요
+    if ($('dlg-bug').dataset.no !== String(x.no)) return;
+    const u = URL.createObjectURL(b), a = el('a'), img = el('img'); img.src = u; img.alt = '그때의 게임 화면'; a.href = u; a.target = '_blank'; a.title = '크게 보기'; a.append(img); $('bug-shot').replaceChildren(a);
+    $('dlg-bug').addEventListener('close', () => URL.revokeObjectURL(u), { once: true });
+  }).catch((e) => { if ($('dlg-bug').dataset.no === String(x.no)) $('bug-shot').replaceChildren(el('p', 'sub', '사진을 읽지 못했어요 (' + e.message + ')')); });
   let text = null;
-  try { const tok = A.token(), r = await fetch('/api/bugs/' + x.no, { cache: 'no-store', headers: tok ? { Authorization: 'Bearer ' + tok } : {} }); if (!r.ok) throw new Error('HTTP ' + r.status); text = await r.text(); }
+  try { const r = await get('/api/bugs/' + x.no); if (!r.ok) throw new Error('HTTP ' + r.status); text = await r.text(); }
   catch (e) { if ($('dlg-bug').dataset.no === String(x.no)) $('bug-log').textContent = '읽지 못했어요 (' + e.message + ')'; return; }
   if ($('dlg-bug').dataset.no !== String(x.no)) return;   // 그사이 다른 리포트를 열었어요
   const L = text.split('\n'), logs = L.filter((l) => l.startsWith('log=')), rows = L.filter((l) => l.startsWith('row=')), full = L.find((l) => l.startsWith('text='));
@@ -339,6 +348,7 @@ function drawBugs(v) {
   $('bug-sum').textContent = list.length + '개 · 마지막 ' + ago(list[0].at, v.now);
   grid($('bug-rows'), { id: 'bugs', key: (x) => x.no, rows: list, sort: ['no', -1], page: 10, onRow: bugCard, cols: [
     { k: 'no', t: '번호', get: (x) => x.no, n: 1, d: -1 }, { k: 'at', t: '보낸 때', get: (x) => x.at, cell: (x) => when(x.at), d: -1 }, { k: 'who', t: '누가', get: (x) => x.who, cell: (x) => el('b', '', x.who) },
+    { k: 'kind', t: '무엇', get: (x) => KINDS[x.kind] || '적은 글', cell: (x) => (KINDS[x.kind] || '적은 글') + (x.shot ? ' · 사진' : '') },
     { k: 'lv', t: '레벨', get: (x) => x.lv ?? null, n: 1, d: -1 }, { k: 'map', t: '맵', get: (x) => x.map_name || null }, { k: 'text', t: '적은 글', get: (x) => x.text, cell: (x) => (x.text.length > 120 ? x.text.slice(0, 120) + '…' : x.text), c: 'two' }] });
 }
 function drawPcCards(v) {
