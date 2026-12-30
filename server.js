@@ -154,7 +154,7 @@ function plan(b, me, now) {
   // 자리에 앉은 계정: 완료인지 보고, 꺼져 있으면 켤 준비(ready)를 해요
   const sid = (arr(b.settings).find((x) => x.name === SETTINGS) || {}).id;
   for (const p of pcs) for (const a of seated(p.no).sort((x, y) => x.order - y.order)) {
-    delete a.ready;
+    delete a.ready; giveTag(a, p);   // 순번이 없던 때(0.5.0)에 앉은 계정에도 붙여요
     if (doneChars(a) >= RULE.chars && a.afk && now - a.afk.since >= RULE.afk) {
       unseat(a, 'done', now); ev('done', label(a) + ' ' + RULE.level + '레벨 ' + RULE.chars + '개 + 마을 대기 ' + Math.round(RULE.afk / MIN) + '분 → 완료 (PC ' + p.no + ' 자리 비움)', now); continue;
     }
@@ -449,4 +449,4 @@ if (require.main === module) {
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; agents.clear(); asked = 0; oldTower = null; } };
+module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; agents.clear(); asked = 0; oldTower = null; } };

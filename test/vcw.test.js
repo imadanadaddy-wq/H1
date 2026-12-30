@@ -148,6 +148,13 @@ test('게임 안에 들어간 적이 있으면 꺼져도 밴으로 세지 않고
   assert.strictEqual(W.acc(2).state, 'run'); pcSave({ no: 1, seats: 1 }, W.t); W.run(2); assert.deepStrictEqual(W.on(1), [1]);
 });
 
+test('순번 없이 앉아 있던 예전 계정도 켜진 채로 이름을 받고, 꺼지면 다시 켜져요', () => {
+  fs.writeFileSync(path.join(process.env.DATA_DIR, 'vcw.json'), JSON.stringify({ pcs: [{ no: 1, seats: 3 }], accounts: Object.fromEntries([1, 2].map((id) => [id, { id, state: 'run', pc: 1, chars: {}, order: id }])), holds: {}, last: {}, events: [], logs: [] }));
+  V.reset(); V.load(); const W = world(3, 4); for (const id of [1, 2]) { W.open(id, 1); W.prof(id).proxy_id = 50 + id; }
+  W.run(3); assert.deepStrictEqual([1, 2, 3].map((i) => W.prof(i).name).sort(), ['1-001', '1-002', '1-003']);
+  W.close(2); W.run(6); assert.deepStrictEqual(W.on(1), [1, 2, 3]);
+});
+
 test('봇 로그 받기: 디스코드 웹훅 모양이면 글만 뽑고, 아니면 온 그대로', () => {
   V.reset();
   V.logIn(JSON.stringify({ username: 'Beaver', content: 'hello', embeds: [{ title: 'Level up', description: 'now 21', fields: [{ name: 'Char', value: 'Mango' }] }] }), T0);
