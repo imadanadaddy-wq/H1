@@ -21,25 +21,25 @@ const STATE = { new: ['muted', '대기'], run: ['info', '진행 중'], done: ['g
 function table(t, heads, rows, empty) {
   t.replaceChildren(el('thead', '', el('tr', '', heads.map((h) => el('th', '', h)))), el('tbody', '', rows.length ? rows : el('tr', '', (() => { const td = el('td', 'empty', empty); td.colSpan = heads.length; return td; })())));
 }
-const name = (a) => [a.name || '이름 없음', el('span', 'sub', ' #' + a.id)];
+const name = (a) => [a.name || '이름 없음', el('span', 'sub', ' #' + a.id + (a.orig && a.orig !== a.name ? ' · ' + a.orig : ''))];
 
 function draw() {
   const v = V, now = v.now, A = v.accounts, by = (s) => A.filter((a) => a.state === s);
   const free = v.proxies.filter((x) => x.state === 'free').length, held = v.proxies.filter((x) => x.state === 'hold').length;
-  $('rule').textContent = '캐릭터 ' + v.rule.chars + '개가 ' + v.rule.level + '레벨이 된 뒤 마을에서 ' + v.rule.afk_min + '분 가만히 있으면 완료 · 켜기 ' + v.rule.tries + '번 모두 게임 안에 못 들어가면 밴 의심';
+  $('rule').textContent = '캐릭터 ' + v.rule.chars + '개가 ' + v.rule.level + '레벨이 된 뒤 마을에서 ' + v.rule.afk_min + '분 가만히 있으면 완료 · 켜기 ' + v.rule.tries + '번 모두 게임 안에 못 들어가면 밴 의심 · 설정 프로필 「' + v.rule.settings + '」';
   $('clock').textContent = '한국 ' + kst(now).slice(11, 19);
   const liveCount = v.pcs.filter((p) => p.live).length, al = $('alert');
-  const msg = !v.pcs.length ? 'PC가 아직 없어요. 아래에서 PC 번호와 자리 수를 넣고, 그 줄의 「타워 루아 받기」로 받은 파일을 Violet에 올려 켜 주세요.' : !liveCount ? '연락하는 타워가 없어요. 타워가 켜져야 프록시를 붙이고 게임을 켜요.' : by('new').some((a) => /남은 프록시가 없어요/.test(a.wait || '')) ? '남은 프록시가 없어서 기다리는 계정이 있어요. Violet에 프록시를 더 넣어 주세요.' : '';
+  const msg = !v.pcs.length ? 'PC가 아직 없어요. 아래에서 PC 번호와 자리 수를 넣고, 그 줄의 「타워 루아 받기」로 받은 파일을 Violet에 올려 켜 주세요.' : !liveCount ? '연락하는 타워가 없어요. 타워가 켜져야 프록시를 붙이고 게임을 켜요.' : v.pcs.some((p) => p.wait) || A.some((a) => /남은 프록시가 없어요/.test(a.wait || '')) ? '쉬는 프록시가 없어서 빈 자리를 못 채우고 있어요. 격리를 풀거나 Violet에 프록시를 더 넣어 주세요.' : '';
   al.hidden = !msg; al.textContent = msg;
   const tile = (n, t, cls) => el('div', 'tile', el('b', cls || '', String(n)), el('span', '', t));
-  $('tiles').replaceChildren(tile(by('run').length + ' / ' + v.pcs.reduce((s, p) => s + p.seats, 0), '진행 중 / 자리'), tile(by('new').length, '대기'), tile(by('done').length, '완료', by('done').length ? 'good' : ''), tile(by('ban').length, '밴 의심', by('ban').length ? 'bad' : ''), tile(free, '남은 프록시', free ? '' : 'warn'), tile(held, '격리한 프록시', held ? 'bad' : ''));
+  $('tiles').replaceChildren(tile(by('run').length + ' / ' + v.pcs.reduce((s, p) => s + p.seats, 0), '진행 중 / 자리'), tile(by('new').length, '대기'), tile(by('done').length, '완료', by('done').length ? 'good' : ''), tile(by('ban').length, '밴 의심', by('ban').length ? 'bad' : ''), tile(free, '쉬는 프록시', free ? '' : 'warn'), tile(held, '격리한 프록시', held ? 'bad' : ''));
 
   $('knocks').replaceChildren(...v.knocks.map((k) => el('div', 'knock', 'PC ' + k.pc + ' 타워(v' + (k.v || '?') + ')가 연락하고 있는데 VCW에 PC ' + k.pc + '번이 없어요 · ' + ago(k.at, now), btn('PC ' + k.pc + ' 넣기', () => act('pcs/save', { no: k.pc }, 'PC ' + k.pc + '번을 넣었어요')))));
   table($('pcs'), ['PC', '타워', '자리', '앉은 계정', ''], v.pcs.map((p) => {
     const on = A.filter((a) => a.pc === p.no), dl = el('a', 'btn', '타워 루아 받기'); dl.href = '/api/tower?pc=' + p.no; dl.setAttribute('download', '');
     if (token) dl.addEventListener('click', async (e) => { e.preventDefault(); try { const r = await fetch(dl.href, { headers: { Authorization: 'Bearer ' + token } }); if (!r.ok) throw new Error('받기 안 됨 ' + r.status); const u = URL.createObjectURL(await r.blob()), a = el('a'); a.href = u; a.download = 'vcw_tower_pc' + p.no + '.lua'; a.click(); URL.revokeObjectURL(u); } catch (x) { toast(x.message, true); } });
     const tw = p.live ? tag(p.tower_v === v.tower_v ? 'good' : 'warn', 'v' + (p.tower_v || '?') + ' · ' + ago(p.tower_at, now), p.tower_v === v.tower_v ? '' : '새 타워 루아는 v' + v.tower_v + '이에요. 다시 받아 올려 주세요') : tag(p.tower_at ? 'bad' : 'muted', p.tower_at ? '끊김 · ' + ago(p.tower_at, now) : '연락 없음');
-    return el('tr', '', el('td', 'num', el('b', '', String(p.no)), p.memo ? el('span', 'sub', ' ' + p.memo) : null, v.master === p.no ? el('span', 'sub', ' · 프록시 담당') : null), el('td', '', tw), el('td', 'num', on.length + ' / ' + p.seats),
+    return el('tr', '', el('td', 'num', el('b', '', String(p.no)), p.memo ? el('span', 'sub', ' ' + p.memo) : null, null), el('td', '', tw), el('td', 'num', on.length + ' / ' + p.seats),
       el('td', 'wrap', on.map((a) => { const s = el('span', 'seat', a.name || '#' + a.id, el('span', a.in_game ? 'good' : a.running ? 'warn' : 'muted', a.in_game ? ' Lv.' + (a.level || '?') : a.running ? ' 로그인 중' : ' 꺼짐')); s.title = '#' + a.id; return s; }), Array.from({ length: Math.max(0, p.seats - on.length) }, () => el('span', 'seat emptyseat', '빈 자리'))),
       el('td', '', el('div', 'row', dl, btn('자리 수', () => { const n = prompt('PC ' + p.no + ' 자리 수 (0~99)', p.seats); if (n != null && n !== '') act('pcs/save', { no: p.no, seats: Number(n) }, '자리 수를 바꿨어요'); }), btn('메모', () => { const m = prompt('PC ' + p.no + ' 메모', p.memo); if (m != null) act('pcs/save', { no: p.no, memo: m }); }), btn('지우기', () => { if (confirm('PC ' + p.no + '를 지울까요? 앉아 있던 계정은 대기로 돌아가고 게임은 꺼져요.')) act('pcs/delete', { no: p.no }, '지웠어요'); }, 'danger'))));
   }), 'PC가 아직 없어요.');
@@ -47,19 +47,19 @@ function draw() {
   const counts = { all: A.length, run: by('run').length, new: by('new').length, done: by('done').length, ban: by('ban').length };
   $('filter').replaceChildren(...[['all', '전체'], ['run', '진행 중'], ['new', '대기'], ['done', '완료'], ['ban', '밴 의심']].map(([k, t]) => { const b = el('button', '', t + ' ' + counts[k]); b.type = 'button'; b.setAttribute('aria-pressed', String(filter === k)); b.addEventListener('click', () => { filter = k; draw(); }); return b; }));
   const q = $('q').value.trim().toLowerCase();
-  const rows = A.filter((a) => (filter === 'all' || a.state === filter) && (!q || [a.name, a.id, a.proxy, a.char].some((x) => x != null && String(x).toLowerCase().includes(q))));
+  const rows = A.filter((a) => (filter === 'all' || a.state === filter) && (!q || [a.name, a.orig, a.tag, a.id, a.proxy, a.char].some((x) => x != null && String(x).toLowerCase().includes(q))));
   table($('accounts'), ['계정', '상태', 'PC', '프록시', v.rule.level + '레벨 캐릭터', '지금', '첫 15레벨 + ' + v.rule.trade_h + '시간', ''], rows.map((a) => {
     const [cls, text] = STATE[a.state], trade = a.trade_at && left(a.trade_at, now), afk = a.afk_since ? Math.floor((now - new Date(a.afk_since).getTime()) / 60000) : null;
     const nowCell = a.state === 'done' ? '완료 ' + when(a.done_at) : a.state === 'ban' ? [el('span', 'bad', a.ban_why || ''), el('span', 'sub', ' ' + when(a.ban_at))] : a.in_game ? [(a.char || '?') + ' Lv.' + (a.level || '?') + ' · ' + (a.map_name || ''), afk != null && a.done >= v.rule.chars ? el('span', 'good', ' · 마을 대기 ' + afk + '/' + v.rule.afk_min + '분') : null] : a.running ? el('span', 'warn', '로그인 중' + (a.tries ? ' (켜기 ' + a.tries + '/' + v.rule.tries + ')' : '')) : a.state === 'run' ? el('span', 'muted', a.launch_err ? '켜기 안 됨: ' + a.launch_err : '켜기를 기다려요' + (a.tries ? ' (' + a.tries + '/' + v.rule.tries + ')' : '')) : el('span', a.wait ? 'warn' : 'muted', a.wait || '자리를 기다려요');
     const ops = el('div', 'row');
     if (a.state === 'ban' || a.state === 'done') ops.append(btn('되돌리기', () => { if (confirm((a.name || '#' + a.id) + '를 대기로 되돌릴까요?' + (a.state === 'ban' ? ' 격리한 프록시도 풀려요.' : ''))) act('accounts/state', { id: a.id, state: 'new' }, '대기로 되돌렸어요'); }));
     else ops.append(btn('완료', () => { if (confirm((a.name || '#' + a.id) + '를 완료로 표시할까요? 켜져 있으면 꺼요.')) act('accounts/state', { id: a.id, state: 'done' }, '완료로 표시했어요'); }), btn('밴', () => { if (confirm((a.name || '#' + a.id) + '를 밴으로 표시하고 프록시를 격리할까요?')) act('accounts/state', { id: a.id, state: 'ban' }, '밴으로 표시했어요'); }, 'danger'));
-    return el('tr', '', el('td', '', name(a), a.gone ? el('span', 'sub', ' · Violet에서 없어짐') : null), el('td', '', tag(cls, text)), el('td', 'num', a.pc ? String(a.pc) : a.was_pc ? el('span', 'muted', '(' + a.was_pc + ')') : ''), el('td', 'num', a.proxy || el('span', 'muted', a.proxy_id ? 'Violet 프록시' : '없음')),
+    return el('tr', '', el('td', '', name(a), a.gone ? el('span', 'sub', ' · Violet에서 없어짐') : null), el('td', '', tag(cls, text)), el('td', 'num', a.pc ? String(a.pc) : a.was_pc ? el('span', 'muted', '(' + a.was_pc + ')') : ''), el('td', 'num', a.state === 'run' || a.running || a.state === 'ban' ? a.proxy || el('span', 'muted', a.proxy_id ? 'Violet 프록시' : '없음') : el('span', 'muted', '—')),
       el('td', '', el('span', 'chars', a.chars.length ? a.chars.map((c) => { const s = el('span', c.max >= v.rule.level ? 'ok' : '', String(c.max)); s.title = c.name; return s; }) : el('span', 'muted', '아직 없음')), el('span', 'sub', ' ' + a.done + '/' + v.rule.chars)),
       el('td', 'wrap', nowCell), el('td', 'num', a.first15_at ? [when(a.trade_at), el('span', trade ? 'sub' : 'good', trade ? ' · ' + trade + ' 남음' : ' · 지남')] : el('span', 'muted', '—')), el('td', '', ops));
   }), A.length ? '맞는 계정이 없어요.' : '타워가 Violet 계정 목록을 보내면 여기에 나와요.');
 
-  const PX = { hold: ['bad', '격리'], dup: ['warn', '겹침'], used: ['info', '쓰는 중'], free: ['good', '남음'], managed: ['muted', 'Violet 프록시'] }, order = ['hold', 'dup', 'free', 'used', 'managed'], nameOf = new Map(A.map((a) => [a.id, a.name || '#' + a.id]));
+  const PX = { hold: ['bad', '격리'], dup: ['warn', '겹침'], used: ['info', '쓰는 중'], free: ['good', '쉬는 중'], managed: ['muted', 'Violet 프록시'] }, order = ['hold', 'dup', 'free', 'used', 'managed'], nameOf = new Map(A.map((a) => [a.id, a.name || '#' + a.id]));
   $('px-line').textContent = v.violet_at ? '타워가 보낸 목록 · ' + ago(v.violet_at, now) : '타워 연락이 아직 없어요';
   table($('proxies'), ['프록시', '상태', '쓰는 계정', '격리', ''], v.proxies.slice().sort((x, y) => order.indexOf(x.state) - order.indexOf(y.state) || x.key.localeCompare(y.key, undefined, { numeric: true })).map((x) => el('tr', '',
     el('td', 'num', x.key, x.id == null ? el('span', 'sub', ' · Violet에 없음') : null), el('td', '', tag(...PX[x.state])), el('td', '', x.accounts.map((id) => nameOf.get(id) || '#' + id).join(', ')),

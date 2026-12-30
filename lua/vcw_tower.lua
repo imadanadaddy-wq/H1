@@ -1,8 +1,8 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.5.0",
+    version = "0.6.0",
     author = "VCW",
-    description = "VCW 타워 (PC마다 하나): Violet의 게임 프로필 · 프록시 · 켜진 게임(레벨 · 맵 · 캐릭터 이름)을 VCW에 보내고, 받은 일(프록시 붙이기 · 켜기 · 끄기)만 해요. 판단은 VCW 서버가 해요. 같은 일은 key마다 한 번만.",
+    description = "VCW 타워 (PC마다 하나): Violet의 게임 프로필 · 프록시 · 켜진 게임(레벨 · 맵 · 캐릭터 이름)을 VCW에 보내고, 받은 일(프록시 · 이름 · 설정 프로필 맞추기 · 켜기 · 끄기)만 해요. 판단은 VCW 서버가 해요. 같은 일은 key마다 한 번만.",
     load = true,
 }
 local VERSION = plugin.version
@@ -14,8 +14,8 @@ local PC       = 0             -- 이 PC의 번호 (VCW 화면의 PC 번호)
 local EVERY_MS = 10000         -- 서버에 묻는 간격
 local OP_GAP   = 1200          -- Violet: 요청은 한 번에 5개, 그 뒤 1초에 1개
 -- ================================================================
--- 보내는 것: 게임 프로필(id · 이름 · 켜짐 · 프록시 id), 프록시(id · 주소 · 포트), 켜진 게임(프로필 id · 레벨 · 맵 · 캐릭터 이름), 지난 일의 결과.
--- 받는 것: proxy(그 프로필에 프록시 붙이기) · launch(켜기, 이 PC에서) · terminate(끄기) · norelaunch(Violet 자동 다시 켜기 끄기).
+-- 보내는 것: 게임 프로필(id · 이름 · 켜짐 · 프록시 id · 설정 프로필 id), 프록시(id · 주소 · 포트), 설정 프로필(id · 이름), 켜진 게임(프로필 id · 레벨 · 맵 · 캐릭터 이름), 지난 일의 결과.
+-- 받는 것: set(그 프로필의 프록시 · 이름 · 설정 프로필 바꾸기) · launch(켜기, 이 PC에서) · terminate(끄기) · norelaunch(Violet 자동 다시 켜기 끄기).
 -- 계정 이메일 · 비번은 읽지도 받지도 않아요.
 
 local json = {}
@@ -114,7 +114,12 @@ end
 
 local function run(op)
     local req, why
-    if op.op == "proxy" then req, why = core.game_profiles.update(op.profile_id, { proxy_id = op.proxy_id })
+    if op.op == "set" then   -- 0.6.0: 프록시 · 이름 · 설정 프로필 중 서버가 준 것만 바꿔요
+        local ch = {}
+        if op.proxy_id then ch.proxy_id = op.proxy_id end
+        if op.pname then ch.name = op.pname end
+        if op.settings_id then ch.settings_profile_id = op.settings_id end
+        req, why = core.game_profiles.update(op.profile_id, ch)
     elseif op.op == "norelaunch" then req, why = core.game_profiles.update(op.profile_id, { auto_relaunch = false })
     elseif op.op == "launch" then req, why = core.game_profiles.launch(op.profile_id)
     elseif op.op == "terminate" then req, why = core.game_profiles.terminate(op.profile_id)
@@ -131,12 +136,13 @@ function on_game_profile_result(request_id, r)
 end
 
 local function snapshot()
-    local b = { pc = PC, v = VERSION, profiles = {}, proxies = {}, sessions = {}, results = st.results }
+    local b = { pc = PC, v = VERSION, profiles = {}, proxies = {}, settings = {}, sessions = {}, results = st.results }
     local list = core.game_profiles.list()
     for _, p in ipairs(list or {}) do
-        b.profiles[#b.profiles + 1] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id or 0, current = p.is_current == true, game = p.game }
+        b.profiles[#b.profiles + 1] = { id = p.id, name = p.name, running = p.running, proxy_id = p.proxy_id or 0, settings_profile_id = p.settings_profile_id or 0, current = p.is_current == true, game = p.game }
     end
     for _, x in ipairs(core.game_profiles.proxies() or {}) do b.proxies[#b.proxies + 1] = { id = x.id, ip = x.ip, port = x.port, managed = x.managed == true } end
+    for _, x in ipairs(core.profiles.list() or {}) do b.settings[#b.settings + 1] = { id = x.id, name = x.name } end
     for _, s in ipairs(core.get_active_sessions() or {}) do
         if s.profile_id then
             b.sessions[#b.sessions + 1] = { profile_id = s.profile_id, in_game = s.in_game, level = s.level, map = s.map_id, map_name = s.map_name, char = s.character_name }

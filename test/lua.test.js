@@ -13,12 +13,13 @@ G = { profiles = { { id = 900, name = "tower", running = true }, { id = 1, name 
 local function find(id) for _, p in ipairs(G.profiles) do if p.id == id then return p end end end
 local function req(fn) G.req = G.req + 1; G.queue[#G.queue + 1] = { id = G.req, fn = fn }; return G.req end
 core.game_profiles = {
-  list = function() local out = {}; for i, p in ipairs(G.profiles) do out[i] = { id = p.id, name = p.name, running = p.running == true, proxy_id = p.proxy_id, is_current = p.id == 900, game = "classic" } end; return out end,
+  list = function() local out = {}; for i, p in ipairs(G.profiles) do out[i] = { id = p.id, name = p.name, running = p.running == true, proxy_id = p.proxy_id, settings_profile_id = p.settings_profile_id, is_current = p.id == 900, game = "classic" } end; return out end,
   proxies = function() return G.proxies end,
-  update = function(id, ch) return req(function() local p = find(id); if ch.proxy_id then p.proxy_id = ch.proxy_id end; if ch.auto_relaunch == false then G.norelaunch[id] = true end; return { ok = true } end) end,
+  update = function(id, ch) return req(function() local p = find(id); if ch.proxy_id then p.proxy_id = ch.proxy_id end; if ch.name then p.name = ch.name end; if ch.settings_profile_id then p.settings_profile_id = ch.settings_profile_id end; if ch.auto_relaunch == false then G.norelaunch[id] = true end; return { ok = true } end) end,
   launch = function(id) return req(function() local p = find(id); if p.running then return { ok = false, error = "busy" } end; p.running = true; return { ok = true } end) end,
   terminate = function(id) return req(function() local p = find(id); if not p.running then return { ok = false, error = "not_running" } end; p.running = false; return { ok = true } end) end,
 }
+core.profiles = { list = function() return { { id = 7, name = "형1" } } end }
 core.get_active_sessions = function() local out = {}; for _, p in ipairs(G.profiles) do if p.running and p.id ~= 900 then out[#out + 1] = { profile_id = p.id, in_game = true, level = G_level or 1, map_id = G_map or 10001010, character_name = G_char or "A" } end end; return out end
 function __step(ms) __clock = __clock + ms; on_tick(2); local q = G.queue; G.queue = {}; for _, r in ipairs(q) do on_game_profile_result(r.id, r.fn()) end end
 function __get(id, k) local p = find(id); return p[k] end
@@ -37,7 +38,7 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 21×3 + �
   const go = (min) => { for (let i = 0; i < min * 30; i++) { now += 2000; run('__step(2000)'); } };
   go(3);
   assert.strictEqual(auth, 'Bearer tok'); assert.strictEqual(get('__err'), 'nil', '루아 오류 없음');
-  assert.deepStrictEqual([get('__get(1, "proxy_id")'), get('__get(2, "proxy_id")')].sort(), ['51', '52']);
+  assert.deepStrictEqual([get('__get(1, "proxy_id")'), get('__get(1, "name")'), get('__get(1, "settings_profile_id")'), get('__get(2, "proxy_id")')], ['51', '1-001', '7', 'nil']);
   assert.strictEqual(get('__get(1, "running")'), 'true'); assert.strictEqual(get('__get(2, "running")'), 'nil', '자리는 하나');
   assert.strictEqual(V.view(now).pcs[0].tower_v, V.view(now).tower_v, '루아가 보낸 버전 = 리포 버전');
   for (const c of ['A', 'B', 'C']) { run('G_char = "' + c + '"; G_level = 21'); go(1); }
@@ -45,5 +46,5 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 21×3 + �
   assert.strictEqual(V.view(now).accounts.find((a) => a.id === 1).state, 'done');
   go(3);
   assert.strictEqual(get('__get(1, "running")'), 'false', '완료 계정을 껐어요'); assert.strictEqual(get('G.norelaunch[1]'), 'true', '끄기 전에 Violet 자동 다시 켜기를 껐어요');
-  assert.strictEqual(get('__get(2, "running")'), 'true', '다음 계정을 켰어요');
+  assert.strictEqual(get('__get(2, "running")'), 'true', '다음 계정을 켰어요'); assert.strictEqual(get('__get(1, "name")'), 'OK 1-001'); assert.strictEqual(get('__get(2, "name")'), '1-002');
 });
