@@ -104,7 +104,8 @@ test('켤 계정에만 쉬는 프록시 · 순번 이름 · 설정 프로필 「
 });
 
 test('설정 프로필 「형1」이 Violet에 없으면 켜지 않고 알려요', () => {
-  V.reset(); const W = helped(1, 1, 1); W.settings = [{ id: 8, name: '다른 것' }]; W.run(2); assert.ok(!W.pc(1).first.ready); assert.match(W.acc(1).wait, /형1/);
+  V.reset(); const W = helped(1, 1, 1); W.settings = [{ id: 8, name: '다른 것' }]; W.run(2); assert.ok(!W.pc(1).first.ready); assert.match(W.acc(1).wait, /「형1」이 없어요 \(있는 이름: 「다른 것」\)/);
+  W.settings = [{ id: 7, name: ' 형 1'.normalize('NFD') }]; W.run(2); assert.ok(W.pc(1).first.ready, '띄어쓰기만 달라도 찾아요');
 });
 
 test('프록시는 돌려 써요: 모자라면 자리를 비워 두고, 완료한 계정이 쓰던 것은 다음 계정이 이어 써요', () => {

@@ -152,7 +152,8 @@ function plan(b, me, now) {
   for (const p of pcs) if (crew(p.no, now).length) fill(p, p.seats);
 
   // 자리에 앉은 계정: 완료인지 보고, 꺼져 있으면 켤 준비(ready)를 해요
-  const sid = (arr(b.settings).find((x) => x.name === SETTINGS) || {}).id;
+  const plain = (x) => str(x, 80).normalize('NFC').replace(/\s+/g, '').toLowerCase(), names = arr(b.settings).map((x) => str(x.name, 40));   // 띄어쓰기 · 대소문자만 다른 이름도 같은 것으로 봐요
+  const sid = (arr(b.settings).find((x) => x.name === SETTINGS) || arr(b.settings).find((x) => plain(x.name) === plain(SETTINGS)) || {}).id;
   for (const p of pcs) for (const a of seated(p.no).sort((x, y) => x.order - y.order)) {
     delete a.ready; giveTag(a, p);   // 순번이 없던 때(0.5.0)에 앉은 계정에도 붙여요
     if (doneChars(a) >= RULE.chars && a.afk && now - a.afk.since >= RULE.afk) {
@@ -175,7 +176,7 @@ function plan(b, me, now) {
     delete L.kill;
     // 켜기 전에 맞춰요: 프록시(없거나 · 격리됐거나 · 지금 다른 게임이 쓰면 쉬는 것으로), 이름(순번), 설정 프로필
     const set = {};
-    if (!sid) { a.wait = 'Violet에 설정 프로필 「' + SETTINGS + '」이 없어요'; continue; }
+    if (!sid) { a.wait = 'Violet에 설정 프로필 「' + SETTINGS + '」이 없어요 (있는 이름: ' + (names.slice(0, 12).map((x) => '「' + x + '」').join(' ') || '없음') + ')'; continue; }
     if (!good(a)) {
       const mineId = a.assign && a.assign.proxy_id, own = mineId && pxById.get(mineId);
       const px = (own && !busy(a.id).has(mineId) && !db.holds[pxKey(own)] && own) || pick(a);
