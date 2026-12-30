@@ -27,7 +27,7 @@ function __step(ms) __clock = __clock + ms; on_tick(2); local q = G.queue; G.que
 function __get(id, k) local p = find(id); return p[k] end
 `;
 
-test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 21×3 + 마을 20분 뒤 끄고 다음 계정을 켜요', () => {
+test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + 마을 20분 뒤 끄고 다음 계정을 켜요', () => {
   V.reset(); let now = Date.parse('2027-01-01T00:00:00Z'); V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, now);
   const src = fs.readFileSync(path.join(__dirname, '..', 'lua', 'vcw_tower.lua'), 'utf8').replace(/^local TOKEN\s*=\s*""/m, 'local TOKEN = "tok"');
   const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
@@ -44,7 +44,7 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 21×3 + �
   assert.deepStrictEqual([get('__get(1, "proxy_id")'), get('__get(1, "name")'), get('__get(1, "settings_profile_id")'), get('__get(2, "proxy_id")')], ['51', '1-001', '7', 'nil']);
   assert.strictEqual(get('__get(1, "running")'), 'true'); assert.strictEqual(get('__get(2, "running")'), 'nil', '자리는 둘 (첫 게임 + 하나)');
   assert.strictEqual(V.view(now).pcs[0].tower_v, V.view(now).tower_v, '루아가 보낸 버전 = 리포 버전');
-  for (const c of ['A', 'B', 'C']) { run('G_char = "' + c + '"; G_level = 21'); go(1); }
+  for (const c of ['A', 'B', 'C']) { run('G_char = "' + c + '"; G_level = 22'); go(1); }
   run('G_map = 10001000'); go(22);
   assert.strictEqual(V.view(now).accounts.find((a) => a.id === 1).state, 'done');
   go(3);

@@ -1,4 +1,4 @@
-// 새 VCW의 규칙 시험: 프록시 붙이기 · 자리 넣기 · 켜기 · 21×3 + 마을 20분 → 완료 · 밴 의심 → 프록시 격리
+// 새 VCW의 규칙 시험: 프록시 붙이기 · 자리 넣기 · 켜기 · 22×3 + 마을 20분 → 완료 · 밴 의심 → 프록시 격리
 const test = require('node:test'), assert = require('node:assert'), os = require('os'), fs = require('fs'), path = require('path');
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'vcw-'));
 const V = require('../server.js'), MIN = 60000, T0 = Date.parse('2027-01-01T00:00:00Z');
@@ -120,15 +120,15 @@ test('켜져 있는 다른 게임의 프록시는 피하고, 오래 쉰 것부�
   assert.deepStrictEqual(got, [52, 53, 54]);
 });
 
-test('21레벨 3개 + 마을 20분 → 완료, 자리는 다음 계정이 이어받아요. 첫 15레벨 + 72시간을 기억해요', () => {
+test('22레벨 3개 + 마을 20분 → 완료, 자리는 다음 계정이 이어받아요. 첫 15레벨 + 72시간을 기억해요', () => {
   V.reset(); const W = helped(2, 2, 1); W.run(2); W.open(1, 1); W.run(1);
   W.sess[1] = { level: 15, map: FIELD, char: 'A' }; W.tick(); const at15 = Date.parse(W.acc(1).first15_at);
   assert.ok(Math.abs(at15 - W.t) <= 10000); assert.strictEqual(Date.parse(W.acc(1).trade_at), at15 + 72 * 60 * MIN);
-  W.sess[1] = { level: 21, map: TOWN, char: 'A' }; W.run(30); assert.strictEqual(W.acc(1).state, 'run', '하나만 21이면 마을에 있어도 완료가 아니에요');
-  W.sess[1] = { level: 21, map: FIELD, char: 'B' }; W.run(1);
-  W.sess[1] = { level: 21, map: FIELD, char: 'C' }; W.run(30); assert.strictEqual(W.acc(1).state, 'run', '사냥터에서는 완료가 아니에요');
-  W.sess[1] = { level: 21, map: TOWN, char: 'C' }; W.run(15); W.sess[1] = { level: 21, map: FIELD, char: 'C' }; W.run(1);
-  W.sess[1] = { level: 21, map: TOWN, char: 'C' }; W.run(19); assert.strictEqual(W.acc(1).state, 'run', '맵이 바뀌면 처음부터 다시 세요');
+  W.sess[1] = { level: 22, map: TOWN, char: 'A' }; W.run(30); assert.strictEqual(W.acc(1).state, 'run', '하나만 22면 마을에 있어도 완료가 아니에요');
+  W.sess[1] = { level: 22, map: FIELD, char: 'B' }; W.run(1);
+  W.sess[1] = { level: 22, map: FIELD, char: 'C' }; W.run(30); assert.strictEqual(W.acc(1).state, 'run', '사냥터에서는 완료가 아니에요');
+  W.sess[1] = { level: 22, map: TOWN, char: 'C' }; W.run(15); W.sess[1] = { level: 22, map: FIELD, char: 'C' }; W.run(1);
+  W.sess[1] = { level: 22, map: TOWN, char: 'C' }; W.run(19); assert.strictEqual(W.acc(1).state, 'run', '맵이 바뀌면 처음부터 다시 세요');
   W.run(2); assert.strictEqual(W.acc(1).state, 'done'); W.run(4); assert.deepStrictEqual(W.on(1), [2]); assert.strictEqual(Date.parse(W.acc(1).first15_at), at15);
   assert.ok(!V.view(W.t).proxies.some((x) => x.hold), '완료는 프록시를 격리하지 않아요');
 });
