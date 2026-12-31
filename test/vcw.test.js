@@ -237,7 +237,7 @@ test('바꾸기: 15레벨 찍은 계정이 기다리면 레벨이 낮은 게임�
 });
 
 test('바꾸기: 새로 넣은 15레벨 계정이 여러 개 밴 의심이면 멈춰서 잘 돌던 게임을 지켜요', () => {
-  const { W, old } = swapWorld(6); for (const id of old) W.broken.add(id); W.run(29); const left = W.on(1).length + W.on(2).length;
+  const { W, old } = swapWorld(6); for (const id of old) W.broken.add(id); W.run(40); const left = W.on(1).length + W.on(2).length;
   assert.ok(old.filter((id) => W.acc(id).state === 'ban').length >= 3); assert.ok(V.view(W.t).swap.held); assert.ok(left >= 3, '남은 게임 ' + left); assert.ok(W.on(1).length >= 1 && W.on(2).length >= 1);
 });
 
@@ -296,9 +296,17 @@ test('Violet 목록이 잘려도 연락하는 게임은 켜진 걸로 보고, �
 
 test('놀던 계정이 꺼지고 켜도 안 나타나면 밴 의심, 자리는 다음 계정 (여러 개가 한꺼번에 그래도), 한꺼번에 확정해요', () => {
   V.reset(); const W = helped(16, 30, 6); W.run(2); W.open(1, 1); W.run(6); assert.strictEqual(W.on(1).length, 6); const gone = W.on(1).slice(1, 6);
-  for (const id of gone) { W.broken.add(id); W.close(id); } W.run(20);
+  for (const id of gone) { W.broken.add(id); W.close(id); } W.run(9); assert.ok(gone.every((id) => W.acc(id).state === 'run' && W.acc(id).noshow === 2 && /한 번 더/.test(W.acc(id).wait))); W.run(25);
   for (const id of gone) { assert.strictEqual(W.acc(id).state, 'ban'); assert.match(W.acc(id).ban_why, /안 나타남/); } assert.strictEqual(W.on(1).length, 6); assert.strictEqual(held(W).length, 5); assert.ok(!W.pc(1).stuck);
   assert.strictEqual(V.ACTIONS['accounts/banall']({ ids: [...gone, 1] }, W.t).n, 5); assert.ok(gone.every((id) => W.acc(id).ban_ok)); assert.strictEqual(W.acc(1).state, 'run');
+});
+
+test('켜기는 2번 이어서, 안 나타나면 10분 뒤 한 번 더. 그때 켜지면 밴 의심이 아니에요', () => {
+  V.reset(); const W = helped(6, 12, 2); W.run(2); W.open(1, 1); W.run(6); assert.deepStrictEqual(W.on(1), [1, 2]);
+  const at = []; let n = W.launches; W.broken.add(2); W.close(2); const watch = (m) => { for (let i = 0; i < m * 6; i++) { W.tick(); while (n < W.launches) { n++; at.push(W.t); } } };
+  watch(12); assert.strictEqual(at.length, 2, '10분이 되기 전에는 2번만'); assert.strictEqual(W.acc(2).state, 'run'); assert.ok(at[1] - at[0] < 4 * MIN); V.flush(); V.reset(); V.load();   // 서버가 다시 켜져도 기억해요
+  W.broken.clear(); watch(4); assert.strictEqual(at.length, 3); assert.ok(at[2] - at[1] >= 10 * MIN && at[2] - at[1] < 11.5 * MIN, String((at[2] - at[1]) / MIN)); assert.strictEqual(W.acc(2).state, 'run'); assert.ok(W.acc(2).in_game && !W.acc(2).noshow); assert.deepStrictEqual(held(W), []);
+  W.broken.add(2); W.close(2); watch(22); assert.strictEqual(at.length - 3 >= 3, true); assert.strictEqual(W.acc(2).state, 'ban'); assert.match(W.acc(2).ban_why, /3번 보냈는데/);
 });
 
 test('런처가 고장 나 새 계정이 줄줄이 안 나타나면 3개에서 멈추고 15분마다만 켜 봐요', () => {
@@ -311,7 +319,7 @@ test('꺼진 기록: 저절로 꺼진 것만 직전 맵 · 채널과 함께 남�
   V.reset(); const W = helped(8, 20, 4); W.run(2); W.open(1, 1); W.sess[2] = { level: 11, map: FIELD, char: 'M', channel: 5 }; W.sess[3] = { level: 12, map: TOWN, char: 'N', channel: 5 }; W.run(30); assert.deepStrictEqual(V.view(W.t).offs, []);
   W.broken.add(2); W.close(2); W.close(3); W.run(1); let o = V.view(W.t).offs; assert.strictEqual(o.length, 2); const m2 = o.find((x) => x.id === 2);
   assert.deepStrictEqual([m2.level, m2.channel, m2.pc, m2.char, !!m2.proxy, m2.end], [11, 5, 1, 'M', true, undefined]); assert.ok(m2.up >= 25);
-  W.run(15); o = V.view(W.t).offs; assert.strictEqual(o.length, 2); assert.strictEqual(o.find((x) => x.id === 2).end, 'ban'); assert.strictEqual(o.find((x) => x.id === 3).end, 'back');
+  W.run(25); o = V.view(W.t).offs; assert.strictEqual(o.length, 2); assert.strictEqual(o.find((x) => x.id === 2).end, 'ban'); assert.strictEqual(o.find((x) => x.id === 3).end, 'back');
   V.ACTIONS['accounts/state']({ id: 3, state: 'done' }, W.t); W.run(5); assert.strictEqual(V.view(W.t).offs.length, 2, '타워가 끈 것은 안 남겨요');
 });
 

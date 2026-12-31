@@ -37,8 +37,8 @@ const RULE = {
   fresh: 25 * 1000,       // 이 안에 연락한 게임은 Violet 목록에 없어도 켜진 거예요
   quiet: 40 * 1000,       // 끄기를 보낸 뒤 이만큼 연락이 없어야 진짜 꺼진 것으로 봐요 (Violet은 안 꺼져도 됐다고 답할 때가 있어요). 그 전에는 프록시를 다른 계정에 안 줘요
   undead: 3 * MIN,        // 끈 게임이 이 안에 다시 나타나면 (자동 다시 켜기 등) 또 꺼요
-  slowGap: 15 * MIN,      // 켜 달라고 해도 창이 안 나타나는 일이 slowAfter번 이어지면 이 간격으로만 켜요 (PC에 멈춘 창이 쌓이지 않게)
-  slowAfter: 4,
+  lastGap: 10 * MIN,      // 켜기를 tries번 이어서 보냈는데 창이 안 나타나면, 이만큼 쉬었다가 한 번 더 켜 보고 그래도 안 나타나야 밴 의심
+  slowGap: 15 * MIN,      // 그 뒤에도 밴 의심으로 안 볼 때(PC가 고장 난 것 같을 때)는 이 간격으로 한 번씩만 켜요 (PC에 멈춘 창이 쌓이지 않게)
   launchGap: 3 * MIN,     // 같은 계정을 다시 켜는 간격
   pcGap: 30 * 1000,       // 한 PC에서 게임을 켜는 간격
   again: MIN,             // 프록시 붙이기 · 끄기를 다시 보내는 간격
@@ -136,10 +136,14 @@ function noLua(a, p, now) {
   ev('launch', label(a) + ' 루아 스크립트가 안 켜져서 다시 켜요 (' + a.nolua + '번째, PC ' + p.no + ')', now);
 }
 
-// 켜 달라고 했고 Violet도 받았는데 게임이 한 번도 안 나타남: 밴된 계정이 이래요 (2026-12-31 형이 확인) → 밴 의심, 자리는 다음 계정.
+// 이어서 켜 보는 횟수: 처음엔 tries번, 그래도 안 나타나서 쉬었다 켤 때는 한 번씩. gapOf는 마지막 켜기 뒤 다시 켜기까지 쉬는 시간
+const triesOf = (a) => (a.noshow ? 1 : RULE.tries);
+const gapOf = (a) => (!a.noshow || (a.launch && a.launch.n) ? RULE.launchGap : a.noshow <= RULE.tries ? RULE.lastGap : RULE.slowGap);
+// 켜 달라고 했고 Violet도 받았는데 게임이 한 번도 안 나타남: 밴된 계정이 이래요 (2026-12-31 형이 확인) → 2번 이어서, 10분 뒤 한 번 더 켜 보고 밴 의심, 자리는 다음 계정.
 // 런처가 고장 나도 똑같아 보이니, 아직 한 번도 못 논 계정이 줄줄이 이러면(stuck) 밴 의심을 멈추고 천천히 다시 켜 봐요. 밴 의심이 됐으면 true
 function noShow(a, p, now) {
   a.noshow = (a.noshow || 0) + a.launch.n; a.launch.n = 0;
+  if (a.noshow <= RULE.tries) { ev('launch', label(a) + ' 켜기를 ' + a.noshow + '번 보냈는데 게임이 안 나타나서 ' + Math.round(RULE.lastGap / MIN) + '분 뒤에 한 번 더 켜 봐요', now); return false; }
   const played = Object.keys(a.chars || {}).length > 0;
   if (!played && stuck(p)) return false;
   if (!played && !(p.bad = p.bad || []).includes(a.id)) p.bad.push(a.id);
@@ -334,7 +338,8 @@ function plan(b, me, now) {
       continue;
     }
     delete a.assign; delete a.wait; if (a.proxy) db.last[a.proxy] = now;
-    if (L.n >= RULE.tries && now - L.at >= RULE.launchGap) {
+    if (a.noshow && !L.n && L.at && now - L.at < gapOf(a)) a.wait = '켜기를 ' + a.noshow + '번 보냈는데 안 나타나서 ' + Math.ceil((gapOf(a) - now + L.at) / MIN) + '분 뒤에 한 번 더 켜 봐요';
+    if (L.n >= triesOf(a) && now - L.at >= RULE.launchGap) {
       if (others) { if (L.lua) miss(a, p, '켜자마자 게임이 꺼짐', now); else if (L.seen) noLua(a, p, now); else noShow(a, p, now); continue; }
       L.n = 0; a.wait = '켜기가 안 됐는데 다른 게임도 모두 못 들어가 있어서 그대로 다시 켜 봐요';
     }
@@ -398,12 +403,12 @@ function plan(b, me, now) {
 // 켜기: 그 PC에서 연락한 게임에게만 줘요. 한 PC에 자리 수보다 많이 켜지 않아요 (끝난 계정 하나만 살아 있을 때만 잠깐 하나 더)
 function launch(p, now) {
   if (!snap || now - ms(snap.at) > RULE.live || (p.launch_at && now - ms(p.launch_at) < RULE.pcGap)) return null;
-  const recent = (a) => !!(a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), slow = (a) => (a.noshow || 0) >= RULE.slowAfter && now - a.launch.at < RULE.slowGap;
+  const recent = (a) => !!(a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), slow = (a) => now - a.launch.at < gapOf(a);
   const on = all().filter((a) => pcFor(a) === p.no && (a.running || recent(a))).length, team = crew(p.no, now);
   if (on >= p.seats + (team.length && team.every((a) => a.stop) ? 1 : 0)) return null;
   // 자동 다시 켜기가 켜진 계정은 Violet이 먼저 켤 틈을 줘요
   // 켜기 횟수를 다 쓴 계정은 plan이 밴 의심으로 볼지 정할 때까지 안 켜요 (먼저 켜 버리면 끝없이 다시 켜요)
-  const a = seated(p.no).filter((x) => x.ready && x.launch.n < RULE.tries && !x.running && !recent(x) && !slow(x) && !(x.relaunch && x.off_at && now - x.off_at < RULE.launchGap)).sort((x, y) => x.order - y.order)[0];
+  const a = seated(p.no).filter((x) => x.ready && x.launch.n < triesOf(x) && !x.running && !recent(x) && !slow(x) && !(x.relaunch && x.off_at && now - x.off_at < RULE.launchGap)).sort((x, y) => x.order - y.order)[0];
   if (!a) return null;
   const key = 'launch|' + a.id + '|' + now;
   p.launch_at = iso(now); a.launch.at = now; a.launch.key = key; delete a.launch.lua; delete a.launch.seen; save();
