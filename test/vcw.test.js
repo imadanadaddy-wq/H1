@@ -14,15 +14,16 @@ function world(n, px) {
   W.open = (id, pc) => { prof(id).running = true; W.at[id] = pc; };
   W.close = (id) => { prof(id).running = false; delete W.at[id]; };
   const send = (id, full) => {
-    const b = { me: id, uid: '1', v: '0.7.0', results: W.results[id] || [] }; W.results[id] = [];
-    if (full) { W.fulls++; Object.assign(b, { listed: true, profiles: W.profiles.map((p) => ({ ...p })), proxies: W.proxies, settings: W.settings, sessions: W.profiles.filter((p) => p.running).map((p) => ({ profile_id: p.id, in_game: W.login(p.id), ...(W.sess[p.id] || { level: 1, map: FIELD, char: 'c' + p.id }) })) }); }
+    const live = W.profiles.filter((p) => p.running), shown = new Set(live.slice(0, V.RULE.cap).map((p) => p.id));   // Violet 목록은 cap개에서 잘려요
+    const b = { me: id, uid: '1', v: '0.7.0', results: W.results[id] || [] }; if (W.self) b.self = { in_game: W.login(id), ...(W.sess[id] || { level: 1, map: FIELD, char: 'c' + id }) }; W.results[id] = [];
+    if (full) { W.fulls++; Object.assign(b, { listed: true, profiles: W.profiles.map((p) => ({ ...p, running: shown.has(p.id) })), proxies: W.proxies, settings: W.settings, sessions: W.profiles.filter((p) => shown.has(p.id)).map((p) => ({ profile_id: p.id, in_game: W.login(p.id), ...(W.sess[p.id] || { level: 1, map: FIELD, char: 'c' + p.id }) })) }); }
     const r = V.tick(b, W.t), pc = W.at[id];
     for (const op of r.ops) {
       const p = prof(op.profile_id); let ok = true;
       if (op.op === 'set') { if (op.proxy_id) p.proxy_id = op.proxy_id; if (op.pname) p.name = op.pname; if (op.settings_id) p.settings_profile_id = op.settings_id; if (op.relaunch != null) p.relaunch = op.relaunch; }
       else if (op.op === 'launch') { ok = !p.running; if (ok) { W.launches++; W.open(p.id, pc); assert.ok(op.label.startsWith(pc + '-'), '그 PC에 앉은 계정만 켜요: ' + op.label + ' / PC ' + pc); } }
       else if (op.op === 'terminate') { ok = p.running; if (ok) W.close(p.id); } else if (op.op === 'norelaunch') p.relaunch = false; else ok = false;
-      (W.results[id] = W.results[id] || []).push({ op: op.op, key: op.key, profile_id: op.profile_id, ok, error: ok ? null : 'busy' });
+      (W.results[id] = W.results[id] || []).push({ op: op.op, key: op.key, profile_id: op.profile_id, ok, error: ok ? null : op.op === 'launch' ? 'running' : 'busy' });
     }
     const used = W.profiles.filter((p) => p.running && p.proxy_id).map((p) => p.proxy_id); assert.strictEqual(new Set(used).size, used.length, '한 프록시는 한 게임만');
     return r;
@@ -154,6 +155,20 @@ test('창이 자꾸 꺼져도 끝없이 다시 켜지 않고, 프록시마다 �
   V.reset(); const W = helped(3, 8, 2); W.run(2); W.open(1, 1); W.login = (id) => id !== 2; let n = 0;
   for (let i = 0; i < 1500 && W.acc(2).state !== 'ban'; i++) { W.tick(3000); if (W.prof(2).running) { n++; W.beat(2); W.tick(10000); W.close(2); } }
   assert.strictEqual(W.acc(2).state, 'ban'); assert.strictEqual(n, 6); W.run(2); assert.deepStrictEqual(W.on(1), [1, 3]);
+});
+
+test('Violet 목록이 잘려도 연락하는 게임은 켜진 걸로 보고, 나머지 자리를 채우고, 완료도 알아봐요', () => {
+  const cap = V.RULE.cap; V.RULE.cap = 6;
+  try {
+    for (const self of [false, true]) {
+      V.reset(); const W = world(40, 40); W.self = self; for (const no of [1, 2, 3]) pcSave({ no, seats: 4 }); W.seat(1, 1); W.run(5); for (const no of [2, 3]) { W.open(W.pc(no).first.id, no); W.run(5); }
+      for (const no of [1, 2, 3]) { assert.strictEqual(W.on(no).length, 4, 'PC ' + no); assert.ok(W.max[no] <= 4); assert.ok(W.pc(no).live); assert.strictEqual(W.pc(no).games, 4); }
+      const n = W.launches; W.run(20); assert.strictEqual(W.launches, n, '켜진 게임을 또 켜려 하지 않아요'); assert.deepStrictEqual(held(W), []);
+      if (!self) continue;
+      const id = W.on(3)[3]; for (const c of ['A', 'B', 'C']) { W.sess[id] = { level: 22, map: FIELD, char: c }; W.run(1); } W.sess[id].map = TOWN; W.run(24); assert.strictEqual(W.acc(id).state, 'done'); assert.ok(!W.on(3).includes(id)); assert.strictEqual(W.on(3).length, 4);
+      const z = W.on(3)[1]; W.dead.add(z); W.run(12); W.dead.clear(); W.run(6); assert.ok(W.on(3).includes(z)); assert.strictEqual(W.pc(3).games, 4, '목록에 없고 루아도 멈춘 게임은 껐다 켜요'); assert.ok(W.launches > n + 1);
+    }
+  } finally { V.RULE.cap = cap; }
 });
 
 test('루아가 안 켜진 게임은 격리도 밴 의심도 없이 다시 켜고, 켜지면 이어서 해요', () => {

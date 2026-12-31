@@ -27,6 +27,7 @@ const RULE = {
   tries: 2,               // 켰는데 창이 그냥 꺼져 버리는 일이 이만큼 이어지면 한 번 못 들어간 것으로 봐요 (켜진 채 못 들어가면 loginWait 한 번으로 바로)
   proxies: 3,             // 한 계정이 이만큼 다른 프록시로 모두 못 들어가면 밴 의심. 그 전에는 프록시만 격리하고 바꿔서 다시 켜요
   streak: 3,              // 한 PC에서 새로 들어간 게임 없이 이만큼의 계정이 못 들어가면 PC 렉 · 설정 문제로 보고, 그 PC는 격리도 밴 의심도 멈추고 프록시만 바꿔 가며 다시 켜 봐요
+  cap: 64,                // Violet이 루아에 알려 주는 켜진 게임 목록은 64개에서 잘려요 (2026-12-31 라이브에서 확인). 여기까지 찼으면 목록에 없어도 연락하는 게임은 켜진 걸로 봐요
   loginWait: 5 * MIN,     // 켠 뒤 이만큼 지나도 게임 안이 아니면 못 들어간 것
   launchGap: 3 * MIN,     // 같은 계정을 다시 켜는 간격
   pcGap: 30 * 1000,       // 한 PC에서 게임을 켜는 간격
@@ -120,7 +121,9 @@ function tick(b, now = Date.now()) {
   const uid = str(b.uid, 40);   // 다른 Violet 계정의 목록이 섞이면 계정이 모두 없어진 것으로 보이니 받지 않아요 (PC를 다 지우면 새 계정으로 바꿀 수 있어요)
   if (uid && db.uid && uid !== db.uid && db.pcs.length) return { ok: true, ops: [], note: '다른 Violet 계정의 게임이에요. VCW 하나는 Violet 계정 하나만 맡아요' };
   if (uid && uid !== db.uid) { db.uid = uid; save(); }
-  agents.set(me, { at: now, v: str(b.v, 12) });
+  const self = b.self && typeof b.self === 'object' ? b.self : null;   // 0.8.0부터: 자기 레벨 · 맵 · 캐릭터를 직접 알려 줘요
+  agents.set(me, { at: now, v: str(b.v, 12), self: !!self });
+  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); }
   for (const r of arr(b.results)) result(r, now);
   const ops = b.listed ? plan(b, me, now) : [];
   const a = db.accounts[me], p = a && pcOf(pcFor(a));
@@ -142,11 +145,14 @@ function plan(b, me, now) {
   const pxById = new Map(proxies.map((x) => [x.id, x]));
   snap = { at: iso(now), proxies };
 
+  // 목록이 잘렸으면(cap) 목록에 없는 게임도 켜져 있을 수 있어요: 연락하는 게임, 켜려니 「이미 켜져 있다」고 한 게임
+  const capped = Math.max(profiles.filter((x) => x.running).length, arr(b.sessions).length) >= RULE.cap;
+  const hidden = (a) => capped && (alive(a, now) || (!!a.ghost && now - a.ghost < RULE.loginWait + RULE.launchGap));
   const seen = new Set();
   profiles.forEach((x, i) => {
     seen.add(String(x.id));
     const a = db.accounts[x.id] || (db.accounts[x.id] = { id: x.id, state: 'new', chars: {}, added_at: iso(now) });
-    a.name = str(x.name, 80); if (!a.orig) a.orig = a.name; a.settings_id = x.settings_profile_id || 0; a.order = i; a.running = !!x.running; a.relaunch = !!x.relaunch; a.proxy_id = x.proxy_id || 0; delete a.gone;
+    a.name = str(x.name, 80); if (!a.orig) a.orig = a.name; a.settings_id = x.settings_profile_id || 0; a.order = i; a.running = !!x.running || hidden(a); a.relaunch = !!x.relaunch; a.proxy_id = x.proxy_id || 0; delete a.gone;
     const px = pxById.get(a.proxy_id); a.proxy = px ? pxKey(px) : null;
     if (!a.running) { a.in_game = false; delete a.afk; a.off_at = a.off_at || now; } else delete a.off_at;
   });
@@ -154,9 +160,11 @@ function plan(b, me, now) {
     if (a.state === 'done' || a.state === 'ban') { a.gone = true; a.running = false; a.in_game = false; delete a.stop; } else { if (a.state === 'run') ev('seat', label(a) + ' Violet에서 없어져서 PC ' + a.pc + ' 자리를 비워요', now); delete db.accounts[a.id]; }
   }
   const got = new Set();
-  for (const s of arr(b.sessions)) { const a = db.accounts[s.profile_id]; if (a) { got.add(a.id); session(a, s, now); } }
+  for (const s of arr(b.sessions)) { const a = db.accounts[s.profile_id]; if (a) { got.add(a.id); if (!(alive(a, now) && agents.get(a.id).self)) session(a, s, now); } }
   for (const a of all()) {
-    if (a.running && !got.has(a.id) && a.in_game) { a.in_game = false; delete a.afk; }
+    if (alive(a, now) && agents.get(a.id).self) { /* 스스로 알려 준 것을 믿어요 */ }
+    else if (a.running && !got.has(a.id) && capped && alive(a, now)) a.in_game = true;   // 예전 루아(0.7.0): 게임 안인지 알 수 없어서 잘 돌고 있는 것으로 봐요
+    else if (a.running && !got.has(a.id) && a.in_game) { a.in_game = false; delete a.afk; }
     if (a.running && !a.in_game) a.out_at = a.out_at || now; else delete a.out_at;   // 게임 밖에 있기 시작한 때 (맵 로딩 · 캐릭터 고르기는 잠깐이라 바로 끄지 않아요)
   }
 
@@ -165,7 +173,7 @@ function plan(b, me, now) {
   const ops = [], room = () => ops.length < RULE.ops;
   // 지금 쓰이는 프록시: 켜져 있는 프로필과 자리에 앉은 계정의 것. 그 밖의 프로필에 붙어 있는 것은 쉬는 프록시라 돌려 써요
   const target = (a) => (a.assign && a.assign.proxy_id) || a.proxy_id || 0;
-  const busy = (but) => { const out = new Set(); for (const x of arr(b.profiles)) if (x.running && x.proxy_id && x.id !== but) out.add(x.proxy_id); for (const a of all()) if (a.state === 'run' && a.id !== but && target(a)) out.add(target(a)); return out; };
+  const busy = (but) => { const out = new Set(); for (const x of arr(b.profiles)) if (x.running && x.proxy_id && x.id !== but) out.add(x.proxy_id); for (const a of all()) if ((a.state === 'run' || a.running) && a.id !== but && target(a)) out.add(target(a)); return out; };
   const good = (a) => { const px = pxById.get(a.proxy_id); return !!a.proxy_id && !(a.skip === a.proxy_id && pick(a)) && !(px && db.holds[pxKey(px)]) && !busy(a.id).has(a.proxy_id); };
   const pick = (a) => { const taken = busy(a.id); return proxies.filter((x) => !x.managed && !db.holds[pxKey(x)] && !taken.has(x.id) && x.id !== a.skip).sort((x, y) => (db.last[pxKey(x)] || 0) - (db.last[pxKey(y)] || 0) || x.id - y.id)[0] || null; };
 
@@ -315,8 +323,10 @@ function result(r, now) {
   const a = r && db.accounts[r.profile_id]; if (!a) return;
   if (r.op === 'launch') {   // 켜기 자체가 안 된 것은 밴으로 세지 않아요 (busy · timeout은 켜졌을 수 있어서 세요). 같은 결과가 두 번 와도 한 번만
     if (r.ok) delete a.launch_err; else a.launch_err = str(r.error, 80);
+    if (r.error === 'running' && !alive(a, now)) a.ghost = now;   // 목록에는 없는데 켜져 있음
     if (a.launch && a.launch.key && a.launch.key === r.key) { delete a.launch.key; if (r.ok || r.error === 'busy' || r.error === 'timeout') a.launch.n++; }
   }
+  if (r.op === 'terminate' && (r.ok || r.error === 'not_running')) { delete a.ghost; agents.delete(a.id); }
   if (r.op === 'terminate' && r.ok && a.launch && a.launch.kill) ev('launch', label(a) + ' ' + Math.round(RULE.loginWait / MIN) + '분 동안 게임 안이 아니라 껐어요', now);
   if (r.op === 'set' && !r.ok && !a.running && a.state === 'run') { a.wait = '프록시 · 이름 · 설정 맞추기 안 됨: ' + str(r.error, 80); }
   save();
