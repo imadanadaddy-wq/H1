@@ -23,6 +23,7 @@ core.game_profiles = {
 }
 G_me = { char = 'first', level = 1, map = 10001010 }
 core.object_manager = { get_local_player = function() return G_me and { get_name = function() return G_me.char end, get_level = function() return G_me.level end } end, get_current_map = function() return G_me and { get_id = function() return G_me.map end } end }
+core.get_channel_id = function() return 7 end
 core.profiles = { list = function() return { { id = 7, name = "형1" } } end }
 core.get_active_sessions = function() local out = {}; for _, p in ipairs(G.profiles) do if p.running then out[#out + 1] = { profile_id = p.id, in_game = true, level = p.id == 1 and G_level or 1, map_id = p.id == 1 and G_map or 10001010, character_name = G_char or "A" } end end; return out end
 function __step(ms) __clock = __clock + ms; on_tick(2); local q = G.queue; G.queue = {}; for _, r in ipairs(q) do on_game_profile_result(r.id, r.fn()) end end
@@ -47,7 +48,7 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   assert.strictEqual(get('__get(1, "running")'), 'true'); assert.strictEqual(get('__get(2, "running")'), 'nil', '자리는 둘 (첫 게임 + 하나)');
   assert.strictEqual(V.view(now).pcs[0].tower_v, V.view(now).tower_v, '루아가 보낸 버전 = 리포 버전');
   const me = () => V.view(now).accounts.find((a) => a.id === 900);
-  run('G_me = { char = "Self", level = 9, map = 10001010 }'); go(0.5); assert.deepStrictEqual([me().char, me().level, me().in_game], ['Self', 9, true], '자기 상태는 직접 알려 줘요');
+  run('G_me = { char = "Self", level = 9, map = 10001010 }'); go(0.5); assert.deepStrictEqual([me().char, me().level, me().in_game, me().channel], ['Self', 9, true, 7], '자기 상태는 직접 알려 줘요');
   run('G_me = nil'); go(0.5); assert.strictEqual(me().in_game, false); run('G_me = { char = "Self", level = 9, map = 10001010 }'); go(0.5);
   for (const c of ['A', 'B', 'C']) { run('G_char = "' + c + '"; G_level = 22'); go(1); }
   run('G_map = 10001000'); go(22);

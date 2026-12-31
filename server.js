@@ -43,6 +43,7 @@ const RULE = {
 let db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] };   // holds: 격리한 프록시 ('ip:port' → { at, why, account }), last: 프록시를 마지막으로 붙인 때 (오래 쉰 것부터 돌려 써요)
 let snap = null;                                             // 타워가 마지막으로 보낸 Violet 목록
 const agents = new Map();                                    // 루아가 연락하는 게임: 프로필 번호 → { at, v }
+let boot = 0;                                                // 서버가 켜지고 첫 연락을 받은 때
 let asked = 0, oldTower = null;                              // 목록을 마지막으로 달라고 한 때, 0.6.0까지의 타워가 연락한 때
 let dirty = false;
 function load() {
@@ -52,6 +53,8 @@ function load() {
     a.state = 'new'; delete a.ban_at; delete a.ban_why; for (const h of Object.values(db.holds)) if (h.account === a.id) { h.why = SLOW + label(a); h.account = null; }
     ev('seat', label(a) + ' 밴 의심을 대기로 되돌림 (프록시가 느린 것으로 보고 프록시만 격리)', Date.now());
   }
+  if (!db.offs) { db.offs = []; for (const a of Object.values(db.accounts).filter((x) => x.state === 'run' && !x.running && x.seen_at && x.char).sort((x, y) => ms(x.seen_at) - ms(y.seen_at))) offRec(a);   // 기록이 생기기 전에 꺼져 있던 것 (채널은 몰라요)
+    for (const a of Object.values(db.accounts)) if (a.running && a.char && !a.up_at) a.up_at = (a.launch && a.launch.at) || ms(a.started_at) || Date.now(); }
 }
 function flush() { if (!dirty) return; dirty = false; fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(FILE + '.tmp', JSON.stringify(db)); fs.renameSync(FILE + '.tmp', FILE); }
 const save = () => { dirty = true; };
@@ -67,6 +70,14 @@ const label = (a) => (a.tag || a.name || '이름 없음') + ' (#' + a.id + ')';
 // Violet 프로필 이름: 그 PC에 들어온 순번 (1-001). 완료는 앞에 OK, 밴 의심은 BAN?, 확정한 밴은 BAN. 자리에 앉은 적 없는 계정은 그대로 둬요
 const wantName = (a) => (!a.tag ? null : a.state === 'done' ? 'OK ' + a.tag : a.state === 'ban' ? (a.ban_ok ? 'BAN ' : 'BAN? ') + a.tag : a.tag);
 function ev(kind, text, now) { db.events.unshift({ at: iso(now), kind, text }); if (db.events.length > 500) db.events.length = 500; save(); }
+
+// 꺼진 기록: 타워가 끈 것이 아닌데 꺼진 게임 (튕김 · 밴). 꺼지기 직전에 본 것을 남겨요. end: 그 뒤 어떻게 됐는지 (back = 다시 들어감, ban = 밴 의심)
+function offRec(a) {
+  db.offs = db.offs || [];
+  db.offs.unshift({ at: a.seen_at, id: a.id, tag: a.tag || a.name, pc: a.pc, char: a.char || null, level: a.level || null, map: a.map_name || null, channel: a.channel ?? null, proxy: a.proxy || null, up: a.up_at ? Math.max(0, Math.round((ms(a.seen_at) - a.up_at) / MIN)) : null });
+  if (db.offs.length > 1000) db.offs.length = 1000; save();
+}
+function offEnd(a, end) { const r = (db.offs || []).find((x) => x.id === a.id); if (r && !r.end) r.end = end; }
 
 const doneChars = (a) => Object.values(a.chars || {}).filter((c) => c.max >= RULE.level).length;
 const all = () => Object.values(db.accounts);
@@ -134,7 +145,7 @@ function tick(b, now = Date.now()) {
   if (uid && db.uid && uid !== db.uid && db.pcs.length) return { ok: true, ops: [], note: '다른 Violet 계정의 게임이에요. VCW 하나는 Violet 계정 하나만 맡아요' };
   if (uid && uid !== db.uid) { db.uid = uid; save(); }
   const self = b.self && typeof b.self === 'object' ? b.self : null;   // 0.8.0부터: 자기 레벨 · 맵 · 캐릭터를 직접 알려 줘요
-  agents.set(me, { at: now, v: str(b.v, 12), self: !!self });
+  boot = boot || now; agents.set(me, { at: now, v: str(b.v, 12), self: !!self });
   if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); }
   for (const r of arr(b.results)) result(r, now);
   const ops = b.listed ? plan(b, me, now) : [];
@@ -159,14 +170,15 @@ function plan(b, me, now) {
 
   // 목록이 잘렸으면(cap) 목록에 없는 게임도 켜져 있을 수 있어요: 연락하는 게임, 켜려니 「이미 켜져 있다」고 한 게임
   const capped = Math.max(profiles.filter((x) => x.running).length, arr(b.sessions).length) >= RULE.cap;
-  const hidden = (a) => capped && (alive(a, now) || (!!a.ghost && now - a.ghost < RULE.loginWait + RULE.launchGap));
+  const hidden = (a) => capped && (alive(a, now) || (a.running && now - boot < 1.5 * RULE.live) /* 서버가 막 다시 켜짐: 아직 연락을 다 못 받았어요 */ || (!!a.ghost && now - a.ghost < RULE.loginWait + RULE.launchGap));
   const seen = new Set();
   profiles.forEach((x, i) => {
     seen.add(String(x.id));
     const a = db.accounts[x.id] || (db.accounts[x.id] = { id: x.id, state: 'new', chars: {}, added_at: iso(now) });
-    a.name = str(x.name, 80); if (!a.orig) a.orig = a.name; a.settings_id = x.settings_profile_id || 0; a.order = i; a.running = !!x.running || hidden(a); a.relaunch = !!x.relaunch; a.proxy_id = x.proxy_id || 0; delete a.gone;
+    a.name = str(x.name, 80); if (!a.orig) a.orig = a.name; a.settings_id = x.settings_profile_id || 0; a.order = i; const was = a.running; a.running = !!x.running || hidden(a);
+    if (was && !a.running && a.up_at && a.state === 'run' && !a.stop && !(a.launch && a.launch.kill)) offRec(a); a.relaunch = !!x.relaunch; a.proxy_id = x.proxy_id || 0; delete a.gone;
     const px = pxById.get(a.proxy_id); a.proxy = px ? pxKey(px) : null;
-    if (!a.running) { a.in_game = false; delete a.afk; a.off_at = a.off_at || now; } else delete a.off_at;
+    if (!a.running) { a.in_game = false; delete a.afk; delete a.up_at; a.off_at = a.off_at || now; } else delete a.off_at;
   });
   for (const a of all()) if (!seen.has(String(a.id))) {   // Violet에서 없어진 계정: 완료 · 밴 의심 기록만 남겨요
     if (a.state === 'done' || a.state === 'ban') { a.gone = true; a.running = false; a.in_game = false; delete a.stop; } else { if (a.state === 'run') ev('seat', label(a) + ' Violet에서 없어져서 PC ' + a.pc + ' 자리를 비워요', now); delete db.accounts[a.id]; }
@@ -309,6 +321,8 @@ function launch(p, now) {
 function session(a, s, now) {
   a.seen_at = iso(now); a.in_game = !!s.in_game;
   if (!a.in_game) { delete a.afk; return; }
+  if (!a.up_at) { a.up_at = now; offEnd(a, 'back'); }
+  a.channel = int(s.channel, 0, 999, null);
   const lv = int(s.level, 1, 300, null), map = int(s.map, 0, 999999999, null), name = str(s.char, 30);
   a.char = name || a.char || null; a.level = lv; a.map = map; a.map_name = map == null ? null : (MAPS[map] || {}).n || str(s.map_name, 60) || '맵 ' + map;
   if (name && lv) {
@@ -326,7 +340,7 @@ function session(a, s, now) {
 function ban(a, why, now, sure) {
   if (sure) a.ban_ok = true; else delete a.ban_ok;
   const key = a.proxy, pc = a.pc;
-  unseat(a, 'ban', now); a.ban_why = why;
+  offEnd(a, 'ban'); unseat(a, 'ban', now); a.ban_why = why;
   if (key) hold(key, (sure ? '밴: ' : '밴 의심: ') + label(a), a.id, now);
   ev('ban', label(a) + (a.ban_ok ? ' 밴 (' : ' 밴 의심 (') + why + ')' + (key ? ', 프록시 ' + key + ' 격리' : '') + (pc ? ', PC ' + pc + ' 자리 비움' : ''), now);
 }
@@ -382,7 +396,7 @@ function view(now = Date.now()) {
   for (const a of Object.values(db.accounts)) if ((a.state === 'run' || a.running) && a.proxy_id) used.set(a.proxy_id, [...(used.get(a.proxy_id) || []), a.id]);
   const accounts = Object.values(db.accounts).sort((x, y) => (x.order ?? 1e9) - (y.order ?? 1e9)).map((a) => ({
     id: a.id, name: a.name, tag: a.tag || null, orig: a.orig || null, state: a.state, pc: a.pc, was_pc: a.was_pc || null, gone: !!a.gone, running: !!a.running, in_game: !!a.in_game, proxy: a.proxy, proxy_id: a.proxy_id, wait: a.wait || null,
-    char: a.char || null, level: a.level || null, map_name: a.map_name || null, seen_at: a.seen_at || null,
+    char: a.char || null, level: a.level || null, map_name: a.map_name || null, channel: a.channel ?? null, seen_at: a.seen_at || null,
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,
     afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, noshow: a.state === 'run' && !a.running && a.launch ? (a.noshow || 0) + a.launch.n : 0, launching: !!(a.state === 'run' && !a.running && a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), launch_err: a.launch_err || null,
@@ -395,7 +409,7 @@ function view(now = Date.now()) {
     pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: crew(p.no, now).length > 0, games: crew(p.no, now).length, guard: p.guard || null, stuck: stuck(p), nolua: seated(p.no).filter((a) => a.running && a.launch && a.launch.n && !alive(a, now) && now - a.launch.at > 2 * MIN).map((a) => a.tag), wait: p.wait || null, first: first(p, now) })),
     lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
-    accounts, proxies, violet_at: snap ? snap.at : null, events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
+    accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
 }
 
@@ -518,4 +532,4 @@ if (require.main === module) {
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; agents.clear(); asked = 0; oldTower = null; } };
+module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; } };

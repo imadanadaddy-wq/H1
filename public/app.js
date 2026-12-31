@@ -71,6 +71,13 @@ function draw() {
     el('td', '', x.hold ? btn('격리 풀기', () => { if (confirm(x.key + ' 격리를 풀까요? 다시 계정에 붙일 수 있게 돼요.')) act('proxies/release', { key: x.key }, '격리를 풀었어요'); }) : x.managed ? '' : btn('격리', () => { if (confirm(x.key + '를 격리할까요? 새 계정에 붙이지 않아요.')) act('proxies/hold', { key: x.key }, '격리했어요'); }, 'danger')))), '타워가 Violet 프록시 목록을 보내면 여기에 나와요.');
 
   const EV = { ban: ['bad', '밴'], done: ['good', '완료'], level: ['info', '레벨'], seat: ['muted', '자리'], launch: ['warn', '켜기'], tower: ['warn', '타워'], pc: ['muted', 'PC'] };
+  // 꺼진 기록: 10분 안에 이어서 꺼진 것끼리 묶어서, 겹치는 맵 · 채널을 보여 줘요
+  const offs = v.offs.slice().sort((x, y) => new Date(y.at) - new Date(x.at)), waves = [];
+  for (const o of offs) { const w = waves[waves.length - 1]; if (w && new Date(w[w.length - 1].at) - new Date(o.at) <= 600000) w.push(o); else waves.push([o]); }
+  const most = (w, k) => { const c = new Map(); for (const o of w) if (o[k] != null) c.set(o[k], (c.get(o[k]) || 0) + 1); return [...c].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([n, m]) => n + ' ' + m + '개').join(', ') || '모름'; };
+  $('offs-line').replaceChildren(...waves.filter((w) => w.length > 1).slice(0, 5).map((w) => el('div', '', when(w[w.length - 1].at) + ' ~ ' + when(w[0].at).slice(6) + ' · 몰려서 ' + w.length + '개 · 채널: ' + most(w, 'channel') + ' · 맵: ' + most(w, 'map'))));
+  table($('offs'), ['꺼진 때', '계정', 'PC', '캐릭터', '맵', '채널', '프록시', '켜져 있던 시간', '그 뒤'], offs.slice(0, 100).map((o) => el('tr', '', el('td', '', when(o.at)), el('td', '', o.tag), el('td', '', o.pc || ''), el('td', '', (o.char || '') + ' Lv.' + (o.level || '?')), el('td', 'wrap', o.map || '모름'), el('td', '', o.channel == null ? '모름' : String(o.channel)), el('td', '', o.proxy || '—'), el('td', '', o.up == null ? '모름' : o.up < 60 ? o.up + '분' : Math.floor(o.up / 60) + '시간 ' + (o.up % 60) + '분'), el('td', '', o.end === 'back' ? tag('good', '다시 들어감') : o.end === 'ban' ? tag('bad', '밴 의심') : tag('muted', '확인 중')))), '아직 없어요.');
+
   $('events').replaceChildren(...(v.events.length ? v.events.map((e) => { const [c, t] = EV[e.kind] || ['muted', e.kind]; return el('div', '', el('time', '', when(e.at)), el('span', 'k ' + c, t), el('span', '', e.text)); }) : [el('p', 'empty', '아직 없어요.')]));
   const url = v.log_path ? location.origin + v.log_path : '';
   $('log-url').textContent = url || '서버에 루아 토큰이 없어서 받을 수 없어요'; $('log-copy').hidden = !url; $('log-copy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('주소를 복사했어요'); } catch { prompt('이 주소를 복사해 주세요', url); } };

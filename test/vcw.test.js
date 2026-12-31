@@ -184,6 +184,14 @@ test('런처가 고장 나 새 계정이 줄줄이 안 나타나면 3개에서 �
   W.broken.clear(); W.run(25); assert.strictEqual(W.on(1).length, 4); assert.ok(!W.pc(1).stuck);
 });
 
+test('꺼진 기록: 저절로 꺼진 것만 직전 맵 · 채널과 함께 남기고, 그 뒤 어떻게 됐는지도 적어요', () => {
+  V.reset(); const W = helped(8, 20, 4); W.run(2); W.open(1, 1); W.sess[2] = { level: 11, map: FIELD, char: 'M', channel: 5 }; W.sess[3] = { level: 12, map: TOWN, char: 'N', channel: 5 }; W.run(30); assert.deepStrictEqual(V.view(W.t).offs, []);
+  W.broken.add(2); W.close(2); W.close(3); W.run(1); let o = V.view(W.t).offs; assert.strictEqual(o.length, 2); const m2 = o.find((x) => x.id === 2);
+  assert.deepStrictEqual([m2.level, m2.channel, m2.pc, m2.char, !!m2.proxy, m2.end], [11, 5, 1, 'M', true, undefined]); assert.ok(m2.up >= 25);
+  W.run(15); o = V.view(W.t).offs; assert.strictEqual(o.length, 2); assert.strictEqual(o.find((x) => x.id === 2).end, 'ban'); assert.strictEqual(o.find((x) => x.id === 3).end, 'back');
+  V.ACTIONS['accounts/state']({ id: 3, state: 'done' }, W.t); W.run(5); assert.strictEqual(V.view(W.t).offs.length, 2, '타워가 끈 것은 안 남겨요');
+});
+
 test('루아가 안 켜진 게임은 격리도 밴 의심도 없이 다시 켜고, 켜지면 이어서 해요', () => {
   V.reset(); const W = helped(4, 9, 2); W.run(2); W.open(1, 1); W.login = (id) => id !== 2; W.dead.add(2); W.run(4); assert.deepStrictEqual(W.pc(1).nolua, ['1-002']); const n = W.launches; W.run(60);
   assert.strictEqual(W.acc(2).state, 'run'); assert.deepStrictEqual(held(W), []); assert.ok(!W.pc(1).stuck); assert.ok(W.launches - n >= 5, '계속 다시 켜요');

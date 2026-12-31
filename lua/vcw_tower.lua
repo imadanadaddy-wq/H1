@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.8.0",
+    version = "0.8.1",
     author = "VCW",
     description = "VCW 타워 (모든 게임에 똑같은 파일 하나): VCW 서버에 연락하고 받은 일만 해요 (프록시 · 이름 · 설정 프로필 맞추기, 이 PC에서 다음 게임 켜기, 끄기). PC 번호는 서버가 알아요.",
     load = true,
@@ -13,7 +13,7 @@ local TOKEN    = ""            -- 루아 토큰 (VCW 화면의 「타워 루아 
 local EVERY_MS = 10000         -- 서버에 묻는 간격 (짧은 연락. 목록 전체는 서버가 달라고 할 때만)
 local OP_GAP   = 1200          -- Violet: 요청은 한 번에 5개, 그 뒤 1초에 1개
 -- ================================================================
--- 늘 보내는 것: 이 게임의 프로필 id · 캐릭터 이름 · 레벨 · 맵, Violet 계정 번호(다른 계정과 안 섞이게), 지난 일의 결과.
+-- 늘 보내는 것: 이 게임의 프로필 id · 캐릭터 이름 · 레벨 · 맵 · 채널, Violet 계정 번호(다른 계정과 안 섞이게), 지난 일의 결과.
 -- 서버가 달라고 할 때만: 게임 프로필(id · 이름 · 켜짐 · 프록시 id · 설정 프로필 id · 자동 다시 켜기), 프록시(id · 주소 · 포트), 설정 프로필(id · 이름), 켜진 게임(프로필 id · 레벨 · 맵 · 캐릭터 이름).
 -- 받는 것: set(그 프로필의 프록시 · 이름 · 설정 프로필 · 자동 다시 켜기 바꾸기) · launch(켜기, 이 PC에서) · terminate(끄기) · norelaunch(Violet 자동 다시 켜기 끄기).
 -- 계정 이메일 · 비번은 읽지도 받지도 않아요.
@@ -143,7 +143,7 @@ local function myself()
         local player, map = core.object_manager.get_local_player(), core.object_manager.get_current_map()
         if not player or not map then return end
         local char, level, id = player:get_name(), player:get_level(), map:get_id()
-        if char and level and id then s = { in_game = true, char = char, level = level, map = id } end
+        if char and level and id then s = { in_game = true, char = char, level = level, map = id, channel = core.get_channel_id() } end
     end)
     return s
 end
@@ -165,7 +165,7 @@ local function snapshot(b)
     for _, x in ipairs(core.profiles.list() or {}) do b.settings[#b.settings + 1] = { id = x.id, name = x.name } end
     for _, s in ipairs(sessions) do
         if s.profile_id then
-            b.sessions[#b.sessions + 1] = { profile_id = s.profile_id, in_game = s.in_game, level = s.level, map = s.map_id, map_name = s.map_name, char = s.character_name }
+            b.sessions[#b.sessions + 1] = { profile_id = s.profile_id, in_game = s.in_game, level = s.level, map = s.map_id, map_name = s.map_name, char = s.character_name, channel = s.channel_id }
         end
     end
     b.listed = true
