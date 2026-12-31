@@ -154,10 +154,11 @@ test('들어간 적이 있는 게임은 밖에 오래 있어도 한 번 다시 �
   W.run(7); assert.strictEqual(W.acc(2).state, 'run'); assert.strictEqual(W.launches, n + 1); W.run(8); assert.strictEqual(W.acc(2).state, 'ban');
 });
 
-test('새 계정이 줄줄이 못 들어가면 5개에서 멈추고, 형이 하나 확인하면 다시 넣어요', () => {
-  V.reset(); const W = helped(20, 25, 2); W.run(2); W.open(1, 1); W.login = (id) => id === 1 || id === HELP; W.run(120);
-  const bans = () => V.view(W.t).accounts.filter((a) => a.state === 'ban'); assert.strictEqual(bans().length, 5); assert.strictEqual(V.view(W.t).streak, 5); assert.deepStrictEqual(W.on(1), [1]);
-  V.ACTIONS['accounts/state']({ id: bans()[0].id, state: 'ban' }, W.t); W.login = () => true; W.run(3); assert.strictEqual(W.on(1).length, 2); assert.strictEqual(V.view(W.t).streak, 0);
+test('한 PC에서만 줄줄이 못 들어가면 그 PC는 3개에서 멈추고, 다른 PC는 계속하고, 확인하면 다시 넣어요', () => {
+  V.reset(); const W = helped(40, 45, 6); pcSave({ no: 2, seats: 6 }, W.t); W.run(3); const f1 = W.pc(1).first.id; W.open(f1, 1); W.open(W.pc(2).first.id, 2);
+  W.login = (id) => W.at[id] !== 1 || id === f1; W.run(60);
+  const bans = () => V.view(W.t).accounts.filter((a) => a.state === 'ban'); assert.strictEqual(bans().length, 3, '남은 자리도 밴으로 안 봐요'); assert.ok(bans().every((a) => a.was_pc === 1)); assert.strictEqual(W.pc(1).streak, 3); assert.strictEqual(W.on(2).length, 6); assert.strictEqual(V.view(W.t).proxies.filter((x) => x.hold).length, 3);
+  V.ACTIONS['accounts/state']({ id: bans()[0].id, state: 'new' }, W.t); assert.strictEqual(W.pc(1).streak, 0); W.login = () => true; W.run(8); assert.strictEqual(W.on(1).length, 6);
 });
 
 test('게임 안에 들어간 적이 있으면 꺼져도 밴으로 세지 않고 다시 켜요. 자리 수를 줄이면 대기로', () => {
