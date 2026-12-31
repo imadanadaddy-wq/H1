@@ -39,7 +39,7 @@ function draw() {
   const sus = by('ban').filter((a) => !a.ban_ok).sort((x, y) => new Date(y.ban_at) - new Date(x.ban_at));
   $('knocks').replaceChildren(...v.lost.map((g) => el('div', 'knock', (g.name || '#' + g.id) + (g.char ? ' (' + g.char + ')' : '') + ' 게임이 켜져 있는데 몇 번 PC인지 몰라요' + (g.state === 'done' || g.state === 'ban' ? ' (' + STATE[g.state][1] + ' 계정)' : ''),
     g.state === 'done' || g.state === 'ban' ? null : v.pcs.map((p) => btn('PC ' + p.no, () => act('accounts/pc', { id: g.id, pc: p.no }, 'PC ' + p.no + '로 정했어요'))))),
-    ...sus.slice(0, 8).map((a) => el('div', 'knock', tag('warn', '밴 의심'), (a.tag || a.name || '#' + a.id) + ' · ' + (a.ban_why || '') + ' · ' + ago(a.ban_at, now), sure(a), undo(a))), sus.length > 8 ? el('div', 'knock', '밴 의심 ' + (sus.length - 8) + '개가 더 있어요. 아래 계정 목록의 「밴 의심」에서 봐 주세요') : '');
+    ...sus.slice(0, 8).map((a) => el('div', 'knock', tag('warn', '밴 의심'), (a.tag || a.name || '#' + a.id) + ' · ' + (a.ban_why || '') + ' · ' + ago(a.ban_at, now), sure(a), undo(a))), sus.length > 1 ? el('div', 'knock', btn('밴 의심 ' + sus.length + '개 모두 확정', () => { if (confirm('밴 의심 ' + sus.length + '개를 모두 밴으로 확정할까요?')) act('accounts/banall', { ids: sus.map((a) => a.id) }, '모두 밴으로 확정했어요'); }, 'danger')) : '', sus.length > 8 ? el('div', 'knock', '밴 의심 ' + (sus.length - 8) + '개가 더 있어요. 아래 계정 목록의 「밴 의심」에서 봐 주세요') : '');
   table($('pcs'), ['PC', '연락', '자리', '앉은 계정', ''], v.pcs.map((p) => {
     const on = A.filter((a) => a.pc === p.no);
     const tw = p.live ? tag(p.tower_v === v.tower_v ? 'good' : 'warn', '게임 ' + p.games + '개 · v' + (p.tower_v || '?'), p.tower_v === v.tower_v ? '' : '새 타워 루아는 v' + v.tower_v + '이에요. 다시 받아 올려 주세요') : tag(p.tower_at ? 'bad' : 'muted', p.tower_at ? '끊김 · ' + ago(p.tower_at, now) : '연락 없음');

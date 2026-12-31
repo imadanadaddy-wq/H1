@@ -101,10 +101,14 @@ function noLua(a, p, now) {
   ev('launch', label(a) + ' 루아 스크립트가 안 켜져서 다시 켜요 (' + a.nolua + '번째, PC ' + p.no + ')', now);
 }
 
-// 켜 달라고 했고 Violet도 받았는데 게임이 한 번도 안 나타남: 런처 · PC 쪽 문제라 격리도 밴 의심도 안 해요
+// 켜 달라고 했고 Violet도 받았는데 게임이 한 번도 안 나타남: 밴된 계정이 이래요 (2026-12-31 형이 확인) → 밴 의심, 자리는 다음 계정.
+// 런처가 고장 나도 똑같아 보이니, 아직 한 번도 못 논 계정이 줄줄이 이러면(stuck) 밴 의심을 멈추고 천천히 다시 켜 봐요. 밴 의심이 됐으면 true
 function noShow(a, p, now) {
   a.noshow = (a.noshow || 0) + a.launch.n; a.launch.n = 0;
-  if (a.noshow === RULE.tries || a.noshow === RULE.slowAfter) ev('launch', label(a) + ' 켜기를 ' + a.noshow + '번 보냈는데 게임이 안 나타나요 (PC ' + p.no + ')' + (a.noshow >= RULE.slowAfter ? ', 이제 ' + RULE.slowGap / MIN + '분마다 켜 봐요' : ''), now);
+  const played = Object.keys(a.chars || {}).length > 0;
+  if (!played && stuck(p)) return false;
+  if (!played && !(p.bad = p.bad || []).includes(a.id)) p.bad.push(a.id);
+  ban(a, '켜기를 ' + a.noshow + '번 보냈는데 게임이 안 나타남', now); return true;
 }
 
 // 계정을 자리에서 내려요: 완료 · 밴 의심 · 되돌리기. 켜져 있으면 타워가 꺼요
@@ -411,6 +415,8 @@ const ACTIONS = {
     db.pcs.splice(i, 1); ev('pc', 'PC ' + no + ' 지움 (앉아 있던 계정은 대기로)', now); return { ok: true };
   },
   // 계정 상태를 손으로: new = 대기로 되돌리기 (밴 의심이었으면 그 프록시 격리도 풀어요), done = 완료, ban = 밴 확정 (이미 밴 의심이면 확정만)
+  // 밴 의심을 한꺼번에 확정 (화면에 보이던 것만)
+  'accounts/banall': (b, now) => { const ids = arr(b.ids).filter((id) => db.accounts[id] && db.accounts[id].state === 'ban' && !db.accounts[id].ban_ok); for (const id of ids) ACTIONS['accounts/state']({ id, state: 'ban' }, now); return { ok: true, n: ids.length }; },
   'accounts/state': (b, now) => {
     const a = need(b.id), to = ['new', 'done', 'ban'].includes(b.state) ? b.state : null; if (!to) throw new Bad('state는 new · done · ban');
     if (a.state === 'ban' && pcOf(a.was_pc)) delete pcOf(a.was_pc).bad;   // 형이 확인했으니 그 PC를 다시 보통대로 해요

@@ -171,10 +171,17 @@ test('Violet 목록이 잘려도 연락하는 게임은 켜진 걸로 보고, �
   } finally { V.RULE.cap = cap; }
 });
 
-test('켜기를 받고도 게임이 안 나타나면 격리 · 밴 의심 없이 알려 주고, 4번부터는 15분마다만 켜요', () => {
-  V.reset(); const W = helped(3, 8, 2); W.run(2); W.open(1, 1); W.broken.add(2); W.run(16); const n = W.launches; assert.ok(W.acc(2).noshow >= 4, String(W.acc(2).noshow)); W.run(60);
-  assert.ok(W.launches - n >= 3 && W.launches - n <= 5, String(W.launches - n)); assert.strictEqual(W.acc(2).state, 'run'); assert.deepStrictEqual(held(W), []); assert.ok(V.view(W.t).events.some((e) => /안 나타나요/.test(e.text)));
-  W.broken.clear(); W.run(17); assert.ok(W.acc(2).in_game); assert.strictEqual(W.acc(2).noshow, 0);
+test('놀던 계정이 꺼지고 켜도 안 나타나면 밴 의심, 자리는 다음 계정 (여러 개가 한꺼번에 그래도), 한꺼번에 확정해요', () => {
+  V.reset(); const W = helped(16, 30, 6); W.run(2); W.open(1, 1); W.run(6); assert.strictEqual(W.on(1).length, 6); const gone = W.on(1).slice(1, 6);
+  for (const id of gone) { W.broken.add(id); W.close(id); } W.run(20);
+  for (const id of gone) { assert.strictEqual(W.acc(id).state, 'ban'); assert.match(W.acc(id).ban_why, /안 나타남/); } assert.strictEqual(W.on(1).length, 6); assert.strictEqual(held(W).length, 5); assert.ok(!W.pc(1).stuck);
+  assert.strictEqual(V.ACTIONS['accounts/banall']({ ids: [...gone, 1] }, W.t).n, 5); assert.ok(gone.every((id) => W.acc(id).ban_ok)); assert.strictEqual(W.acc(1).state, 'run');
+});
+
+test('런처가 고장 나 새 계정이 줄줄이 안 나타나면 3개에서 멈추고 15분마다만 켜 봐요', () => {
+  V.reset(); const W = helped(20, 30, 4); W.run(2); W.open(1, 1); for (let i = 2; i <= 20; i++) W.broken.add(i); W.run(90);
+  const bans = () => V.view(W.t).accounts.filter((a) => a.state === 'ban').length; assert.strictEqual(bans(), 3); assert.ok(W.pc(1).stuck); const n = W.launches; W.run(60); assert.ok(W.launches - n <= 15, String(W.launches - n)); assert.strictEqual(bans(), 3);
+  W.broken.clear(); W.run(25); assert.strictEqual(W.on(1).length, 4); assert.ok(!W.pc(1).stuck);
 });
 
 test('루아가 안 켜진 게임은 격리도 밴 의심도 없이 다시 켜고, 켜지면 이어서 해요', () => {
