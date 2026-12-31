@@ -29,6 +29,8 @@ const RULE = {
   streak: 3,              // 한 PC에서 새로 들어간 게임 없이 이만큼의 계정이 못 들어가면 PC 렉 · 설정 문제로 보고, 그 PC는 격리도 밴 의심도 멈추고 프록시만 바꿔 가며 다시 켜 봐요
   cap: 64,                // Violet이 루아에 알려 주는 켜진 게임 목록은 64개에서 잘려요 (2026-12-31 라이브에서 확인). 여기까지 찼으면 목록에 없어도 연락하는 게임은 켜진 걸로 봐요
   loginWait: 5 * MIN,     // 켠 뒤 이만큼 지나도 게임 안이 아니면 못 들어간 것
+  slowGap: 15 * MIN,      // 켜 달라고 해도 창이 안 나타나는 일이 slowAfter번 이어지면 이 간격으로만 켜요 (PC에 멈춘 창이 쌓이지 않게)
+  slowAfter: 4,
   launchGap: 3 * MIN,     // 같은 계정을 다시 켜는 간격
   pcGap: 30 * 1000,       // 한 PC에서 게임을 켜는 간격
   again: MIN,             // 프록시 붙이기 · 끄기를 다시 보내는 간격
@@ -99,9 +101,15 @@ function noLua(a, p, now) {
   ev('launch', label(a) + ' 루아 스크립트가 안 켜져서 다시 켜요 (' + a.nolua + '번째, PC ' + p.no + ')', now);
 }
 
+// 켜 달라고 했고 Violet도 받았는데 게임이 한 번도 안 나타남: 런처 · PC 쪽 문제라 격리도 밴 의심도 안 해요
+function noShow(a, p, now) {
+  a.noshow = (a.noshow || 0) + a.launch.n; a.launch.n = 0;
+  if (a.noshow === RULE.tries || a.noshow === RULE.slowAfter) ev('launch', label(a) + ' 켜기를 ' + a.noshow + '번 보냈는데 게임이 안 나타나요 (PC ' + p.no + ')' + (a.noshow >= RULE.slowAfter ? ', 이제 ' + RULE.slowGap / MIN + '분마다 켜 봐요' : ''), now);
+}
+
 // 계정을 자리에서 내려요: 완료 · 밴 의심 · 되돌리기. 켜져 있으면 타워가 꺼요
 function unseat(a, state, now) {
-  a.state = state; a.was_pc = a.pc || a.was_pc || null; a.pc = null; a.stop = true; delete a.launch; delete a.slow; delete a.skip; delete a.nolua; delete a.afk; delete a.wait; delete a.ready; delete a.assign; delete a.stop_at; delete a.stop_since;
+  a.state = state; a.was_pc = a.pc || a.was_pc || null; a.pc = null; a.stop = true; delete a.launch; delete a.slow; delete a.skip; delete a.nolua; delete a.noshow; delete a.afk; delete a.wait; delete a.ready; delete a.assign; delete a.stop_at; delete a.stop_since;
   if (state === 'done') a.done_at = iso(now);
   if (state === 'ban') a.ban_at = iso(now); else delete a.ban_ok;
   save();
@@ -205,7 +213,7 @@ function plan(b, me, now) {
     const L = a.launch || (a.launch = { n: 0, at: 0 });
     const others = all().some((x) => x.id !== a.id && x.in_game);   // 다른 게임도 모두 못 들어가면 밴이 아니라 점검 · 서버 문제로 봐요
     if (a.running) {
-      delete a.wait; delete a.assign; if (alive(a, now)) L.lua = true;
+      delete a.wait; delete a.assign; if (alive(a, now)) L.lua = true; delete a.noshow; L.seen = true;
       if (a.name !== a.tag && room() && !(a.name_at && now - a.name_at < RULE.again)) { a.name_at = now; ops.push({ op: 'set', key: 'name|' + a.id + '|' + now, profile_id: a.id, pname: a.tag, label: label(a) }); }
       if (a.in_game) { if (L.n) { delete p.bad; delete a.slow; delete a.skip; } delete a.nolua; L.n = 0; delete L.kill; if (a.proxy) db.last[a.proxy] = now; continue; }
       // 켜져 있는데 게임 안이 아님: 타워가 켠 뒤 한 번도 못 들어갔으면 miss, 들어간 적이 있으면(튕김 · 쉬는 시간) 껐다가 한 번 다시 켜 봐요. 그 PC에 다시 켜 줄 다른 게임이 없으면 안 꺼요
@@ -240,7 +248,7 @@ function plan(b, me, now) {
     }
     delete a.assign; delete a.wait; if (a.proxy) db.last[a.proxy] = now;
     if (L.n >= RULE.tries && now - L.at >= RULE.launchGap) {
-      if (others) { if (L.lua) miss(a, p, '켜자마자 게임이 꺼짐', now); else noLua(a, p, now); continue; }
+      if (others) { if (L.lua) miss(a, p, '켜자마자 게임이 꺼짐', now); else if (L.seen) noLua(a, p, now); else noShow(a, p, now); continue; }
       L.n = 0; a.wait = '켜기가 안 됐는데 다른 게임도 모두 못 들어가 있어서 그대로 다시 켜 봐요';
     }
     a.ready = true;
@@ -281,15 +289,15 @@ function plan(b, me, now) {
 // 켜기: 그 PC에서 연락한 게임에게만 줘요. 한 PC에 자리 수보다 많이 켜지 않아요 (끝난 계정 하나만 살아 있을 때만 잠깐 하나 더)
 function launch(p, now) {
   if (!snap || now - ms(snap.at) > RULE.live || (p.launch_at && now - ms(p.launch_at) < RULE.pcGap)) return null;
-  const recent = (a) => !!(a.launch && a.launch.at && now - a.launch.at < RULE.launchGap);
+  const recent = (a) => !!(a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), slow = (a) => (a.noshow || 0) >= RULE.slowAfter && now - a.launch.at < RULE.slowGap;
   const on = all().filter((a) => pcFor(a) === p.no && (a.running || recent(a))).length, team = crew(p.no, now);
   if (on >= p.seats + (team.length && team.every((a) => a.stop) ? 1 : 0)) return null;
   // 자동 다시 켜기가 켜진 계정은 Violet이 먼저 켤 틈을 줘요
   // 켜기 횟수를 다 쓴 계정은 plan이 밴 의심으로 볼지 정할 때까지 안 켜요 (먼저 켜 버리면 끝없이 다시 켜요)
-  const a = seated(p.no).filter((x) => x.ready && x.launch.n < RULE.tries && !x.running && !recent(x) && !(x.relaunch && x.off_at && now - x.off_at < RULE.launchGap)).sort((x, y) => x.order - y.order)[0];
+  const a = seated(p.no).filter((x) => x.ready && x.launch.n < RULE.tries && !x.running && !recent(x) && !slow(x) && !(x.relaunch && x.off_at && now - x.off_at < RULE.launchGap)).sort((x, y) => x.order - y.order)[0];
   if (!a) return null;
   const key = 'launch|' + a.id + '|' + now;
-  p.launch_at = iso(now); a.launch.at = now; a.launch.key = key; delete a.launch.lua; save();
+  p.launch_at = iso(now); a.launch.at = now; a.launch.key = key; delete a.launch.lua; delete a.launch.seen; save();
   return { op: 'launch', key, profile_id: a.id, label: label(a) };
 }
 
@@ -373,7 +381,7 @@ function view(now = Date.now()) {
     char: a.char || null, level: a.level || null, map_name: a.map_name || null, seen_at: a.seen_at || null,
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,
-    afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, launch_err: a.launch_err || null,
+    afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, noshow: a.state === 'run' && !a.running && a.launch ? (a.noshow || 0) + a.launch.n : 0, launching: !!(a.state === 'run' && !a.running && a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), launch_err: a.launch_err || null,
     started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok,
   }));
   const proxies = ((snap && snap.proxies) || []).map((x) => { const key = pxKey(x), h = db.holds[key], ids = used.get(x.id) || []; return { id: x.id, key, managed: x.managed, hold: h || null, accounts: ids, state: h ? 'hold' : ids.length > 1 ? 'dup' : ids.length ? 'used' : x.managed ? 'managed' : 'free' }; });

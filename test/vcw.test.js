@@ -6,7 +6,7 @@ const TOWN = 10001000, FIELD = 10001010;   // 헤네시스 · 사냥터
 
 // 가짜 Violet: 켜진 게임마다 루아가 돌아요. 켜기는 그 일을 받은 게임이 있는 PC에서만 돼요. 형이 켜는 것은 W.open
 function world(n, px) {
-  const W = { t: T0, profiles: [], proxies: [], at: {}, sess: {}, results: {}, login: () => true, dead: new Set(), launches: 0, fulls: 0, max: {}, settings: [{ id: 7, name: '형1' }, { id: 8, name: '다른 것' }] };
+  const W = { t: T0, profiles: [], proxies: [], at: {}, sess: {}, results: {}, login: () => true, dead: new Set(), broken: new Set(), launches: 0, fulls: 0, max: {}, settings: [{ id: 7, name: '형1' }, { id: 8, name: '다른 것' }] };
   for (let i = 1; i <= n; i++) W.profiles.push({ id: i, name: 'a' + i + '***', running: false, relaunch: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' });
   for (let i = 1; i <= px; i++) W.proxies.push({ id: 50 + i, ip: '10.0.' + (i >> 8) + '.' + (i & 255), port: 9000, managed: false });
   const prof = W.prof = (id) => W.profiles.find((p) => p.id === id);
@@ -21,7 +21,7 @@ function world(n, px) {
     for (const op of r.ops) {
       const p = prof(op.profile_id); let ok = true;
       if (op.op === 'set') { if (op.proxy_id) p.proxy_id = op.proxy_id; if (op.pname) p.name = op.pname; if (op.settings_id) p.settings_profile_id = op.settings_id; if (op.relaunch != null) p.relaunch = op.relaunch; }
-      else if (op.op === 'launch') { ok = !p.running; if (ok) { W.launches++; W.open(p.id, pc); assert.ok(op.label.startsWith(pc + '-'), '그 PC에 앉은 계정만 켜요: ' + op.label + ' / PC ' + pc); } }
+      else if (op.op === 'launch') { ok = !p.running; if (ok) { W.launches++; if (!W.broken.has(p.id)) W.open(p.id, pc); assert.ok(op.label.startsWith(pc + '-'), '그 PC에 앉은 계정만 켜요: ' + op.label + ' / PC ' + pc); } }
       else if (op.op === 'terminate') { ok = p.running; if (ok) W.close(p.id); } else if (op.op === 'norelaunch') p.relaunch = false; else ok = false;
       (W.results[id] = W.results[id] || []).push({ op: op.op, key: op.key, profile_id: op.profile_id, ok, error: ok ? null : op.op === 'launch' ? 'running' : 'busy' });
     }
@@ -169,6 +169,12 @@ test('Violet 목록이 잘려도 연락하는 게임은 켜진 걸로 보고, �
       const z = W.on(3)[1]; W.dead.add(z); W.run(12); W.dead.clear(); W.run(6); assert.ok(W.on(3).includes(z)); assert.strictEqual(W.pc(3).games, 4, '목록에 없고 루아도 멈춘 게임은 껐다 켜요'); assert.ok(W.launches > n + 1);
     }
   } finally { V.RULE.cap = cap; }
+});
+
+test('켜기를 받고도 게임이 안 나타나면 격리 · 밴 의심 없이 알려 주고, 4번부터는 15분마다만 켜요', () => {
+  V.reset(); const W = helped(3, 8, 2); W.run(2); W.open(1, 1); W.broken.add(2); W.run(16); const n = W.launches; assert.ok(W.acc(2).noshow >= 4, String(W.acc(2).noshow)); W.run(60);
+  assert.ok(W.launches - n >= 3 && W.launches - n <= 5, String(W.launches - n)); assert.strictEqual(W.acc(2).state, 'run'); assert.deepStrictEqual(held(W), []); assert.ok(V.view(W.t).events.some((e) => /안 나타나요/.test(e.text)));
+  W.broken.clear(); W.run(17); assert.ok(W.acc(2).in_game); assert.strictEqual(W.acc(2).noshow, 0);
 });
 
 test('루아가 안 켜진 게임은 격리도 밴 의심도 없이 다시 켜고, 켜지면 이어서 해요', () => {
