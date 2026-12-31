@@ -134,31 +134,49 @@ test('22레벨 3개 + 마을 20분 → 완료, 자리는 다음 계정이 이어
   assert.ok(!V.view(W.t).proxies.some((x) => x.hold), '완료는 프록시를 격리하지 않아요');
 });
 
-test('켜고 5분 안에 못 들어가면 바로 밴 의심: 프록시 격리, 자리는 바로 다음 계정, 확정하거나 되돌려요', () => {
-  V.reset(); const W = helped(4, 5, 2); W.run(2); W.open(1, 1); W.login = (id) => id !== 2;
-  while (!W.prof(2).running) W.tick(); W.run(4.5); assert.strictEqual(W.acc(2).state, 'run', '5분은 기다려요');
-  W.run(1); assert.strictEqual(W.acc(2).state, 'ban'); assert.ok(!W.acc(2).ban_ok); W.run(1.5); assert.deepStrictEqual(W.on(1), [1, 3], '자리는 바로 다음 계정이'); assert.strictEqual(W.prof(2).name, 'BAN? 1-002');
-  const px = V.view(W.t).proxies.find((x) => x.hold); assert.strictEqual(px.hold.account, 2); assert.strictEqual(px.id, 52); assert.notStrictEqual(W.prof(3).proxy_id, 52);
-  V.ACTIONS['accounts/state']({ id: 2, state: 'ban' }, W.t); W.run(2); assert.ok(W.acc(2).ban_ok); assert.strictEqual(W.prof(2).name, 'BAN 1-002'); assert.match(V.view(W.t).proxies.find((x) => x.id === 52).hold.why, /^밴: /); assert.deepStrictEqual(W.on(1), [1, 3], '확정해도 다른 자리는 그대로');
-  V.ACTIONS['accounts/state']({ id: 2, state: 'new' }, W.t); assert.strictEqual(W.acc(2).state, 'new'); assert.ok(!W.acc(2).ban_ok); assert.ok(!V.view(W.t).proxies.some((x) => x.hold), '되돌리면 격리도 풀려요');
+const held = (W) => V.view(W.t).proxies.filter((x) => x.hold).map((x) => x.id);
+test('5분 안에 못 들어가면 프록시만 격리하고, 같은 계정을 다른 프록시로 다시 켜요', () => {
+  V.reset(); const W = helped(4, 6, 2); W.run(2); W.open(1, 1); W.login = (id) => W.prof(id).proxy_id !== 52;
+  while (!W.prof(2).running) W.tick(); assert.strictEqual(W.prof(2).proxy_id, 52); W.run(4.5); assert.deepStrictEqual(held(W), [], '5분은 기다려요');
+  W.run(4); assert.strictEqual(W.acc(2).state, 'run'); assert.deepStrictEqual(held(W), [52]); assert.notStrictEqual(W.prof(2).proxy_id, 52); assert.ok(W.acc(2).in_game); assert.deepStrictEqual(W.on(1), [1, 2]);
+  W.run(20); assert.deepStrictEqual(held(W), [52]); assert.strictEqual(W.prof(2).name, '1-002'); assert.ok(!W.pc(1).stuck);
 });
 
-test('켜도 창이 자꾸 꺼지면 두 번 만에 밴 의심 (짧은 연락이 먼저 와도 끝없이 다시 켜지 않아요)', () => {
-  V.reset(); const W = helped(3, 4, 2); W.run(2); W.open(1, 1); let n = 0;
-  for (let i = 0; i < 400 && W.acc(2).state !== 'ban'; i++) { W.tick(3000); if (W.prof(2).running) { n++; W.close(2); } }
-  assert.strictEqual(W.acc(2).state, 'ban'); assert.strictEqual(n, 2); W.run(2); assert.deepStrictEqual(W.on(1), [1, 3]);
+test('프록시 3개로 다 못 들어가면 밴 의심: 마지막 프록시만 격리, 자리는 다음 계정, 확정하거나 되돌려요', () => {
+  V.reset(); const W = helped(4, 9, 2); W.run(2); W.open(1, 1); W.login = (id) => id !== 2; const used = new Set();
+  for (let i = 0; i < 240 && W.acc(2).state !== 'ban'; i++) { W.tick(); if (W.prof(2).running) used.add(W.prof(2).proxy_id); }
+  assert.strictEqual(W.acc(2).state, 'ban'); assert.strictEqual(used.size, 3); assert.deepStrictEqual(held(W), [[...used][2]]); W.run(2); assert.deepStrictEqual(W.on(1), [1, 3]); assert.strictEqual(W.prof(2).name, 'BAN? 1-002');
+  V.ACTIONS['accounts/state']({ id: 2, state: 'ban' }, W.t); W.run(2); assert.ok(W.acc(2).ban_ok); assert.strictEqual(W.prof(2).name, 'BAN 1-002'); assert.match(V.view(W.t).proxies.find((x) => x.hold).hold.why, /^밴: /); assert.deepStrictEqual(W.on(1), [1, 3]);
+  V.ACTIONS['accounts/state']({ id: 2, state: 'new' }, W.t); assert.strictEqual(W.acc(2).state, 'new'); assert.ok(!W.acc(2).ban_ok); assert.deepStrictEqual(held(W), []);
 });
 
-test('들어간 적이 있는 게임은 밖에 오래 있어도 한 번 다시 켜 보고, 그래도 못 들어가면 밴 의심', () => {
-  V.reset(); const W = helped(3, 4, 2); W.run(2); W.open(1, 1); W.run(3); const n = W.launches; W.login = (id) => id !== 2;
-  W.run(7); assert.strictEqual(W.acc(2).state, 'run'); assert.strictEqual(W.launches, n + 1); W.run(8); assert.strictEqual(W.acc(2).state, 'ban');
+test('창이 자꾸 꺼져도 끝없이 다시 켜지 않고, 프록시마다 두 번씩만 켜 봐요', () => {
+  V.reset(); const W = helped(3, 8, 2); W.run(2); W.open(1, 1); let n = 0;
+  for (let i = 0; i < 1500 && W.acc(2).state !== 'ban'; i++) { W.tick(3000); if (W.prof(2).running) { n++; W.close(2); } }
+  assert.strictEqual(W.acc(2).state, 'ban'); assert.strictEqual(n, 6); W.run(2); assert.deepStrictEqual(W.on(1), [1, 3]);
 });
 
-test('한 PC에서만 줄줄이 못 들어가면 그 PC는 3개에서 멈추고, 다른 PC는 계속하고, 확인하면 다시 넣어요', () => {
+test('들어간 적이 있는 게임은 밖에 오래 있으면 같은 프록시로 한 번 다시 켜 보고, 그래도 안 되면 프록시를 바꿔요', () => {
+  V.reset(); const W = helped(3, 8, 2); W.run(2); W.open(1, 1); W.run(3); const n = W.launches, px = W.prof(2).proxy_id; W.login = (id) => id !== 2 || W.prof(2).proxy_id !== px;
+  W.run(7); assert.strictEqual(W.launches, n + 1); assert.deepStrictEqual(held(W), []); W.run(9); assert.deepStrictEqual(held(W), [px]); assert.ok(W.acc(2).in_game);
+});
+
+test('한 PC가 통째로 못 들어가면 격리는 3개에서 멈추고, 다른 PC는 계속하고, 나아지면 저절로 채워요', () => {
   V.reset(); const W = helped(40, 45, 6); pcSave({ no: 2, seats: 6 }, W.t); W.run(3); const f1 = W.pc(1).first.id; W.open(f1, 1); W.open(W.pc(2).first.id, 2);
   W.login = (id) => W.at[id] !== 1 || id === f1; W.run(60);
-  const bans = () => V.view(W.t).accounts.filter((a) => a.state === 'ban'); assert.strictEqual(bans().length, 3, '남은 자리도 밴으로 안 봐요'); assert.ok(bans().every((a) => a.was_pc === 1)); assert.strictEqual(W.pc(1).streak, 3); assert.strictEqual(W.on(2).length, 6); assert.strictEqual(V.view(W.t).proxies.filter((x) => x.hold).length, 3);
-  V.ACTIONS['accounts/state']({ id: bans()[0].id, state: 'new' }, W.t); assert.strictEqual(W.pc(1).streak, 0); W.login = () => true; W.run(8); assert.strictEqual(W.on(1).length, 6);
+  assert.ok(V.view(W.t).accounts.every((a) => a.state !== 'ban')); assert.ok(W.pc(1).stuck && !W.pc(2).stuck); assert.strictEqual(held(W).length, 3); assert.strictEqual(W.on(2).length, 6);
+  W.login = () => true; W.run(12); assert.strictEqual(W.on(1).length, 6); assert.ok(!W.pc(1).stuck);
+});
+
+test('막힌 PC의 자리가 비어 있어도 하나씩 넣어 보고, 들어가면 다시 다 채워요', () => {
+  V.reset(); const W = helped(30, 40, 2); W.run(2); W.open(1, 1); W.login = (id) => id === 1 || id === HELP; W.run(120);
+  assert.ok(W.pc(1).stuck); assert.ok(V.view(W.t).accounts.filter((a) => a.state === 'ban').length <= 3); W.login = () => true; W.run(12); assert.strictEqual(W.on(1).length, 2); assert.ok(!W.pc(1).stuck);
+});
+
+test('5분 한 번으로 밴 의심이 됐던 하루 규칙의 밴 의심은 대기로 되돌려요', () => {
+  V.reset(); fs.writeFileSync(path.join(process.env.DATA_DIR, 'vcw.json'), JSON.stringify({ accounts: { 5: { id: 5, state: 'ban', chars: {}, tag: '2-005', ban_why: '켜고 5분 동안 게임 안에 못 들어감' }, 6: { id: 6, state: 'ban', ban_ok: true, chars: {}, ban_why: '켜고 5분 동안 게임 안에 못 들어감' }, 7: { id: 7, state: 'ban', chars: {}, ban_why: '형이 표시' } }, holds: { '1.1.1.1:1': { at: '2026-12-31T01:00:00Z', why: '밴 의심: 2-005 (#5)', account: 5 } } }));
+  V.load(); const v = V.view(T0), st = (id) => v.accounts.find((a) => a.id === id).state; assert.deepStrictEqual([st(5), st(6), st(7)], ['new', 'ban', 'ban']); const h = v.proxies[0].hold; assert.match(h.why, /느린 듯/); assert.strictEqual(h.account, null);
+  fs.unlinkSync(path.join(process.env.DATA_DIR, 'vcw.json'));
 });
 
 test('게임 안에 들어간 적이 있으면 꺼져도 밴으로 세지 않고 다시 켜요. 자리 수를 줄이면 대기로', () => {
