@@ -16,6 +16,8 @@ local function req(fn) G.req = G.req + 1; G.queue[#G.queue + 1] = { id = G.req, 
 core.game_profiles = {
   list = function() local out = {}; for i, p in ipairs(G.profiles) do out[i] = { id = p.id, name = p.name, running = p.running == true, proxy_id = p.proxy_id, settings_profile_id = p.settings_profile_id, auto_relaunch = p.auto_relaunch == true, is_current = p.id == 900, game = "classic", email = "x@y.z", ban = p.ban, status = p.status, last_login = 5, color = p.ban and "red" or nil } end; return out end,
   get_current = function() return { id = 900 } end,
+  get = function(id) return find(id) end,
+  delete = function(id) return req(function() for i, p in ipairs(G.profiles) do if p.id == id then table.remove(G.profiles, i); return { ok = true } end end; return { ok = false, error = "not_found" } end) end,
   proxies = function() return G.proxies end,
   update = function(id, ch) return req(function() local p = find(id); if ch.proxy_id then p.proxy_id = ch.proxy_id end; if ch.name then p.name = ch.name end; if ch.settings_profile_id then p.settings_profile_id = ch.settings_profile_id end; if ch.auto_relaunch ~= nil then p.auto_relaunch = ch.auto_relaunch end; if ch.auto_relaunch == false then G.norelaunch[id] = true end; return { ok = true } end) end,
   launch = function(id) return req(function() local p = find(id); if p.running then return { ok = false, error = "busy" } end; p.running = true; return { ok = true } end) end,
@@ -27,6 +29,7 @@ core.get_channel_id = function() return 7 end
 core.profiles = { list = function() return { { id = 7, name = "형1" } } end }
 core.get_active_sessions = function() local out = {}; for _, p in ipairs(G.profiles) do if p.running then out[#out + 1] = { profile_id = p.id, in_game = true, level = p.id == 1 and G_level or 1, map_id = p.id == 1 and G_map or 10001010, character_name = G_char or "A" } end end; return out end
 function __step(ms) __clock = __clock + ms; on_tick(2); local q = G.queue; G.queue = {}; for _, r in ipairs(q) do on_game_profile_result(r.id, r.fn()) end end
+function find_(id) return find(id) ~= nil end
 function __get(id, k) local p = find(id); return p[k] end
 `;
 
@@ -35,8 +38,8 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   V.reset(); let now = Date.parse('2027-01-01T00:00:00Z'); V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, now);
   const src = fs.readFileSync(path.join(__dirname, '..', 'lua', 'vcw_tower.lua'), 'utf8').replace(/^local TOKEN\s*=\s*""/m, 'local TOKEN = "tok"');
   const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
-  let auth = null, sent = null, full = null;
-  lua.lua_pushjsfunction(L, (S) => { auth = to_jsstring(lua.lua_tostring(S, 3)); sent = JSON.parse(to_jsstring(lua.lua_tostring(S, 2))); if (sent.fields) full = sent; const r = V.tick(sent, now); lua.lua_pushinteger(S, 200); lua.lua_pushstring(S, to_luastring(JSON.stringify(r))); return 2; });
+  let auth = null, sent = null, full = null; const extra = [], got = [];
+  lua.lua_pushjsfunction(L, (S) => { auth = to_jsstring(lua.lua_tostring(S, 3)); sent = JSON.parse(to_jsstring(lua.lua_tostring(S, 2))); if (sent.fields) full = sent; const r = V.tick(sent, now); r.ops.push(...extra.splice(0)); if (sent.results) got.push(...sent.results); lua.lua_pushinteger(S, 200); lua.lua_pushstring(S, to_luastring(JSON.stringify(r))); return 2; });
   lua.lua_setglobal(L, to_luastring('__post'));
   const run = (code) => { if (lauxlib.luaL_dostring(L, to_luastring(code)) !== lua.LUA_OK) throw new Error(to_jsstring(lua.lua_tostring(L, -1))); };
   const get = (expr) => { run('__out = tostring(' + expr + ')'); lua.lua_getglobal(L, to_luastring('__out')); const s = to_jsstring(lua.lua_tostring(L, -1)); lua.lua_pop(L, 1); return s; };
@@ -61,4 +64,9 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   const pr = V.view(now).probe; assert.deepStrictEqual(pr.fields.slice().sort(), ['ban.at:number', 'ban.by:table', 'ban.type:string', 'ban:table', 'color:string', 'status:string']); assert.ok(!JSON.stringify(full).match(/x@y|email|last_login/));
   assert.strictEqual(pr.n, 1); assert.strictEqual(V.view(now).accounts.find((a) => a.id === 1).vban, 'permanent'); assert.strictEqual(get('__err'), 'nil');
   assert.strictEqual(get('__get(2, "running")'), 'true', '다음 계정을 켰어요'); assert.strictEqual(get('__get(1, "name")'), 'OK 1-001'); assert.strictEqual(get('__get(2, "name")'), '1-003');
+  // 지우기: 서버가 잘못 시켜도 이름이 BAN으로 시작하는 꺼진 프로필만 지워요
+  run('for i, x in ipairs({ { 31, "BAN 1-009" }, { 32, "mine" }, { 33, "BAN 1-010", true } }) do G.profiles[#G.profiles + 1] = { id = x[1], name = x[2], running = x[3] } end');
+  got.length = 0; for (const id of [31, 32, 33, 34]) extra.push({ op: 'delete', key: 'd' + id, profile_id: id, label: 'x' }); go(0.6);
+  assert.deepStrictEqual(got.filter((r) => r.op === 'delete').map((r) => [r.profile_id, r.ok, r.error]).sort((x, y) => x[0] - y[0]), [[31, true, undefined], [32, false, 'not_ban'], [33, false, 'not_ban'], [34, false, 'not_found']]);
+  assert.deepStrictEqual([31, 32, 33].map((id) => get('find_(' + id + ')')), ['false', 'true', 'true']);
 });

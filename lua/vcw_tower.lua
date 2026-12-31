@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.9.0",
+    version = "0.9.1",
     author = "VCW",
     description = "VCW 타워 (모든 게임에 똑같은 파일 하나): VCW 서버에 연락하고 받은 일만 해요 (프록시 · 이름 · 설정 프로필 맞추기, 이 PC에서 다음 게임 켜기, 끄기). PC 번호는 서버가 알아요.",
     load = true,
@@ -16,7 +16,7 @@ local OP_GAP   = 1200          -- Violet: 요청은 한 번에 5개, 그 뒤 1�
 -- 늘 보내는 것: 이 게임의 프로필 id · 캐릭터 이름 · 레벨 · 맵 · 채널, Violet 계정 번호(다른 계정과 안 섞이게), 지난 일의 결과.
 -- 서버가 달라고 할 때만: 게임 프로필(id · 이름 · 켜짐 · 프록시 id · 설정 프로필 id · 자동 다시 켜기), 프록시(id · 주소 · 포트), 설정 프로필(id · 이름), 켜진 게임(프로필 id · 레벨 · 맵 · 캐릭터 이름).
 -- 0.9.0: Violet 화면의 「영구 정지」 표시도 찾아요. 설명서에 없는 칸이라, 모르는 칸은 이름만 보내고 정지 · 상태처럼 보이는 칸만 값을 보내요 (메일 · 비번 · 로그인 같은 칸은 이름도 값도 안 보내요).
--- 받는 것: set(그 프로필의 프록시 · 이름 · 설정 프로필 · 자동 다시 켜기 바꾸기) · launch(켜기, 이 PC에서) · terminate(끄기) · norelaunch(Violet 자동 다시 켜기 끄기).
+-- 받는 것: set(그 프로필의 프록시 · 이름 · 설정 프로필 · 자동 다시 켜기 바꾸기) · launch(켜기, 이 PC에서) · terminate(끄기) · norelaunch(Violet 자동 다시 켜기 끄기) · delete(형이 VCW에서 지우라고 한 밴 확정 계정의 프로필 지우기, 이름이 BAN으로 시작할 때만).
 -- 계정 이메일 · 비번은 읽지도 받지도 않아요.
 
 local json = {}
@@ -125,6 +125,11 @@ local function run(op)
     elseif op.op == "norelaunch" then req, why = core.game_profiles.update(op.profile_id, { auto_relaunch = false })
     elseif op.op == "launch" then req, why = core.game_profiles.launch(op.profile_id)
     elseif op.op == "terminate" then req, why = core.game_profiles.terminate(op.profile_id)
+    elseif op.op == "delete" then   -- 되돌릴 수 없으니 여기서도 한 번 더 봐요
+        local p = core.game_profiles.get(op.profile_id)
+        if not p then return result(op, false, "not_found") end
+        if p.running or string.sub(tostring(p.name), 1, 3) ~= "BAN" then return result(op, false, "not_ban") end
+        req, why = core.game_profiles.delete(op.profile_id)
     else return result(op, false, "unknown_op") end
     if not req then return result(op, false, why) end
     st.pending[req] = op

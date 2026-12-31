@@ -155,6 +155,10 @@ function banMark(m) {
   }
   return '';
 }
+// Violet에서 지워도 되는 계정: 타워가 알아챈 밴을 형이 확정한 것만. 손으로 밴이라고 표시한 것은 안 지워요 (잘못 눌러 멀쩡한 계정을 지우지 않게)
+const canDelete = (a) => a.state === 'ban' && !!a.ban_ok && !a.gone && !a.running && !!a.ban_why && a.ban_why !== HAND;
+const HAND = '형이 표시', DELETE_V = '0.9.1';   // 지우기를 할 줄 아는 타워 루아
+const newer = (v, than) => { const n = (x) => String(x || '').split('.').reduce((s, y) => s * 1000 + (Number(y) || 0), 0); return n(v) >= n(than); };
 // 목록에서 정지로 보이는 계정을 바로 밴 확정해요. 지금 게임 안에 있는 계정이 여럿이거나 한꺼번에 20개 넘게 새로 정지로 읽히면 칸을 잘못 읽은 것으로 보고 아무것도 안 해요
 function readMarks(b, now) {
   if (!Array.isArray(b.fields)) return;   // 0.9.0 전 루아가 보낸 목록
@@ -176,7 +180,7 @@ function readMarks(b, now) {
 
 // 계정을 자리에서 내려요: 완료 · 밴 의심 · 되돌리기. 켜져 있으면 타워가 꺼요
 function unseat(a, state, now) {
-  a.state = state; a.was_pc = a.pc || a.was_pc || null; a.pc = null; a.stop = true; delete a.early; delete a.launch; delete a.slow; delete a.skip; delete a.nolua; delete a.noshow; delete a.afk; delete a.wait; delete a.ready; delete a.assign; delete a.stop_at; delete a.stop_since;
+  a.state = state; a.was_pc = a.pc || a.was_pc || null; a.pc = null; a.stop = true; delete a.early; delete a.launch; delete a.slow; delete a.skip; delete a.nolua; delete a.noshow; delete a.afk; delete a.wait; delete a.ready; delete a.assign; delete a.stop_at; delete a.stop_since; delete a.del; delete a.del_at; delete a.del_n; delete a.del_err;
   if (state === 'done') a.done_at = iso(now);
   if (state === 'ban') a.ban_at = iso(now); else delete a.ban_ok;
   save();
@@ -234,7 +238,7 @@ function plan(b, me, now) {
     if (!a.running) { a.in_game = false; delete a.afk; delete a.up_at; a.off_at = a.off_at || now; } else delete a.off_at;
   });
   for (const a of all()) if (!seen.has(String(a.id))) {   // Violet에서 없어진 계정: 완료 · 밴 의심 기록만 남겨요
-    if (a.state === 'done' || a.state === 'ban') { a.gone = true; a.running = false; a.in_game = false; delete a.stop; } else { if (a.state === 'run') ev('seat', label(a) + ' Violet에서 없어져서 PC ' + a.pc + ' 자리를 비워요', now); delete db.accounts[a.id]; }
+    if (a.state === 'done' || a.state === 'ban') { if (a.del) { ev('ban', label(a) + ' Violet에서 지웠어요', now); delete a.del; delete a.del_err; } a.gone = true; a.running = false; a.in_game = false; delete a.stop; } else { if (a.state === 'run') ev('seat', label(a) + ' Violet에서 없어져서 PC ' + a.pc + ' 자리를 비워요', now); delete db.accounts[a.id]; }
   }
   const got = new Set();
   for (const s of arr(b.sessions)) { const a = db.accounts[s.profile_id]; if (a) { got.add(a.id); if (!(alive(a, now) && agents.get(a.id).self)) session(a, s, now); } }
@@ -381,6 +385,12 @@ function plan(b, me, now) {
     const w = wantName(a); if (!room() || !w || a.gone || a.state === 'run' || a.name === w || (a.name_at && now - a.name_at < RULE.again)) continue;
     a.name_at = now; ops.push({ op: 'set', key: 'name|' + a.id + '|' + now, profile_id: a.id, pname: w, label: label(a) + ' 이름 ' + w });
   }
+  // 형이 지우라고 한 밴 계정: 한 번에 하나씩, 3번 안 되면 멈춰요
+  if (newer(b.v, DELETE_V)) for (const a of all()) {
+    if (!a.del || !room() || (a.del_at && now - a.del_at < RULE.again)) continue;
+    if (!canDelete(a) || (a.del_n || 0) >= 3) { a.del_err = a.del_err || '안 지워져요'; delete a.del; ev('ban', label(a) + ' Violet에서 못 지웠어요 (' + a.del_err + ')', now); continue; }
+    a.del_at = now; a.del_n = (a.del_n || 0) + 1; ops.push({ op: 'delete', key: 'delete|' + a.id + '|' + now, profile_id: a.id, label: label(a) + ' 지우기' }); break;
+  }
   save();
   return ops;
 }
@@ -440,6 +450,7 @@ function result(r, now) {
   }
   if (r.op === 'terminate' && (r.ok || r.error === 'not_running')) { delete a.ghost; agents.delete(a.id); }
   if (r.op === 'terminate' && r.ok && a.launch && a.launch.kill) ev('launch', label(a) + ' ' + Math.round(RULE.loginWait / MIN) + '분 동안 게임 안이 아니라 껐어요', now);
+  if (r.op === 'delete' && !r.ok) a.del_err = str(r.message, 160) || str(r.error, 80);
   if (r.op === 'set' && !r.ok && !a.running && a.state === 'run') { a.wait = '프록시 · 이름 · 설정 맞추기 안 됨: ' + str(r.error, 80); }
   save();
 }
@@ -486,7 +497,7 @@ function view(now = Date.now()) {
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,
     afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, noshow: a.state === 'run' && !a.running && a.launch ? (a.noshow || 0) + a.launch.n : 0, launching: !!(a.state === 'run' && !a.running && a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), launch_err: a.launch_err || null,
-    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, vban: a.vban || null,
+    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, vban: a.vban || null, can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
   }));
   const proxies = ((snap && snap.proxies) || []).map((x) => { const key = pxKey(x), h = db.holds[key], ids = used.get(x.id) || []; return { id: x.id, key, managed: x.managed, hold: h || null, accounts: ids, state: h ? 'hold' : ids.length > 1 ? 'dup' : ids.length ? 'used' : x.managed ? 'managed' : 'free' }; });
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });
@@ -526,11 +537,17 @@ const ACTIONS = {
       a.ban_ok = true; for (const h of Object.values(db.holds)) if (h.account === a.id) h.why = '밴: ' + label(a);
       ev('ban', label(a) + ' 밴 확정 (형)', now); return { ok: true };
     }
-    if (to === 'ban') { ban(a, '형이 표시', now, true); return { ok: true }; }
+    if (to === 'ban') { ban(a, HAND, now, true); return { ok: true }; }
     if (to === 'new' && a.state === 'ban') for (const [k, h] of Object.entries(db.holds)) if (h.account === a.id) delete db.holds[k];
     const from = a.state; unseat(a, to, now); // 쉬던 계정을 되돌리면 72시간을 안 기다리고 바로 이어 해요
     if (to === 'new') { if (from === 'rest') a.early = true; delete a.done_at; delete a.ban_at; delete a.ban_why; }
     ev(to === 'done' ? 'done' : 'seat', label(a) + ' ' + (to === 'done' ? '완료로 표시 (형)' : '대기로 되돌림 (형, 전에는 ' + from + ')'), now); return { ok: true };
+  },
+  // 밴 확정한 계정의 Violet 프로필을 지워요. 이메일 · 비번도 같이 없어지고 되돌릴 수 없어요. VCW에는 밴 기록이 남아요
+  'accounts/delete': (b, now) => {
+    const list = arr(b.ids).slice(0, 500).map((id) => db.accounts[id]).filter((a) => a && canDelete(a) && !a.del); if (!list.length) throw new Bad('지울 수 있는 밴 확정 계정이 없어요');
+    for (const a of list) { a.del = iso(now); delete a.del_at; delete a.del_n; delete a.del_err; }
+    ev('ban', '밴 확정 ' + list.length + '개를 Violet에서 지워 달라고 했어요 (형): ' + list.slice(0, 20).map((a) => a.tag || a.id).join(', '), now); return { ok: true, n: list.length };
   },
   // 켜져 있는 게임이 몇 번 PC에 있는지 형이 알려 줘요 (PC의 첫 게임을 아무 계정으로나 켰을 때 · 다른 PC에서 켰을 때)
   'accounts/pc': (b, now) => {

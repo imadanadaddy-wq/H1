@@ -15,14 +15,14 @@ function world(n, px) {
   W.close = (id) => { prof(id).running = false; delete W.at[id]; };
   const send = (id, full) => {
     const live = W.profiles.filter((p) => p.running), shown = new Set(live.filter((p) => !W.unseen.has(p.id)).slice(0, W.blink ? 2 : V.RULE.cap).map((p) => p.id));   // Violet 목록은 cap개에서 잘려요
-    const b = { me: id, uid: '1', v: '0.7.0', results: W.results[id] || [] }; if (W.self) b.self = { in_game: W.login(id), ...(W.sess[id] || { level: 1, map: FIELD, char: 'c' + id }) }; W.results[id] = [];
+    const b = { me: id, uid: '1', v: W.v || '0.7.0', results: W.results[id] || [] }; if (W.self) b.self = { in_game: W.login(id), ...(W.sess[id] || { level: 1, map: FIELD, char: 'c' + id }) }; W.results[id] = [];
     if (full) { W.fulls++; Object.assign(b, { listed: true, ...(W.marks ? { fields: ['ban_status:string'] } : {}), profiles: W.profiles.map((p) => ({ ...p, running: shown.has(p.id), ...(W.marks && W.marks[p.id] ? { marks: W.marks[p.id] } : {}) })), proxies: W.proxies, settings: W.settings, sessions: W.profiles.filter((p) => shown.has(p.id)).map((p) => ({ profile_id: p.id, in_game: W.login(p.id), ...(W.sess[p.id] || { level: 1, map: FIELD, char: 'c' + p.id }) })) }); }
     const r = V.tick(b, W.t), pc = W.at[id];
     for (const op of r.ops) {
       const p = prof(op.profile_id); let ok = true;
       if (op.op === 'set' && W.refuse && W.refuse.has(p.id)) ok = false; else if (op.op === 'set') { if (op.proxy_id) p.proxy_id = op.proxy_id; if (op.pname) p.name = op.pname; if (op.settings_id) p.settings_profile_id = op.settings_id; if (op.relaunch != null) p.relaunch = op.relaunch; }
       else if (op.op === 'launch') { ok = !p.running; if (ok) { W.launches++; if (!W.broken.has(p.id)) W.open(p.id, pc); assert.ok(op.label.startsWith(pc + '-'), '그 PC에 앉은 계정만 켜요: ' + op.label + ' / PC ' + pc); } }
-      else if (op.op === 'terminate') { ok = p.running; if (ok && !W.sticky.delete(p.id)) W.close(p.id); } else if (op.op === 'norelaunch') p.relaunch = false; else ok = false;
+      else if (op.op === 'terminate') { ok = p.running; if (ok && !W.sticky.delete(p.id)) W.close(p.id); } else if (op.op === 'norelaunch') p.relaunch = false; else if (op.op === 'delete') { assert.ok(p.name.startsWith('BAN') && !p.running); ok = !(W.refuse && W.refuse.has(p.id)); if (ok) W.profiles.splice(W.profiles.indexOf(p), 1); } else ok = false;
       (W.results[id] = W.results[id] || []).push({ op: op.op, key: op.key, profile_id: op.profile_id, ok, error: ok ? null : op.op === 'launch' ? 'running' : 'busy' });
     }
     const used = W.profiles.filter((p) => p.running && p.proxy_id).map((p) => p.proxy_id); assert.strictEqual(new Set(used).size, used.length, '한 프록시는 한 게임만');
@@ -207,6 +207,14 @@ test('Violet 정지 표시: 게임 안에 있는 계정이 여럿 정지로 읽�
 test('Violet 정지 표시: 한꺼번에 20개 넘게 새로 정지로 읽히면 확정하지 않아요', () => {
   V.reset(); const W = helped(40, 12, 2); W.run(2); W.open(1, 1); W.run(4); W.marks = {}; for (let i = 5; i <= 30; i++) W.marks[i] = PERM; W.run(2);
   assert.ok(!V.view(W.t).probe.ok); assert.strictEqual(V.view(W.t).probe.n, 26); assert.ok(!V.view(W.t).accounts.some((a) => a.state === 'ban'));
+});
+
+test('밴 계정 지우기: 타워가 알아챈 밴을 확정한 것만, 새 루아가 하나씩 지우고, 기록과 격리는 남아요', () => {
+  V.reset(); const W = helped(8, 12, 3); W.broken.add(2); W.broken.add(3); W.run(2); W.open(1, 1); W.run(20); assert.deepStrictEqual([2, 3].map((i) => W.acc(i).state), ['ban', 'ban']); const h = held(W).length; assert.strictEqual(h, 2);
+  const del = (...ids) => V.ACTIONS['accounts/delete']({ ids }, W.t); assert.throws(() => del(2, 3), /지울 수 있는/, '의심은 안 돼요'); V.ACTIONS['accounts/banall']({ ids: [2, 3] }, W.t); V.ACTIONS['accounts/state']({ id: 8, state: 'ban' }, W.t);
+  assert.throws(() => del(1, 4, 8), /지울 수 있는/, '켜진 계정 · 대기 계정 · 손으로 표시한 밴은 안 돼요'); assert.strictEqual(del(1, 2, 8).n, 1); W.run(3); assert.ok(W.prof(2), '예전 루아로는 안 지워요');
+  W.v = '0.9.1'; W.run(3); assert.ok(!W.prof(2)); assert.ok(W.prof(3) && W.prof(8) && W.prof(1)); const a = W.acc(2); assert.ok(a.gone && !a.del && a.state === 'ban' && !a.can_del); assert.strictEqual(held(W).length, h);
+  W.refuse = new Set([3]); del(3); W.run(8); assert.ok(W.prof(3)); assert.ok(!W.acc(3).del && W.acc(3).del_err, '3번 안 되면 멈추고 이유를 남겨요'); assert.strictEqual(V.view(W.t).jobs.filter((x) => x.op === 'delete' && !x.ok).length, 3);
 });
 
 test('맡긴 일과 그 결과를 남겨서, Violet이 거절한 이유를 볼 수 있어요', () => {
