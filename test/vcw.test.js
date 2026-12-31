@@ -21,9 +21,10 @@ function world(n, px) {
     for (const op of r.ops) {
       const p = prof(op.profile_id); let ok = true;
       if (op.op === 'set' && W.refuse && W.refuse.has(p.id)) ok = false; else if (op.op === 'set') { if (op.proxy_id) p.proxy_id = op.proxy_id; if (op.pname) p.name = op.pname; if (op.settings_id) p.settings_profile_id = op.settings_id; if (op.relaunch != null) p.relaunch = op.relaunch; }
+      else if (op.op === 'launch' && W.slow) { const q = W.queue = W.queue || []; if (q.some((x) => x.id === p.id)) { ok = false; W.busy = (W.busy || 0) + 1; } else { q.push({ id: p.id, pc }); W.most = Math.max(W.most || 0, q.length); } }
       else if (op.op === 'launch') { ok = !p.running; if (ok) { W.launches++; if (!W.broken.has(p.id)) W.open(p.id, pc); assert.ok(op.label.startsWith(pc + '-'), '그 PC에 앉은 계정만 켜요: ' + op.label + ' / PC ' + pc); } }
       else if (op.op === 'terminate') { ok = p.running; if (ok && !W.sticky.delete(p.id)) W.close(p.id); } else if (op.op === 'norelaunch') p.relaunch = false; else if (op.op === 'delete') { assert.ok(p.name.startsWith('BAN') && !p.running); ok = !(W.refuse && W.refuse.has(p.id)); if (ok) W.profiles.splice(W.profiles.indexOf(p), 1); } else ok = false;
-      (W.results[id] = W.results[id] || []).push({ op: op.op, key: op.key, profile_id: op.profile_id, ok, error: ok ? null : op.op === 'launch' ? 'running' : 'busy' });
+      (W.results[id] = W.results[id] || []).push({ op: op.op, key: op.key, profile_id: op.profile_id, ok, error: ok ? null : op.op === 'launch' && !W.slow ? 'running' : 'busy' });
     }
     const used = W.profiles.filter((p) => p.running && p.proxy_id).map((p) => p.proxy_id); assert.strictEqual(new Set(used).size, used.length, '한 프록시는 한 게임만');
     return r;
@@ -296,7 +297,8 @@ test('Violet 목록이 잘려도 연락하는 게임은 켜진 걸로 보고, �
 
 test('놀던 계정이 꺼지고 켜도 안 나타나면 밴 의심, 자리는 다음 계정 (여러 개가 한꺼번에 그래도), 한꺼번에 확정해요', () => {
   V.reset(); const W = helped(16, 30, 6); W.run(2); W.open(1, 1); W.run(6); assert.strictEqual(W.on(1).length, 6); const gone = W.on(1).slice(1, 6);
-  for (const id of gone) { W.broken.add(id); W.close(id); } W.run(9); assert.ok(gone.every((id) => W.acc(id).state === 'run' && W.acc(id).noshow === 2 && /한 번 더/.test(W.acc(id).wait))); W.run(25);
+  for (const id of gone) { W.broken.add(id); W.close(id); } const wait = new Set();
+  for (let i = 0; i < 40 * 6; i++) { W.tick(); for (const id of gone) if (W.acc(id).state === 'run' && W.acc(id).noshow === 2 && /한 번 더/.test(W.acc(id).wait)) wait.add(id); } assert.strictEqual(wait.size, 5, '2번 뒤에는 쉬었다가 한 번 더');
   for (const id of gone) { assert.strictEqual(W.acc(id).state, 'ban'); assert.match(W.acc(id).ban_why, /안 나타남/); } assert.strictEqual(W.on(1).length, 6); assert.strictEqual(held(W).length, 5); assert.ok(!W.pc(1).stuck);
   assert.strictEqual(V.ACTIONS['accounts/banall']({ ids: [...gone, 1] }, W.t).n, 5); assert.ok(gone.every((id) => W.acc(id).ban_ok)); assert.strictEqual(W.acc(1).state, 'run');
 });
@@ -324,6 +326,12 @@ test('보관: 키운 계정은 꺼내기 전까지 안 넣고, 새 계정만 넣
   W.open(4, 1); W.run(1); W.close(1); W.run(10); assert.deepStrictEqual(W.on(1), [4, 5, 6]); assert.deepStrictEqual([2, 3].map((id) => W.prof(id).running), [false, false]); assert.strictEqual(W.acc(2).first15_at, t15); assert.strictEqual(V.view(W.t).swap.left, 0);
   assert.throws(() => V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t)); assert.strictEqual(V.ACTIONS['accounts/keep']({ ids: [2], on: false }, W.t).n, 1); assert.ok(!W.acc(2).kept && W.acc(3).kept);
   W.run(6); assert.strictEqual(W.acc(2).state, 'run', '꺼내면 15레벨을 넘은 계정부터 다시 들어가요');
+});
+
+test('런처가 밀려서 늦게 뜨는 새 계정은 밴 의심이 아니에요. 한 PC에서 3개까지만 줄 세워요', () => {
+  V.reset(); const W = helped(12, 20, 10); W.run(2); W.open(1, 1); W.slow = true; let next = 0;   // 런처가 4분에 하나씩만 켜요
+  for (let i = 0; i < 70 * 6; i++) { W.tick(); if (W.queue && W.queue.length && W.t >= next) { if (next) { const x = W.queue.shift(); W.open(x.id, x.pc); } next = W.t + 4 * MIN; } }
+  assert.deepStrictEqual(V.view(W.t).accounts.filter((a) => a.state === 'ban').map((a) => a.ban_why), []); assert.ok(W.busy >= 1, '줄 서 있는 계정에 다시 보내면 busy'); assert.ok(W.most <= 5, '줄 ' + W.most); assert.strictEqual(W.on(1).length, 10); assert.deepStrictEqual(held(W), []);
 });
 
 test('런처가 고장 나 새 계정이 줄줄이 안 나타나면 3개에서 멈추고 15분마다만 켜 봐요', () => {

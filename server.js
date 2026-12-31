@@ -43,6 +43,7 @@ const RULE = {
   slowGap: 15 * MIN,      // 그 뒤에도 밴 의심으로 안 볼 때(PC가 고장 난 것 같을 때)는 이 간격으로 한 번씩만 켜요 (PC에 멈춘 창이 쌓이지 않게)
   launchGap: 3 * MIN,     // 같은 계정을 다시 켜는 간격
   pcGap: 30 * 1000,       // 한 PC에서 게임을 켜는 간격
+  queue: 3,               // 한 PC에서 켜 달라고 했는데 아직 안 뜬 게임이 이만큼이면 더 안 보내요 (런처가 밀려서 멀쩡한 계정이 안 나타나는 것처럼 보이지 않게)
   again: MIN,             // 프록시 붙이기 · 끄기를 다시 보내는 간격
   live: MIN,              // 게임의 루아가 이 안에 연락했으면 살아 있음
   full: 9 * 1000,         // Violet 목록 전체는 게임 하나에게만, 이 간격으로 받아요 (목록은 계정 전체가 같아요)
@@ -343,7 +344,7 @@ function plan(b, me, now) {
     }
     delete a.assign; delete a.wait; if (a.proxy) db.last[a.proxy] = now;
     if (a.noshow && !L.n && L.at && now - L.at < gapOf(a)) a.wait = '켜기를 ' + a.noshow + '번 보냈는데 안 나타나서 ' + Math.ceil((gapOf(a) - now + L.at) / MIN) + '분 뒤에 한 번 더 켜 봐요';
-    if (L.n >= triesOf(a) && now - L.at >= RULE.launchGap) {
+    if (L.n >= triesOf(a) && now - L.at >= (a.noshow ? RULE.loginWait : RULE.launchGap)) {   // 마지막 켜기는 조금 더 기다려 보고 정해요
       if (others) { if (L.lua) miss(a, p, '켜자마자 게임이 꺼짐', now); else if (L.seen) noLua(a, p, now); else noShow(a, p, now); continue; }
       L.n = 0; a.wait = '켜기가 안 됐는데 다른 게임도 모두 못 들어가 있어서 그대로 다시 켜 봐요';
     }
@@ -410,6 +411,7 @@ function launch(p, now) {
   const recent = (a) => !!(a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), slow = (a) => now - a.launch.at < gapOf(a);
   const on = all().filter((a) => pcFor(a) === p.no && (a.running || recent(a))).length, team = crew(p.no, now);
   if (on >= p.seats + (team.length && team.every((a) => a.stop) ? 1 : 0)) return null;
+  if (seated(p.no).filter((a) => !a.running && recent(a)).length >= RULE.queue) return null;
   // 자동 다시 켜기가 켜진 계정은 Violet이 먼저 켤 틈을 줘요
   // 켜기 횟수를 다 쓴 계정은 plan이 밴 의심으로 볼지 정할 때까지 안 켜요 (먼저 켜 버리면 끝없이 다시 켜요)
   const a = seated(p.no).filter((x) => x.ready && x.launch.n < triesOf(x) && !x.running && !recent(x) && !slow(x) && !(x.relaunch && x.off_at && now - x.off_at < RULE.launchGap)).sort((x, y) => x.order - y.order)[0];
@@ -450,12 +452,12 @@ function ban(a, why, now, sure) {
 function result(r, now) {
   const j = r && jobs.find((x) => x.key === r.key); if (j) { j.ok = !!r.ok; j.why = r.ok ? null : [str(r.error, 80), str(r.message, 160)].filter(Boolean).join(' · ') || '이유 없음'; }
   const a = r && db.accounts[r.profile_id]; if (!a) return;
-  if (r.op === 'launch') {   // 켜기 자체가 안 된 것은 밴으로 세지 않아요 (busy · timeout은 켜졌을 수 있어서 세요). 같은 결과가 두 번 와도 한 번만
+  if (r.op === 'launch') {   // 켜기 자체가 안 된 것은 밴으로 세지 않아요 (timeout은 켜졌을 수 있어서 세요). busy는 런처가 아직 그 계정을 켜는 중이거나 줄 세워 둔 것이라 안 세고 기다려요. 같은 결과가 두 번 와도 한 번만
     if (r.ok) delete a.launch_err; else a.launch_err = str(r.error, 80);
     const why = !r.ok && banMark({ message: str(r.message, 160), error: str(r.error, 80) });   // 「This account is banned…」
     if (why && a.state === 'run' && !a.running) { ban(a, 'Violet: ' + why, now, true); a.vban = why; return save(); }
     if (r.error === 'running' && !alive(a, now)) a.ghost = now;   // 목록에는 없는데 켜져 있음
-    if (a.launch && a.launch.key && a.launch.key === r.key) { delete a.launch.key; if (r.ok || r.error === 'busy' || r.error === 'timeout') a.launch.n++; }
+    if (a.launch && a.launch.key && a.launch.key === r.key) { delete a.launch.key; if (r.ok || r.error === 'timeout') a.launch.n++; }
   }
   if (r.op === 'terminate' && (r.ok || r.error === 'not_running')) { delete a.ghost; agents.delete(a.id); }
   if (r.op === 'terminate' && r.ok && a.launch && a.launch.kill) ev('launch', label(a) + ' ' + Math.round(RULE.loginWait / MIN) + '분 동안 게임 안이 아니라 껐어요', now);
