@@ -14,7 +14,7 @@ function world(n, px) {
   W.open = (id, pc) => { prof(id).running = true; W.at[id] = pc; };
   W.close = (id) => { prof(id).running = false; delete W.at[id]; };
   const send = (id, full) => {
-    const live = W.profiles.filter((p) => p.running), shown = new Set(live.slice(0, V.RULE.cap).map((p) => p.id));   // Violet 목록은 cap개에서 잘려요
+    const live = W.profiles.filter((p) => p.running), shown = new Set(live.slice(0, W.blink ? 2 : V.RULE.cap).map((p) => p.id));   // Violet 목록은 cap개에서 잘려요
     const b = { me: id, uid: '1', v: '0.7.0', results: W.results[id] || [] }; if (W.self) b.self = { in_game: W.login(id), ...(W.sess[id] || { level: 1, map: FIELD, char: 'c' + id }) }; W.results[id] = [];
     if (full) { W.fulls++; Object.assign(b, { listed: true, profiles: W.profiles.map((p) => ({ ...p, running: shown.has(p.id) })), proxies: W.proxies, settings: W.settings, sessions: W.profiles.filter((p) => shown.has(p.id)).map((p) => ({ profile_id: p.id, in_game: W.login(p.id), ...(W.sess[p.id] || { level: 1, map: FIELD, char: 'c' + p.id }) })) }); }
     const r = V.tick(b, W.t), pc = W.at[id];
@@ -221,6 +221,11 @@ test('꺼진 기록: 저절로 꺼진 것만 직전 맵 · 채널과 함께 남�
   assert.deepStrictEqual([m2.level, m2.channel, m2.pc, m2.char, !!m2.proxy, m2.end], [11, 5, 1, 'M', true, undefined]); assert.ok(m2.up >= 25);
   W.run(15); o = V.view(W.t).offs; assert.strictEqual(o.length, 2); assert.strictEqual(o.find((x) => x.id === 2).end, 'ban'); assert.strictEqual(o.find((x) => x.id === 3).end, 'back');
   V.ACTIONS['accounts/state']({ id: 3, state: 'done' }, W.t); W.run(5); assert.strictEqual(V.view(W.t).offs.length, 2, '타워가 끈 것은 안 남겨요');
+});
+
+test('Violet 목록이 잠깐 깜빡여도 연락하는 게임은 꺼진 걸로 안 보고 기록도 안 남겨요', () => {
+  V.reset(); const W = helped(6, 20, 4); W.run(2); W.open(1, 1); W.run(10); const cap = V.RULE.cap, n = W.launches;
+  W.blink = true; W.run(0.5); W.blink = false; W.run(5); assert.strictEqual(V.RULE.cap, cap); assert.deepStrictEqual(V.view(W.t).offs, []); assert.strictEqual(W.launches, n); assert.strictEqual(W.on(1).length, 4);
 });
 
 test('루아가 안 켜진 게임은 격리도 밴 의심도 없이 다시 켜고, 켜지면 이어서 해요', () => {

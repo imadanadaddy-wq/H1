@@ -13,9 +13,10 @@
   <span id="clock" class="sub"></span>
 </header>
 <nav class="tabs" role="tablist" aria-label="화면 고르기">
-  <button type="button" role="tab" id="t-pc" aria-controls="v-pc">현황</button>
+  <button type="button" role="tab" id="t-pc" aria-controls="v-pc">요약 · 현황</button>
+  <button type="button" role="tab" id="t-lv15" aria-controls="v-lv15">15레벨 <span id="n-lv15" class="n"></span></button>
+  <button type="button" role="tab" id="t-ban" aria-controls="v-ban">격리 · 밴 <span id="n-ban" class="n"></span></button>
   <button type="button" role="tab" id="t-accounts" aria-controls="v-accounts">계정 <span id="n-accounts" class="n"></span></button>
-  <button type="button" role="tab" id="t-ban" aria-controls="v-ban">밴 · 꺼짐 <span id="n-ban" class="n"></span></button>
   <button type="button" role="tab" id="t-proxy" aria-controls="v-proxy">프록시 <span id="n-proxy" class="n"></span></button>
   <button type="button" role="tab" id="t-log" aria-controls="v-log">기록</button>
 </nav>
@@ -32,6 +33,14 @@
     <section class="card"><h2>지금 규칙</h2><ul id="rule" class="sub rule"></ul></section>
   </div>
 
+  <div id="v-lv15" class="view" role="tabpanel" aria-labelledby="t-lv15" hidden>
+    <section id="lv15-tiles" class="tiles"></section>
+    <section class="card">
+      <div class="head"><div id="lv15-filter" class="seg"></div><span class="sub">첫 캐릭터가 15레벨이 된 때부터 72시간을 세요.</span></div>
+      <div class="scroll"><table id="lv15"></table></div>
+    </section>
+  </div>
+
   <div id="v-accounts" class="view" role="tabpanel" aria-labelledby="t-accounts" hidden>
     <section class="card">
       <div class="head"><div id="filter" class="seg"></div><input id="q" type="search" placeholder="이름 · 번호 · 프록시 찾기" aria-label="계정 찾기"></div>
@@ -45,12 +54,12 @@
       <div class="scroll"><table id="sus"></table></div>
     </section>
     <section class="card">
-      <div class="head"><h2>몰려서 꺼진 때</h2><span class="sub">10분 안에 이어서 꺼진 것끼리 묶었어요.</span></div>
-      <div class="scroll"><table id="waves"></table></div>
+      <div class="head"><h2>격리한 프록시</h2><span id="held-line" class="sub"></span></div>
+      <div class="scroll"><table id="held"></table></div>
     </section>
     <section class="card">
-      <div class="head"><h2>꺼진 기록</h2><span class="sub">타워가 끈 것이 아닌데 꺼진 게임의 꺼지기 직전 모습이에요.</span></div>
-      <div class="scroll"><table id="offs"></table></div>
+      <div class="head"><h2>확정한 밴</h2><span id="banned-line" class="sub"></span></div>
+      <div class="scroll"><table id="banned"></table></div>
     </section>
   </div>
 
@@ -63,6 +72,14 @@
   </div>
 
   <div id="v-log" class="view" role="tabpanel" aria-labelledby="t-log" hidden>
+    <section class="card">
+      <div class="head"><h2>몰려서 꺼진 때</h2><span class="sub">10분 안에 이어서 꺼진 것끼리 묶었어요.</span></div>
+      <div class="scroll"><table id="waves"></table></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>꺼진 기록</h2><span class="sub">타워가 끈 것이 아닌데 꺼진 게임의 꺼지기 직전 모습이에요.</span></div>
+      <div class="scroll"><table id="offs"></table></div>
+    </section>
     <section class="card">
       <div class="head"><h2>최근 일</h2><div id="ev-filter" class="seg"></div></div>
       <div id="events" class="events"></div>

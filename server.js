@@ -30,6 +30,8 @@ const RULE = {
   streak: 3,              // 한 PC에서 새로 들어간 게임 없이 이만큼의 계정이 못 들어가면 PC 렉 · 설정 문제로 보고, 그 PC는 격리도 밴 의심도 멈추고 프록시만 바꿔 가며 다시 켜 봐요
   cap: 64,                // Violet이 루아에 알려 주는 켜진 게임 목록은 64개에서 잘려요 (2026-12-31 라이브에서 확인). 여기까지 찼으면 목록에 없어도 연락하는 게임은 켜진 걸로 봐요
   loginWait: 5 * MIN,     // 켠 뒤 이만큼 지나도 게임 안이 아니면 못 들어간 것
+  blink: 60 * 1000,       // 다시 켜 달라고 하지도 않았는데 이 안에 돌아온 것은 진짜 꺼진 게 아니에요
+  fresh: 25 * 1000,       // 이 안에 연락한 게임은 Violet 목록에 없어도 켜진 거예요
   slowGap: 15 * MIN,      // 켜 달라고 해도 창이 안 나타나는 일이 slowAfter번 이어지면 이 간격으로만 켜요 (PC에 멈춘 창이 쌓이지 않게)
   slowAfter: 4,
   launchGap: 3 * MIN,     // 같은 계정을 다시 켜는 간격
@@ -54,6 +56,8 @@ function load() {
     a.state = 'new'; delete a.ban_at; delete a.ban_why; for (const h of Object.values(db.holds)) if (h.account === a.id) { h.why = SLOW + label(a); h.account = null; }
     ev('seat', label(a) + ' 밴 의심을 대기로 되돌림 (프록시가 느린 것으로 보고 프록시만 격리)', Date.now());
   }
+  // 2026-12-31 15:56에 Violet 목록이 깜빡여서 생긴 가짜 기록을 지워요
+  if (db.offs) db.offs = db.offs.filter((o) => !(o.end === 'back' && (o.up === 0 || db.offs.some((x) => x !== o && x.id === o.id && Math.abs(ms(x.at) - ms(o.at)) < MIN))));
   if (!db.offs) { db.offs = []; for (const a of Object.values(db.accounts).filter((x) => x.state === 'run' && !x.running && x.seen_at && x.char).sort((x, y) => ms(x.seen_at) - ms(y.seen_at))) offRec(a);   // 기록이 생기기 전에 꺼져 있던 것 (채널은 몰라요)
     for (const a of Object.values(db.accounts)) if (a.running && a.char && !a.up_at) a.up_at = (a.launch && a.launch.at) || ms(a.started_at) || Date.now(); }
 }
@@ -78,7 +82,10 @@ function offRec(a) {
   db.offs.unshift({ at: a.seen_at, id: a.id, tag: a.tag || a.name, pc: a.pc, char: a.char || null, level: a.level || null, map: a.map_name || null, channel: a.channel ?? null, proxy: a.proxy || null, up: a.up_at ? Math.max(0, Math.round((ms(a.seen_at) - a.up_at) / MIN)) : null });
   if (db.offs.length > 1000) db.offs.length = 1000; save();
 }
-function offEnd(a, end) { const r = (db.offs || []).find((x) => x.id === a.id); if (r && !r.end) r.end = end; }
+function offEnd(a, end, now) {
+  const r = (db.offs || []).find((x) => x.id === a.id); if (!r || r.end) return;
+  if (end === 'back' && now - ms(r.at) < RULE.blink && !(a.launch && a.launch.at > ms(r.at))) db.offs = db.offs.filter((x) => x !== r); else r.end = end;   // 금방 돌아왔으면 Violet 목록이 깜빡인 것이라 지워요
+}
 
 const doneChars = (a) => Object.values(a.chars || {}).filter((c) => c.max >= RULE.level).length;
 const all = () => Object.values(db.accounts);
@@ -171,7 +178,7 @@ function plan(b, me, now) {
 
   // 목록이 잘렸으면(cap) 목록에 없는 게임도 켜져 있을 수 있어요: 연락하는 게임, 켜려니 「이미 켜져 있다」고 한 게임
   const capped = Math.max(profiles.filter((x) => x.running).length, arr(b.sessions).length) >= RULE.cap;
-  const hidden = (a) => capped && (alive(a, now) || (a.running && now - boot < 1.5 * RULE.live) /* 서버가 막 다시 켜짐: 아직 연락을 다 못 받았어요 */ || (!!a.ghost && now - a.ghost < RULE.loginWait + RULE.launchGap));
+  const hidden = (a) => (agents.has(a.id) && now - agents.get(a.id).at < RULE.fresh) || capped && (alive(a, now) || (a.running && now - boot < 1.5 * RULE.live) /* 서버가 막 다시 켜짐: 아직 연락을 다 못 받았어요 */ || (!!a.ghost && now - a.ghost < RULE.loginWait + RULE.launchGap));
   const seen = new Set();
   profiles.forEach((x, i) => {
     seen.add(String(x.id));
@@ -331,7 +338,7 @@ function launch(p, now) {
 function session(a, s, now) {
   a.seen_at = iso(now); a.in_game = !!s.in_game;
   if (!a.in_game) { delete a.afk; return; }
-  if (!a.up_at) { a.up_at = now; offEnd(a, 'back'); }
+  if (!a.up_at) { a.up_at = now; offEnd(a, 'back', now); }
   a.channel = int(s.channel, 0, 999, null);
   const lv = int(s.level, 1, 300, null), map = int(s.map, 0, 999999999, null), name = str(s.char, 30);
   a.char = name || a.char || null; a.level = lv; a.map = map; a.map_name = map == null ? null : (MAPS[map] || {}).n || str(s.map_name, 60) || '맵 ' + map;
@@ -350,7 +357,7 @@ function session(a, s, now) {
 function ban(a, why, now, sure) {
   if (sure) a.ban_ok = true; else delete a.ban_ok;
   const key = a.proxy, pc = a.pc;
-  offEnd(a, 'ban'); unseat(a, 'ban', now); a.ban_why = why;
+  offEnd(a, 'ban', now); unseat(a, 'ban', now); a.ban_why = why;
   if (key) hold(key, (sure ? '밴: ' : '밴 의심: ') + label(a), a.id, now);
   ev('ban', label(a) + (a.ban_ok ? ' 밴 (' : ' 밴 의심 (') + why + ')' + (key ? ', 프록시 ' + key + ' 격리' : '') + (pc ? ', PC ' + pc + ' 자리 비움' : ''), now);
 }
