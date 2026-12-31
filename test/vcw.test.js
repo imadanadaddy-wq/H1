@@ -20,7 +20,7 @@ function world(n, px) {
     const r = V.tick(b, W.t), pc = W.at[id];
     for (const op of r.ops) {
       const p = prof(op.profile_id); let ok = true;
-      if (op.op === 'set') { if (op.proxy_id) p.proxy_id = op.proxy_id; if (op.pname) p.name = op.pname; if (op.settings_id) p.settings_profile_id = op.settings_id; if (op.relaunch != null) p.relaunch = op.relaunch; }
+      if (op.op === 'set' && W.refuse && W.refuse.has(p.id)) ok = false; else if (op.op === 'set') { if (op.proxy_id) p.proxy_id = op.proxy_id; if (op.pname) p.name = op.pname; if (op.settings_id) p.settings_profile_id = op.settings_id; if (op.relaunch != null) p.relaunch = op.relaunch; }
       else if (op.op === 'launch') { ok = !p.running; if (ok) { W.launches++; if (!W.broken.has(p.id)) W.open(p.id, pc); assert.ok(op.label.startsWith(pc + '-'), '그 PC에 앉은 계정만 켜요: ' + op.label + ' / PC ' + pc); } }
       else if (op.op === 'terminate') { ok = p.running; if (ok && !W.sticky.delete(p.id)) W.close(p.id); } else if (op.op === 'norelaunch') p.relaunch = false; else ok = false;
       (W.results[id] = W.results[id] || []).push({ op: op.op, key: op.key, profile_id: op.profile_id, ok, error: ok ? null : op.op === 'launch' ? 'running' : 'busy' });
@@ -207,6 +207,12 @@ test('Violet 정지 표시: 게임 안에 있는 계정이 여럿 정지로 읽�
 test('Violet 정지 표시: 한꺼번에 20개 넘게 새로 정지로 읽히면 확정하지 않아요', () => {
   V.reset(); const W = helped(40, 12, 2); W.run(2); W.open(1, 1); W.run(4); W.marks = {}; for (let i = 5; i <= 30; i++) W.marks[i] = PERM; W.run(2);
   assert.ok(!V.view(W.t).probe.ok); assert.strictEqual(V.view(W.t).probe.n, 26); assert.ok(!V.view(W.t).accounts.some((a) => a.state === 'ban'));
+});
+
+test('맡긴 일과 그 결과를 남겨서, Violet이 거절한 이유를 볼 수 있어요', () => {
+  V.reset(); const W = helped(3, 9, 2); W.run(2); W.open(1, 1); W.run(4); const J = V.view(W.t).jobs; assert.ok(J.length >= 3 && J.every((x) => !('key' in x))); assert.ok(J.some((x) => x.op === 'launch' && x.ok && /^1-002/.test(x.label)));
+  W.refuse = new Set([3]); V.ACTIONS['accounts/state']({ id: 1, state: 'done' }, W.t); W.run(5);   // 3번이 자리에 앉는데 Violet이 맞추기를 거절
+  const bad = V.view(W.t).jobs.filter((x) => x.ok === false); assert.ok(bad.some((x) => x.op === 'set' && /^1-003/.test(x.label) && x.why === 'busy'), JSON.stringify(bad)); assert.ok(!W.prof(3).running);
 });
 
 test('켜기가 「This account is banned」로 안 되면 바로 밴 확정하고, 바꾸기는 안 멈춰요', () => {

@@ -53,6 +53,7 @@ let snap = null;                                             // 타워가 마지
 const agents = new Map();                                    // 루아가 연락하는 게임: 프로필 번호 → { at, v }
 let boot = 0;                                                // 서버가 켜지고 첫 연락을 받은 때
 let asked = 0, oldTower = null;                              // 목록을 마지막으로 달라고 한 때, 0.6.0까지의 타워가 연락한 때
+let jobs = [];     // 게임에 맡긴 일과 그 결과 (최근 60개, 서버가 다시 켜지면 비어요). ok가 null이면 아직 답이 없어요
 let probe = null;   // 마지막으로 읽은 Violet 정지 표시 칸들 (화면 · 확인용)
 let dirty = false;
 function load() {
@@ -207,6 +208,7 @@ function tick(b, now = Date.now()) {
     p.tower_at = iso(now); p.tower_v = str(b.v, 12); save();
     const op = launch(p, now); if (op) ops.push(op);
   } else if (a) note = '이 게임이 몇 번 PC에 있는지 몰라요. VCW 화면에서 PC를 골라 주세요';
+  for (const o of ops) jobs.unshift({ at: iso(now), key: o.key, op: o.op, label: str(o.label, 80), by: me, ok: null, why: null }); if (jobs.length > 60) jobs.length = 60;
   const full = !b.listed && now - asked >= RULE.full; if (full || b.listed) asked = now;
   return { ok: true, ops, full, note };
 }
@@ -427,6 +429,7 @@ function ban(a, why, now, sure) {
 }
 
 function result(r, now) {
+  const j = r && jobs.find((x) => x.key === r.key); if (j) { j.ok = !!r.ok; j.why = r.ok ? null : [str(r.error, 80), str(r.message, 160)].filter(Boolean).join(' · ') || '이유 없음'; }
   const a = r && db.accounts[r.profile_id]; if (!a) return;
   if (r.op === 'launch') {   // 켜기 자체가 안 된 것은 밴으로 세지 않아요 (busy · timeout은 켜졌을 수 있어서 세요). 같은 결과가 두 번 와도 한 번만
     if (r.ok) delete a.launch_err; else a.launch_err = str(r.error, 80);
@@ -493,7 +496,7 @@ function view(now = Date.now()) {
     lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
     swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.gone && !a.running).length : 0, held: swapHeld(now) },
-    probe, accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
+    probe, jobs: jobs.slice(0, 30).map(({ key, ...x }) => x), accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
 }
 
@@ -617,4 +620,4 @@ if (require.main === module) {
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; } };
+module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; jobs = []; } };
