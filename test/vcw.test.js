@@ -16,7 +16,7 @@ function world(n, px) {
   const send = (id, full) => {
     const live = W.profiles.filter((p) => p.running), shown = new Set(live.filter((p) => !W.unseen.has(p.id)).slice(0, W.blink ? 2 : V.RULE.cap).map((p) => p.id));   // Violet 목록은 cap개에서 잘려요
     const b = { me: id, uid: '1', v: '0.7.0', results: W.results[id] || [] }; if (W.self) b.self = { in_game: W.login(id), ...(W.sess[id] || { level: 1, map: FIELD, char: 'c' + id }) }; W.results[id] = [];
-    if (full) { W.fulls++; Object.assign(b, { listed: true, profiles: W.profiles.map((p) => ({ ...p, running: shown.has(p.id) })), proxies: W.proxies, settings: W.settings, sessions: W.profiles.filter((p) => shown.has(p.id)).map((p) => ({ profile_id: p.id, in_game: W.login(p.id), ...(W.sess[p.id] || { level: 1, map: FIELD, char: 'c' + p.id }) })) }); }
+    if (full) { W.fulls++; Object.assign(b, { listed: true, ...(W.marks ? { fields: ['ban_status:string'] } : {}), profiles: W.profiles.map((p) => ({ ...p, running: shown.has(p.id), ...(W.marks && W.marks[p.id] ? { marks: W.marks[p.id] } : {}) })), proxies: W.proxies, settings: W.settings, sessions: W.profiles.filter((p) => shown.has(p.id)).map((p) => ({ profile_id: p.id, in_game: W.login(p.id), ...(W.sess[p.id] || { level: 1, map: FIELD, char: 'c' + p.id }) })) }); }
     const r = V.tick(b, W.t), pc = W.at[id];
     for (const op of r.ops) {
       const p = prof(op.profile_id); let ok = true;
@@ -187,6 +187,32 @@ test('끄기가 됐다는데 게임이 안 꺼지고 Violet 목록에도 없으�
 test('끈 게임이 자동 다시 켜기로 살아나면 또 꺼요', () => {
   V.reset(); const W = helped(4, 9, 2); W.run(2); W.open(1, 1); W.run(3); W.sess[1] = { level: 21, map: FIELD, char: 'A' }; while (W.prof(1).running) W.tick(); W.run(1.5); assert.deepStrictEqual(V.view(W.t).accounts.filter((a) => a.id === 1).map((a) => a.state), ['rest']);
   const px = W.prof(1).proxy_id; W.prof(1).proxy_id = 0; W.open(1, 1); W.run(2); assert.ok(!W.prof(1).running); assert.ok(px); W.t += 10 * MIN; W.open(1, 1); W.run(5); assert.ok(W.prof(1).running, '한참 뒤에 형이 직접 켠 것은 안 건드려요');
+});
+
+const PERM = { ban_status: 'permanent', ban_at: 1767139200 };
+test('Violet 정지 표시: 정지로 나온 계정은 켜 보지 않고 바로 밴 확정, 자리는 다음 계정에, 쉬는 계정 · 의심 계정도 확정, 남이 쓰는 프록시는 격리 안 해요', () => {
+  V.reset(); const W = helped(8, 12, 3); W.run(2); W.open(1, 1); W.run(5); assert.deepStrictEqual(W.on(1), [1, 2, 3]); W.marks = { 4: PERM, 5: { ban_status: 'none', banned: false, status: 'active' } };
+  W.run(1); assert.deepStrictEqual([W.acc(4).state, W.acc(4).ban_ok, W.acc(5).state], ['ban', true, 'new']); assert.deepStrictEqual(held(W), []); W.launches = 0;
+  const px = W.prof(2).proxy_id; W.close(2); W.marks[2] = PERM; W.run(6); assert.strictEqual(W.acc(2).state, 'ban'); assert.ok(W.acc(2).ban_ok); assert.match(W.acc(2).ban_why, /permanent/); assert.deepStrictEqual(held(W), [px]);
+  assert.deepStrictEqual(W.on(1), [1, 3, 5]); assert.strictEqual(W.launches, 1, '밴된 계정은 한 번도 안 켜 봐요'); assert.strictEqual(W.prof(2).name, 'BAN 1-002'); assert.ok(!W.prof(2).relaunch);
+  V.ACTIONS['accounts/state']({ id: 5, state: 'done' }, W.t); W.marks[5] = PERM; W.run(4); assert.strictEqual(W.acc(5).state, 'done', '완료는 완료로 둬요'); assert.ok(W.acc(5).vban);
+  assert.strictEqual(V.view(W.t).probe.n, 3); W.marks = null; W.run(2); assert.ok(W.acc(2).vban, '예전 루아가 보낸 목록으로는 안 바꿔요');
+});
+
+test('Violet 정지 표시: 게임 안에 있는 계정이 여럿 정지로 읽히면 잘못 읽은 것이라 아무것도 안 해요', () => {
+  V.reset(); const W = helped(8, 12, 4); W.run(2); W.open(1, 1); W.run(6); W.marks = {}; for (let i = 1; i <= 8; i++) W.marks[i] = { ban_ready: true, message: 'x' };
+  W.run(3); assert.ok(!V.view(W.t).probe.ok); assert.strictEqual(W.on(1).length, 4); assert.ok(!V.view(W.t).accounts.some((a) => a.state === 'ban'));
+});
+
+test('Violet 정지 표시: 한꺼번에 20개 넘게 새로 정지로 읽히면 확정하지 않아요', () => {
+  V.reset(); const W = helped(40, 12, 2); W.run(2); W.open(1, 1); W.run(4); W.marks = {}; for (let i = 5; i <= 30; i++) W.marks[i] = PERM; W.run(2);
+  assert.ok(!V.view(W.t).probe.ok); assert.strictEqual(V.view(W.t).probe.n, 26); assert.ok(!V.view(W.t).accounts.some((a) => a.state === 'ban'));
+});
+
+test('켜기가 「This account is banned」로 안 되면 바로 밴 확정하고, 바꾸기는 안 멈춰요', () => {
+  V.reset(); const W = helped(3, 9, 2); W.run(2); W.open(1, 1); while (!W.prof(2).running) W.tick(); W.close(2); W.run(1);
+  V.tick({ me: 1, uid: '1', v: '0.9.0', results: [{ op: 'launch', key: 'x', profile_id: 2, ok: false, error: 'failed', message: "This account is banned. Change the profile's email or password to launch it again." }] }, W.t);
+  assert.strictEqual(W.acc(2).state, 'ban'); assert.ok(W.acc(2).ban_ok && W.acc(2).vban); assert.ok(!V.view(W.t).swap.held); W.run(5); assert.deepStrictEqual(W.on(1), [1, 3]);
 });
 
 test('바꾸기: 15레벨 찍은 계정이 기다리면 레벨이 낮은 게임부터 PC마다 하나씩 내리고 넣어요. 내린 계정은 대기로 남아요', () => {

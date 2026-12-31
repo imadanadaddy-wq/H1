@@ -14,7 +14,7 @@ G = { profiles = { { id = 900, name = "first", running = true, proxy_id = 53, se
 local function find(id) for _, p in ipairs(G.profiles) do if p.id == id then return p end end end
 local function req(fn) G.req = G.req + 1; G.queue[#G.queue + 1] = { id = G.req, fn = fn }; return G.req end
 core.game_profiles = {
-  list = function() local out = {}; for i, p in ipairs(G.profiles) do out[i] = { id = p.id, name = p.name, running = p.running == true, proxy_id = p.proxy_id, settings_profile_id = p.settings_profile_id, auto_relaunch = p.auto_relaunch == true, is_current = p.id == 900, game = "classic" } end; return out end,
+  list = function() local out = {}; for i, p in ipairs(G.profiles) do out[i] = { id = p.id, name = p.name, running = p.running == true, proxy_id = p.proxy_id, settings_profile_id = p.settings_profile_id, auto_relaunch = p.auto_relaunch == true, is_current = p.id == 900, game = "classic", email = "x@y.z", ban = p.ban, status = p.status, last_login = 5, color = p.ban and "red" or nil } end; return out end,
   get_current = function() return { id = 900 } end,
   proxies = function() return G.proxies end,
   update = function(id, ch) return req(function() local p = find(id); if ch.proxy_id then p.proxy_id = ch.proxy_id end; if ch.name then p.name = ch.name end; if ch.settings_profile_id then p.settings_profile_id = ch.settings_profile_id end; if ch.auto_relaunch ~= nil then p.auto_relaunch = ch.auto_relaunch end; if ch.auto_relaunch == false then G.norelaunch[id] = true end; return { ok = true } end) end,
@@ -35,8 +35,8 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   V.reset(); let now = Date.parse('2027-01-01T00:00:00Z'); V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, now);
   const src = fs.readFileSync(path.join(__dirname, '..', 'lua', 'vcw_tower.lua'), 'utf8').replace(/^local TOKEN\s*=\s*""/m, 'local TOKEN = "tok"');
   const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
-  let auth = null;
-  lua.lua_pushjsfunction(L, (S) => { auth = to_jsstring(lua.lua_tostring(S, 3)); const r = V.tick(JSON.parse(to_jsstring(lua.lua_tostring(S, 2))), now); lua.lua_pushinteger(S, 200); lua.lua_pushstring(S, to_luastring(JSON.stringify(r))); return 2; });
+  let auth = null, sent = null, full = null;
+  lua.lua_pushjsfunction(L, (S) => { auth = to_jsstring(lua.lua_tostring(S, 3)); sent = JSON.parse(to_jsstring(lua.lua_tostring(S, 2))); if (sent.fields) full = sent; const r = V.tick(sent, now); lua.lua_pushinteger(S, 200); lua.lua_pushstring(S, to_luastring(JSON.stringify(r))); return 2; });
   lua.lua_setglobal(L, to_luastring('__post'));
   const run = (code) => { if (lauxlib.luaL_dostring(L, to_luastring(code)) !== lua.LUA_OK) throw new Error(to_jsstring(lua.lua_tostring(L, -1))); };
   const get = (expr) => { run('__out = tostring(' + expr + ')'); lua.lua_getglobal(L, to_luastring('__out')); const s = to_jsstring(lua.lua_tostring(L, -1)); lua.lua_pop(L, 1); return s; };
@@ -56,5 +56,9 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   assert.strictEqual(V.view(now).accounts.find((a) => a.id === 1).state, 'done');
   go(3);
   assert.strictEqual(get('__get(1, "running")'), 'false', '완료 계정을 껐어요'); assert.strictEqual(get('__get(900, "auto_relaunch")'), 'true', 'PC마다 하나는 자동 다시 켜기를 켜 둬요');
+  // 정지 표시: 모르는 칸은 이름만, 정지 · 상태 칸은 값까지, 메일 · 로그인은 이름도 안 보내요
+  run('for _, p in ipairs(G.profiles) do if p.id == 1 then p.ban = { type = "permanent", at = 1767139200, by = {} }; p.status = "ok" end end'); go(1);
+  const pr = V.view(now).probe; assert.deepStrictEqual(pr.fields.slice().sort(), ['ban.at:number', 'ban.by:table', 'ban.type:string', 'ban:table', 'color:string', 'status:string']); assert.ok(!JSON.stringify(full).match(/x@y|email|last_login/));
+  assert.strictEqual(pr.n, 1); assert.strictEqual(V.view(now).accounts.find((a) => a.id === 1).vban, 'permanent'); assert.strictEqual(get('__err'), 'nil');
   assert.strictEqual(get('__get(2, "running")'), 'true', '다음 계정을 켰어요'); assert.strictEqual(get('__get(1, "name")'), 'OK 1-001'); assert.strictEqual(get('__get(2, "name")'), '1-003');
 });

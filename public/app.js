@@ -61,7 +61,7 @@ function draw() {
   $('held-line').textContent = heldPx.length ? heldPx.length + '개 · 쉬는 프록시 ' + free + '개' : '';
   table($('held'), ['프록시', '왜', '언제', ''], heldPx.map((x) => el('tr', '', el('td', 'num', x.key, x.id == null ? el('span', 'sub', ' · Violet에 없음') : null), el('td', 'wrap', x.hold.why), el('td', '', when(x.hold.at), el('span', 'sub', ' · ' + ago(x.hold.at, now))), el('td', '', release(x)))), '격리한 프록시가 없어요.');
   $('banned-line').textContent = banned.length ? banned.length + '개' : '';
-  table($('banned'), ['계정', 'PC', '레벨', '왜', '밴 된 때', ''], banned.map((a) => el('tr', '', el('td', '', name(a)), el('td', 'num', String(a.was_pc || '')), el('td', 'num', a.level ? 'Lv.' + a.level : '—'), el('td', 'wrap', a.ban_why || ''), el('td', '', when(a.ban_at)), el('td', '', undo(a)))), '확정한 밴이 없어요.');
+  table($('banned'), ['계정', 'PC', '레벨', '왜', '밴 된 때', ''], banned.map((a) => el('tr', '', el('td', '', name(a)), el('td', 'num', String(a.was_pc || '')), el('td', 'num', a.level ? 'Lv.' + a.level : '—'), el('td', 'wrap', a.ban_why || '', a.vban ? el('span', 'sub', ' · Violet에도 정지로 나와요') : v.probe && v.probe.ok && v.probe.n ? el('span', 'warn', ' · Violet에는 정지 표시가 없어요. 밴이 아니면 되돌려 주세요') : null), el('td', '', when(a.ban_at)), el('td', '', undo(a)))), '확정한 밴이 없어요.');
 
   // 72시간 탭: 15레벨을 찍은 때부터 72시간을 세요. 21레벨이 되면 닫고 남은 시간만큼 재워요
   const lv = A.filter((a) => a.first15_at).sort((x, y) => new Date(x.trade_at) - new Date(y.trade_at)), over = (a) => new Date(a.trade_at).getTime() <= now, hours = v.rule.trade_h, live = (a) => ['new', 'run', 'rest'].includes(a.state);
@@ -95,7 +95,7 @@ function draw() {
   if (filter === 'run') rows.sort((x, y) => (x.pc || 0) - (y.pc || 0) || String(x.tag).localeCompare(String(y.tag), undefined, { numeric: true }));
   if (filter === 'rest') rows.sort((x, y) => new Date(x.trade_at) - new Date(y.trade_at));
   table($('accounts'), ['계정', '상태', 'PC', '프록시', v.rule.level + '레벨 캐릭터', '지금', v.rule.trade_level + '레벨 + ' + v.rule.trade_h + '시간', ''], rows.map((a) => {
-    const [cls, text] = a.state === 'ban' ? (a.ban_ok ? ['bad', '밴'] : ['warn', '밴 의심']) : STATE[a.state], trade = a.trade_at && left(a.trade_at, now), afk = a.afk_since ? Math.floor((now - new Date(a.afk_since).getTime()) / 60000) : null;
+    const [cls, text] = a.state === 'ban' ? (a.ban_ok ? ['bad', '밴'] : ['warn', '밴 의심']) : a.state === 'done' && a.vban ? ['bad', '완료 · 정지됨'] : STATE[a.state], trade = a.trade_at && left(a.trade_at, now), afk = a.afk_since ? Math.floor((now - new Date(a.afk_since).getTime()) / 60000) : null;
     const nowCell = a.state === 'rest' ? el('span', trade ? 'muted' : 'good', trade ? trade + ' 뒤에 다시 켜요' : v.rule.trade_h + '시간 지남 · 자리를 기다려요') : a.state === 'done' ? '완료 ' + when(a.done_at) : a.state === 'ban' ? [el('span', 'bad', a.ban_why || ''), el('span', 'sub', ' ' + when(a.ban_at))] : a.in_game ? [(a.char || '?') + ' Lv.' + (a.level || '?') + ' · ' + (a.map_name || ''), afk != null && a.done >= v.rule.chars ? el('span', 'good', ' · 마을 대기 ' + afk + '/' + v.rule.afk_min + '분') : null] : a.running ? el('span', 'warn', '로그인 중' + (a.tries ? ' (켜기 ' + a.tries + '/' + v.rule.tries + ')' : '')) : a.state === 'run' ? el('span', 'muted', a.launch_err ? '켜기 안 됨: ' + a.launch_err : '켜기를 기다려요' + (a.tries ? ' (' + a.tries + '/' + v.rule.tries + ')' : '')) : el('span', a.wait ? 'warn' : 'muted', a.wait || '자리를 기다려요');
     const ops = el('div', 'row');
     if (a.state === 'rest') ops.append(skip(a));

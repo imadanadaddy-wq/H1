@@ -53,6 +53,7 @@ let snap = null;                                             // 타워가 마지
 const agents = new Map();                                    // 루아가 연락하는 게임: 프로필 번호 → { at, v }
 let boot = 0;                                                // 서버가 켜지고 첫 연락을 받은 때
 let asked = 0, oldTower = null;                              // 목록을 마지막으로 달라고 한 때, 0.6.0까지의 타워가 연락한 때
+let probe = null;   // 마지막으로 읽은 Violet 정지 표시 칸들 (화면 · 확인용)
 let dirty = false;
 function load() {
   try { db = { ...db, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; } catch { /* 처음 */ }
@@ -100,7 +101,7 @@ function offEnd(a, end, now) {
 const topLevel = (a) => Math.max(0, ...Object.values(a.chars || {}).map((c) => c.max));
 // 21레벨을 찍었는데 15레벨부터 센 72시간이 아직 안 지난 계정 (「바로 이어 하기」를 누른 것은 빼고)
 const mustRest = (a, now) => !!a.first15_at && !a.early && topLevel(a) >= RULE.restLevel && now - ms(a.first15_at) < RULE.trade;
-const swapHeld = (now) => all().filter((a) => a.state === 'ban' && a.first15_at && now - ms(a.ban_at) < 30 * MIN).length >= RULE.swapBan;
+const swapHeld = (now) => all().filter((a) => a.state === 'ban' && !a.vban && a.first15_at && now - ms(a.ban_at) < 30 * MIN).length >= RULE.swapBan;
 const doneChars = (a) => Object.values(a.chars || {}).filter((c) => c.max >= RULE.level).length;
 const all = () => Object.values(db.accounts);
 const seated = (pc) => all().filter((a) => a.pc === pc && a.state === 'run');
@@ -142,6 +143,34 @@ function noShow(a, p, now) {
   if (!played && stuck(p)) return false;
   if (!played && !(p.bad = p.bad || []).includes(a.id)) p.bad.push(a.id);
   ban(a, '켜기를 ' + a.noshow + '번 보냈는데 게임이 안 나타남', now); return true;
+}
+
+// Violet의 정지 표시 (타워 루아 0.9.0부터): 정지라고 읽히는 칸이 있으면 그 글, 없으면 ''. 숫자만 있는 칸은 뜻을 모르니 안 써요
+function banMark(m) {
+  for (const [k, v] of Object.entries(m && typeof m === 'object' ? m : {})) {
+    if (v === true && /ban|susp/i.test(k) && !/un_?ban|not_/i.test(k)) return k;
+    if (typeof v !== 'string' || /\b(not|un|no|never|none|temp\w*)[\s_-]*(ban|susp|perm)|아님|없음|해제/i.test(v)) continue;
+    if (/영구|\bbanned\b/i.test(v) || (/ban|susp/i.test(k) && /perm/i.test(v))) return str(v, 80);
+  }
+  return '';
+}
+// 목록에서 정지로 보이는 계정을 바로 밴 확정해요. 지금 게임 안에 있는 계정이 여럿이거나 한꺼번에 20개 넘게 새로 정지로 읽히면 칸을 잘못 읽은 것으로 보고 아무것도 안 해요
+function readMarks(b, now) {
+  if (!Array.isArray(b.fields)) return;   // 0.9.0 전 루아가 보낸 목록
+  const marked = arr(b.profiles).map((x) => [db.accounts[x.id], banMark(x.marks), x.marks]).filter(([a]) => a), hit = marked.filter(([, why]) => why), playing = hit.filter(([a]) => a.in_game);
+  const fresh = hit.filter(([a]) => a.state !== 'ban' && a.state !== 'done').length;   // 한꺼번에 너무 많이 새로 정지로 읽혀도 형이 볼 때까지 안 써요
+  const some = (f) => marked.filter(([a, , m]) => m && f(a)).slice(0, 4).map(([a, , m]) => ({ id: a.id, marks: m }));
+  probe = { at: iso(now), fields: b.fields.slice(0, 60).map((x) => str(x, 60)), n: hit.length, ok: playing.length <= 2 && fresh <= 20, ban: some((a) => a.state === 'ban'), live: some((a) => a.in_game) };
+  if (!probe.ok) return;
+  for (const [a, why] of marked) {
+    if (!why) { delete a.vban; continue; }
+    if (a.in_game) continue;
+    a.vban = why;
+    if (a.state === 'done') continue;   // 다 키운 계정은 완료로 두고 표시만 해요
+    const said = 'Violet에 「' + why + '」로 나와요';
+    if (a.state !== 'ban') { const p = pcOf(a.pc); ban(a, said, now, true); if (p && p.bad) p.bad = p.bad.filter((id) => id !== a.id); }
+    else if (!a.ban_ok) { a.ban_ok = true; for (const h of Object.values(db.holds)) if (h.account === a.id) h.why = '밴: ' + label(a); ev('ban', label(a) + ' 밴 확정 (' + said + ')', now); }
+  }
 }
 
 // 계정을 자리에서 내려요: 완료 · 밴 의심 · 되돌리기. 켜져 있으면 타워가 꺼요
@@ -214,6 +243,7 @@ function plan(b, me, now) {
     if (a.running && !a.in_game) a.out_at = a.out_at || now; else delete a.out_at;   // 게임 밖에 있기 시작한 때 (맵 로딩 · 캐릭터 고르기는 잠깐이라 바로 끄지 않아요)
   }
 
+  readMarks(b, now);
   if (!all().some((a) => a.in_game)) delete db.in_since; else db.in_since = db.in_since || now;   // 누구든 게임에 들어가 있기 시작한 때 (점검이 끝난 직후에 한꺼번에 끄지 않게)
 
   const ops = [], room = () => ops.length < RULE.ops;
@@ -345,6 +375,7 @@ function plan(b, me, now) {
   }
   // 완료 · 쉬는 중 · 밴 의심 계정의 이름표 (OK · 21 · BAN). 대기로 돌아온 계정은 이름표를 떼요
   for (const a of all()) {
+    if (a.state === 'ban' && a.relaunch && !a.running && room() && !(a.re_at && now - a.re_at < RULE.again)) { a.re_at = now; ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) }); }   // 밴된 계정을 Violet이 자꾸 다시 켜지 않게
     const w = wantName(a); if (!room() || !w || a.gone || a.state === 'run' || a.name === w || (a.name_at && now - a.name_at < RULE.again)) continue;
     a.name_at = now; ops.push({ op: 'set', key: 'name|' + a.id + '|' + now, profile_id: a.id, pname: w, label: label(a) + ' 이름 ' + w });
   }
@@ -389,7 +420,7 @@ function session(a, s, now) {
 
 function ban(a, why, now, sure) {
   if (sure) a.ban_ok = true; else delete a.ban_ok;
-  const key = a.proxy, pc = a.pc;
+  const pc = a.pc, key = Object.values(db.accounts).some((x) => x.id !== a.id && x.proxy === a.proxy && (x.running || x.state === 'run')) ? null : a.proxy;   // 다른 게임이 쓰고 있는 프록시는 격리하지 않아요
   offEnd(a, 'ban', now); unseat(a, 'ban', now); a.ban_why = why;
   if (key) hold(key, (sure ? '밴: ' : '밴 의심: ') + label(a), a.id, now);
   ev('ban', label(a) + (a.ban_ok ? ' 밴 (' : ' 밴 의심 (') + why + ')' + (key ? ', 프록시 ' + key + ' 격리' : '') + (pc ? ', PC ' + pc + ' 자리 비움' : ''), now);
@@ -399,6 +430,8 @@ function result(r, now) {
   const a = r && db.accounts[r.profile_id]; if (!a) return;
   if (r.op === 'launch') {   // 켜기 자체가 안 된 것은 밴으로 세지 않아요 (busy · timeout은 켜졌을 수 있어서 세요). 같은 결과가 두 번 와도 한 번만
     if (r.ok) delete a.launch_err; else a.launch_err = str(r.error, 80);
+    const why = !r.ok && banMark({ message: str(r.message, 160), error: str(r.error, 80) });   // 「This account is banned…」
+    if (why && a.state === 'run' && !a.running) { ban(a, 'Violet: ' + why, now, true); a.vban = why; return save(); }
     if (r.error === 'running' && !alive(a, now)) a.ghost = now;   // 목록에는 없는데 켜져 있음
     if (a.launch && a.launch.key && a.launch.key === r.key) { delete a.launch.key; if (r.ok || r.error === 'busy' || r.error === 'timeout') a.launch.n++; }
   }
@@ -450,7 +483,7 @@ function view(now = Date.now()) {
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,
     afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, noshow: a.state === 'run' && !a.running && a.launch ? (a.noshow || 0) + a.launch.n : 0, launching: !!(a.state === 'run' && !a.running && a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), launch_err: a.launch_err || null,
-    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok,
+    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, vban: a.vban || null,
   }));
   const proxies = ((snap && snap.proxies) || []).map((x) => { const key = pxKey(x), h = db.holds[key], ids = used.get(x.id) || []; return { id: x.id, key, managed: x.managed, hold: h || null, accounts: ids, state: h ? 'hold' : ids.length > 1 ? 'dup' : ids.length ? 'used' : x.managed ? 'managed' : 'free' }; });
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });
@@ -460,7 +493,7 @@ function view(now = Date.now()) {
     lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
     swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.gone && !a.running).length : 0, held: swapHeld(now) },
-    accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
+    probe, accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
 }
 
@@ -584,4 +617,4 @@ if (require.main === module) {
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; } };
+module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; } };
