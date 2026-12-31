@@ -213,7 +213,7 @@ test('밴 계정 지우기: 타워가 알아챈 밴을 확정한 것만, 새 루
   V.reset(); const W = helped(8, 12, 3); W.broken.add(2); W.broken.add(3); W.run(2); W.open(1, 1); W.run(20); assert.deepStrictEqual([2, 3].map((i) => W.acc(i).state), ['ban', 'ban']); const h = held(W).length; assert.strictEqual(h, 2);
   const del = (...ids) => V.ACTIONS['accounts/delete']({ ids }, W.t); assert.throws(() => del(2, 3), /지울 수 있는/, '의심은 안 돼요'); V.ACTIONS['accounts/banall']({ ids: [2, 3] }, W.t); V.ACTIONS['accounts/state']({ id: 8, state: 'ban' }, W.t);
   assert.throws(() => del(1, 4, 8), /지울 수 있는/, '켜진 계정 · 대기 계정 · 손으로 표시한 밴은 안 돼요'); assert.strictEqual(del(1, 2, 8).n, 1); W.run(3); assert.ok(W.prof(2), '예전 루아로는 안 지워요');
-  W.v = '0.9.1'; W.run(3); assert.ok(!W.prof(2)); assert.ok(W.prof(3) && W.prof(8) && W.prof(1)); const a = W.acc(2); assert.ok(a.gone && !a.del && a.state === 'ban' && !a.can_del); assert.strictEqual(held(W).length, h);
+  W.v = '0.9.1'; W.prof(2).relaunch = true; W.run(3); assert.ok(!W.prof(2)); const no = () => V.view(W.t).jobs.filter((x) => x.op === 'norelaunch' && /^1-002/.test(x.label)).length, n = no(); W.run(4); assert.strictEqual(no(), n, '없는 계정에는 일을 안 맡겨요'); assert.ok(W.prof(3) && W.prof(8) && W.prof(1)); const a = W.acc(2); assert.ok(a.gone && !a.del && a.state === 'ban' && !a.can_del); assert.strictEqual(held(W).length, h);
   W.refuse = new Set([3]); del(3); W.run(8); assert.ok(W.prof(3)); assert.ok(!W.acc(3).del && W.acc(3).del_err, '3번 안 되면 멈추고 이유를 남겨요'); assert.strictEqual(V.view(W.t).jobs.filter((x) => x.op === 'delete' && !x.ok).length, 3);
 });
 

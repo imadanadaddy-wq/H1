@@ -386,7 +386,7 @@ function plan(b, me, now) {
   }
   // 완료 · 쉬는 중 · 밴 의심 계정의 이름표 (OK · 22 · BAN). 대기로 돌아온 계정은 이름표를 떼요
   for (const a of all()) {
-    if (a.state === 'ban' && a.relaunch && !a.running && room() && !(a.re_at && now - a.re_at < RULE.again)) { a.re_at = now; ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) }); }   // 밴된 계정을 Violet이 자꾸 다시 켜지 않게
+    if (a.state === 'ban' && a.relaunch && !a.gone && !a.running && room() && !(a.re_at && now - a.re_at < RULE.again)) { a.re_at = now; ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) }); }   // 밴된 계정을 Violet이 자꾸 다시 켜지 않게
     const w = wantName(a); if (!room() || !w || a.gone || a.state === 'run' || a.name === w || (a.name_at && now - a.name_at < RULE.again)) continue;
     a.name_at = now; ops.push({ op: 'set', key: 'name|' + a.id + '|' + now, profile_id: a.id, pname: w, label: label(a) + ' 이름 ' + w });
   }
