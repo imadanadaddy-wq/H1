@@ -6,7 +6,7 @@ const TOWN = 10001000, FIELD = 10001010;   // 헤네시스 · 사냥터
 
 // 가짜 Violet: 켜진 게임마다 루아가 돌아요. 켜기는 그 일을 받은 게임이 있는 PC에서만 돼요. 형이 켜는 것은 W.open
 function world(n, px) {
-  const W = { t: T0, profiles: [], proxies: [], at: {}, sess: {}, results: {}, login: () => true, dead: new Set(), broken: new Set(), launches: 0, fulls: 0, max: {}, settings: [{ id: 7, name: '형1' }, { id: 8, name: '다른 것' }] };
+  const W = { t: T0, profiles: [], proxies: [], at: {}, sess: {}, results: {}, login: () => true, dead: new Set(), broken: new Set(), sticky: new Set(), unseen: new Set(), launches: 0, fulls: 0, max: {}, settings: [{ id: 7, name: '형1' }, { id: 8, name: '다른 것' }] };
   for (let i = 1; i <= n; i++) W.profiles.push({ id: i, name: 'a' + i + '***', running: false, relaunch: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' });
   for (let i = 1; i <= px; i++) W.proxies.push({ id: 50 + i, ip: '10.0.' + (i >> 8) + '.' + (i & 255), port: 9000, managed: false });
   const prof = W.prof = (id) => W.profiles.find((p) => p.id === id);
@@ -14,7 +14,7 @@ function world(n, px) {
   W.open = (id, pc) => { prof(id).running = true; W.at[id] = pc; };
   W.close = (id) => { prof(id).running = false; delete W.at[id]; };
   const send = (id, full) => {
-    const live = W.profiles.filter((p) => p.running), shown = new Set(live.slice(0, W.blink ? 2 : V.RULE.cap).map((p) => p.id));   // Violet 목록은 cap개에서 잘려요
+    const live = W.profiles.filter((p) => p.running), shown = new Set(live.filter((p) => !W.unseen.has(p.id)).slice(0, W.blink ? 2 : V.RULE.cap).map((p) => p.id));   // Violet 목록은 cap개에서 잘려요
     const b = { me: id, uid: '1', v: '0.7.0', results: W.results[id] || [] }; if (W.self) b.self = { in_game: W.login(id), ...(W.sess[id] || { level: 1, map: FIELD, char: 'c' + id }) }; W.results[id] = [];
     if (full) { W.fulls++; Object.assign(b, { listed: true, profiles: W.profiles.map((p) => ({ ...p, running: shown.has(p.id) })), proxies: W.proxies, settings: W.settings, sessions: W.profiles.filter((p) => shown.has(p.id)).map((p) => ({ profile_id: p.id, in_game: W.login(p.id), ...(W.sess[p.id] || { level: 1, map: FIELD, char: 'c' + p.id }) })) }); }
     const r = V.tick(b, W.t), pc = W.at[id];
@@ -22,7 +22,7 @@ function world(n, px) {
       const p = prof(op.profile_id); let ok = true;
       if (op.op === 'set') { if (op.proxy_id) p.proxy_id = op.proxy_id; if (op.pname) p.name = op.pname; if (op.settings_id) p.settings_profile_id = op.settings_id; if (op.relaunch != null) p.relaunch = op.relaunch; }
       else if (op.op === 'launch') { ok = !p.running; if (ok) { W.launches++; if (!W.broken.has(p.id)) W.open(p.id, pc); assert.ok(op.label.startsWith(pc + '-'), '그 PC에 앉은 계정만 켜요: ' + op.label + ' / PC ' + pc); } }
-      else if (op.op === 'terminate') { ok = p.running; if (ok) W.close(p.id); } else if (op.op === 'norelaunch') p.relaunch = false; else ok = false;
+      else if (op.op === 'terminate') { ok = p.running; if (ok && !W.sticky.delete(p.id)) W.close(p.id); } else if (op.op === 'norelaunch') p.relaunch = false; else ok = false;
       (W.results[id] = W.results[id] || []).push({ op: op.op, key: op.key, profile_id: op.profile_id, ok, error: ok ? null : op.op === 'launch' ? 'running' : 'busy' });
     }
     const used = W.profiles.filter((p) => p.running && p.proxy_id).map((p) => p.proxy_id); assert.strictEqual(new Set(used).size, used.length, '한 프록시는 한 게임만');
@@ -125,6 +125,8 @@ test('켜져 있는 다른 게임의 프록시는 피하고, 오래 쉰 것부�
 const held = (W) => V.view(W.t).proxies.filter((x) => x.hold).map((x) => x.id);
 // 72시간 쉬기를 끄고 22레벨까지 이어서 보는 시험용
 const noRest = (fn) => { const t = V.RULE.trade; V.RULE.trade = 0; try { fn(); } finally { V.RULE.trade = t; } };
+// 바꾸기를 끄고 넣는 순서만 보는 시험용
+const noSwap = (fn) => { V.RULE.swap = false; try { fn(); } finally { V.RULE.swap = true; } };
 test('첫 캐릭터 21레벨 → 닫고 15레벨부터 72시간이 될 때까지 쉬고, 새 계정을 먼저 넣고, 72시간이 지나면 다시 켜서 이어 해요', () => {
   V.reset(); const W = helped(4, 9, 2); W.run(2); W.open(1, 1); W.run(3); assert.deepStrictEqual(W.on(1), [1, 2]);
   W.sess[1] = { level: 15, map: FIELD, char: 'A' }; W.run(120); assert.strictEqual(W.acc(1).state, 'run', '15레벨에서는 안 닫아요'); const at15 = W.acc(1).first15_at; assert.ok(W.t - Date.parse(at15) >= 119 * MIN);
@@ -155,19 +157,48 @@ test('서버가 다시 켜진 직후에도 21레벨 게임을 한꺼번에 꺼�
   fs.unlinkSync(path.join(process.env.DATA_DIR, 'vcw.json'));
 });
 
-test('15레벨에 닫아 둔 계정은 대기로 돌아와서, 새 계정보다 먼저 21레벨까지 이어 해요. 센 시간은 그대로예요', () => {
+test('15레벨에 닫아 둔 계정은 대기로 돌아와서, 새 계정보다 먼저 21레벨까지 이어 해요. 센 시간은 그대로예요', () => noSwap(() => {
   V.reset(); const W = helped(5, 9, 2); W.run(2); W.open(1, 1); W.run(3); assert.deepStrictEqual(W.on(1), [1, 2]);
   W.sess[1] = { level: 15, map: FIELD, char: 'A' }; W.run(1); const at15 = W.acc(1).first15_at;
   V.RULE.restLevel = 15; W.run(5); V.RULE.restLevel = 21; assert.deepStrictEqual(W.on(1), [2, 3]); W.run(3); assert.strictEqual(W.acc(1).state, 'new'); assert.strictEqual(W.prof(1).name, '1-001');
   W.sess[2] = { level: 21, map: FIELD, char: 'B' }; W.run(6); assert.strictEqual(W.acc(2).state, 'rest'); assert.deepStrictEqual(W.on(1), [1, 3]); assert.strictEqual(W.acc(1).first15_at, at15);
   W.sess[1] = { level: 21, map: FIELD, char: 'A' }; W.run(6); assert.strictEqual(W.acc(1).state, 'rest'); assert.deepStrictEqual(W.on(1), [3, 4]);
-});
+}));
 
-test('목록에서 뒤에 있어도 이미 15레벨을 찍은 계정이 새 계정보다 먼저, 그중에서는 먼저 찍은 것부터 들어가요', () => {
+test('목록에서 뒤에 있어도 이미 15레벨을 찍은 계정이 새 계정보다 먼저, 그중에서는 먼저 찍은 것부터 들어가요', () => noSwap(() => {
   V.reset(); const W = helped(8, 12, 4); W.run(2); W.open(1, 1); W.run(6); assert.deepStrictEqual(W.on(1), [1, 2, 3, 4]);
   W.sess[4] = { level: 16, map: FIELD, char: 'D' }; W.run(1); W.sess[3] = { level: 15, map: FIELD, char: 'C' }; W.run(1); pcSave({ no: 1, seats: 2 }, W.t); W.run(6);
   for (const id of [3, 4]) assert.strictEqual(W.acc(id).state, 'new'); W.profiles.push(...W.profiles.splice(W.profiles.findIndex((p) => p.id === 3), 2)); W.run(2);   // 목록 맨 뒤로
   W.sess[1] = { level: 21, map: FIELD, char: 'A' }; W.run(5); assert.deepStrictEqual(W.on(1).sort(), [2, 4]); W.sess[2] = { level: 21, map: FIELD, char: 'B' }; W.run(5); assert.deepStrictEqual(W.on(1).sort(), [3, 4]);
+}));
+
+// PC 2대에 4개씩 켜고, 앞의 k개를 15레벨에 닫힌 채 기다리게 만들어요 (쉬는 프록시는 없음)
+const swapWorld = (k) => {
+  V.reset(); const W = world(30, 8); for (const no of [1, 2]) pcSave({ no, seats: 4 }); W.seat(1, 1); W.run(6); W.open(W.pc(2).first.id, 2); W.run(8);
+  const old = [...W.on(1).slice(1), ...W.on(2).slice(1)].slice(0, k); V.RULE.swap = false; V.RULE.restLevel = 15; for (const id of old) W.sess[id] = { level: 16, map: FIELD, char: 'c' + id }; W.run(15); V.RULE.restLevel = 21; W.run(1);
+  assert.ok(old.every((id) => W.acc(id).state === 'new' && !W.prof(id).running)); assert.deepStrictEqual([W.on(1).length, W.on(2).length], [4, 4]); V.RULE.swap = true; return { W, old };
+};
+test('끄기가 됐다는데 게임이 안 꺼지고 Violet 목록에도 없으면, 진짜 꺼질 때까지 다시 끄고 프록시를 안 넘겨요', () => {
+  V.reset(); const W = world(9, 2); W.self = true; pcSave({ no: 1, seats: 3 }); W.seat(1, 1); W.run(6); const id = W.on(1)[1], px = W.prof(id).proxy_id; assert.strictEqual(W.on(1).length, 3);
+  W.sticky.add(id); W.unseen.add(id); W.sess[id] = { level: 21, map: FIELD, char: 'A' }; W.run(8);
+  assert.ok(!W.prof(id).running); assert.strictEqual(W.acc(id).state, 'rest'); assert.strictEqual(W.on(1).length, 3); assert.ok(W.on(1).some((x) => W.prof(x).proxy_id === px), '꺼진 뒤에는 다음 계정이 이어 써요'); assert.deepStrictEqual(V.view(W.t).lost, []);
+});
+
+test('끈 게임이 자동 다시 켜기로 살아나면 또 꺼요', () => {
+  V.reset(); const W = helped(4, 9, 2); W.run(2); W.open(1, 1); W.run(3); W.sess[1] = { level: 21, map: FIELD, char: 'A' }; while (W.prof(1).running) W.tick(); W.run(1.5); assert.deepStrictEqual(V.view(W.t).accounts.filter((a) => a.id === 1).map((a) => a.state), ['rest']);
+  const px = W.prof(1).proxy_id; W.prof(1).proxy_id = 0; W.open(1, 1); W.run(2); assert.ok(!W.prof(1).running); assert.ok(px); W.t += 10 * MIN; W.open(1, 1); W.run(5); assert.ok(W.prof(1).running, '한참 뒤에 형이 직접 켠 것은 안 건드려요');
+});
+
+test('바꾸기: 15레벨 찍은 계정이 기다리면 레벨이 낮은 게임부터 PC마다 하나씩 내리고 넣어요. 내린 계정은 대기로 남아요', () => {
+  const { W, old } = swapWorld(5), was = [...W.on(1), ...W.on(2)]; was.forEach((id, i) => { W.sess[id] = { level: 5 + i, map: FIELD, char: 'c' + id }; }); W.launches = 0;
+  for (let i = 0; i < 40 * 6; i++) { W.tick(); for (const pc of [1, 2]) assert.ok(W.on(pc).length >= 3 && W.on(pc).length <= 4, 'PC마다 하나씩만'); }
+  const now = [...W.on(1), ...W.on(2)]; assert.strictEqual(now.length, 8); assert.ok(old.every((id) => now.includes(id))); assert.deepStrictEqual(was.filter((id) => now.includes(id)), was.slice(5), '높은 레벨은 그대로');
+  for (const id of was.slice(0, 5)) assert.strictEqual(W.acc(id).state, 'new'); assert.strictEqual(W.launches, 5, '다 바꾸면 멈춰요'); assert.deepStrictEqual(held(W), []); assert.strictEqual(V.view(W.t).swap.left, 0); assert.deepStrictEqual(V.view(W.t).offs, []);
+});
+
+test('바꾸기: 새로 넣은 15레벨 계정이 여러 개 밴 의심이면 멈춰서 잘 돌던 게임을 지켜요', () => {
+  const { W, old } = swapWorld(6); for (const id of old) W.broken.add(id); W.run(29); const left = W.on(1).length + W.on(2).length;
+  assert.ok(old.filter((id) => W.acc(id).state === 'ban').length >= 3); assert.ok(V.view(W.t).swap.held); assert.ok(left >= 3, '남은 게임 ' + left); assert.ok(W.on(1).length >= 1 && W.on(2).length >= 1);
 });
 
 test('21레벨을 찍었을 때 15레벨부터 72시간이 이미 지났으면 안 닫고 이어 해요', () => {

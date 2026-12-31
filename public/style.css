@@ -79,3 +79,4 @@ div.tile { cursor: default; } div.tile:hover { border-color: var(--line); }
 .bar15 i { display: block; height: 100%; background: var(--blue); }
 .bar15.full i { background: var(--green); }
 #lv15-tiles .tile b { white-space: nowrap; }
+.alert.info { color: var(--blue); border-color: var(--blue); background: rgba(68, 147, 248, .1); }

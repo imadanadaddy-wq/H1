@@ -26,6 +26,8 @@ const RULE = {
   trade: 72 * 60 * MIN,   // 첫 캐릭터가 tradeLevel이 된 때부터 이만큼 지날 때까지 쉬어요
   tradeLevel: 15,         // 72시간을 세기 시작하는 레벨
   restLevel: 21,          // 닫고 재우는 레벨
+  swap: true,             // 15레벨을 찍은 계정이 자리를 기다리면, 켜져 있는 15레벨 미만 게임을 내리고 그 자리에 넣어요 (한 PC에서 한 번에 하나씩)
+  swapBan: 3,             // 15레벨을 찍은 계정이 30분 안에 이만큼 밴 의심이 되면 바꾸기를 멈춰요 (잘 돌던 게임만 잃지 않게)
   tries: 2,               // 켰는데 창이 그냥 꺼져 버리는 일이 이만큼 이어지면 한 번 못 들어간 것으로 봐요 (켜진 채 못 들어가면 loginWait 한 번으로 바로)
   proxies: 3,             // 한 계정이 이만큼 다른 프록시로 모두 못 들어가면 밴 의심. 그 전에는 프록시만 격리하고 바꿔서 다시 켜요
   streak: 3,              // 한 PC에서 새로 들어간 게임 없이 이만큼의 계정이 못 들어가면 PC 렉 · 설정 문제로 보고, 그 PC는 격리도 밴 의심도 멈추고 프록시만 바꿔 가며 다시 켜 봐요
@@ -33,6 +35,8 @@ const RULE = {
   loginWait: 5 * MIN,     // 켠 뒤 이만큼 지나도 게임 안이 아니면 못 들어간 것
   blink: 60 * 1000,       // 다시 켜 달라고 하지도 않았는데 이 안에 돌아온 것은 진짜 꺼진 게 아니에요
   fresh: 25 * 1000,       // 이 안에 연락한 게임은 Violet 목록에 없어도 켜진 거예요
+  quiet: 40 * 1000,       // 끄기를 보낸 뒤 이만큼 연락이 없어야 진짜 꺼진 것으로 봐요 (Violet은 안 꺼져도 됐다고 답할 때가 있어요). 그 전에는 프록시를 다른 계정에 안 줘요
+  undead: 3 * MIN,        // 끈 게임이 이 안에 다시 나타나면 (자동 다시 켜기 등) 또 꺼요
   slowGap: 15 * MIN,      // 켜 달라고 해도 창이 안 나타나는 일이 slowAfter번 이어지면 이 간격으로만 켜요 (PC에 멈춘 창이 쌓이지 않게)
   slowAfter: 4,
   launchGap: 3 * MIN,     // 같은 계정을 다시 켜는 간격
@@ -56,6 +60,11 @@ function load() {
   for (const a of Object.values(db.accounts)) if (a.state === 'ban' && !a.ban_ok && /^켜고 \d+분 동안/.test(a.ban_why || '')) {
     a.state = 'new'; delete a.ban_at; delete a.ban_why; for (const h of Object.values(db.holds)) if (h.account === a.id) { h.why = SLOW + label(a); h.account = null; }
     ev('seat', label(a) + ' 밴 의심을 대기로 되돌림 (프록시가 느린 것으로 보고 프록시만 격리)', Date.now());
+  }
+  // 2026-12-31 9-006: 끄기가 안 먹어 자리 밖에서 계속 돌던 게임. 돌던 PC 자리에 도로 앉혀서 이어 해요 (한 번만)
+  if (!db.strays) {
+    db.strays = true;
+    for (const a of Object.values(db.accounts)) { const p = a.was_pc && pcOf(a.was_pc); if (a.state === 'new' && a.running && a.in_game && a.first15_at && !a.pc && !a.stop && p && Object.values(db.accounts).filter((x) => x.pc === p.no && x.state === 'run').length < p.seats) { a.state = 'run'; a.pc = p.no; ev('seat', label(a) + ' 끄기가 안 돼서 계속 켜져 있었어요 → PC ' + p.no + ' 자리에 도로 앉혔어요', Date.now()); } }
   }
   // 2026-12-31 15:56에 Violet 목록이 깜빡여서 생긴 가짜 기록을 지워요
   if (db.offs) db.offs = db.offs.filter((o) => !(o.end === 'back' && (o.up === 0 || db.offs.some((x) => x !== o && x.id === o.id && Math.abs(ms(x.at) - ms(o.at)) < MIN))));
@@ -91,6 +100,7 @@ function offEnd(a, end, now) {
 const topLevel = (a) => Math.max(0, ...Object.values(a.chars || {}).map((c) => c.max));
 // 21레벨을 찍었는데 15레벨부터 센 72시간이 아직 안 지난 계정 (「바로 이어 하기」를 누른 것은 빼고)
 const mustRest = (a, now) => !!a.first15_at && !a.early && topLevel(a) >= RULE.restLevel && now - ms(a.first15_at) < RULE.trade;
+const swapHeld = (now) => all().filter((a) => a.state === 'ban' && a.first15_at && now - ms(a.ban_at) < 30 * MIN).length >= RULE.swapBan;
 const doneChars = (a) => Object.values(a.chars || {}).filter((c) => c.max >= RULE.level).length;
 const all = () => Object.values(db.accounts);
 const seated = (pc) => all().filter((a) => a.pc === pc && a.state === 'run');
@@ -209,7 +219,7 @@ function plan(b, me, now) {
   const ops = [], room = () => ops.length < RULE.ops;
   // 지금 쓰이는 프록시: 켜져 있는 프로필과 자리에 앉은 계정의 것. 그 밖의 프로필에 붙어 있는 것은 쉬는 프록시라 돌려 써요
   const target = (a) => (a.assign && a.assign.proxy_id) || a.proxy_id || 0;
-  const busy = (but) => { const out = new Set(); for (const x of arr(b.profiles)) if (x.running && x.proxy_id && x.id !== but) out.add(x.proxy_id); for (const a of all()) if ((a.state === 'run' || a.running) && a.id !== but && target(a)) out.add(target(a)); return out; };
+  const busy = (but) => { const out = new Set(); for (const x of arr(b.profiles)) if (x.running && x.proxy_id && x.id !== but) out.add(x.proxy_id); for (const a of all()) if ((a.state === 'run' || a.running || a.stop) && a.id !== but && target(a)) out.add(target(a)); return out; };
   const good = (a) => { const px = pxById.get(a.proxy_id); return !!a.proxy_id && !(a.skip === a.proxy_id && pick(a)) && !(px && db.holds[pxKey(px)]) && !busy(a.id).has(a.proxy_id); };
   const pick = (a) => { const taken = busy(a.id); return proxies.filter((x) => !x.managed && !db.holds[pxKey(x)] && !taken.has(x.id) && x.id !== a.skip).sort((x, y) => (db.last[pxKey(x)] || 0) - (db.last[pxKey(y)] || 0) || x.id - y.id)[0] || null; };
 
@@ -295,6 +305,19 @@ function plan(b, me, now) {
     a.ready = true;
   }
 
+  // 바꾸기: 15레벨을 찍은 계정이 기다리는 수만큼, 레벨이 낮은 게임부터 내려요. 그 PC에서 바꾸던 게임이 들어가고 나서 다음 것을 바꿔요
+  const goal = waiting.filter((a) => turn(a) === 0 && !a.early).length - all().filter((a) => a.stop && a.state === 'new' && !a.first15_at).length;
+  if (RULE.swap && goal > 0 && !swapHeld(now)) {
+    const dup = (a) => all().some((x) => x.id !== a.id && x.running && x.proxy_id && x.proxy_id === a.proxy_id);   // 같은 프록시를 쓰는 게임부터
+    const low = pcs.flatMap((p) => seated(p.no)).filter((a) => a.running && !a.first15_at && topLevel(a) < RULE.tradeLevel).sort((x, y) => dup(y) - dup(x) || topLevel(x) - topLevel(y) || y.order - x.order).slice(0, goal);
+    for (const a of low) {
+      const p = pcOf(a.pc), on = seated(p.no); if (!a.in_game || !alive(a, now) || stuck(p)) continue;
+      if (on.some((x) => !x.running || (x.launch && x.launch.n)) || all().some((x) => x.stop && pcFor(x) === p.no)) continue;   // 아직 바꾸는 중
+      if (!on.some((x) => x.id !== a.id && x.running && x.in_game && alive(x, now))) continue;   // 다음 게임을 켜 줄 게임이 없음
+      unseat(a, 'new', now); ev('seat', label(a) + ' Lv.' + (topLevel(a) || '?') + ' → 대기로 내리고 ' + RULE.tradeLevel + '레벨 찍은 계정을 넣어요 (PC ' + p.no + ')', now);
+    }
+  }
+
   // PC마다 하나는 Violet 자동 다시 켜기를 켜 둬요 (모두 꺼져도 그 하나가 살아나 나머지를 켜게). 나머지는 꺼 둬요 (타워가 켜요)
   for (const p of pcs) {
     const on = seated(p.no), up = crew(p.no, now).filter((a) => a.state === 'run' && a.in_game);
@@ -308,8 +331,9 @@ function plan(b, me, now) {
 
   // 자리에서 내린 계정이 아직 켜져 있으면 꺼요 (Violet 자동 다시 켜기를 먼저 끄고)
   for (const a of all()) {
+    if (!a.stop && a.off_by && a.running && a.state !== 'run' && now - a.off_by < RULE.undead) { a.stop = true; ev('launch', label(a) + ' 껐는데 아직 켜져 있어서 다시 꺼요', now); }
     if (!a.stop) continue;
-    if (!a.running) { delete a.stop; delete a.stop_at; delete a.stop_since; continue; }
+    if (!a.running) { if (a.stop_at && now - a.stop_at < RULE.quiet) continue; if (a.stop_at) a.off_by = now; delete a.stop; delete a.stop_at; delete a.stop_since; continue; }
     a.stop_since = a.stop_since || now;
     if (!alive(a, now) && now - boot < 1.5 * RULE.live) continue;   // 서버가 막 다시 켜짐: 누가 연락하는지 다 듣고 나서 꺼요
     const p = pcOf(a.was_pc), last = p && alive(a, now) && !crew(p.no, now).some((x) => x.id !== a.id && (!x.stop || x.id < a.id));   // 내린 게임만 남았으면 하나만 남겨요
@@ -435,6 +459,7 @@ function view(now = Date.now()) {
     pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: crew(p.no, now).length > 0, games: crew(p.no, now).length, guard: p.guard || null, stuck: stuck(p), nolua: seated(p.no).filter((a) => a.running && a.launch && a.launch.n && !alive(a, now) && now - a.launch.at > 2 * MIN).map((a) => a.tag), wait: p.wait || null, first: first(p, now) })),
     lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
+    swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.gone && !a.running).length : 0, held: swapHeld(now) },
     accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
 }
