@@ -277,7 +277,7 @@ function plan(b, me, now) {
     if (a.state === 'rest' && topLevel(a) < RULE.restLevel) a.state = 'new';   // 15레벨에 재우던 때(2026-12-31)에 닫은 계정: 대기로 돌려서 22레벨까지 이어 해요
     if (a.state === 'new' && !a.running && mustRest(a, now)) a.state = 'rest';   // 자리 수를 줄여서 · 되돌려서 대기로 온 것도 72시간은 쉬어요
   }
-  const waiting = all().filter((a) => (a.state === 'new' || rested(a)) && !a.gone && !a.stop && !a.running).sort((x, y) => turn(x) - turn(y) || (x.first15_at && y.first15_at ? ms(x.first15_at) - ms(y.first15_at) : 0) || x.order - y.order);
+  const waiting = all().filter((a) => (a.state === 'new' || rested(a)) && !a.kept && !a.gone && !a.stop && !a.running).sort((x, y) => turn(x) - turn(y) || (x.first15_at && y.first15_at ? ms(x.first15_at) - ms(y.first15_at) : 0) || x.order - y.order);
   // 자리에서 내려도 그 PC에서 다음 게임을 켜 줄 게임이 남는지. 혼자 남은 게임은 넣을 계정과 프록시가 있을 때만 내려요 (PC가 통째로 꺼지지 않게)
   const canLeave = (a, p) => crew(p.no, now).some((x) => x.id !== a.id && !x.stop) || (waiting.length > 0 && !!pick({ id: 0 }));
   const pcs = db.pcs.slice().sort((x, y) => x.no - y.no);
@@ -492,6 +492,7 @@ function logIn(body, now = Date.now()) {
 
 /* ---------- 화면 ---------- */
 // 켜진 게임이 없는 PC에서 형이 켤 계정 (준비가 된 것부터)
+const isKept = (a) => !!a.kept && (a.state === 'new' || a.state === 'rest');
 function first(p, now) {
   if (crew(p.no, now).length || seated(p.no).some((a) => a.running)) return null;
   const a = seated(p.no).sort((x, y) => !!y.ready - !!x.ready || x.order - y.order)[0];
@@ -506,7 +507,7 @@ function view(now = Date.now()) {
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,
     afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, noshow: a.state === 'run' && !a.running && a.launch ? (a.noshow || 0) + a.launch.n : 0, launching: !!(a.state === 'run' && !a.running && a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), launch_err: a.launch_err || null,
-    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, vban: a.vban || null, can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
+    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, vban: a.vban || null, kept: isKept(a), can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
   }));
   const proxies = ((snap && snap.proxies) || []).map((x) => { const key = pxKey(x), h = db.holds[key], ids = used.get(x.id) || []; return { id: x.id, key, managed: x.managed, hold: h || null, accounts: ids, state: h ? 'hold' : ids.length > 1 ? 'dup' : ids.length ? 'used' : x.managed ? 'managed' : 'free' }; });
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });
@@ -515,7 +516,7 @@ function view(now = Date.now()) {
     pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: crew(p.no, now).length > 0, games: crew(p.no, now).length, guard: p.guard || null, stuck: stuck(p), nolua: seated(p.no).filter((a) => a.running && a.launch && a.launch.n && !alive(a, now) && now - a.launch.at > 2 * MIN).map((a) => a.tag), wait: p.wait || null, first: first(p, now) })),
     lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
-    swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.gone && !a.running).length : 0, held: swapHeld(now) },
+    swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.kept && !a.gone && !a.running).length : 0, held: swapHeld(now) },
     probe, jobs: jobs.slice(0, 30).map(({ key, ...x }) => x), accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
 }
@@ -558,12 +559,20 @@ const ACTIONS = {
     for (const a of list) { a.del = iso(now); delete a.del_at; delete a.del_n; delete a.del_err; }
     ev('ban', '밴 확정 ' + list.length + '개를 Violet에서 지워 달라고 했어요 (형): ' + list.slice(0, 20).map((a) => a.tag || a.id).join(', '), now); return { ok: true, n: list.length };
   },
+  // 보관: 형이 꺼낼 때까지 자리에 안 넣어요 (레벨 · 72시간 기록은 그대로). grown이면 게임에 한 번이라도 들어가 본 계정 모두. 자리에 있던 것은 내려서 꺼요
+  'accounts/keep': (b, now) => {
+    const on = b.on !== false, can = (a) => ['new', 'run', 'rest'].includes(a.state) && !a.gone && isKept(a) !== on;
+    const list = (b.grown ? all().filter((a) => Object.keys(a.chars || {}).length) : arr(b.ids).slice(0, 1000).map((id) => db.accounts[id]).filter(Boolean)).filter(can); if (!list.length) throw new Bad(on ? '보관할 계정이 없어요' : '꺼낼 계정이 없어요');
+    for (const a of list) { if (on) { if (a.state === 'run') unseat(a, 'new', now); a.kept = true; } else delete a.kept; }
+    save(); ev('seat', '계정 ' + list.length + '개를 ' + (on ? '보관했어요. 꺼낼 때까지 안 켜요 (형)' : '보관에서 꺼내서 대기에 넣었어요 (형)'), now); return { ok: true, n: list.length };
+  },
   // 켜져 있는 게임이 몇 번 PC에 있는지 형이 알려 줘요 (PC의 첫 게임을 아무 계정으로나 켰을 때 · 다른 PC에서 켰을 때)
   'accounts/pc': (b, now) => {
     const a = need(b.id), p = pcOf(int(b.pc, 1, 9999, null)); if (!p) throw new Bad('그 PC가 없어요');
     if (!a.running) throw new Bad('켜져 있는 게임만 PC를 정할 수 있어요');
     if (a.state !== 'new' && a.state !== 'run') throw new Bad('완료 · 밴 의심 · 쉬는 계정이에요. 먼저 되돌려 주세요');
     if (a.pc === p.no) return { ok: true };
+    if (a.kept) throw new Bad('보관한 계정이에요. 먼저 계정 탭에서 꺼내 주세요');
     if (seated(p.no).length >= p.seats) {
       const out = seated(p.no).filter((x) => !x.running && !(x.launch && x.launch.at && now - x.launch.at < RULE.launchGap)).sort((x, y) => y.order - x.order)[0];
       if (!out) throw new Bad('PC ' + p.no + '에 빈 자리가 없어요');

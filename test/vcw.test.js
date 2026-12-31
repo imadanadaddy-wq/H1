@@ -316,6 +316,16 @@ test('꺼져서 안 나타나던 계정을 형이 Violet에서 지우면 밴으�
   W.profiles.splice(W.profiles.findIndex((p) => p.id === 8), 1); W.run(1); assert.ok(!V.view(W.t).accounts.some((a) => a.id === 8)); assert.strictEqual(held(W).length, 1, '그냥 대기 중인 계정을 지운 것은 밴이 아니에요');
 });
 
+test('보관: 키운 계정은 꺼내기 전까지 안 넣고, 새 계정만 넣어요. 기록은 남아요', () => {
+  V.reset(); const W = helped(8, 14, 3); W.run(2); W.open(1, 1); W.run(8); assert.deepStrictEqual(W.on(1), [1, 2, 3]); W.sess[2] = { level: 16, map: FIELD, char: 'B' }; W.run(1); const t15 = W.acc(2).first15_at; assert.ok(t15);
+  for (const no of [1, 9]) V.ACTIONS['pcs/save']({ no, seats: 0 }, W.t); W.run(3); assert.deepStrictEqual(W.on(1), []); assert.ok(!W.profiles.some((p) => p.running), '자리를 0으로 하면 마지막 게임까지 다 꺼요');
+  assert.strictEqual(V.ACTIONS['accounts/keep']({ grown: true }, W.t).n, 4, '도우미 게임 하나까지'); assert.throws(() => V.ACTIONS['accounts/keep']({ grown: true }, W.t), /보관할 계정이 없어요/); V.ACTIONS['pcs/save']({ no: 1, seats: 3 }, W.t);
+  W.open(1, 1); W.run(3); const f = V.view(W.t).pcs[0].first; assert.ok(!f || f.id === 4); assert.ok(W.acc(1).kept && W.acc(4).pc === 1, '보관한 계정을 도우미로 켜면 새 계정을 준비해요'); assert.ok(W.prof(4).proxy_id && W.prof(4).settings_profile_id === 7 && W.prof(4).name === '1-004');
+  W.open(4, 1); W.run(1); W.close(1); W.run(10); assert.deepStrictEqual(W.on(1), [4, 5, 6]); assert.deepStrictEqual([2, 3].map((id) => W.prof(id).running), [false, false]); assert.strictEqual(W.acc(2).first15_at, t15); assert.strictEqual(V.view(W.t).swap.left, 0);
+  assert.throws(() => V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t)); assert.strictEqual(V.ACTIONS['accounts/keep']({ ids: [2], on: false }, W.t).n, 1); assert.ok(!W.acc(2).kept && W.acc(3).kept);
+  W.run(6); assert.strictEqual(W.acc(2).state, 'run', '꺼내면 15레벨을 넘은 계정부터 다시 들어가요');
+});
+
 test('런처가 고장 나 새 계정이 줄줄이 안 나타나면 3개에서 멈추고 15분마다만 켜 봐요', () => {
   V.reset(); const W = helped(20, 30, 4); W.run(2); W.open(1, 1); for (let i = 2; i <= 20; i++) W.broken.add(i); W.run(90);
   const bans = () => V.view(W.t).accounts.filter((a) => a.state === 'ban').length; assert.strictEqual(bans(), 3); assert.ok(W.pc(1).stuck); const n = W.launches; W.run(60); assert.ok(W.launches - n <= 15, String(W.launches - n)); assert.strictEqual(bans(), 3);
