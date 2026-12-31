@@ -31,6 +31,7 @@ function __get(id, k) local p = find(id); return p[k] end
 `;
 
 test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + 마을 20분 뒤 끄고 다음 계정을 켜요', () => {
+  V.RULE.trade = 0;   // 15레벨 72시간 쉬기 없이 22레벨까지
   V.reset(); let now = Date.parse('2027-01-01T00:00:00Z'); V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, now);
   const src = fs.readFileSync(path.join(__dirname, '..', 'lua', 'vcw_tower.lua'), 'utf8').replace(/^local TOKEN\s*=\s*""/m, 'local TOKEN = "tok"');
   const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
