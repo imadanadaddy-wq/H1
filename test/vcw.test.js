@@ -151,9 +151,15 @@ test('프록시 3개로 다 못 들어가면 밴 의심: 마지막 프록시만 
 });
 
 test('창이 자꾸 꺼져도 끝없이 다시 켜지 않고, 프록시마다 두 번씩만 켜 봐요', () => {
-  V.reset(); const W = helped(3, 8, 2); W.run(2); W.open(1, 1); let n = 0;
-  for (let i = 0; i < 1500 && W.acc(2).state !== 'ban'; i++) { W.tick(3000); if (W.prof(2).running) { n++; W.close(2); } }
+  V.reset(); const W = helped(3, 8, 2); W.run(2); W.open(1, 1); W.login = (id) => id !== 2; let n = 0;
+  for (let i = 0; i < 1500 && W.acc(2).state !== 'ban'; i++) { W.tick(3000); if (W.prof(2).running) { n++; W.beat(2); W.tick(10000); W.close(2); } }
   assert.strictEqual(W.acc(2).state, 'ban'); assert.strictEqual(n, 6); W.run(2); assert.deepStrictEqual(W.on(1), [1, 3]);
+});
+
+test('루아가 안 켜진 게임은 격리도 밴 의심도 없이 다시 켜고, 켜지면 이어서 해요', () => {
+  V.reset(); const W = helped(4, 9, 2); W.run(2); W.open(1, 1); W.login = (id) => id !== 2; W.dead.add(2); W.run(4); assert.deepStrictEqual(W.pc(1).nolua, ['1-002']); const n = W.launches; W.run(60);
+  assert.strictEqual(W.acc(2).state, 'run'); assert.deepStrictEqual(held(W), []); assert.ok(!W.pc(1).stuck); assert.ok(W.launches - n >= 5, '계속 다시 켜요');
+  W.dead.clear(); W.login = () => true; W.run(8); assert.ok(W.acc(2).in_game); assert.deepStrictEqual(W.pc(1).nolua, []);
 });
 
 test('들어간 적이 있는 게임은 밖에 오래 있으면 같은 프록시로 한 번 다시 켜 보고, 그래도 안 되면 프록시를 바꿔요', () => {
