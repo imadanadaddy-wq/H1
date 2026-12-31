@@ -17,6 +17,8 @@ const OPEN_ACCESS = !!process.env.OPEN_ACCESS && process.env.OPEN_ACCESS !== '0'
 const MAPS = require('./maps.json');   // 맵 번호 → 이름 · 마을인지
 const TOWER_V = (fs.readFileSync(path.join(__dirname, 'lua', 'vcw_tower.lua'), 'utf8').match(/version\s*=\s*"([\d.]+)"/) || [])[1] || '?';
 
+// 화면 파일의 버전: 배포로 바뀌면 열려 있던 탭이 알아서 새로고침해요 (예전 화면 코드가 새 데이터를 받아 오류가 나지 않게)
+const UI_V = crypto.createHash('sha1').update(['index.html', 'app.js', 'style.css'].map((f) => fs.readFileSync(path.join(__dirname, 'public', f), 'utf8')).join('\0')).digest('hex').slice(0, 10);
 const SETTINGS = process.env.VCW_PROFILE || '형1';   // 게임을 켤 때 늘 붙이는 Violet 설정 프로필 이름
 const MIN = 60 * 1000;
 const RULE = {
@@ -216,7 +218,7 @@ function tick(b, now = Date.now()) {
     p.tower_at = iso(now); p.tower_v = str(b.v, 12); save();
     const op = launch(p, now); if (op) ops.push(op);
   } else if (a) note = '이 게임이 몇 번 PC에 있는지 몰라요. VCW 화면에서 PC를 골라 주세요';
-  for (const o of ops) jobs.unshift({ at: iso(now), key: o.key, op: o.op, label: str(o.label, 80), by: me, ok: null, why: null }); if (jobs.length > 60) jobs.length = 60;
+  for (const o of ops) if (!o.key.startsWith('relaunch|')) jobs.unshift(   /* 자동 다시 켜기 맞추기는 몇 초마다 있어서 안 남겨요 */{ at: iso(now), key: o.key, op: o.op, label: str(o.label, 80), by: me, ok: null, why: null }); if (jobs.length > 60) jobs.length = 60;
   const full = !b.listed && now - asked >= RULE.full; if (full || b.listed) asked = now;
   return { ok: true, ops, full, note };
 }
@@ -507,7 +509,7 @@ function view(now = Date.now()) {
   const proxies = ((snap && snap.proxies) || []).map((x) => { const key = pxKey(x), h = db.holds[key], ids = used.get(x.id) || []; return { id: x.id, key, managed: x.managed, hold: h || null, accounts: ids, state: h ? 'hold' : ids.length > 1 ? 'dup' : ids.length ? 'used' : x.managed ? 'managed' : 'free' }; });
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });
   return {
-    now, rule: { level: RULE.level, chars: RULE.chars, afk_min: RULE.afk / MIN, trade_h: RULE.trade / 60 / MIN, trade_level: RULE.tradeLevel, rest_level: RULE.restLevel, tries: RULE.tries, login_min: RULE.loginWait / MIN, proxies: RULE.proxies, settings: SETTINGS }, tower_v: TOWER_V,
+    now, rule: { level: RULE.level, chars: RULE.chars, afk_min: RULE.afk / MIN, trade_h: RULE.trade / 60 / MIN, trade_level: RULE.tradeLevel, rest_level: RULE.restLevel, tries: RULE.tries, login_min: RULE.loginWait / MIN, proxies: RULE.proxies, settings: SETTINGS }, tower_v: TOWER_V, ui: UI_V,
     pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: crew(p.no, now).length > 0, games: crew(p.no, now).length, guard: p.guard || null, stuck: stuck(p), nolua: seated(p.no).filter((a) => a.running && a.launch && a.launch.n && !alive(a, now) && now - a.launch.at > 2 * MIN).map((a) => a.tag), wait: p.wait || null, first: first(p, now) })),
     lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
@@ -630,7 +632,7 @@ async function handle(req, res) {
   const file = path.join(PUBLIC_DIR, path.normalize(url.pathname === '/' ? '/index.html' : url.pathname));
   if (!file.startsWith(PUBLIC_DIR + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'not found', 'text/plain');
   res.writeHead(200, { ...SECURITY, 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-  res.end(fs.readFileSync(file));
+  res.end(path.basename(file) === 'index.html' ? fs.readFileSync(file, 'utf8').replace('src="/app.js"', 'src="/app.js?v=' + UI_V + '"') : fs.readFileSync(file));
 }
 
 function lostCheck(now = Date.now()) { for (const p of db.pcs) if (p.tower_at && !p.tower_lost && now - ms(p.tower_at) > 2 * MIN) { p.tower_lost = true; ev('tower', 'PC ' + p.no + ' 연락 끊김 (켜진 게임이 없어요)', now); } }

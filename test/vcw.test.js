@@ -218,7 +218,7 @@ test('밴 계정 지우기: 타워가 알아챈 밴을 확정한 것만, 새 루
 });
 
 test('맡긴 일과 그 결과를 남겨서, Violet이 거절한 이유를 볼 수 있어요', () => {
-  V.reset(); const W = helped(3, 9, 2); W.run(2); W.open(1, 1); W.run(4); const J = V.view(W.t).jobs; assert.ok(J.length >= 3 && J.every((x) => !('key' in x))); assert.ok(J.some((x) => x.op === 'launch' && x.ok && /^1-002/.test(x.label)));
+  V.reset(); const W = helped(3, 9, 2); W.run(2); W.open(1, 1); W.run(4); const J = V.view(W.t).jobs; assert.ok(!J.some((x) => /자동 다시 켜기/.test(x.label))); assert.ok(J.length >= 3 && J.every((x) => !('key' in x))); assert.ok(J.some((x) => x.op === 'launch' && x.ok && /^1-002/.test(x.label)));
   W.refuse = new Set([3]); V.ACTIONS['accounts/state']({ id: 1, state: 'done' }, W.t); W.run(5);   // 3번이 자리에 앉는데 Violet이 맞추기를 거절
   const bad = V.view(W.t).jobs.filter((x) => x.ok === false); assert.ok(bad.some((x) => x.op === 'set' && /^1-003/.test(x.label) && x.why === 'busy'), JSON.stringify(bad)); assert.ok(!W.prof(3).running);
 });

@@ -138,7 +138,14 @@ function draw() {
   $('log-line').textContent = v.logs.length ? '마지막 ' + ago(v.logs[0].at, now) : ''; $('log-clear').hidden = !v.logs.length;
   $('logs').replaceChildren(...(v.logs.length ? v.logs.map((l) => el('div', '', el('time', '', when(l.at) + kst(l.at).slice(16, 19)), el('span', '', l.text))) : [el('p', 'empty', '아직 받은 로그가 없어요. 주소를 넣고 「시험 전송」을 눌러 보세요.')]));
 }
-async function load() { try { V = await api('all'); draw(); } catch (e) { toast(e.message, true); } }
+// 배포로 화면이 바뀌었으면 새로고침해요. 글자를 넣는 중이면 기다리고, 같은 버전으로는 한 번만 해요
+const MY_UI = (document.currentScript && new URL(document.currentScript.src).searchParams.get('v')) || '';
+function renew(ui) {
+  if (!MY_UI || !ui || ui === MY_UI || (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') && document.activeElement.value)) return false;
+  try { if (sessionStorage.getItem('vcw-ui') === ui) return false; sessionStorage.setItem('vcw-ui', ui); } catch { return false; }
+  location.reload(); return true;
+}
+async function load() { try { const v = await api('all'); if (renew(v.ui)) return; V = v; draw(); } catch (e) { toast(e.message, true); } }
 $('lua').addEventListener('click', async (e) => { if (!token) return; e.preventDefault(); try { const r = await fetch('/api/tower', { headers: { Authorization: 'Bearer ' + token } }); if (!r.ok) throw new Error('받기 안 됨 ' + r.status); const u = URL.createObjectURL(await r.blob()), a = el('a'); a.href = u; a.download = 'vcw_tower.lua'; a.click(); URL.revokeObjectURL(u); } catch (x) { toast(x.message, true); } });
 $('pc-add').addEventListener('submit', (e) => { e.preventDefault(); const no = Number($('pc-no').value), s = $('pc-seats').value.trim(); if (!no) return toast('PC 번호를 넣어 주세요', true); act('pcs/save', { no, ...(s ? { seats: Number(s) } : {}) }, 'PC ' + no + '번을 넣었어요'); $('pc-no').value = ''; $('pc-seats').value = ''; });
 $('log-clear').addEventListener('click', () => { if (confirm('받은 봇 로그를 모두 비울까요?')) act('logs/clear', {}, '비웠어요'); });
