@@ -211,7 +211,7 @@ test('Violet 정지 표시: 한꺼번에 20개 넘게 새로 정지로 읽히면
 });
 
 test('밴 계정 지우기: 타워가 알아챈 밴을 확정한 것만, 새 루아가 하나씩 지우고, 기록과 격리는 남아요', () => {
-  V.reset(); const W = helped(8, 12, 3); W.broken.add(2); W.broken.add(3); W.run(2); W.open(1, 1); W.run(20); assert.deepStrictEqual([2, 3].map((i) => W.acc(i).state), ['ban', 'ban']); const h = held(W).length; assert.strictEqual(h, 2);
+  V.reset(); const W = helped(8, 12, 3); W.broken.add(2); W.broken.add(3); W.run(2); W.open(1, 1); W.run(26); assert.deepStrictEqual([2, 3].map((i) => W.acc(i).state), ['ban', 'ban']); const h = held(W).length; assert.strictEqual(h, 2);
   const del = (...ids) => V.ACTIONS['accounts/delete']({ ids }, W.t); assert.throws(() => del(2, 3), /지울 수 있는/, '의심은 안 돼요'); V.ACTIONS['accounts/banall']({ ids: [2, 3] }, W.t); V.ACTIONS['accounts/state']({ id: 8, state: 'ban' }, W.t);
   assert.throws(() => del(1, 4, 8), /지울 수 있는/, '켜진 계정 · 대기 계정 · 손으로 표시한 밴은 안 돼요'); assert.strictEqual(del(1, 2, 8).n, 1); W.run(3); assert.ok(W.prof(2), '예전 루아로는 안 지워요');
   W.v = '0.9.1'; W.prof(2).relaunch = true; W.run(3); assert.ok(!W.prof(2)); const no = () => V.view(W.t).jobs.filter((x) => x.op === 'norelaunch' && /^1-002/.test(x.label)).length, n = no(); W.run(4); assert.strictEqual(no(), n, '없는 계정에는 일을 안 맡겨요'); assert.ok(W.prof(3) && W.prof(8) && W.prof(1)); const a = W.acc(2); assert.ok(a.gone && !a.del && a.state === 'ban' && !a.can_del); assert.strictEqual(held(W).length, h);
@@ -238,7 +238,7 @@ test('바꾸기: 15레벨 찍은 계정이 기다리면 레벨이 낮은 게임�
 });
 
 test('바꾸기: 새로 넣은 15레벨 계정이 여러 개 밴 의심이면 멈춰서 잘 돌던 게임을 지켜요', () => {
-  const { W, old } = swapWorld(6); for (const id of old) W.broken.add(id); W.run(40); const left = W.on(1).length + W.on(2).length;
+  const { W, old } = swapWorld(6); for (const id of old) W.broken.add(id); W.run(50); const left = W.on(1).length + W.on(2).length;
   assert.ok(old.filter((id) => W.acc(id).state === 'ban').length >= 3); assert.ok(V.view(W.t).swap.held); assert.ok(left >= 3, '남은 게임 ' + left); assert.ok(W.on(1).length >= 1 && W.on(2).length >= 1);
 });
 
@@ -306,9 +306,18 @@ test('놀던 계정이 꺼지고 켜도 안 나타나면 밴 의심, 자리는 �
 test('켜기는 2번 이어서, 안 나타나면 10분 뒤 한 번 더. 그때 켜지면 밴 의심이 아니에요', () => {
   V.reset(); const W = helped(6, 12, 2); W.run(2); W.open(1, 1); W.run(6); assert.deepStrictEqual(W.on(1), [1, 2]);
   const at = []; let n = W.launches; W.broken.add(2); W.close(2); const watch = (m) => { for (let i = 0; i < m * 6; i++) { W.tick(); while (n < W.launches) { n++; at.push(W.t); } } };
-  watch(12); assert.strictEqual(at.length, 2, '10분이 되기 전에는 2번만'); assert.strictEqual(W.acc(2).state, 'run'); assert.ok(at[1] - at[0] < 4 * MIN); V.flush(); V.reset(); V.load();   // 서버가 다시 켜져도 기억해요
-  W.broken.clear(); watch(4); assert.strictEqual(at.length, 3); assert.ok(at[2] - at[1] >= 10 * MIN && at[2] - at[1] < 11.5 * MIN, String((at[2] - at[1]) / MIN)); assert.strictEqual(W.acc(2).state, 'run'); assert.ok(W.acc(2).in_game && !W.acc(2).noshow); assert.deepStrictEqual(held(W), []);
-  W.broken.add(2); W.close(2); watch(22); assert.strictEqual(at.length - 3 >= 3, true); assert.strictEqual(W.acc(2).state, 'ban'); assert.match(W.acc(2).ban_why, /3번 보냈는데/);
+  watch(12); assert.strictEqual(at.length, 2, '10분이 되기 전에는 2번만'); assert.strictEqual(W.acc(2).state, 'run'); assert.ok(at[1] - at[0] >= 5 * MIN && at[1] - at[0] < 6 * MIN); V.flush(); V.reset(); V.load();   // 서버가 다시 켜져도 기억해요
+  W.broken.clear(); watch(6); assert.strictEqual(at.length, 3); assert.ok(at[2] - at[1] >= 10 * MIN && at[2] - at[1] < 11.5 * MIN, String((at[2] - at[1]) / MIN)); assert.strictEqual(W.acc(2).state, 'run'); assert.ok(W.acc(2).in_game && !W.acc(2).noshow); assert.deepStrictEqual(held(W), []);
+  W.broken.add(2); W.close(2); watch(26); assert.strictEqual(at.length - 3 >= 3, true); assert.strictEqual(W.acc(2).state, 'ban'); assert.match(W.acc(2).ban_why, /3번 보냈는데/);
+});
+
+test('밴 의심이 된 뒤에 늦게라도 게임이 뜨면 저절로 풀어요: 자리가 있으면 그 자리로, 없으면 대기로. 형이 확정한 밴은 그대로', () => {
+  V.reset(); const W = helped(8, 20, 3); W.broken.add(2); W.broken.add(3); W.run(2); W.open(1, 1); W.run(26); const sus = () => V.view(W.t).accounts.filter((a) => a.state === 'ban').map((a) => a.id);
+  assert.deepStrictEqual(sus(), [2, 3]); assert.strictEqual(held(W).length, 2); assert.strictEqual(W.on(1).length, 3); const stay = W.on(1);
+  W.broken.clear(); W.open(2, 1); W.self = true; W.sess[2] = { level: 5, map: FIELD, char: 'x' }; W.tick(); assert.deepStrictEqual(sus(), [3]); assert.strictEqual(held(W).length, 1, '그 프록시 격리도 풀어요'); assert.strictEqual(W.acc(2).state, 'new', '자리가 다 찼으면 대기로');
+  W.run(4); assert.deepStrictEqual(W.on(1), stay, '돌고 있던 게임은 그대로'); assert.strictEqual(W.max[1] <= 4, true); assert.strictEqual(W.acc(2).running, false);
+  pcSave({ no: 1, seats: 5 }, W.t); W.open(3, 1); W.tick(); assert.deepStrictEqual([W.acc(3).state, W.acc(3).pc, W.acc(3).ban_why], ['run', 1, null]); assert.deepStrictEqual(held(W), []); W.run(6); assert.ok(W.on(1).includes(3)); assert.strictEqual(W.on(1).length, 5);
+  V.ACTIONS['accounts/state']({ id: 3, state: 'ban' }, W.t); W.tick(); assert.deepStrictEqual([W.acc(3).state, W.acc(3).ban_ok], ['ban', true], '형이 확정한 밴은 안 풀어요');
 });
 
 test('꺼져서 안 나타나던 계정을 형이 Violet에서 지우면 밴으로 남기고 프록시를 격리해요', () => {
@@ -328,7 +337,7 @@ test('보관: 키운 계정은 꺼내기 전까지 안 넣고, 새 계정만 넣
   W.run(6); assert.strictEqual(W.acc(2).state, 'run', '꺼내면 15레벨을 넘은 계정부터 다시 들어가요');
 });
 
-test('런처가 밀려서 늦게 뜨는 새 계정은 밴 의심이 아니에요. 한 PC에서 3개까지만 줄 세워요', () => {
+test('런처가 밀려서 늦게 뜨는 새 계정은 밴 의심이 아니에요. 한 PC에서 4개까지만 줄 세워요', () => {
   V.reset(); const W = helped(12, 20, 10); W.run(2); W.open(1, 1); W.slow = true; let next = 0;   // 런처가 4분에 하나씩만 켜요
   for (let i = 0; i < 70 * 6; i++) { W.tick(); if (W.queue && W.queue.length && W.t >= next) { if (next) { const x = W.queue.shift(); W.open(x.id, x.pc); } next = W.t + 4 * MIN; } }
   assert.deepStrictEqual(V.view(W.t).accounts.filter((a) => a.state === 'ban').map((a) => a.ban_why), []); assert.ok(W.busy >= 1, '줄 서 있는 계정에 다시 보내면 busy'); assert.ok(W.most <= 5, '줄 ' + W.most); assert.strictEqual(W.on(1).length, 10); assert.deepStrictEqual(held(W), []);

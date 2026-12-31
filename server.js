@@ -41,9 +41,10 @@ const RULE = {
   undead: 3 * MIN,        // 끈 게임이 이 안에 다시 나타나면 (자동 다시 켜기 등) 또 꺼요
   lastGap: 10 * MIN,      // 켜기를 tries번 이어서 보냈는데 창이 안 나타나면, 이만큼 쉬었다가 한 번 더 켜 보고 그래도 안 나타나야 밴 의심
   slowGap: 15 * MIN,      // 그 뒤에도 밴 의심으로 안 볼 때(PC가 고장 난 것 같을 때)는 이 간격으로 한 번씩만 켜요 (PC에 멈춘 창이 쌓이지 않게)
-  launchGap: 3 * MIN,     // 같은 계정을 다시 켜는 간격
+  launchGap: 5 * MIN,     // 같은 계정을 다시 켜는 간격 (켜 달라고 한 뒤 게임이 뜨기까지 보통 3~5분: 2027-01-01 라이브에서 확인)
+  lateWait: 8 * MIN,      // 마지막 켜기 뒤 이만큼 안 나타나야 밴 의심
   pcGap: 30 * 1000,       // 한 PC에서 게임을 켜는 간격
-  queue: 3,               // 한 PC에서 켜 달라고 했는데 아직 안 뜬 게임이 이만큼이면 더 안 보내요 (런처가 밀려서 멀쩡한 계정이 안 나타나는 것처럼 보이지 않게)
+  queue: 4,               // 한 PC에서 아직 안 뜬 게임이 이만큼이면 더 안 보내요 (런처가 밀려서 멀쩡한 계정이 안 나타나는 것처럼 보이지 않게)
   again: MIN,             // 프록시 붙이기 · 끄기를 다시 보내는 간격
   live: MIN,              // 게임의 루아가 이 안에 연락했으면 살아 있음
   full: 9 * 1000,         // Violet 목록 전체는 게임 하나에게만, 이 간격으로 받아요 (목록은 계정 전체가 같아요)
@@ -192,6 +193,20 @@ function unseat(a, state, now) {
   if (state === 'ban') a.ban_at = iso(now); else delete a.ban_ok;
   save();
 }
+// 밴 의심이던 계정이 게임에 들어왔으면 밴이 아니에요: 프록시 격리를 풀고, 그 PC에 자리가 있거나 아직 안 켠 계정이 앉아 있으면 그 자리로 돌려놔요. 자리가 없으면 끄고 대기로.
+// 「안 나타남」으로 의심한 것은 늦게라도 떴으면 한 번은 그것만으로 되돌려요. 형이 확정한 밴은 안 건드려요
+function revive(a, now) {
+  if (a.state !== 'ban' || a.ban_ok || !a.running || !(a.in_game || (!a.late && /^켜기를 \d+번 보냈는데/.test(a.ban_why || '')))) return;
+  const p = pcOf(a.was_pc), r = (db.offs || []).find((x) => x.id === a.id); if (!a.in_game) a.late = true;
+  for (const [k, h] of Object.entries(db.holds)) if (h.account === a.id) delete db.holds[k];
+  if (p && p.bad) p.bad = p.bad.filter((id) => id !== a.id);
+  if (r && r.end === 'ban') r.end = 'back';
+  unseat(a, 'new', now); delete a.ban_at; delete a.ban_why;
+  const full = p && seated(p.no).length >= p.seats, out = full ? seated(p.no).filter((x) => !x.running && !(x.launch && x.launch.at && now - x.launch.at < RULE.launchGap)).sort((x, y) => y.order - x.order)[0] : null;
+  if (out) unseat(out, 'new', now);
+  if (p && (!full || out)) { a.state = 'run'; a.pc = p.no; a.launch = { n: 0, at: now }; delete a.stop; delete a.off_by; }
+  ev('seat', label(a) + ' 게임이 떠서 밴 의심을 풀었어요' + (a.pc ? ' (PC ' + a.pc + ')' : ', 빈 자리가 없어서 대기로'), now); save();
+}
 function hold(key, why, account, now) { if (key && !db.holds[key]) { db.holds[key] = { at: iso(now), why, account: account || null }; save(); } }
 
 /* ---------- 타워 연락 ---------- */
@@ -209,7 +224,7 @@ function tick(b, now = Date.now()) {
   if (uid && uid !== db.uid) { db.uid = uid; save(); }
   const self = b.self && typeof b.self === 'object' ? b.self : null;   // 0.8.0부터: 자기 레벨 · 맵 · 캐릭터를 직접 알려 줘요
   boot = boot || now; agents.set(me, { at: now, v: str(b.v, 12), self: !!self });
-  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); }
+  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); revive(a, now); }
   for (const r of arr(b.results)) result(r, now);
   const ops = b.listed ? plan(b, me, now) : [];
   const a = db.accounts[me], p = a && pcOf(pcFor(a));
@@ -258,6 +273,7 @@ function plan(b, me, now) {
     if (a.running && !a.in_game) a.out_at = a.out_at || now; else delete a.out_at;   // 게임 밖에 있기 시작한 때 (맵 로딩 · 캐릭터 고르기는 잠깐이라 바로 끄지 않아요)
   }
 
+  for (const a of all()) revive(a, now);
   readMarks(b, now);
   if (!all().some((a) => a.in_game)) delete db.in_since; else db.in_since = db.in_since || now;   // 누구든 게임에 들어가 있기 시작한 때 (점검이 끝난 직후에 한꺼번에 끄지 않게)
 
@@ -344,7 +360,7 @@ function plan(b, me, now) {
     }
     delete a.assign; delete a.wait; if (a.proxy) db.last[a.proxy] = now;
     if (a.noshow && !L.n && L.at && now - L.at < gapOf(a)) a.wait = '켜기를 ' + a.noshow + '번 보냈는데 안 나타나서 ' + Math.ceil((gapOf(a) - now + L.at) / MIN) + '분 뒤에 한 번 더 켜 봐요';
-    if (L.n >= triesOf(a) && now - L.at >= (a.noshow ? RULE.loginWait : RULE.launchGap)) {   // 마지막 켜기는 조금 더 기다려 보고 정해요
+    if (L.n >= triesOf(a) && now - L.at >= (a.noshow ? RULE.lateWait : RULE.launchGap)) {   // 마지막 켜기는 조금 더 기다려 보고 정해요
       if (others) { if (L.lua) miss(a, p, '켜자마자 게임이 꺼짐', now); else if (L.seen) noLua(a, p, now); else noShow(a, p, now); continue; }
       L.n = 0; a.wait = '켜기가 안 됐는데 다른 게임도 모두 못 들어가 있어서 그대로 다시 켜 봐요';
     }
