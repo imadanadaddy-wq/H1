@@ -163,6 +163,13 @@ test('15레벨에 닫아 둔 계정은 대기로 돌아와서, 새 계정보다 
   W.sess[1] = { level: 21, map: FIELD, char: 'A' }; W.run(6); assert.strictEqual(W.acc(1).state, 'rest'); assert.deepStrictEqual(W.on(1), [3, 4]);
 });
 
+test('목록에서 뒤에 있어도 이미 15레벨을 찍은 계정이 새 계정보다 먼저, 그중에서는 먼저 찍은 것부터 들어가요', () => {
+  V.reset(); const W = helped(8, 12, 4); W.run(2); W.open(1, 1); W.run(6); assert.deepStrictEqual(W.on(1), [1, 2, 3, 4]);
+  W.sess[4] = { level: 16, map: FIELD, char: 'D' }; W.run(1); W.sess[3] = { level: 15, map: FIELD, char: 'C' }; W.run(1); pcSave({ no: 1, seats: 2 }, W.t); W.run(6);
+  for (const id of [3, 4]) assert.strictEqual(W.acc(id).state, 'new'); W.profiles.push(...W.profiles.splice(W.profiles.findIndex((p) => p.id === 3), 2)); W.run(2);   // 목록 맨 뒤로
+  W.sess[1] = { level: 21, map: FIELD, char: 'A' }; W.run(5); assert.deepStrictEqual(W.on(1).sort(), [2, 4]); W.sess[2] = { level: 21, map: FIELD, char: 'B' }; W.run(5); assert.deepStrictEqual(W.on(1).sort(), [3, 4]);
+});
+
 test('21레벨을 찍었을 때 15레벨부터 72시간이 이미 지났으면 안 닫고 이어 해요', () => {
   V.reset(); const W = helped(3, 9, 1); W.run(2); W.open(1, 1); W.run(1); W.sess[1] = { level: 15, map: FIELD, char: 'A' }; W.run(1);
   W.t += 73 * 60 * MIN; W.run(3); W.sess[1] = { level: 21, map: FIELD, char: 'A' }; W.run(6); assert.strictEqual(W.acc(1).state, 'run'); assert.deepStrictEqual(W.on(1), [1]);

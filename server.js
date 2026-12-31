@@ -215,14 +215,15 @@ function plan(b, me, now) {
 
   // 빈 자리에 다음 계정: 꺼져 있는 대기 계정을 Violet 목록 순서대로. 쓸 프록시가 하나도 안 남았으면 넣지 않고 기다려요
   // 켜진 게임이 없는 PC에는 형이 켤 첫 계정 하나만 (모든 PC의 첫 계정부터), 그 게임이 연락하면 나머지 자리를 채워요
-  // 새 계정을 먼저, 그다음 72시간이 지난 계정 (오래된 것부터)
+  // 이미 15레벨을 찍고 21레벨까지 덜 키운 계정 → 새 계정 → 72시간을 다 쉰 계정 (15레벨을 먼저 찍은 것부터)
+  const turn = (a) => a.state === 'rest' ? 2 : a.first15_at ? 0 : 1;
   const rested = (a) => a.state === 'rest' && now - ms(a.first15_at) >= RULE.trade;
   for (const a of all()) {
     if (a.early && topLevel(a) < RULE.restLevel) delete a.early;
     if (a.state === 'rest' && topLevel(a) < RULE.restLevel) a.state = 'new';   // 15레벨에 재우던 때(2026-12-31)에 닫은 계정: 대기로 돌려서 21레벨까지 이어 해요
     if (a.state === 'new' && !a.running && mustRest(a, now)) a.state = 'rest';   // 자리 수를 줄여서 · 되돌려서 대기로 온 것도 72시간은 쉬어요
   }
-  const waiting = all().filter((a) => (a.state === 'new' || rested(a)) && !a.gone && !a.stop && !a.running).sort((x, y) => (x.state === 'rest') - (y.state === 'rest') || (x.state === 'rest' ? ms(x.first15_at) - ms(y.first15_at) : 0) || x.order - y.order);
+  const waiting = all().filter((a) => (a.state === 'new' || rested(a)) && !a.gone && !a.stop && !a.running).sort((x, y) => turn(x) - turn(y) || (x.first15_at && y.first15_at ? ms(x.first15_at) - ms(y.first15_at) : 0) || x.order - y.order);
   // 자리에서 내려도 그 PC에서 다음 게임을 켜 줄 게임이 남는지. 혼자 남은 게임은 넣을 계정과 프록시가 있을 때만 내려요 (PC가 통째로 꺼지지 않게)
   const canLeave = (a, p) => crew(p.no, now).some((x) => x.id !== a.id && !x.stop) || (waiting.length > 0 && !!pick({ id: 0 }));
   const pcs = db.pcs.slice().sort((x, y) => x.no - y.no);
