@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "VCW 에이전트",
+  "version": "1.0.0",
+  "description": "게임이 모두 꺼진 PC의 첫 게임을 Violet 웹에서 대신 켜요.",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": ["https://game.violet.cx/*", "https://vcw.example/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["https://game.violet.cx/*"], "js": ["content.js"] }]
+}

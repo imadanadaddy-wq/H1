@@ -320,6 +320,28 @@ test('밴 의심이 된 뒤에 늦게라도 게임이 뜨면 저절로 풀어요
   V.ACTIONS['accounts/state']({ id: 3, state: 'ban' }, W.t); W.tick(); assert.deepStrictEqual([W.acc(3).state, W.acc(3).ban_ok], ['ban', true], '형이 확정한 밴은 안 풀어요');
 });
 
+test('에이전트: 게임이 없는 PC의 준비된 첫 계정을 하나씩 맡기고, 켜지면 그만. 안 되면 쉬었다가 다시', () => {
+  V.reset(); const W = helped(8, 14, 2), ask = (b) => V.ACTIONS.agent({ v: '1', on: true, ...b }, W.t); const go = (m) => { for (let i = 0; i < m * 2; i++) { W.run(0.5); ask({ on: false }); } }; pcSave({ no: 2, seats: 2 }, W.t); W.run(1);
+  assert.strictEqual(ask().todo, null, '처음 2분은 기다려요'); go(1); assert.strictEqual(ask({ on: false }).todo, null); go(1.5); const a = ask().todo;
+  assert.deepStrictEqual([a.pc, a.name], [1, '1-001']); assert.strictEqual(a.proxy, W.acc(1).proxy); const b = ask().todo; assert.deepStrictEqual([b.pc, b.name], [2, '2-001'], '맡긴 일은 또 안 줘요'); assert.strictEqual(ask().todo, null);
+  W.open(1, 1); assert.strictEqual(ask({ done: { key: a.key, state: 'ok' } }).todo, null); ask({ done: { key: b.key, state: 'fail', why: '못 찾음' } }); assert.deepStrictEqual(V.view(W.t).agent.fails, [{ pc: 2, why: '못 찾음' }]);
+  go(4); assert.strictEqual(W.on(1).length, 2, '첫 게임이 들어가면 나머지는 타워가'); assert.strictEqual(ask().todo, null, '5분은 쉬어요'); go(1.5); const c = ask().todo; assert.deepStrictEqual([c.pc, c.name], [2, '2-001']); W.open(2, 2); ask({ done: { key: c.key, state: 'ok' } });
+  go(4); assert.strictEqual(W.on(2).length, 2); assert.match(ask().note, /모든 PC가 켜져/); assert.deepStrictEqual(V.view(W.t).agent.fails, []); assert.deepStrictEqual(V.view(W.t).accounts.filter((x) => x.state === 'ban'), []);
+});
+
+test('에이전트: 살아 있는 게임이 하나도 없으면 프록시가 붙은 완료 계정으로 준비하고, 첫 게임들이 들어가면 꺼요', () => {
+  V.reset(); const W = world(8, 14); W.prof(1).proxy_id = 51; W.prof(1).name = '1-901'; W.open(1, 1); W.tick(); V.ACTIONS['accounts/state']({ id: 1, state: 'done' }, W.t); W.run(3); W.close(1); W.tick(); assert.strictEqual(W.acc(1).running, true, '연락할 게임이 없으면 꺼진 줄 몰라요');
+  pcSave({ no: 1, seats: 2 }, W.t); pcSave({ no: 2, seats: 2 }, W.t); const ask = (b) => V.ACTIONS.agent({ v: '1', on: true, ...b }, W.t); const go = (m) => { for (let i = 0; i < m * 2; i++) { W.run(0.5); ask({ on: false }); } }; go(4); let j = ask();
+  assert.deepStrictEqual([j.todo.pc, W.acc(1).state], [1, 'done']); assert.match(j.todo.name, /1-901$/); W.open(1, 1); assert.strictEqual(ask({ done: { key: j.todo.key, state: 'ok' } }).todo, null); W.run(1); assert.deepStrictEqual(V.view(W.t).lost, []);
+  const got = {}; for (let i = 0; i < 12 * 6; i++) { W.tick(); if (i % 3) continue; j = ask(); while (j.todo) { got[j.todo.pc] = j.todo.name; W.open(W.profiles.find((p) => p.name === j.todo.name).id, j.todo.pc); j = ask({ done: { key: j.todo.key, state: 'ok' } }); } }
+  assert.deepStrictEqual(got, { 1: '1-001', 2: '2-001' }); assert.strictEqual(W.acc(1).running, false, '준비용은 껐어요'); assert.strictEqual(W.acc(1).state, 'done'); assert.strictEqual(W.on(1).length, 2); assert.strictEqual(W.on(2).length, 2);
+});
+
+test('에이전트 파일: 서버 주소를 채운 압축 파일', () => {
+  const z = require('../zip')({ 'a/한글.txt': '안녕', 'b.txt': '' }), f = path.join(process.env.DATA_DIR, 'z.zip'); fs.writeFileSync(f, z);
+  const r = require('child_process').spawnSync('python3', ['-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.testzip(),z.namelist(),z.read("a/한글.txt").decode())', f], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf8' } }); if (!r.error) assert.strictEqual(r.stdout.trim(), "None ['a/한글.txt', 'b.txt'] 안녕", r.stderr);
+});
+
 test('꺼져서 안 나타나던 계정을 형이 Violet에서 지우면 밴으로 남기고 프록시를 격리해요', () => {
   V.reset(); const W = helped(8, 14, 3); W.run(2); W.open(1, 1); W.run(8); assert.deepStrictEqual(W.on(1), [1, 2, 3]); const px = W.acc(2).proxy_id; assert.ok(px);
   W.broken.add(2); W.close(2); W.run(1.5); assert.strictEqual(W.acc(2).state, 'run'); W.profiles.splice(W.profiles.findIndex((p) => p.id === 2), 1); W.run(8);

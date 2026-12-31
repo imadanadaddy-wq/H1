@@ -81,6 +81,10 @@ function draw() {
     return el('tr', '', el('td', '', name(a)), el('td', '', tag(cls, text)), el('td', '', c0 ? c0.name + ' Lv.' + c0.max : '—', a.chars.length > 1 ? el('span', 'sub', ' 외 ' + (a.chars.length - 1) + '개') : null), el('td', 'num', when(a.first15_at)), el('td', 'num', when(a.trade_at)), el('td', 'num', el('b', rest ? '' : 'good', rest ? rest + ' 남음' : '지남'), bar), el('td', '', a.state === 'rest' && rest ? skip(a) : ''));
   }), lvFilter === 'wait' ? '쉬는 계정이 없어요. 첫 캐릭터가 ' + v.rule.rest_level + '레벨이 되면 여기로 와요.' : lvFilter === 'over' ? '아직 ' + hours + '시간이 지난 계정이 없어요.' : '아직 ' + v.rule.trade_level + '레벨을 찍은 계정이 없어요.');
 
+  // 에이전트(크롬 확장): 게임이 하나도 없는 PC의 첫 게임을 대신 켜요
+  const g = v.agent, gOn = !!(g && g.live && g.on);
+  $('agent-tag').replaceChildren(tag(gOn ? 'good' : g && g.live ? 'warn' : 'muted', gOn ? '켜짐' : g && g.live ? '자동 켜기 꺼짐' : g ? '끊김 · ' + ago(g.at, now) : '설치 안 됨'));
+  $('agent-line').textContent = (g && g.live ? g.note + (g.fails.length ? ' · ' + g.fails.map((f) => 'PC ' + f.pc + ': ' + f.why).join(' / ') : '') + (g.v !== v.agent_v ? ' · 새 버전 ' + v.agent_v + '이 있어요. 다시 받아 주세요' : '') : '게임이 모두 꺼진 PC의 첫 게임을 Violet 웹에서 대신 켜 줘요. 크롬 하나에만 설치하면 돼요.');
   // PC 카드: 자리마다 칸 하나. 색으로 게임 중 · 로그인 중 · 꺼짐을 구분해요
   $('pcs').replaceChildren(...(v.pcs.length ? v.pcs.map((p) => {
     const on = A.filter((a) => a.pc === p.no).sort((x, y) => String(x.tag).localeCompare(String(y.tag), undefined, { numeric: true })), good = on.filter((a) => a.in_game).length, old = p.live && p.tower_v !== v.tower_v;
@@ -88,7 +92,7 @@ function draw() {
     return el('article', 'card pc',
       el('div', 'head', el('div', 'row', el('h3', '', 'PC ' + p.no), p.memo ? el('span', 'sub', p.memo) : null, p.live ? tag(good >= p.seats ? 'good' : 'info', good + ' / ' + p.seats + ' 게임 중') : tag(p.tower_at ? 'bad' : 'muted', p.tower_at ? '끊김 · ' + ago(p.tower_at, now) : '연락 없음'), old ? tag('warn', '루아 v' + p.tower_v, '새 타워 루아는 v' + v.tower_v + '이에요. 다시 받아 「' + v.rule.settings + '」에 올려 주세요') : null),
         el('div', 'row tools', btn('자리 수', () => { const n = prompt('PC ' + p.no + ' 자리 수 (0~99)', p.seats); if (n != null && n !== '') act('pcs/save', { no: p.no, seats: Number(n) }, '자리 수를 바꿨어요'); }), btn('메모', () => { const m = prompt('PC ' + p.no + ' 메모', p.memo); if (m != null) act('pcs/save', { no: p.no, memo: m }); }), btn('지우기', () => { if (confirm('PC ' + p.no + '를 지울까요? 앉아 있던 계정은 대기로 돌아가고 게임은 꺼져요.')) act('pcs/delete', { no: p.no }, '지웠어요'); }, 'danger'))),
-      p.first ? el('p', p.first.ready ? 'note warn' : 'note sub', p.first.ready ? '이 PC에서 ' + p.first.name + ' 켜기' : p.first.name + ' 준비 중' + (p.first.wait ? ' · ' + p.first.wait : '')) : p.wait ? el('p', 'note warn', p.wait) : null,
+      p.first ? el('p', p.first.ready ? 'note warn' : 'note sub', p.first.ready ? '이 PC에서 ' + p.first.name + ' 켜기' + (gOn ? ' · 에이전트가 켜요' : '') : p.first.name + ' 준비 중' + (p.first.wait ? ' · ' + p.first.wait : '')) : p.wait ? el('p', 'note warn', p.wait) : null,
       el('div', 'seats', on.map(seat), Array.from({ length: Math.max(0, p.seats - on.length) }, () => el('div', 'seat emptyseat', '빈 자리'))));
   }) : [el('p', 'empty', 'PC가 아직 없어요.')]));
 
@@ -149,7 +153,9 @@ function renew(ui) {
   location.reload(); return true;
 }
 async function load() { try { const v = await api('all'); if (renew(v.ui)) return; V = v; draw(); } catch (e) { toast(e.message, true); } }
-$('lua').addEventListener('click', async (e) => { if (!token) return; e.preventDefault(); try { const r = await fetch('/api/tower', { headers: { Authorization: 'Bearer ' + token } }); if (!r.ok) throw new Error('받기 안 됨 ' + r.status); const u = URL.createObjectURL(await r.blob()), a = el('a'); a.href = u; a.download = 'vcw_tower.lua'; a.click(); URL.revokeObjectURL(u); } catch (x) { toast(x.message, true); } });
+async function getFile(url, as) { try { const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } }); if (!r.ok) throw new Error('받기 안 됨 ' + r.status); const u = URL.createObjectURL(await r.blob()), a = el('a'); a.href = u; a.download = as; a.click(); URL.revokeObjectURL(u); } catch (x) { toast(x.message, true); } }
+$('lua').addEventListener('click', (e) => { if (token) { e.preventDefault(); getFile('/api/tower', 'vcw_tower.lua'); } });
+$('agent-zip').addEventListener('click', (e) => { if (token) { e.preventDefault(); getFile('/api/agent.zip', 'vcw-agent.zip'); } });
 $('pc-add').addEventListener('submit', (e) => { e.preventDefault(); const no = Number($('pc-no').value), s = $('pc-seats').value.trim(); if (!no) return toast('PC 번호를 넣어 주세요', true); act('pcs/save', { no, ...(s ? { seats: Number(s) } : {}) }, 'PC ' + no + '번을 넣었어요'); $('pc-no').value = ''; $('pc-seats').value = ''; });
 $('log-clear').addEventListener('click', () => { if (confirm('받은 봇 로그를 모두 비울까요?')) act('logs/clear', {}, '비웠어요'); });
 $('q').addEventListener('input', () => V && draw());

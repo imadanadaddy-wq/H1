@@ -31,6 +31,17 @@
       <form id="pc-add" class="row"><input id="pc-no" inputmode="numeric" placeholder="PC 번호" aria-label="PC 번호" size="6"><input id="pc-seats" inputmode="numeric" placeholder="자리 수 (10)" aria-label="자리 수" size="8"><button class="btn">PC 넣기</button><a class="btn" id="lua" href="/api/tower" download>타워 루아 받기</a></form>
     </section>
     <section id="pcs" class="pcs"></section>
+    <section class="card" id="agent">
+      <div class="head"><div class="row"><h2>에이전트</h2><span id="agent-tag"></span></div><a class="btn" id="agent-zip" href="/api/agent.zip" download>에이전트 받기</a></div>
+      <p id="agent-line" class="sub"></p>
+      <details><summary>설치하는 방법 (크롬 하나에만)</summary><ol class="sub">
+        <li>「에이전트 받기」로 받은 파일의 압축을 풀어요. 푼 폴더는 지우지 마세요.</li>
+        <li>크롬 주소창에 <b>chrome://extensions</b> 를 열고, 오른쪽 위 「개발자 모드」를 켜요.</li>
+        <li>「압축해제된 확장 프로그램을 로드합니다」를 누르고 <b>vcw-agent</b> 폴더를 골라요.</li>
+        <li>Violet 웹을 열면 오른쪽 아래에 「VCW 에이전트」가 보여요. 펼쳐서 PC 번호 → 「가르치기」를 누르고, 평소처럼 그 PC를 고른 뒤 「다 골랐어요」를 눌러요.</li>
+        <li>「시험」으로 계정 카드를 잘 찾는지 보고, 잘 되면 「자동 켜기」를 켜요. 그 크롬은 켜 두세요.</li>
+      </ol></details>
+    </section>
     <section class="card"><h2>지금 규칙</h2><ul id="rule" class="sub rule"></ul></section>
   </div>
 

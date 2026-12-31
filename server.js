@@ -6,7 +6,7 @@
 // 판단은 모두 여기서, 타워 루아(lua/vcw_tower.lua)는 본 것을 보내고 받은 일만 해요.
 // 타워 루아는 PC마다 따로가 아니라 똑같은 파일 하나가 모든 게임에서 돌아요 (0.7.0). 게임은 켜는 루아가 도는 그 PC에서만 켜지니,
 // 서버가 「이 계정은 PC 몇 번에 앉혔다」로 PC를 알고, 그 PC에서 살아 있는 아무 게임에게나 다음 게임을 켜게 해요. PC마다 첫 게임만 형이 켜요.
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zip = require('./zip');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const FILE = path.join(DATA_DIR, 'vcw.json');   // 예전 VCW의 파일(stats.json · logs 등)은 건드리지 않아요
@@ -391,6 +391,9 @@ function plan(b, me, now) {
     }
   }
 
+  // 에이전트가 준비용으로 켠 완료 계정: PC마다 첫 게임이 들어가면(늦어도 20분 뒤) 꺼요
+  for (const a of all()) if (a.helper && (now - a.helper > 20 * MIN || (a.running && db.pcs.every((p) => !p.seats || crew(p.no, now).some((x) => x.id !== a.id))))) { delete a.helper; if (a.running) a.stop = true; }
+
   // 자리에서 내린 계정이 아직 켜져 있으면 꺼요 (Violet 자동 다시 켜기를 먼저 끄고)
   for (const a of all()) {
     if (!a.stop && a.off_by && a.running && a.state !== 'run' && now - a.off_by < RULE.undead) { a.stop = true; ev('launch', label(a) + ' 껐는데 아직 켜져 있어서 다시 꺼요', now); }
@@ -508,6 +511,51 @@ function logIn(body, now = Date.now()) {
   return true;
 }
 
+/* ---------- 에이전트 (크롬 확장, agent/) ---------- */
+// 루아는 자기가 도는 PC에서만 게임을 켤 수 있어요. 게임이 하나도 없는 PC의 첫 게임은 크롬 확장이 Violet 웹에서 그 PC를 고르고 「실행」을 눌러요.
+// 확장은 30초마다 물어보고, 서버가 한 번에 하나씩 맡겨요. 카드에 적힌 프록시가 여기서 알려 준 것과 다르면 확장이 안 눌러요 (진짜 IP로 접속하지 않게)
+let agent = null;            // 마지막으로 물어본 에이전트 { at, v, on, note, since }
+const hands = new Map();     // PC 번호 → 마지막으로 맡긴 일 { key, at, id, state: 'lease' | 'ok' | 'already' | 'fail', why, n, tried }
+const NAMED = /\d+-\d{3}$/;  // 타워가 붙인 이름이 있는 계정만 (카드를 이름으로 찾아요)
+const soloProxy = (a) => !!a.proxy && !db.holds[a.proxy] && !all().some((x) => x.id !== a.id && x.proxy === a.proxy && (x.running || x.state === 'run'));
+const deadPc = (p, now) => p.seats > 0 && !crew(p.no, now).length && !(p.tower_at && now - ms(p.tower_at) < 3 * MIN);
+function agentJob(now) {
+  for (const p of db.pcs) if (crew(p.no, now).length) hands.delete(p.no);
+  if (now - agent.since < 2 * MIN || (boot && now - boot < 2 * MIN)) return { note: '잠깐 기다려요 (어느 PC가 꺼졌는지 확인하는 중)' };
+  const dead = db.pcs.filter((p) => deadPc(p, now)).sort((x, y) => x.no - y.no); if (!dead.length) return { note: '모든 PC가 켜져 있어서 할 일이 없어요' };
+  const wait = (h) => h && now - h.at < (h.state === 'lease' ? 3 * MIN : h.n >= 3 ? RULE.slowGap : RULE.launchGap);
+  const give = (p, a, helper) => {
+    const h = hands.get(p.no) || { n: 0, tried: {} }, key = 'agent|' + p.no + '|' + a.id + '|' + now;
+    hands.set(p.no, { key, at: now, id: a.id, helper, state: 'lease', why: null, last: h.why || h.last || null, n: h.n + 1, tried: { ...h.tried, [a.id]: (h.tried[a.id] || 0) + 1 } });
+    return { note: 'PC ' + p.no + '에서 ' + a.name + ' 켜는 중', todo: { key, pc: p.no, name: a.name, proxy: a.proxy } };
+  };
+  const stale = !snap || now - ms(snap.at) > 3 * MIN;   // 연락하는 게임이 없으면 켜져 있다는 표시도 옛날 것이에요
+  let blocked = 0;
+  for (const p of dead) {
+    const h = hands.get(p.no); if (wait(h)) continue;
+    const tried = (a) => (h && h.tried[a.id]) || 0;
+    const a = seated(p.no).filter((x) => !x.gone && !x.stop && (stale || !x.running) && NAMED.test(x.name || '') && soloProxy(x)).sort((x, y) => tried(x) - tried(y) || !!y.ready - !!x.ready || x.order - y.order)[0];
+    if (a) return give(p, a, false);
+    blocked++;
+  }
+  // 살아 있는 게임이 하나도 없고 자리에 앉은 계정에 프록시도 없으면, 프록시가 붙어 있는 완료 계정 하나를 켜서 준비를 맡겨요 (첫 게임들이 들어가면 타워가 꺼요)
+  if (blocked && ![...agents.values()].some((x) => now - x.at < 3 * MIN) && !all().some((a) => a.helper) && ![...hands.values()].some((h) => h.state === 'lease' && wait(h))) {
+    const p = dead.find((x) => !wait(hands.get(x.no))), a = all().filter((x) => x.state === 'done' && !x.gone && NAMED.test(x.name || '') && soloProxy(x)).sort((x, y) => x.order - y.order)[0];
+    if (p && a) return give(p, a, true);
+    if (p) return { note: '프록시가 붙어 있는 계정이 없어서 첫 게임을 못 켜요. 게임 하나를 직접 켜 주세요' };
+  }
+  return { note: blocked ? '첫 계정을 준비하는 중이에요' : 'PC ' + dead.map((p) => p.no).join(' · ') + ' 게임이 뜨기를 기다리는 중' };
+}
+function agentDone(d, now) {
+  const [no, h] = [...hands].find(([, x]) => x.key === d.key) || []; if (!h || h.state !== 'lease') return;
+  const a = db.accounts[h.id]; h.at = now; h.state = ['ok', 'already'].includes(d.state) ? d.state : 'fail'; h.why = h.state === 'ok' ? null : str(d.why, 200) || (h.state === 'already' ? '이미 켜져 있는데 타워 루아가 연락하지 않아요' : '안 눌러졌어요');
+  if (a && h.state === 'ok') { if (h.helper) { a.helper = now; for (const k of ['stop', 'stop_at', 'stop_since', 'off_by']) delete a[k]; } else a.launch = { ...(a.launch || { n: 0 }), at: now }; ev('launch', label(a) + ' 에이전트가 PC ' + no + '에서 켰어요' + (h.helper ? ' (준비용)' : ''), now); }
+  else if (h.why !== h.last) ev('launch', '에이전트: PC ' + no + '에서 ' + (a ? label(a) : '') + ' 못 켰어요 · ' + h.why, now);
+}
+// 확장에 줄 파일: 이 서버 주소를 채워서 한 폴더로 묶어요
+const AGENT_DIR = path.join(__dirname, 'agent'), AGENT_V = JSON.parse(fs.readFileSync(path.join(AGENT_DIR, 'manifest.json'), 'utf8')).version;
+const agentZip = (origin) => zip(Object.fromEntries(fs.readdirSync(AGENT_DIR).sort().map((f) => ['vcw-agent/' + f, fs.readFileSync(path.join(AGENT_DIR, f), 'utf8').replaceAll('https://vcw.example', origin)])));
+
 /* ---------- 화면 ---------- */
 // 켜진 게임이 없는 PC에서 형이 켤 계정 (준비가 된 것부터)
 const isKept = (a) => !!a.kept && (a.state === 'new' || a.state === 'rest');
@@ -532,8 +580,9 @@ function view(now = Date.now()) {
   return {
     now, rule: { level: RULE.level, chars: RULE.chars, afk_min: RULE.afk / MIN, trade_h: RULE.trade / 60 / MIN, trade_level: RULE.tradeLevel, rest_level: RULE.restLevel, tries: RULE.tries, login_min: RULE.loginWait / MIN, proxies: RULE.proxies, settings: SETTINGS }, tower_v: TOWER_V, ui: UI_V,
     pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: crew(p.no, now).length > 0, games: crew(p.no, now).length, guard: p.guard || null, stuck: stuck(p), nolua: seated(p.no).filter((a) => a.running && a.launch && a.launch.n && !alive(a, now) && now - a.launch.at > 2 * MIN).map((a) => a.tag), wait: p.wait || null, first: first(p, now) })),
-    lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
+    lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a) && !a.helper).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
+    agent: agent ? { at: iso(agent.at), v: agent.v, on: agent.on, note: agent.note, live: now - agent.at < 2 * MIN, fails: [...hands].filter(([, h]) => h.why).map(([pc, h]) => ({ pc, why: h.why })) } : null, agent_v: AGENT_V,
     swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.kept && !a.gone && !a.running).length : 0, held: swapHeld(now) },
     probe, jobs: jobs.slice(0, 30).map(({ key, ...x }) => x), accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
@@ -600,6 +649,13 @@ const ACTIONS = {
     for (const k of ['stop', 'stop_at', 'stop_since', 'assign', 'wait']) delete a[k];
     giveTag(a, p); ev('seat', label(a) + ' 는 PC ' + p.no + '에 켜져 있어요 (형이 정함)', now); save(); return { ok: true };
   },
+  // 에이전트가 30초마다 물어봐요. done: 맡은 일의 결과 { key, state, why }, on: 자동 켜기를 켜 뒀는지
+  'agent': (b, now) => {
+    agent = { since: agent && now - agent.at < 2 * MIN ? agent.since : now, at: now, v: str(b.v, 12), on: !!b.on, note: null };
+    if (b.done && typeof b.done === 'object') agentDone(b.done, now);
+    const j = agent.on ? agentJob(now) : { note: '자동 켜기가 꺼져 있어요' }; agent.note = j.note;
+    return { ok: true, v: AGENT_V, note: j.note, todo: j.todo || null, pcs: db.pcs.slice().sort((x, y) => x.no - y.no).map((p) => ({ no: p.no, live: crew(p.no, now).length > 0, sample: (seated(p.no).find((a) => a.running && NAMED.test(a.name || '')) || seated(p.no).find((a) => NAMED.test(a.name || '')) || {}).name || null })) };
+  },
   'proxies/hold': (b, now) => { const key = str(b.key, 100); if (!/^[^:\s]+:\d+$/.test(key)) throw new Bad('프록시는 주소:포트'); hold(key, '형이 격리', null, now); ev('ban', '프록시 ' + key + ' 격리 (형)', now); return { ok: true }; },
   'proxies/release': (b, now) => { const key = str(b.key, 100); if (!db.holds[key]) throw new Bad('격리된 프록시가 아니에요'); delete db.holds[key]; ev('seat', '프록시 ' + key + ' 격리 풂 (형)', now); return { ok: true }; },
 };
@@ -647,11 +703,12 @@ async function handle(req, res) {
     if (!authorized(req)) return send(res, 401, { error: '로그인이 필요해요' });
     const what = url.pathname.slice(5);
     if (what === 'all' && req.method === 'GET') return send(res, 200, view(now));
+    const mine = () => (process.env.PUBLIC_URL || ((req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host)).replace(/["\\\s]/g, '');
+    if (what === 'agent.zip' && req.method === 'GET') { res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="vcw-agent.zip"', 'Cache-Control': 'no-store' }); return res.end(agentZip(mine())); }
     if (what === 'tower' && req.method === 'GET') {
       if (!LUA_TOKEN) return send(res, 503, { error: '서버에 루아 토큰(LUA_TOKEN)이 없어요' });
-      const origin = (process.env.PUBLIC_URL || ((req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host)).replace(/["\\\s]/g, '');
       res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="vcw_tower.lua"', 'Cache-Control': 'no-store' });
-      return res.end(towerLua(origin));
+      return res.end(towerLua(mine()));
     }
     const fn = ACTIONS[what]; if (!fn) return send(res, 404, { error: 'unknown api' });
     if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
@@ -673,4 +730,4 @@ if (require.main === module) {
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; jobs = []; } };
+module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; jobs = []; agent = null; hands.clear(); } };
