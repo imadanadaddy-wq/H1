@@ -10,50 +10,69 @@
 <body>
 <header>
   <div class="brand"><img src="/img/logo.png" alt=""><b>VCW</b></div>
-  <p id="rule" class="sub"></p>
   <span id="clock" class="sub"></span>
 </header>
+<nav class="tabs" role="tablist" aria-label="화면 고르기">
+  <button type="button" role="tab" id="t-pc" aria-controls="v-pc">현황</button>
+  <button type="button" role="tab" id="t-accounts" aria-controls="v-accounts">계정 <span id="n-accounts" class="n"></span></button>
+  <button type="button" role="tab" id="t-ban" aria-controls="v-ban">밴 · 꺼짐 <span id="n-ban" class="n"></span></button>
+  <button type="button" role="tab" id="t-proxy" aria-controls="v-proxy">프록시 <span id="n-proxy" class="n"></span></button>
+  <button type="button" role="tab" id="t-log" aria-controls="v-log">기록</button>
+</nav>
 <main>
   <div id="alert" class="alert" hidden></div>
-  <section id="tiles" class="tiles"></section>
 
-  <section class="card">
-    <div class="head"><h2>PC</h2>
-      <form id="pc-add" class="row"><input id="pc-no" inputmode="numeric" placeholder="PC 번호" aria-label="PC 번호" size="6"><input id="pc-seats" inputmode="numeric" placeholder="자리 수 (10)" aria-label="자리 수" size="8"><button class="btn">PC 넣기</button><a class="btn" id="lua" href="/api/tower" download>타워 루아 받기</a></form>
-    </div>
+  <div id="v-pc" class="view" role="tabpanel" aria-labelledby="t-pc">
+    <section id="tiles" class="tiles"></section>
     <div id="knocks"></div>
-    <div class="scroll"><table id="pcs"></table></div>
-    <p class="sub">타워 루아는 모든 PC가 같은 파일 하나예요. 설정 프로필 「형1」에서 켜 두면 게임마다 돌아요. PC마다 첫 게임 하나만 Violet 웹 메뉴에서 그 PC를 골라 켜 주세요. 나머지는 그 게임이 켜요.</p>
-  </section>
+    <section class="head bar"><h2>PC</h2>
+      <form id="pc-add" class="row"><input id="pc-no" inputmode="numeric" placeholder="PC 번호" aria-label="PC 번호" size="6"><input id="pc-seats" inputmode="numeric" placeholder="자리 수 (10)" aria-label="자리 수" size="8"><button class="btn">PC 넣기</button><a class="btn" id="lua" href="/api/tower" download>타워 루아 받기</a></form>
+    </section>
+    <section id="pcs" class="pcs"></section>
+    <section class="card"><h2>지금 규칙</h2><ul id="rule" class="sub rule"></ul></section>
+  </div>
 
-  <section class="card">
-    <div class="head"><h2>계정</h2>
-      <div class="row"><div id="filter" class="seg"></div><input id="q" type="search" placeholder="이름 · 번호 · 프록시 찾기" aria-label="계정 찾기"></div>
-    </div>
-    <div class="scroll"><table id="accounts"></table></div>
-  </section>
+  <div id="v-accounts" class="view" role="tabpanel" aria-labelledby="t-accounts" hidden>
+    <section class="card">
+      <div class="head"><div id="filter" class="seg"></div><input id="q" type="search" placeholder="이름 · 번호 · 프록시 찾기" aria-label="계정 찾기"></div>
+      <div class="scroll"><table id="accounts"></table></div>
+    </section>
+  </div>
 
-  <section class="card">
-    <div class="head"><h2>꺼진 기록</h2><span class="sub" style="flex:1">타워가 끈 것이 아닌데 꺼진 게임이에요. 꺼지기 직전 모습이에요.</span></div>
-    <p id="offs-line" class="sub"></p>
-    <div class="scroll"><table id="offs"></table></div>
-  </section>
+  <div id="v-ban" class="view" role="tabpanel" aria-labelledby="t-ban" hidden>
+    <section class="card">
+      <div class="head"><h2>밴 의심</h2><div id="sus-all"></div></div>
+      <div class="scroll"><table id="sus"></table></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>몰려서 꺼진 때</h2><span class="sub">10분 안에 이어서 꺼진 것끼리 묶었어요.</span></div>
+      <div class="scroll"><table id="waves"></table></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>꺼진 기록</h2><span class="sub">타워가 끈 것이 아닌데 꺼진 게임의 꺼지기 직전 모습이에요.</span></div>
+      <div class="scroll"><table id="offs"></table></div>
+    </section>
+  </div>
 
-  <section class="card">
-    <div class="head"><h2>프록시</h2><span class="sub" style="flex:1">계정에 묶지 않고 돌려 써요. 같은 때에 한 게임만 쓰고, 게임에 못 들어간 것만 격리해요.</span><span id="px-line" class="sub"></span></div>
-    <div class="scroll"><table id="proxies"></table></div>
-  </section>
+  <div id="v-proxy" class="view" role="tabpanel" aria-labelledby="t-proxy" hidden>
+    <section class="card">
+      <div class="head"><div id="px-filter" class="seg"></div><span id="px-line" class="sub"></span></div>
+      <p class="sub">계정에 묶지 않고 돌려 써요. 같은 때에 한 게임만 쓰고, 게임에 못 들어간 것과 밴된 것만 격리해요.</p>
+      <div class="scroll"><table id="proxies"></table></div>
+    </section>
+  </div>
 
-  <section class="card">
-    <div class="head"><h2>봇 로그</h2><div class="row"><span id="log-line" class="sub"></span><button type="button" class="btn" id="log-copy">보낼 곳 주소 복사</button><button type="button" class="btn danger" id="log-clear">비우기</button></div></div>
-    <p class="sub">봇의 「로그 전송 · 보낼 곳」에 이 주소를 넣으면 여기에 쌓여요: <code id="log-url"></code></p>
-    <div id="logs" class="events logs"></div>
-  </section>
-
-  <section class="card">
-    <div class="head"><h2>최근 일</h2></div>
-    <div id="events" class="events"></div>
-  </section>
+  <div id="v-log" class="view" role="tabpanel" aria-labelledby="t-log" hidden>
+    <section class="card">
+      <div class="head"><h2>최근 일</h2><div id="ev-filter" class="seg"></div></div>
+      <div id="events" class="events"></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>봇 로그</h2><div class="row"><span id="log-line" class="sub"></span><button type="button" class="btn" id="log-copy">보낼 곳 주소 복사</button><button type="button" class="btn danger" id="log-clear">비우기</button></div></div>
+      <p class="sub">봇의 「로그 전송 · 보낼 곳」에 이 주소를 넣으면 여기에 쌓여요: <code id="log-url"></code></p>
+      <div id="logs" class="events logs"></div>
+    </section>
+  </div>
 </main>
 <div id="toast" class="toast" hidden></div>
 <script src="/app.js"></script>
