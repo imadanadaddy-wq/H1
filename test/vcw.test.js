@@ -309,6 +309,13 @@ test('켜기는 2번 이어서, 안 나타나면 10분 뒤 한 번 더. 그때 �
   W.broken.add(2); W.close(2); watch(22); assert.strictEqual(at.length - 3 >= 3, true); assert.strictEqual(W.acc(2).state, 'ban'); assert.match(W.acc(2).ban_why, /3번 보냈는데/);
 });
 
+test('꺼져서 안 나타나던 계정을 형이 Violet에서 지우면 밴으로 남기고 프록시를 격리해요', () => {
+  V.reset(); const W = helped(8, 14, 3); W.run(2); W.open(1, 1); W.run(8); assert.deepStrictEqual(W.on(1), [1, 2, 3]); const px = W.acc(2).proxy_id; assert.ok(px);
+  W.broken.add(2); W.close(2); W.run(1.5); assert.strictEqual(W.acc(2).state, 'run'); W.profiles.splice(W.profiles.findIndex((p) => p.id === 2), 1); W.run(8);
+  assert.deepStrictEqual([W.acc(2).state, W.acc(2).ban_ok, W.acc(2).gone], ['ban', true, true]); assert.deepStrictEqual(held(W), [px]); assert.strictEqual(W.on(1).length, 3);
+  W.profiles.splice(W.profiles.findIndex((p) => p.id === 8), 1); W.run(1); assert.ok(!V.view(W.t).accounts.some((a) => a.id === 8)); assert.strictEqual(held(W).length, 1, '그냥 대기 중인 계정을 지운 것은 밴이 아니에요');
+});
+
 test('런처가 고장 나 새 계정이 줄줄이 안 나타나면 3개에서 멈추고 15분마다만 켜 봐요', () => {
   V.reset(); const W = helped(20, 30, 4); W.run(2); W.open(1, 1); for (let i = 2; i <= 20; i++) W.broken.add(i); W.run(90);
   const bans = () => V.view(W.t).accounts.filter((a) => a.state === 'ban').length; assert.strictEqual(bans(), 3); assert.ok(W.pc(1).stuck); const n = W.launches; W.run(60); assert.ok(W.launches - n <= 15, String(W.launches - n)); assert.strictEqual(bans(), 3);

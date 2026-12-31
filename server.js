@@ -244,6 +244,8 @@ function plan(b, me, now) {
     if (!a.running) { a.in_game = false; delete a.afk; delete a.up_at; a.off_at = a.off_at || now; } else delete a.off_at;
   });
   for (const a of all()) if (!seen.has(String(a.id))) {   // Violet에서 없어진 계정: 완료 · 밴 의심 기록만 남겨요
+    // 놀다가 꺼져서 켜기를 보내도 안 나타나던 계정을 형이 지웠으면 밴이에요: 밴 의심을 기다리지 않고 프록시를 격리해요
+    if (a.state === 'run' && !a.running && a.launch && (a.launch.n || a.noshow) && Object.keys(a.chars || {}).length) ban(a, '켜기를 보내도 안 나타나던 계정을 Violet에서 지움', now, true);
     if (a.state === 'done' || a.state === 'ban') { if (a.del) { ev('ban', label(a) + ' Violet에서 지웠어요', now); delete a.del; delete a.del_err; } a.gone = true; a.running = false; a.in_game = false; delete a.stop; } else { if (a.state === 'run') ev('seat', label(a) + ' Violet에서 없어져서 PC ' + a.pc + ' 자리를 비워요', now); delete db.accounts[a.id]; }
   }
   const got = new Set();
