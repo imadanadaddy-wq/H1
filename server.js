@@ -1,6 +1,6 @@
 // VCW (2026-12-30 새로 씀): 타워가 PC의 빈 자리에 Violet 계정을 넣고, 지금 아무도 안 쓰는 프록시를 붙여 켜고,
 // (프록시는 계정에 묶지 않고 돌려 써요: 같은 때에 한 게임만 쓰면 돼요. 못 들어간 프록시만 격리)
-// 첫 캐릭터가 21레벨이 되면 그 계정을 닫고 쉬게 하고(rest) 다음 계정을 넣어요. 쉬는 시간은 15레벨을 찍은 때부터 72시간까지. 새 계정을 다 넣은 뒤에는 72시간이 지난 계정을 다시 켜서 이어 해요.
+// 첫 캐릭터가 22레벨이 되면 그 계정을 닫고 쉬게 하고(rest) 다음 계정을 넣어요. 쉬는 시간은 15레벨을 찍은 때부터 72시간까지. 새 계정을 다 넣은 뒤에는 72시간이 지난 계정을 다시 켜서 이어 해요.
 // 캐릭터 3개가 22레벨이 된 뒤 마을에서 20분 가만히 있으면 그 계정을 완료로 표시하고 다음 계정을 넣어요.
 // 타워가 켠 게임이 5분 안에 게임 안에 못 들어가면 그 프록시만 격리하고 같은 계정을 다른 프록시로 다시 켜요. 프록시 3개로 모두 못 들어가면 그때 밴 의심. 확정은 형이 화면에서 해요.
 // 판단은 모두 여기서, 타워 루아(lua/vcw_tower.lua)는 본 것을 보내고 받은 일만 해요.
@@ -25,7 +25,7 @@ const RULE = {
   afk: 20 * MIN,          // 그 뒤 마을에서 이만큼 가만히 있으면 완료
   trade: 72 * 60 * MIN,   // 첫 캐릭터가 tradeLevel이 된 때부터 이만큼 지날 때까지 쉬어요
   tradeLevel: 15,         // 72시간을 세기 시작하는 레벨
-  restLevel: 21,          // 닫고 재우는 레벨
+  restLevel: 22,          // 닫고 재우는 레벨
   swap: true,             // 15레벨을 찍은 계정이 자리를 기다리면, 켜져 있는 15레벨 미만 게임을 내리고 그 자리에 넣어요 (한 PC에서 한 번에 하나씩)
   swapBan: 3,             // 15레벨을 찍은 계정이 30분 안에 이만큼 밴 의심이 되면 바꾸기를 멈춰요 (잘 돌던 게임만 잃지 않게)
   tries: 2,               // 켰는데 창이 그냥 꺼져 버리는 일이 이만큼 이어지면 한 번 못 들어간 것으로 봐요 (켜진 채 못 들어가면 loginWait 한 번으로 바로)
@@ -83,7 +83,7 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 const pcOf = (no) => db.pcs.find((p) => p.no === no);
 const pxKey = (x) => x.ip + ':' + x.port;
 const label = (a) => (a.tag || a.name || '이름 없음') + ' (#' + a.id + ')';
-// Violet 프로필 이름: 그 PC에 들어온 순번 (1-001). 완료는 앞에 OK, 쉬는 중은 21, 밴 의심은 BAN?, 확정한 밴은 BAN. 자리에 앉은 적 없는 계정은 그대로 둬요
+// Violet 프로필 이름: 그 PC에 들어온 순번 (1-001). 완료는 앞에 OK, 쉬는 중은 22, 밴 의심은 BAN?, 확정한 밴은 BAN. 자리에 앉은 적 없는 계정은 그대로 둬요
 const wantName = (a) => (!a.tag ? null : a.state === 'done' ? 'OK ' + a.tag : a.state === 'rest' ? RULE.restLevel + ' ' + a.tag : a.state === 'ban' ? (a.ban_ok ? 'BAN ' : 'BAN? ') + a.tag : a.tag);
 function ev(kind, text, now) { db.events.unshift({ at: iso(now), kind, text }); if (db.events.length > 500) db.events.length = 500; save(); }
 
@@ -99,7 +99,7 @@ function offEnd(a, end, now) {
 }
 
 const topLevel = (a) => Math.max(0, ...Object.values(a.chars || {}).map((c) => c.max));
-// 21레벨을 찍었는데 15레벨부터 센 72시간이 아직 안 지난 계정 (「바로 이어 하기」를 누른 것은 빼고)
+// 22레벨을 찍었는데 15레벨부터 센 72시간이 아직 안 지난 계정 (「바로 이어 하기」를 누른 것은 빼고)
 const mustRest = (a, now) => !!a.first15_at && !a.early && topLevel(a) >= RULE.restLevel && now - ms(a.first15_at) < RULE.trade;
 const swapHeld = (now) => all().filter((a) => a.state === 'ban' && !a.vban && a.first15_at && now - ms(a.ban_at) < 30 * MIN).length >= RULE.swapBan;
 const doneChars = (a) => Object.values(a.chars || {}).filter((c) => c.max >= RULE.level).length;
@@ -255,12 +255,12 @@ function plan(b, me, now) {
 
   // 빈 자리에 다음 계정: 꺼져 있는 대기 계정을 Violet 목록 순서대로. 쓸 프록시가 하나도 안 남았으면 넣지 않고 기다려요
   // 켜진 게임이 없는 PC에는 형이 켤 첫 계정 하나만 (모든 PC의 첫 계정부터), 그 게임이 연락하면 나머지 자리를 채워요
-  // 이미 15레벨을 찍고 21레벨까지 덜 키운 계정 → 새 계정 → 72시간을 다 쉰 계정 (15레벨을 먼저 찍은 것부터)
+  // 이미 15레벨을 찍고 22레벨까지 덜 키운 계정 → 새 계정 → 72시간을 다 쉰 계정 (15레벨을 먼저 찍은 것부터)
   const turn = (a) => a.state === 'rest' ? 2 : a.first15_at ? 0 : 1;
   const rested = (a) => a.state === 'rest' && now - ms(a.first15_at) >= RULE.trade;
   for (const a of all()) {
     if (a.early && topLevel(a) < RULE.restLevel) delete a.early;
-    if (a.state === 'rest' && topLevel(a) < RULE.restLevel) a.state = 'new';   // 15레벨에 재우던 때(2026-12-31)에 닫은 계정: 대기로 돌려서 21레벨까지 이어 해요
+    if (a.state === 'rest' && topLevel(a) < RULE.restLevel) a.state = 'new';   // 15레벨에 재우던 때(2026-12-31)에 닫은 계정: 대기로 돌려서 22레벨까지 이어 해요
     if (a.state === 'new' && !a.running && mustRest(a, now)) a.state = 'rest';   // 자리 수를 줄여서 · 되돌려서 대기로 온 것도 72시간은 쉬어요
   }
   const waiting = all().filter((a) => (a.state === 'new' || rested(a)) && !a.gone && !a.stop && !a.running).sort((x, y) => turn(x) - turn(y) || (x.first15_at && y.first15_at ? ms(x.first15_at) - ms(y.first15_at) : 0) || x.order - y.order);
@@ -373,7 +373,7 @@ function plan(b, me, now) {
     if (a.relaunch) ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) });
     ops.push({ op: 'terminate', key: 'stop|' + a.id + '|' + now, profile_id: a.id, label: label(a) });
   }
-  // 완료 · 쉬는 중 · 밴 의심 계정의 이름표 (OK · 21 · BAN). 대기로 돌아온 계정은 이름표를 떼요
+  // 완료 · 쉬는 중 · 밴 의심 계정의 이름표 (OK · 22 · BAN). 대기로 돌아온 계정은 이름표를 떼요
   for (const a of all()) {
     if (a.state === 'ban' && a.relaunch && !a.running && room() && !(a.re_at && now - a.re_at < RULE.again)) { a.re_at = now; ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) }); }   // 밴된 계정을 Violet이 자꾸 다시 켜지 않게
     const w = wantName(a); if (!room() || !w || a.gone || a.state === 'run' || a.name === w || (a.name_at && now - a.name_at < RULE.again)) continue;

@@ -63,7 +63,7 @@ function draw() {
   $('banned-line').textContent = banned.length ? banned.length + '개' : '';
   table($('banned'), ['계정', 'PC', '레벨', '왜', '밴 된 때', ''], banned.map((a) => el('tr', '', el('td', '', name(a)), el('td', 'num', String(a.was_pc || '')), el('td', 'num', a.level ? 'Lv.' + a.level : '—'), el('td', 'wrap', a.ban_why || '', a.vban ? el('span', 'sub', ' · Violet에도 정지로 나와요') : v.probe && v.probe.ok && v.probe.n ? el('span', 'warn', ' · Violet에는 정지 표시가 없어요. 밴이 아니면 되돌려 주세요') : null), el('td', '', when(a.ban_at)), el('td', '', undo(a)))), '확정한 밴이 없어요.');
 
-  // 72시간 탭: 15레벨을 찍은 때부터 72시간을 세요. 21레벨이 되면 닫고 남은 시간만큼 재워요
+  // 72시간 탭: 15레벨을 찍은 때부터 72시간을 세요. 22레벨이 되면 닫고 남은 시간만큼 재워요
   const lv = A.filter((a) => a.first15_at).sort((x, y) => new Date(x.trade_at) - new Date(y.trade_at)), over = (a) => new Date(a.trade_at).getTime() <= now, hours = v.rule.trade_h, live = (a) => ['new', 'run', 'rest'].includes(a.state);
   const LV = { count: lv.filter((a) => live(a) && !over(a)), wait: lv.filter((a) => a.state === 'rest'), over: lv.filter((a) => live(a) && over(a)), all: lv };
   const next = LV.count[0];
