@@ -18,6 +18,7 @@ code { background: var(--raise); padding: 1px 6px; border-radius: 6px; word-brea
 header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 20px; padding: 0 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 18px; }
 .brand img { width: 28px; height: 28px; }
+#pause-op { margin-left: auto; }
 #clock { margin-left: auto; white-space: nowrap; }
 .dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--sub); vertical-align: 1px; }
 .dot.on { background: var(--green); } .dot.off { background: var(--red); }

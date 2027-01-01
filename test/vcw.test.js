@@ -118,7 +118,7 @@ test('프록시는 돌려 써요: 모자라면 자리를 비워 두고, 완료�
 });
 
 test('켜져 있는 다른 게임의 프록시는 피하고, 오래 쉰 것부터 써요', () => {
-  V.reset(); const W = helped(5, 4, 1); W.prof(5).proxy_id = 51; W.prof(5).running = true; W.dead.add(5); V.ACTIONS['pcs/delete']({ no: 1 }, W.t); W.run(2); pcSave({ no: 1, seats: 1 }, W.t); W.run(2); W.open(1, 1); W.run(2);
+  V.reset(); const W = helped(5, 4, 1); W.prof(5).proxy_id = 51; W.prof(5).running = true; W.dead.add(5); V.ACTIONS['pcs/delete']({ no: 1 }, W.t); W.run(2); pcSave({ no: 1, seats: 1 }, W.t); W.run(2); W.open(1, 1); for (let i = 0; i < 40 && W.on(1).length < 2; i++) W.tick();
   const got = [W.prof(1).proxy_id]; for (const id of [1, 2]) { V.ACTIONS['accounts/state']({ id, state: 'done' }, W.t); W.run(4); got.push(W.prof(id + 1).proxy_id); }
   assert.deepStrictEqual(got, [52, 53, 54]);
 });
@@ -145,6 +145,17 @@ test('새 계정이 떨어지면 다 키운 PC부터 모두 꺼지고, 아직 �
   W.broken.add(b); W.close(b); W.run(2); W.sess[a] = { level: 22, map: FIELD, char: 'A' }; W.run(3); assert.deepStrictEqual(W.on(1), [a], '꺼진 자리 계정을 켜 줄 게임은 남겨요');
   W.broken.delete(b); W.run(12); assert.deepStrictEqual(W.on(1), [b]); W.sess[b] = { level: 22, map: FIELD, char: 'B' }; W.run(5); assert.deepStrictEqual(W.on(1), []); assert.deepStrictEqual(W.on(2).sort(), [c, e].sort(), '덜 키운 것은 이어 해요');
   for (const id of [c, e]) W.sess[id] = { level: 22, map: FIELD, char: 'c' + id }; W.run(8); assert.ok(!W.profiles.some((x) => x.running), '모두 멈춰요'); assert.ok(!W.profiles.some((x) => x.relaunch)); assert.deepStrictEqual([1, 2, 3, 4].map((id) => W.acc(id).state), ['rest', 'rest', 'rest', 'rest']);
+});
+
+test('자동 켜기 멈추기: 새 계정도 꺼진 게임도 안 켜고, 밖에서 켠 게임은 안 건드리고, 풀면 이어서 해요', () => {
+  V.reset(); const W = helped(8, 20, 4), pause = (on) => V.ACTIONS['tower/pause']({ on }, W.t); W.run(2); W.open(1, 1); for (let i = 0; i < 40 && W.on(1).length < 2; i++) W.tick();
+  const before = W.on(1).length; assert.ok(before >= 1 && before < 4, '아직 채우는 중: ' + before); pause(true); assert.ok(V.view(W.t).paused); const n = W.launches; W.run(20);
+  assert.strictEqual(W.launches, n, '하나도 안 켜요'); assert.strictEqual(W.on(1).length, before, '돌던 것은 그대로');
+  const x = W.on(1)[0]; W.close(x); W.run(60); assert.ok(!W.on(1).includes(x)); assert.strictEqual(W.acc(x).state, 'run', '밴 의심으로 안 봐요'); assert.strictEqual(W.launches, n);
+  // 시험으로 만든 계정: 22레벨 캐릭터로 밖에서 켜도 이름 · 프록시를 안 바꾸고 안 꺼요
+  W.profiles.push({ id: 50, name: 'temp', running: false, relaunch: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' }); W.run(1); W.open(50, 1); W.sess[50] = { level: 30, map: FIELD, char: 'temp' }; W.run(30);
+  assert.ok(W.prof(50).running && W.prof(50).name === 'temp' && W.prof(50).proxy_id === 0); W.close(50); W.profiles.pop();
+  pause(false); assert.strictEqual(V.view(W.t).paused, null); W.run(25); assert.strictEqual(W.on(1).length, 4, '풀면 자리를 채워요'); assert.ok(W.on(1).includes(x));
 });
 
 test('묶어서 켜기: 쉬는 계정도 맨 먼저 자리에 넣고, 형이 닫을 때까지 안 닫고, 닫으면 다시 쉬어요', () => {

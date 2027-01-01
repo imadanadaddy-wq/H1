@@ -23,6 +23,7 @@
 </header>
 <main>
   <div id="alert" class="alert" hidden></div>
+  <div id="pause" class="alert" hidden><span></span></div>
   <div id="swap" class="alert info" hidden></div>
 
   <div id="v-pc" class="view" role="tabpanel" aria-labelledby="t-pc">
@@ -32,7 +33,7 @@
     </section>
     <div id="old-line" class="alert info" hidden><span></span><a class="btn lua" href="/api/tower" download>새 타워 루아 받기</a></div>
     <div id="knocks"></div>
-    <section class="head bar"><h2>PC</h2><span id="pc-line" class="sub"></span></section>
+    <section class="head bar"><h2>PC</h2><span id="pc-line" class="sub"></span><span id="pause-op"></span></section>
     <section id="pcs" class="pcs"></section>
     <details class="card"><summary>PC 넣기 · 타워 루아 받기</summary>
       <form id="pc-add" class="row"><input id="pc-no" inputmode="numeric" placeholder="PC 번호" aria-label="PC 번호" size="6"><input id="pc-seats" inputmode="numeric" placeholder="자리 수 (10)" aria-label="자리 수" size="8"><button class="btn">PC 넣기</button><a class="btn lua" href="/api/tower" download>타워 루아 받기</a></form>
