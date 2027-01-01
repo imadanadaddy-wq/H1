@@ -60,7 +60,7 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   run('G_me.meso = 12345; G_worn = { { id = 1082002, name = "Work Gloves", position = -8, count = 1, tab_id = 1, remaining_upgrade_count = 5, current_upgrade_count = 0, sn = 99, potentials = {}, equip_slots = { -8 }, stats = { crit_rate = 1, wdef = 2, luk = 0 } } }; G_bag = { G_worn[1], { id = 2040804, name = "Scroll for Gloves for ATT 60%", position = 1, count = 3, tab_id = 2 }, { id = 2030000, name = "Return Scroll - Nearest Town", position = 2, count = 9, tab_id = 2 } }');
   go(3); assert.ok(bagged.length >= 2 && bagged.length <= 4, '1분에 한 번: ' + bagged.length);
   assert.deepStrictEqual(bagged[0], { char: 'Self', meso: 12345, crit: 6, items: [{ id: 1082002, name: 'Work Gloves', n: 1, tab: 1, worn: true, left: 5, up: 0, more: { 'stats.crit_rate': 1, 'stats.wdef': 2 } }, { id: 2040804, name: 'Scroll for Gloves for ATT 60%', n: 3, tab: 2 }, { id: 2030000, name: 'Return Scroll - Nearest Town', n: 9, tab: 2 }] });
-  const b0 = me().bags[0]; assert.deepStrictEqual([b0.char, b0.level, b0.meso, b0.scrolls, b0.gloves], ['Self', 9, 12345, { 'Scroll for Gloves for ATT 60%': 3 }, [{ name: 'Work Gloves', worn: true, left: 5, up: 0, opt: { crit_rate: 1, wdef: 2 }, pot: [] }]]);
+  const b0 = me().bags[0]; assert.deepStrictEqual([b0.char, b0.level, b0.meso, b0.scrolls, b0.gloves], ['Self', 9, 12345, { 'Scroll for Gloves for ATT 60%': 3 }, [{ worn: true, left: 5, up: 0, crit: 1 }]]);
   run('core.inventory.get_all_items = function() error("x") end'); go(2); assert.strictEqual(get('__err'), 'nil'); assert.strictEqual(me().in_game, true, '가방을 못 읽어도 타워는 그대로 일해요');
   for (const c of ['A', 'B', 'C']) { run('G_char = "' + c + '"; G_level = 22'); go(1); }
   run('G_map = 10001000'); go(22);

@@ -443,13 +443,18 @@ function launch(p, now) {
 
 // 켜진 게임 하나: 캐릭터마다 가장 높았던 레벨, 첫 15레벨 시각, 마을에서 가만히 있기 시작한 때
 // 가방 (타워 루아 0.10.0부터, 게임마다 1분에 한 번): 메소 · 주문서 · 노가다 목장갑만 캐릭터별로 남겨요
-const STAT = ['crit_rate', 'crit_damage', 'watk', 'attack_power', 'matk', 'str', 'dex', 'int', 'luk', 'hp', 'mp', 'wdef', 'mdef', 'acc', 'avoid', 'speed', 'jump'];
 const isScroll = (x) => x.tab === 2 && ((x.id >= 2040000 && x.id < 2050000) || /scroll/i.test(x.name)) && !/\breturn\b|nearest town/i.test(x.name);   // 마을 귀환 주문서는 빼요
-const isGlove = (x) => x.tab === 1 && (x.id === 1082002 || /\bwork gloves?\b/i.test(x.name));
-function options(x) {   // 붙은 옵션: 루아가 보낸 칸 이름의 끝이 아는 능력치면 그 값. 하나도 없으면 null (옵션을 못 읽은 것. 목장갑은 방어력이 늘 있어요)
-  const o = {};
-  for (const [k, v] of Object.entries(x.more && typeof x.more === 'object' ? x.more : {})) { const s = k.split('.').pop().toLowerCase(); if (STAT.includes(s) && typeof v === 'number' && Number.isFinite(v)) o[s] = v; }
-  return Object.keys(o).length ? o : null;
+const isGlove = (x) => x.tab === 1 && /^work gloves?$/i.test(x.name);
+// 노가다 목장갑의 크리: Violet은 장비에 붙은 옵션을 안 알려 줘요 (2027-01-01 장비 797개 확인). 그래서 캐릭터의 크리 수치로 계산해요.
+// 라이브 105명: 목장갑을 안 낀 46명은 모두 5, 낀 59명은 5 · 6 · 7. 목장갑 말고 크리가 붙는 것은 Steel Igor(낀 8명이 모두 7)뿐이었어요.
+const CRIT = { base: 5, items: { 'Steel Igor': 1 } };
+// 낀 목장갑의 크리. 앞서 본 것이 있으면 그 뒤 달라진 만큼만 반영해서, 나중에 크리 붙은 무기로 바꿔도 목장갑 것으로 세지 않아요
+function gloveCrit(crit, others, was) {
+  if (crit == null) return null;
+  const g = was && arr(was.gloves).find((x) => x.worn), known = CRIT.base + others.reduce((s, n) => s + (CRIT.items[n] || 0), 0);
+  if (!was || was.crit == null || was.others == null) return crit - known;
+  if (was.others === others.join('|')) return g ? (g.crit == null ? crit - known : g.crit + crit - was.crit) : crit - was.crit;
+  return g && g.crit != null ? g.crit : crit - known;
 }
 function bagIn(a, b, now) {
   const char = str(b.char, 30); if (!char) return;
@@ -458,7 +463,8 @@ function bagIn(a, b, now) {
   bags.set(a.id, { at: iso(now), char, meso, crit, items });
   for (const x of items.filter(isScroll)) scrolls[x.name] = (scrolls[x.name] || 0) + x.n;
   a.bags = a.bags || {};
-  a.bags[char] = { at: iso(now), meso, crit, scrolls, gloves: items.filter(isGlove).map((x) => ({ name: x.name, worn: !!x.worn, left: int(x.left, 0, 99, null), up: int(x.up, 0, 99, null), opt: options(x), pot: arr(x.pot).slice(0, 7).map((p) => str(p, 60)).filter(Boolean) })) };
+  const others = items.filter((x) => x.worn && !isGlove(x)).map((x) => x.name).sort();
+  a.bags[char] = { at: iso(now), meso, crit, scrolls, others: others.join('|'), gloves: items.filter(isGlove).map((x) => ({ worn: !!x.worn, left: int(x.left, 0, 99, null), up: int(x.up, 0, 99, null), crit: x.worn ? gloveCrit(crit, others, a.bags[char]) : null })) };
   save();
 }
 function session(a, s, now) {
@@ -593,7 +599,7 @@ function view(now = Date.now()) {
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,
     afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, noshow: a.state === 'run' && !a.running && a.launch ? (a.noshow || 0) + a.launch.n : 0, launching: !!(a.state === 'run' && !a.running && a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), launch_err: a.launch_err || null,
-    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, vban: a.vban || null, bags: Object.entries(a.bags || {}).map(([char, b]) => ({ char, level: (a.chars[char] || {}).max || null, ...b })), kept: isKept(a), can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
+    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, vban: a.vban || null, bags: Object.entries(a.bags || {}).map(([char, b]) => ({ char, level: (a.chars[char] || {}).max || null, at: b.at, meso: b.meso, crit: b.crit, scrolls: b.scrolls, gloves: b.gloves })), kept: isKept(a), can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
   }));
   const proxies = ((snap && snap.proxies) || []).map((x) => { const key = pxKey(x), h = db.holds[key], ids = used.get(x.id) || []; return { id: x.id, key, managed: x.managed, hold: h || null, accounts: ids, state: h ? 'hold' : ids.length > 1 ? 'dup' : ids.length ? 'used' : x.managed ? 'managed' : 'free' }; });
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });

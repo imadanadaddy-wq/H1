@@ -432,9 +432,18 @@ test('아이템: 캐릭터마다 메소 · 주문서 · 노가다 목장갑을 �
   bag('One', [{ id: 2040804, name: 'Scroll A', n: 2, tab: 2 }, { id: 2040804, name: 'Scroll A', n: 1, tab: 2 }, { id: 2030000, name: 'Return Scroll to Henesys', n: 5, tab: 2 }, { id: 4031000, name: 'Old Scroll', n: 1, tab: 4 }, { id: 1082002, name: 'Work Gloves', n: 1, tab: 1, left: 4, up: 1 }, { id: 1002001, name: 'Cap', n: 1, tab: 1 }, null, { id: 'x' }], 777);
   bag('Two', [{ id: 2000000, name: 'Potion', n: 50, tab: 2 }]);
   const got = Object.fromEntries(W.acc(1).bags.map((b) => [b.char, b]));
-  assert.deepStrictEqual([got.One.meso, got.One.scrolls, got.One.gloves], [777, { 'Scroll A': 3 }, [{ name: 'Work Gloves', worn: false, left: 4, up: 1, opt: null, pot: [] }]]);
+  assert.deepStrictEqual([got.One.meso, got.One.scrolls, got.One.gloves], [777, { 'Scroll A': 3 }, [{ worn: false, left: 4, up: 1, crit: null }]]);
   assert.deepStrictEqual([got.Two.meso, got.Two.scrolls, got.Two.gloves], [10, {}, []]);
   W.close(1); W.t += 5 * MIN; assert.strictEqual(W.acc(1).bags.length, 2);
+});
+test('노가다 목장갑의 크리: 캐릭터 크리에서 계산하고, 나중에 크리 붙은 무기를 껴도 목장갑 것으로 안 세요', () => {
+  V.reset(); const W = world(1, 1); pcSave({ no: 1, seats: 1 }); W.seat(1, 1);
+  const wear = (char, crit, ...names) => { V.tick({ me: 1, uid: '1', v: '0.10.0', self: { in_game: true, level: 5, map: FIELD, char }, bag: { char, meso: 1, crit, items: names.map((name, i) => ({ id: i + 1, name, n: 1, tab: 1, worn: true })) } }, W.t += MIN); const g = W.acc(1).bags.find((b) => b.char === char).gloves[0]; return g ? g.crit : '없음'; };
+  assert.strictEqual(wear('A', 7, 'Work Gloves', 'Steel Titans'), 2); assert.strictEqual(wear('B', 6, 'Work Gloves'), 1); assert.strictEqual(wear('C', 5, 'Work Gloves'), 0);
+  assert.strictEqual(wear('D', 7, 'Work Gloves', 'Steel Igor'), 1, 'Steel Igor에 크리 1이 있어요');
+  assert.strictEqual(wear('A', 8, 'Work Gloves', 'Steel Igor'), 2); assert.strictEqual(wear('B', 8, 'Work Gloves', 'New Claw'), 1, '모르는 크리 무기로 바꿔도 그대로');
+  assert.strictEqual(wear('B', 9, 'Work Gloves', 'New Claw'), 2, '다른 건 그대로인데 크리가 늘었으면 목장갑을 더 좋은 것으로 바꾼 것');
+  assert.strictEqual(wear('E', 8, 'New Claw'), '없음'); assert.strictEqual(wear('E', 10, 'New Claw', 'Work Gloves'), 2, '목장갑을 새로 낀 만큼'); assert.strictEqual(wear('F', null, 'Work Gloves'), null);
 });
 test('봇 로그 받기: 디스코드 웹훅 모양이면 글만 뽑고, 아니면 온 그대로', () => {
   V.reset();
