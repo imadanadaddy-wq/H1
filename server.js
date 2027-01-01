@@ -718,7 +718,20 @@ function agentDone(d, now) {
 }
 // 확장에 줄 파일: 이 서버 주소를 채워서 한 폴더로 묶어요
 const AGENT_DIR = path.join(__dirname, 'agent'), AGENT_V = JSON.parse(fs.readFileSync(path.join(AGENT_DIR, 'manifest.json'), 'utf8')).version;
-const TILE_DIR = path.join(__dirname, 'mapletile'), tileZip = () => zip(Object.fromEntries(['MapleTile.exe', 'README.md', 'maple_tile.c'].map((f) => ['MapleTile/' + f, fs.readFileSync(path.join(TILE_DIR, f))])));   // 메이플 창 미리보기 (윈도우 프로그램)
+// MapleTile (메이플 창 미리보기, 윈도우 프로그램): PC마다 하나가 5초마다 물어보고, 형이 누른 「켜기 · 끄기」만 받아 가요. 다른 명령은 없어요
+const TILE_KEY = LUA_TOKEN ? crypto.createHmac('sha256', LUA_TOKEN).update('vcw-tile').digest('hex').slice(0, 32) : '', TILE_DIR = path.join(__dirname, 'mapletile');
+const tileZip = (origin) => zip({ ...Object.fromEntries(['MapleTile.exe', 'README.md', 'maple_tile.c'].map((f) => ['MapleTile/' + f, fs.readFileSync(path.join(TILE_DIR, f))])), ...(TILE_KEY ? { 'MapleTile/vcw.txt': 'server=' + origin + '\r\nkey=' + TILE_KEY + '\r\n' } : {}) });
+const tiles = new Map(), tileLive = (t, now) => !!t && now - t.at < 20000; let tileCmd = 0;   // PC 번호 → { at, shown, games, ids, cmd }
+function tilePoll(text, now) {
+  const q = new URLSearchParams(text), no = int(q.get('pc'), 1, 9999, null); if (!no || !pcOf(no)) return 'nopc';
+  const t = tiles.get(no) || { ids: {} }; tiles.set(no, t);
+  Object.assign(t, { at: now, shown: q.get('shown') === '1', games: int(q.get('games'), 0, 999, 0) }); const me = str(q.get('id'), 20); t.ids[me] = { from: now, ...t.ids[me], at: now };
+  for (const [k, x] of Object.entries(t.ids)) if (now - x.at > 15000) delete t.ids[k];
+  if (t.cmd && (String(t.cmd.id) === q.get('done') || now - t.cmd.at > MIN)) t.cmd = null;
+  return t.cmd ? (t.cmd.on ? 'show ' : 'hide ') + t.cmd.id : 'ok';
+}
+// dup: 같은 번호로 두 대가 번갈아 물어봐요 (껐다 다시 켠 것은 겹치지 않아서 안 세요)
+const tileView = (no, now) => { const t = tiles.get(no); return tileLive(t, now) ? { shown: t.shown, games: t.games, dup: Object.values(t.ids).some((x, i, l) => l.some((y) => x !== y && x.at > y.from && y.at > x.from)), wait: !!t.cmd && now - t.cmd.at <= MIN } : null; };
 const agentZip = (origin) => zip(Object.fromEntries(fs.readdirSync(AGENT_DIR).sort().map((f) => ['vcw-agent/' + f, fs.readFileSync(path.join(AGENT_DIR, f), 'utf8').replaceAll('https://vcw.example', origin)])));
 
 /* ---------- 시세 ---------- */
@@ -770,7 +783,7 @@ function view(now = Date.now()) {
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });
   return {
     now, rule: { level: RULE.level, chars: RULE.chars, afk_min: RULE.afk / MIN, trade_h: RULE.trade / 60 / MIN, trade_level: RULE.tradeLevel, rest_level: RULE.restLevel, tries: RULE.tries, login_min: RULE.loginWait / MIN, proxies: RULE.proxies, settings: SETTINGS }, tower_v: TOWER_V, ui: UI_V, paused: db.paused || null, check: checkView(now),
-    pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: crew(p.no, now).length > 0, games: crew(p.no, now).length, guard: p.guard || null, stuck: stuck(p), nolua: seated(p.no).filter((a) => a.running && a.launch && a.launch.n && !alive(a, now) && now - a.launch.at > 2 * MIN).map((a) => a.tag), wait: p.wait || null, first: first(p, now) })),
+    pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tile: tileView(p.no, now), tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: crew(p.no, now).length > 0, games: crew(p.no, now).length, guard: p.guard || null, stuck: stuck(p), nolua: seated(p.no).filter((a) => a.running && a.launch && a.launch.n && !alive(a, now) && now - a.launch.at > 2 * MIN).map((a) => a.tag), wait: p.wait || null, first: first(p, now) })),
     lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a) && !a.helper && !(a.check && a.check.s)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
     agent: agent ? { at: iso(agent.at), v: agent.v, on: agent.on, note: agent.note, live: now - agent.at < 2 * MIN, fails: [...hands].filter(([, h]) => h.why).map(([pc, h]) => ({ pc, why: h.why })) } : null, agent_v: AGENT_V,
@@ -781,6 +794,13 @@ function view(now = Date.now()) {
 
 const need = (id) => { const a = db.accounts[id]; if (!a) throw new Bad('그 계정이 없어요'); return a; };
 const ACTIONS = {
+  // MapleTile 켜기 · 끄기: 숨어서 기다리는 것만 켤 수 있어요 (no가 없으면 기다리는 PC 전부)
+  'tile/show': (b, now) => {
+    const on = b.on !== false, l = [...tiles].filter(([no, t]) => tileLive(t, now) && (b.no == null || no === Number(b.no)));
+    if (!l.length) throw new Bad((b.no == null ? '기다리는 MapleTile이 없어요. PC에서' : 'PC ' + int(b.no, 1, 9999, '?') + '의 MapleTile이 꺼져 있어요. 그 PC에서') + ' 한 번 직접 켜 주세요');
+    for (const [, t] of l) t.cmd = { id: tileCmd = Math.max(now, tileCmd + 1), at: now, on };
+    return { ok: true, n: l.length };
+  },
   // 자동 켜기 멈추기: 새 계정을 앉히지도, 꺼진 게임을 다시 켜지도 않아요. 돌던 게임은 그대로 두고 22레벨이 되면 닫는 것도 그대로예요. 형이 밖에서 켠 게임(시험)은 안 건드려요 (보관한 계정만 꺼요)
   'tower/pause': (b, now) => {
     const on = b.on !== false; if (on === !!db.paused) return { ok: true };
@@ -926,6 +946,11 @@ async function handle(req, res) {
     if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
     return send(res, 200, tick(await readJson(req), now));
   }
+  if (url.pathname === '/api/tile') {   // MapleTile이 5초마다 물어보는 곳
+    if (!TILE_KEY || !same(bearer(req), TILE_KEY)) return send(res, 401, 'key', 'text/plain');
+    if (req.method !== 'POST') return send(res, 405, 'method', 'text/plain');
+    return send(res, 200, tilePoll(await readText(req), now), 'text/plain');
+  }
   if (url.pathname.startsWith('/api/log/')) {   // 로그 받기: 주소의 열쇠가 맞으면 무엇이든 받아요 (디스코드 웹훅처럼 204)
     if (!LOG_KEY || !same(url.pathname.split('/')[3] || '', LOG_KEY)) return send(res, 401, { error: '주소가 맞지 않아요' });
     if (req.method !== 'POST') return send(res, 200, { ok: true, note: '여기로 POST하면 VCW가 로그를 받아요' });
@@ -939,7 +964,7 @@ async function handle(req, res) {
     if (what === 'bags' && req.method === 'GET') return send(res, 200, { now, bags: Object.fromEntries(bags) });   // 가방 통째 (확인용)
     const mine = () => (process.env.PUBLIC_URL || ((req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host)).replace(/["\\\s]/g, '');
     if (what === 'agent.zip' && req.method === 'GET') { res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="vcw-agent.zip"', 'Cache-Control': 'no-store' }); return res.end(agentZip(mine())); }
-    if (what === 'mapletile.zip' && req.method === 'GET') { res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="MapleTile.zip"', 'Cache-Control': 'no-store' }); return res.end(tileZip()); }
+    if (what === 'mapletile.zip' && req.method === 'GET') { res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="MapleTile.zip"', 'Cache-Control': 'no-store' }); return res.end(tileZip(mine())); }
     if (what === 'tower' && req.method === 'GET') {
       if (!LUA_TOKEN) return send(res, 503, { error: '서버에 루아 토큰(LUA_TOKEN)이 없어요' });
       res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="vcw_tower.lua"', 'Cache-Control': 'no-store' });
@@ -965,4 +990,4 @@ if (require.main === module) {
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, readPrices, priceCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; bags.clear(); jobs = []; agent = null; hands.clear(); } };
+module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, readPrices, priceCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; bags.clear(); jobs = []; agent = null; hands.clear(); tiles.clear(); }, tilePoll, tileZip };

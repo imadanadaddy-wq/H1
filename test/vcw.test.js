@@ -453,6 +453,16 @@ test('에이전트: 살아 있는 게임이 하나도 없으면 프록시가 붙
   assert.deepStrictEqual(got, { 1: '1-001', 2: '2-001' }); assert.strictEqual(W.acc(1).running, false, '준비용은 껐어요'); assert.strictEqual(W.acc(1).state, 'done'); assert.strictEqual(W.on(1).length, 2); assert.strictEqual(W.on(2).length, 2);
 });
 
+test('MapleTile: 숨어서 기다리는 PC만 켜고 끌 수 있고, 한 번 받아 가면 되풀이하지 않고, 1분이 지난 것은 버려요', () => {
+  V.reset(); let t = T0; for (const no of [1, 2, 3]) V.ACTIONS['pcs/save']({ no, seats: 2 }, t); const ask = (pc, o = {}) => V.tilePoll(new URLSearchParams({ pc, id: 'a' + pc, shown: 0, games: 0, done: 0, ...o }).toString(), t), tile = (no) => V.view(t).pcs.find((p) => p.no === no).tile;
+  assert.throws(() => V.ACTIONS['tile/show']({ on: true }, t), /기다리는 MapleTile이 없어요/); assert.strictEqual(ask(9), 'nopc'); assert.strictEqual(ask('x'), 'nopc'); assert.strictEqual(ask(1), 'ok'); assert.strictEqual(ask(2), 'ok'); assert.strictEqual(tile(3), null);
+  assert.throws(() => V.ACTIONS['tile/show']({ no: 3 }, t), /PC 3의 MapleTile이 꺼져 있어요/); V.ACTIONS['tile/show']({ no: 1, on: true }, t); assert.strictEqual(tile(1).wait, true); assert.strictEqual(ask(2), 'ok', '다른 PC는 안 켜져요');
+  const r = ask(1); assert.match(r, /^show \d+$/); assert.strictEqual(ask(1), r, '했다고 할 때까지 같은 번호'); assert.strictEqual(ask(1, { done: r.split(' ')[1], shown: 1, games: 9 }), 'ok'); assert.deepStrictEqual(tile(1), { shown: true, games: 9, dup: false, wait: false });
+  assert.strictEqual(V.ACTIONS['tile/show']({ on: false }, t).n, 2); const h = ask(1); assert.match(h, /^hide \d+$/); assert.notStrictEqual(h.split(' ')[1], r.split(' ')[1]); t += 61000; assert.strictEqual(tile(2), null, '연락이 끊기면 안 보여요'); assert.strictEqual(ask(2), 'ok', '오래된 버튼은 버려요');
+  ask(3); t += 3000; ask(3, { id: 'b' }); assert.strictEqual(tile(3).dup, false, '껐다 다시 켠 것'); t += 2000; ask(3); t += 1000; ask(3, { id: 'b' }); assert.strictEqual(tile(3).dup, true, '두 대'); t += 16000; ask(3); assert.strictEqual(tile(3).dup, false);
+  const z = V.tileZip('https://x.example'); assert.ok(z.includes('MapleTile/MapleTile.exe') && z.includes(fs.readFileSync(path.join(__dirname, '../mapletile/MapleTile.exe'))));
+});
+
 test('에이전트 파일: 서버 주소를 채운 압축 파일', () => {
   const z = require('../zip')({ 'a/한글.txt': '안녕', 'b.txt': '' }), f = path.join(process.env.DATA_DIR, 'z.zip'); fs.writeFileSync(f, z);
   const r = require('child_process').spawnSync('python3', ['-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.testzip(),z.namelist(),z.read("a/한글.txt").decode())', f], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf8' } }); if (!r.error) assert.strictEqual(r.stdout.trim(), "None ['a/한글.txt', 'b.txt'] 안녕", r.stderr);

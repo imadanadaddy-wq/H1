@@ -12,6 +12,8 @@ async function api(path, body) {
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || '서버 답 ' + r.status); return j;
   }
 }
+const tileShow = async (no, on) => { await act('tile/show', { ...(no ? { no } : {}), on }, on ? '켜 달라고 했어요. 5초쯤 걸려요' : '꺼 달라고 했어요. 5초쯤 걸려요'); setTimeout(load, 6500); };
+const tileBtn = (p) => { const b = btn(p.tile.wait ? '기다리는 중…' : p.tile.shown ? '미리보기 끄기' : '미리보기 켜기', () => tileShow(p.no, !p.tile.shown), 'small'); b.disabled = p.tile.wait; return b; };
 async function act(path, body, done) { try { await api(path, body); if (done) toast(done); await load(); } catch (e) { toast(e.message, true); } }
 const kst = (t) => new Date(new Date(t).getTime() + 9 * 3600000).toISOString();
 const when = (t) => (t ? kst(t).slice(5, 16).replace('T', ' ') : '');
@@ -182,6 +184,12 @@ function draw() {
   const g = v.agent, gOn = !!(g && g.live && g.on);
   $('agent-tag').replaceChildren(tag(gOn ? 'good' : g && g.live ? 'warn' : 'muted', gOn ? '켜짐' : g && g.live ? '자동 켜기 꺼짐' : g ? '끊김 · ' + ago(g.at, now) : '설치 안 됨'));
   $('agent-line').textContent = (g && g.live ? g.note + (g.fails.length ? ' · ' + g.fails.map((f) => 'PC ' + f.pc + ': ' + f.why).join(' / ') : '') + (g.v !== v.agent_v ? ' · 새 버전 ' + v.agent_v + '이 있어요. 다시 받아 주세요' : '') : '게임이 모두 꺼진 PC의 첫 게임을 Violet 웹에서 대신 켜 줘요. 크롬 하나에만 설치하면 돼요.');
+  // MapleTile: 숨어서 기다리는 PC의 미리보기를 켜고 꺼요
+  const T = v.pcs.filter((p) => p.tile), noT = v.pcs.filter((p) => !p.tile && p.seats), dupT = T.filter((p) => p.tile.dup);
+  $('tile-tag').replaceChildren(tag(T.length ? 'good' : 'muted', T.length ? 'PC ' + T.length + '대 연결됨 · ' + T.filter((p) => p.tile.shown).length + '대 켜짐' : '연결된 PC 없음'));
+  $('tile-ops').replaceChildren(...(T.length ? [btn('전부 켜기', () => tileShow(null, true)), btn('전부 끄기', () => tileShow(null, false))] : []));
+  $('tile-pcs').replaceChildren(...T.map((p) => el('div', 'row tilepc', el('b', '', 'PC ' + p.no), tag(p.tile.shown ? 'good' : 'muted', p.tile.shown ? '켜짐 · 창 ' + p.tile.games + '개' : '숨어 있음'), tileBtn(p), p.tile.dup ? el('span', 'warn', '같은 번호로 두 대가 연락해요. 한 대의 번호를 바꿔 주세요') : null)));
+  $('tile-no').textContent = T.length && noT.length ? '연결 안 된 PC: ' + noT.map((p) => p.no).join(', ') + ' (그 PC에서 MapleTile을 한 번 켜면 나와요)' : '';
   // PC 카드: 자리마다 칸 하나. 색으로 게임 중 · 로그인 중 · 꺼짐을 구분해요
   $('pc-line').textContent = v.pcs.length ? '자리 ' + seats + '개 중 빈 자리 ' + Math.max(0, seats - A.filter((a) => a.pc).length) + '개' : '';
   $('pcs').replaceChildren(...(v.pcs.length ? v.pcs.slice().sort((x, y) => !x.seats - !y.seats || x.no - y.no).map((p) => {
@@ -189,7 +197,7 @@ function draw() {
     const seat = (a) => { const [cls, text] = a.in_game ? ['good', 'Lv.' + (a.level || '?')] : a.running ? ['warn', '로그인 중'] : a.noshow >= 2 ? ['bad', '안 켜짐 ' + a.noshow + '번'] : a.launching ? ['warn', '켜는 중'] : ['muted', '꺼짐']; const fill = el('i'), s = el('div', 'seat ' + cls, el('b', '', a.tag || a.name || '#' + a.id), el('span', '', text, a.done ? ' · ' + a.done + '/' + v.rule.chars : ''), el('div', 'lv', fill)); fill.style.width = (a.in_game ? Math.min(100, Math.round((a.level || 0) / v.rule.level * 100)) : 0) + '%'; s.title = [a.char, a.map_name, a.channel != null ? '채널 ' + a.channel : '', a.proxy, a.wait, a.call ? '묶어서 켬' : ''].filter(Boolean).join(' · '); return s; };
     const dots = btn('⋯', () => { menu = menu === p.no ? null : p.no; draw(); }, 'small'); dots.setAttribute('aria-label', 'PC ' + p.no + ' 설정'); dots.setAttribute('aria-expanded', String(menu === p.no));
     return el('article', 'card pc' + (p.seats || on.length ? '' : ' off'),
-      el('div', 'head', el('div', 'row', el('h3', '', 'PC ' + p.no), !p.live ? tag(p.tower_at ? 'bad' : 'muted', p.tower_at ? '끊김 · ' + ago(p.tower_at, now) : '연락 없음') : null, p.memo ? el('span', 'sub', p.memo) : null), el('div', 'row', el('span', 'num count', p.seats || on.length ? [el('b', good >= p.seats ? 'good' : '', String(good)), ' / ' + p.seats] : '자리 0'), dots)),
+      el('div', 'head', el('div', 'row', el('h3', '', 'PC ' + p.no), !p.live ? tag(p.tower_at ? 'bad' : 'muted', p.tower_at ? '끊김 · ' + ago(p.tower_at, now) : '연락 없음') : null, p.memo ? el('span', 'sub', p.memo) : null), el('div', 'row', el('span', 'num count', p.seats || on.length ? [el('b', good >= p.seats ? 'good' : '', String(good)), ' / ' + p.seats] : '자리 0'), p.tile ? tileBtn(p) : null, dots)),
       menu === p.no ? el('div', 'row tools', btn('자리 수', () => { const n = prompt('PC ' + p.no + ' 자리 수 (0~99)', p.seats); if (n != null && n !== '') act('pcs/save', { no: p.no, seats: Number(n) }, '자리 수를 바꿨어요'); }), btn('메모', () => { const m = prompt('PC ' + p.no + ' 메모', p.memo); if (m != null) act('pcs/save', { no: p.no, memo: m }); }), btn('지우기', () => { if (confirm('PC ' + p.no + '를 지울까요? 앉아 있던 계정은 대기로 돌아가고 게임은 꺼져요.')) act('pcs/delete', { no: p.no }, '지웠어요'); }, 'danger')) : null,
       p.first ? el('p', p.first.ready ? 'note warn' : 'note sub', p.first.ready ? '이 PC에서 ' + p.first.name + ' 켜기' + (gOn ? ' · 에이전트가 켜요' : '') : p.first.name + ' 준비 중' + (p.first.wait ? ' · ' + p.first.wait : '')) : p.wait ? el('p', 'note warn', p.wait) : null,
       p.seats || on.length ? el('div', 'seats', on.map(seat), empty > 0 ? el('div', 'seat emptyseat', '빈 자리 ' + empty) : null) : null);

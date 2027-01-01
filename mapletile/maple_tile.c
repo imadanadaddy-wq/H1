@@ -3,8 +3,9 @@
  * 게임 창은 그대로(뒤에 둔 채) 두고, 한 창 안에 번호 붙은 실시간 미리보기 격자로 보여 줌 (DWM 썸네일, CPU 거의 안 씀)
  * 화면 간격: 실시간 대신 몇 초마다 한 번만 찍어서 띄울 수 있음 (그래픽카드 없는 PC용, 게임 창은 안 건드림)
  * 칸 클릭(또는 숫자키) -> 그 게임이 앞으로. Ctrl+Alt+V -> 미리보기 창 다시 앞으로.
+ * VCW: 옆에 vcw.txt가 있으면 X를 눌러도 숨어서 기다리고, VCW에서 누른 「켜기 · 끄기」만 받음 (다른 명령은 없음)
  * 실행하면: 미리보기 창 + CPU 설정(우선순위·코어 나누기·스로틀 끄기·메모리 정리·고성능 전원)
- * 옵션: high, nocpu, notrim, nopower, uninstall, [칸수 줄수] (안 주면 크기에 맞게 자동)
+ * 옵션: wait(숨은 채로 시작), high, nocpu, notrim, nopower, uninstall, [칸수 줄수] (안 주면 크기에 맞게 자동)
  * 순서: PID 작은 창부터 (먼저 켠 창이 1번)
  */
 #ifndef UNICODE
@@ -21,6 +22,8 @@
 #include <stdio.h>
 #include <psapi.h>
 #include <powrprof.h>
+#include <shellapi.h>
+#include <winhttp.h>
 
 #define MAXW 128
 static const wchar_t *PREFIX = L"MapleStory";
@@ -154,6 +157,84 @@ static void save_every(void) {
     RegSetKeyValueW(HKEY_CURRENT_USER, CFGKEY, L"Every", REG_DWORD, &v, sizeof v);
 }
 
+/* ---- VCW에서 켜기 · 끄기 ----
+ * exe 옆의 vcw.txt(서버 주소 · 열쇠)를 읽고, 5초마다 "PC 3, 지금 보임/숨음"을 알리면서 누른 버튼이 있는지 물어봄.
+ * 답은 ok / nopc / show 번호 / hide 번호 네 가지만 알아들음 */
+static wchar_t g_server[256], g_key[80];
+static volatile LONG g_pc = 0, g_hidden = 0, g_net = 0, g_games = 0;
+enum { N_WAIT, N_OK, N_OFF, N_NOPC, N_KEY };
+static HANDLE g_wake;
+static int waiting(void) { return g_server[0] && g_pc > 0; }
+static void load_vcw(void) {
+    wchar_t path[MAX_PATH]; GetModuleFileNameW(NULL, path, MAX_PATH);
+    wchar_t *sl = wcsrchr(path, L'\\'); if (!sl || sl - path > MAX_PATH - 12) return;
+    wcscpy(sl + 1, L"vcw.txt");
+    FILE *fp = _wfopen(path, L"r, ccs=UTF-8"); if (!fp) return;
+    wchar_t ln[400];
+    while (fgetws(ln, 400, fp)) {
+        ln[wcscspn(ln, L"\r\n \t")] = 0;
+        if (wcsncmp(ln, L"server=", 7) == 0 && wcslen(ln + 7) < 256) wcscpy(g_server, ln + 7);
+        else if (wcsncmp(ln, L"key=", 4) == 0 && wcslen(ln + 4) < 80) wcscpy(g_key, ln + 4);
+    }
+    fclose(fp);
+    if (wcsncmp(g_server, L"https://", 8) != 0 && wcsncmp(g_server, L"http://localhost:", 17) != 0) g_server[0] = 0;
+    DWORD v = 0, n = sizeof v;
+    if (RegGetValueW(HKEY_CURRENT_USER, CFGKEY, L"Pc", RRF_RT_REG_DWORD, NULL, &v, &n) == ERROR_SUCCESS && v <= 9999) g_pc = (LONG)v;
+}
+static void save_pc(int pc) {
+    DWORD v = (DWORD)pc; g_pc = pc; g_net = N_WAIT;
+    RegSetKeyValueW(HKEY_CURRENT_USER, CFGKEY, L"Pc", REG_DWORD, &v, sizeof v);
+    SetEvent(g_wake);
+}
+/* 한 번 물어보기. HTTP 상태 번호, 연결이 안 되면 0 */
+static int vcw_ask(HINTERNET ses, const char *body, char *out, int n) {
+    URL_COMPONENTS u = { sizeof u }; wchar_t host[256]; int st = 0; out[0] = 0;
+    u.lpszHostName = host; u.dwHostNameLength = 256;
+    if (!WinHttpCrackUrl(g_server, 0, 0, &u)) return 0;
+    HINTERNET c = WinHttpConnect(ses, host, u.nPort, 0); if (!c) return 0;
+    HINTERNET r = WinHttpOpenRequest(c, L"POST", L"/api/tile", NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                     u.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
+    if (r) {
+        wchar_t hd[200]; DWORD len = (DWORD)strlen(body), code = 0, cn = sizeof code, got = 0, all = 0;
+        swprintf(hd, 200, L"Authorization: Bearer %ls\r\nContent-Type: application/x-www-form-urlencoded\r\n", g_key);
+        if (WinHttpSendRequest(r, hd, (DWORD)-1, (LPVOID)body, len, len, 0) && WinHttpReceiveResponse(r, NULL)
+            && WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &code, &cn, NULL)) {
+            st = (int)code;
+            while (all < (DWORD)n - 1 && WinHttpReadData(r, out + all, (DWORD)n - 1 - all, &got) && got) all += got;
+            out[all] = 0;
+        }
+        WinHttpCloseHandle(r);
+    }
+    WinHttpCloseHandle(c);
+    return st;
+}
+#define WM_APP_SHOW (WM_APP + 1)
+#define WM_APP_QUIT (WM_APP + 2)
+#define WM_APP_VCW  (WM_APP + 3)     /* wp: 0 숨기기, 1 보이기, 2 상태만 바뀜 */
+#define WM_APP_TRAY (WM_APP + 4)
+static DWORD WINAPI vcw_loop(LPVOID p) {
+    HWND h = p; unsigned long long seen = 0, id;
+    HINTERNET ses = WinHttpOpen(L"MapleTile/2", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses) return 0;
+    WinHttpSetTimeouts(ses, 10000, 10000, 10000, 10000);
+    unsigned me = (unsigned)(GetTickCount64() ^ ((ULONGLONG)GetCurrentProcessId() << 12));
+    for (;;) {
+        DWORD rest = 5000;
+        if (waiting()) {
+            char b[160], a[64]; LONG pc = g_pc;
+            snprintf(b, sizeof b, "pc=%ld&id=%u&shown=%d&games=%ld&v=2&done=%llu", (long)pc, me, g_hidden ? 0 : 1, (long)g_games, seen);
+            int st = vcw_ask(ses, b, a, sizeof a), was = g_net, on = -1;
+            int now = st == 200 ? N_OK : st == 401 ? N_KEY : N_OFF;
+            if (st == 200 && strcmp(a, "nopc") == 0) now = N_NOPC;
+            else if (st == 200 && sscanf(a, "show %llu", &id) == 1) on = 1;
+            else if (st == 200 && sscanf(a, "hide %llu", &id) == 1) on = 0;
+            if (pc == g_pc) { g_net = now; if (now != was) PostMessageW(h, WM_APP_VCW, 2, 0); }
+            if (on >= 0) { if (id != seen) { seen = id; PostMessageW(h, WM_APP_VCW, (WPARAM)on, 0); } rest = 600; }   /* 곧 "했어요"라고 알림 */
+        }
+        WaitForSingleObject(g_wake, rest);
+    }
+}
+
 /* 윈도우 켤 때 자동으로 켜지지 않음. 전 버전이 시작프로그램에 등록해 둔 것도 지움 */
 static void del_autostart(void) {
     HKEY k;
@@ -175,7 +256,7 @@ static HFONT fBar, fName, fNum;
 static double S = 1.0;   /* DPI 배율 */
 #define PX(v) ((int)((v) * S + 0.5))
 
-enum { B_FILL, B_ZOOM, B_TOP, B_ALERT, B_EVERY, B_FULL, B_HELP, NB };
+enum { B_FILL, B_ZOOM, B_TOP, B_ALERT, B_EVERY, B_VCW, B_FULL, B_HELP, NB };
 
 #define T_HOVER 1
 #define T_SCAN 2
@@ -194,6 +275,9 @@ static const wchar_t *HELP =
     L"A    알림: 게임 창이 꺼지면 삑 3번\n"
     L"S    화면 간격: 실시간 / 1 / 3 / 5 / 10 / 30초마다 한 번\n"
     L"     (그래픽카드 없는 PC는 길게 할수록 가벼워요)\n"
+    L"VCW 버튼: 이 컴퓨터의 PC 번호. 정해 두면 X를 눌러도 숨어서\n"
+    L"     기다리고, VCW의 「켜기」로 다시 나타나요.\n"
+    L"     완전히 끄기: 시계 옆 아이콘을 오른쪽 클릭\n"
     L"F11  전체화면 (Esc로 나가기)\n"
     L"R    지금 다시 찾기\n"
     L"F1   이 도움말\n\n"
@@ -371,11 +455,94 @@ static void bring_game(int i) {
     BringWindowToTop(h);
 }
 
+static int sync_games(void);
+static void timers(int on) {
+    static const UINT T[][2] = { { T_HOVER, 100 }, { T_SCAN, 1000 }, { T_TRIM, 10 * 60 * 1000 } };
+    for (int i = 0; i < 3; i++) { if (on) SetTimer(gv, T[i][0], T[i][1], NULL); else KillTimer(gv, T[i][0]); }
+    if (on && g_every) SetTimer(gv, T_SNAP, (UINT)g_every * 1000, NULL); else KillTimer(gv, T_SNAP);
+    if (!on) KillTimer(gv, T_SOON);
+}
 static void show_viewer(void) {
+    static int first = 1;
+    int was = g_hidden; g_hidden = 0;
+    if (was || first) timers(1);
     if (IsIconic(gv)) ShowWindow(gv, SW_RESTORE);
-    ShowWindow(gv, SW_SHOW);
+    ShowWindow(gv, first ? SW_SHOWMAXIMIZED : SW_SHOW); first = 0;
+    /* 버튼으로 켤 때는 윈도우가 앞으로 못 오게 막을 수 있어서, 맨 위로 한 번 올렸다가 되돌림 */
+    SetWindowPos(gv, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     SetForegroundWindow(gv);
     set_top();
+    if (was) { sync_games(); SetEvent(g_wake); }
+}
+/* 숨기: 미리보기를 다 내려놓고 아무것도 안 그림. 게임 창은 그대로 둠 */
+static void hide_viewer(void) {
+    if (g_hidden) return;
+    g_hidden = 1; timers(0);
+    for (int i = 0; i < NG; i++) if (G[i].th) DwmUnregisterThumbnail(G[i].th);
+    NG = 0; g_games = 0; zoomIdx = hoverIdx = -1;
+    ShowWindow(gv, SW_HIDE);
+    if (snapBM) { SelectObject(snapDC, snapOld); DeleteObject(snapBM); snapBM = NULL; snapW = snapH = 0; }
+    SetEvent(g_wake);
+}
+
+/* 시계 옆 아이콘: VCW를 쓸 때만 */
+static int trayOn = 0;
+static void tray(int op, const wchar_t *say) {
+    NOTIFYICONDATAW n = { sizeof n };
+    n.hWnd = gv; n.uID = 1; n.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP; n.uCallbackMessage = WM_APP_TRAY;
+    n.hIcon = LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1)); if (!n.hIcon) n.hIcon = LoadIconW(NULL, IDI_APPLICATION);
+    swprintf(n.szTip, 128, L"MapleTile · PC %ld%ls", (long)g_pc, g_hidden ? L" · 숨어서 기다리는 중" : L"");
+    if (say) { n.uFlags |= NIF_INFO; n.dwInfoFlags = NIIF_INFO; wcscpy(n.szInfoTitle, L"MapleTile"); wcsncpy(n.szInfo, say, 255); }
+    if (op == NIM_DELETE) { if (trayOn) Shell_NotifyIconW(NIM_DELETE, &n); trayOn = 0; return; }
+    if (trayOn && Shell_NotifyIconW(NIM_MODIFY, &n)) return;
+    trayOn = Shell_NotifyIconW(NIM_ADD, &n) ? 1 : 0;
+}
+
+/* PC 번호 묻기. 게임 창 제목에 「3-012」 같은 이름이 있으면 그 번호를 미리 넣어 둠 */
+static HWND askW, askE; static int askR;
+static LRESULT CALLBACK ask_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
+    if (m == WM_COMMAND && (LOWORD(wp) == IDOK || LOWORD(wp) == IDCANCEL)) {
+        wchar_t t[16]; GetWindowTextW(askE, t, 16); int v = _wtoi(t);
+        if (LOWORD(wp) == IDOK && (v < 1 || v > 9999)) { MessageBeep(MB_ICONWARNING); SetFocus(askE); return 0; }
+        askR = LOWORD(wp) == IDOK ? v : -1; return 0;
+    }
+    if (m == WM_CLOSE) { askR = -1; return 0; }
+    return DefWindowProcW(h, m, wp, lp);
+}
+static int guess_pc(void) {
+    for (int i = 0; i < count; i++) {
+        wchar_t t[512]; if (GetWindowTextW(items[i].h, t, 512) <= 0) continue;
+        for (wchar_t *p = wcschr(t, L'-'); p; p = wcschr(p + 1, L'-')) {
+            wchar_t *a = p; while (a > t && iswdigit(a[-1])) a--;
+            if (a < p && p - a <= 3 && iswdigit(p[1]) && iswdigit(p[2]) && iswdigit(p[3]) && !iswdigit(p[4])) return _wtoi(a);
+        }
+    }
+    return 0;
+}
+static void ask_pc(void) {
+    if (askW || !g_server[0]) return;
+    HINSTANCE hi = GetModuleHandleW(NULL); static int reg = 0;
+    if (!reg) { WNDCLASSW wc = {0}; wc.lpfnWndProc = ask_proc; wc.hInstance = hi; wc.lpszClassName = L"MapleTileAsk"; wc.hCursor = LoadCursor(NULL, IDC_ARROW); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1); RegisterClassW(&wc); reg = 1; }
+    RECT r = { 0, 0, PX(360), PX(150) }; AdjustWindowRect(&r, WS_POPUP | WS_CAPTION | WS_SYSMENU, FALSE);
+    int w = r.right - r.left, hh = r.bottom - r.top;
+    askW = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_TOPMOST, L"MapleTileAsk", L"MapleTile", WS_POPUP | WS_CAPTION | WS_SYSMENU,
+                           (GetSystemMetrics(SM_CXSCREEN) - w) / 2, (GetSystemMetrics(SM_CYSCREEN) - hh) / 2, w, hh, g_hidden ? NULL : gv, NULL, hi, NULL);
+    if (!askW) return;
+    HWND s = CreateWindowExW(0, L"STATIC", L"이 컴퓨터는 VCW에서 몇 번 PC예요?\n정해 두면 VCW에서 미리보기를 켜고 끌 수 있어요.", WS_CHILD | WS_VISIBLE, PX(18), PX(16), PX(330), PX(44), askW, NULL, hi, NULL);
+    askE = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_NUMBER, PX(18), PX(70), PX(80), PX(26), askW, NULL, hi, NULL);
+    HWND ok = CreateWindowExW(0, L"BUTTON", L"확인", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, PX(160), PX(108), PX(85), PX(28), askW, (HMENU)IDOK, hi, NULL);
+    HWND no = CreateWindowExW(0, L"BUTTON", L"나중에", WS_CHILD | WS_VISIBLE | WS_TABSTOP, PX(255), PX(108), PX(85), PX(28), askW, (HMENU)IDCANCEL, hi, NULL);
+    HWND all[] = { s, askE, ok, no }; for (int i = 0; i < 4; i++) SendMessageW(all[i], WM_SETFONT, (WPARAM)fBar, TRUE);
+    SendMessageW(askE, EM_LIMITTEXT, 4, 0);
+    int v = g_pc > 0 ? g_pc : guess_pc(); wchar_t t[16];
+    if (v > 0) { swprintf(t, 16, L"%d", v); SetWindowTextW(askE, t); }
+    askR = 0; EnableWindow(gv, FALSE); ShowWindow(askW, SW_SHOW); SetForegroundWindow(askW); SetFocus(askE); SendMessageW(askE, EM_SETSEL, 0, -1);
+    MSG m;
+    while (!askR && GetMessageW(&m, NULL, 0, 0) > 0) if (!IsDialogMessageW(askW, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    EnableWindow(gv, TRUE); DestroyWindow(askW); askW = NULL;
+    if (!g_hidden) SetForegroundWindow(gv);
+    if (askR > 0) { save_pc(askR); tray(NIM_MODIFY, NULL); }
+    InvalidateRect(gv, NULL, FALSE);
 }
 
 static void toggle_full(void) {
@@ -431,7 +598,7 @@ static int sync_games(void) {
     }
     for (int j = 0; j < NG; j++) if (G[j].th) DwmUnregisterThumbnail(G[j].th);
     memcpy(G, NGs, sizeof(Game) * n); NG = n;
-    zoomIdx = -1; hoverIdx = -1;
+    zoomIdx = -1; hoverIdx = -1; g_games = NG;
     layout();
     wchar_t t[64]; swprintf(t, 64, L"MapleTile - 메이플 창 %d개", NG); SetWindowTextW(gv, t);
     InvalidateRect(gv, NULL, FALSE);
@@ -464,24 +631,27 @@ static void paint(HDC dc, RECT cr) {
         else swprintf(t, 96, L"메이플 창 %d개", NG);
         RECT tr = { PX(12), 0, cr.right / 2, bar.bottom };
         DrawTextW(dc, t, -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_LEFT);
-        const wchar_t *lab[NB]; wchar_t b0[32], b1[32], b2[32], b3[32], b4[32];
+        const wchar_t *lab[NB]; wchar_t b0[32], b1[32], b2[32], b3[32], b4[32], b5[48];
         swprintf(b0, 32, L"꽉 채우기 %ls", o_fill ? L"켬" : L"끔");
         swprintf(b1, 32, L"크게 보기 %ls", o_zoom ? L"켬" : L"끔");
         swprintf(b2, 32, L"맨 앞 고정 %ls", o_top ? L"켬" : L"끔");
         swprintf(b3, 32, L"알림 %ls", o_alert ? L"켬" : L"끔");
         if (g_every && snapFail) swprintf(b4, 32, L"화면 실시간 (%d초 안 됨)", g_every);
         else if (g_every) swprintf(b4, 32, L"화면 %d초마다", g_every); else swprintf(b4, 32, L"화면 실시간");
-        lab[0] = b0; lab[1] = b1; lab[2] = b2; lab[3] = b3; lab[B_EVERY] = b4; lab[B_FULL] = L"전체화면"; lab[B_HELP] = L"사용법 F1";
+        lab[0] = b0; lab[1] = b1; lab[2] = b2; lab[3] = b3; lab[B_EVERY] = b4; lab[B_VCW] = b5; lab[B_FULL] = L"전체화면"; lab[B_HELP] = L"사용법 F1";
+        static const wchar_t *NETS[] = { L" 연결 중", L"", L" 연결 안 됨", L" 없는 번호", L" 다시 받기" };
+        if (g_pc > 0) swprintf(b5, 48, L"VCW PC %ld%ls", (long)g_pc, NETS[g_net]); else wcscpy(b5, L"VCW PC 번호");
         int x = cr.right - PX(6);
         for (int i = NB - 1; i >= 0; i--) {
+            if (i == B_VCW && !g_server[0]) { SetRectEmpty(&btn[i]); continue; }
             SIZE sz; GetTextExtentPoint32W(dc, lab[i], (int)wcslen(lab[i]), &sz);
             int w = sz.cx + PX(22);
             RECT r = { x - w, PX(5), x, bar.bottom - PX(5) };
             btn[i] = r;
-            int on = (i == 0 && o_fill) || (i == 1 && o_zoom) || (i == 2 && o_top) || (i == 3 && o_alert) || (i == B_EVERY && g_every);
+            int on = (i == 0 && o_fill) || (i == 1 && o_zoom) || (i == 2 && o_top) || (i == 3 && o_alert) || (i == B_EVERY && g_every) || (i == B_VCW && g_pc > 0 && g_net == N_OK);
             fill(dc, r, on ? RGB(70, 56, 10) : RGB(44, 48, 56));
-            HBRUSH br = CreateSolidBrush(i <= B_EVERY ? YEL : RGB(120, 126, 138)); FrameRect(dc, &r, br); DeleteObject(br);
-            SetTextColor(dc, i <= B_EVERY ? (on ? YEL : RGB(200, 200, 200)) : RGB(230, 232, 236));
+            HBRUSH br = CreateSolidBrush(i <= B_VCW ? YEL : RGB(120, 126, 138)); FrameRect(dc, &r, br); DeleteObject(br);
+            SetTextColor(dc, i <= B_VCW ? (on ? YEL : RGB(200, 200, 200)) : RGB(230, 232, 236));
             DrawTextW(dc, lab[i], -1, &r, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
             x -= w + PX(6);
         }
@@ -535,6 +705,7 @@ static void click_button(int b) {
     case B_TOP: o_top = !o_top; set_top(); break;
     case B_ALERT: o_alert = !o_alert; break;
     case B_EVERY: { int k = 0; for (int i = 0; i < NEVERY; i++) if (EVERY[i] == g_every) k = i; set_every(EVERY[(k + 1) % NEVERY]); save_every(); break; }
+    case B_VCW: ask_pc(); break;
     case B_FULL: toggle_full(); break;
     case B_HELP: MessageBoxW(gv, HELP, L"MapleTile", MB_ICONINFORMATION); break;
     }
@@ -542,16 +713,13 @@ static void click_button(int b) {
 }
 
 #define HK_SHOW 1
-#define WM_APP_SHOW (WM_APP + 1)
+static UINT tbMade;      /* 탐색기가 다시 켜지면 아이콘도 다시 */
 
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
+    if (tbMade && m == tbMade) { if (waiting()) { trayOn = 0; tray(NIM_ADD, NULL); } return 0; }
     switch (m) {
     case WM_CREATE:
         gv = h; update_scale();
-        SetTimer(h, T_HOVER, 100, NULL);
-        SetTimer(h, T_SCAN, 1000, NULL);
-        SetTimer(h, T_TRIM, 10 * 60 * 1000, NULL);
-        if (g_every) SetTimer(h, T_SNAP, (UINT)g_every * 1000, NULL);
         RegisterHotKey(h, HK_SHOW, MOD_CONTROL | MOD_ALT | 0x4000, 'V');
         return 0;
     case WM_DPICHANGED: {
@@ -611,7 +779,34 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         break;
     case WM_HOTKEY: if (wp == HK_SHOW) show_viewer(); return 0;
     case WM_APP_SHOW: show_viewer(); return 0;
+    case WM_APP_QUIT: DestroyWindow(h); return 0;
+    case WM_APP_VCW:
+        if (wp == 1) show_viewer(); else if (wp == 0) hide_viewer(); else InvalidateRect(h, NULL, FALSE);
+        if (waiting()) tray(NIM_MODIFY, NULL);
+        return 0;
+    case WM_APP_TRAY:
+        if (LOWORD(lp) == WM_LBUTTONUP) show_viewer();
+        else if (LOWORD(lp) == WM_RBUTTONUP && !askW) {
+            HMENU mn = CreatePopupMenu(); POINT p; GetCursorPos(&p);
+            AppendMenuW(mn, MF_STRING, 1, g_hidden ? L"보이기" : L"숨기기");
+            AppendMenuW(mn, MF_STRING, 2, L"PC 번호 바꾸기");
+            AppendMenuW(mn, MF_STRING, 3, L"완전히 끄기");
+            SetForegroundWindow(h);
+            int c = (int)TrackPopupMenu(mn, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, h, NULL);
+            DestroyMenu(mn);
+            if (c == 1) { if (g_hidden) show_viewer(); else hide_viewer(); tray(NIM_MODIFY, NULL); }
+            else if (c == 2) ask_pc();
+            else if (c == 3) DestroyWindow(h);
+        }
+        return 0;
+    case WM_CLOSE: {
+        static int told = 0;
+        if (!waiting()) break;
+        hide_viewer();
+        tray(NIM_MODIFY, told ? NULL : L"숨어서 기다려요. VCW에서 「켜기」를 누르면 나타나요. 완전히 끄려면 이 아이콘을 오른쪽 클릭하세요."); told = 1;
+        return 0; }
     case WM_DESTROY:
+        tray(NIM_DELETE, NULL);
         for (int i = 0; i < NG; i++) if (G[i].th) DwmUnregisterThumbnail(G[i].th);
         PostQuitMessage(0); return 0;
     }
@@ -620,11 +815,12 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
 
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE hp, PWSTR cmd, int show) {
     (void)hp; (void)cmd; (void)show;
-    int uninstall = 0, nums[2], nn = 0;
+    int uninstall = 0, hid = 0, nums[2], nn = 0;
     int argc = 0;
     LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     for (int i = 1; argv && i < argc; i++) {
         if (_wcsicmp(argv[i], L"uninstall") == 0) uninstall = 1;
+        else if (_wcsicmp(argv[i], L"wait") == 0) hid = 1;
         else if (_wcsicmp(argv[i], L"high") == 0) g_high = 1;
         else if (_wcsicmp(argv[i], L"nocpu") == 0) g_cpu = 0;
         else if (_wcsicmp(argv[i], L"notrim") == 0) g_trim = 0;
@@ -636,7 +832,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE hp, PWSTR cmd, int show) {
 
     if (uninstall) {
         del_autostart(); RegDeleteKeyW(HKEY_CURRENT_USER, CFGKEY);
-        HWND o = FindWindowW(L"MapleTileView", NULL); if (o) PostMessageW(o, WM_CLOSE, 0, 0);
+        HWND o = FindWindowW(L"MapleTileView", NULL); if (o) { PostMessageW(o, WM_APP_QUIT, 0, 0); PostMessageW(o, WM_CLOSE, 0, 0); }
         MessageBoxW(NULL, L"MapleTile을 끄고 설정을 지웠어요.", L"MapleTile", MB_ICONINFORMATION);
         return 0;
     }
@@ -647,7 +843,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE hp, PWSTR cmd, int show) {
         return 0;
     }
     (void)mtx;
-    load_every();
+    load_every(); load_vcw();
+    g_wake = CreateEventW(NULL, FALSE, FALSE, NULL); tbMade = RegisterWindowMessageW(L"TaskbarCreated");
 
     set_power();
     del_autostart();
@@ -660,8 +857,13 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE hp, PWSTR cmd, int show) {
     HWND h = CreateWindowExW(0, L"MapleTileView", L"MapleTile", WS_OVERLAPPEDWINDOW,
                              CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800, NULL, NULL, hi, NULL);
     BOOL dark = TRUE; DwmSetWindowAttribute(h, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
-    ShowWindow(h, SW_SHOWMAXIMIZED);
-    sync_games();
+    if (hid && waiting()) g_hidden = 1;
+    else { show_viewer(); sync_games(); }
+    if (waiting()) tray(NIM_ADD, NULL);
+    if (g_server[0]) {
+        HANDLE t = CreateThread(NULL, 0, vcw_loop, h, 0, NULL); if (t) CloseHandle(t);
+        if (g_pc <= 0) ask_pc();
+    }
     MSG m;
     while (GetMessageW(&m, NULL, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
     return 0;

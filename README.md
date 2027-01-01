@@ -63,6 +63,6 @@ Violet의 빈 계정에 프록시를 붙이고, PC의 자리에 넣어 켜고, �
 - `GET /api/bags` : 게임마다 마지막으로 보낸 가방 통째 (확인용, 서버가 다시 켜지면 1분 안에 다시 차요)
 - `POST /api/log/<열쇠>` : 봇 로그 받기. 화면 「봇 로그」의 「보낼 곳 주소 복사」로 나온 주소를 봇의 「로그 전송 · 보낼 곳」에 넣어요. 디스코드 웹훅 모양이면 글만 뽑아요 (최근 1000개)
 - `GET /api/tower` : 채워진 타워 루아
-- `GET /api/mapletile.zip` : MapleTile
+- `GET /api/mapletile.zip` : MapleTile (이 서버 주소와 열쇠가 든 `vcw.txt`까지), `POST /api/tile` : MapleTile이 5초마다 물어보는 곳, `POST /api/tile/show {no?, on}` : 켜기 · 끄기
 - `GET /api/agent.zip` : 에이전트 확장, `POST /api/agent` : 에이전트가 30초마다 물어보는 곳
 - `POST /api/pcs/save` · `pcs/delete` · `accounts/state` · `accounts/pc`(켜진 게임의 PC 정하기) · `proxies/hold` · `proxies/release`

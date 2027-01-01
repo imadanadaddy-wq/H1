@@ -49,10 +49,18 @@
         <li>「시험」으로 계정 카드를 잘 찾는지 보고, 잘 되면 「자동 켜기」를 켜요. 그 크롬은 켜 두세요.</li>
       </ol>
     </details>
-    <details class="card" id="tile"><summary>MapleTile (메이플 창 미리보기)</summary>
+    <details class="card" id="tile"><summary>MapleTile (메이플 창 미리보기) <span id="tile-tag"></span></summary>
+      <div id="tile-ops" class="row"></div>
+      <div id="tile-pcs"></div>
+      <p id="tile-no" class="sub"></p>
       <p class="sub">켜진 메이플 창을 한 화면에 모아 보여 줘요. 「화면 5초마다」 버튼으로 몇 초에 한 번 띄울지 골라요. 그래픽카드가 없는 PC는 길게 할수록 가벼워요.</p>
       <p><a class="btn" id="tile-zip" href="/api/mapletile.zip" download>MapleTile 받기</a></p>
-      <p class="sub">압축을 풀고 <b>MapleTile.exe</b>를 더블클릭하면 켜져요. 윈도우를 켤 때 자동으로 뜨지 않고, 예전 버전이 해 둔 자동 실행도 한 번 켜면 지워져요.</p>
+      <p><b>여기서 켜고 끄려면</b></p><ol class="sub">
+        <li>PC마다 받아서 압축을 풀고, 폴더 안의 <b>MapleTile.exe</b>를 더블클릭해요. 전에 쓰던 MapleTile은 먼저 꺼 주세요.</li>
+        <li>처음 한 번 PC 번호를 물어봐요. 번호를 넣으면 여기에 그 PC가 나와요.</li>
+        <li>X를 누르면 꺼지지 않고 숨어서 기다려요. 완전히 끄려면 시계 옆 아이콘을 오른쪽 클릭해요.</li>
+        <li>윈도우를 켤 때 자동으로 뜨지 않아요. 그래서 PC를 껐다 켜면 한 번은 직접 켜 줘야 여기 버튼이 돼요.</li>
+      </ol>
     </details>
     <details class="card"><summary>지금 규칙</summary><ul id="rule" class="sub rule"></ul></details>
   </div>
