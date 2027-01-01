@@ -147,6 +147,20 @@ test('새 계정이 떨어지면 다 키운 PC부터 모두 꺼지고, 아직 �
   for (const id of [c, e]) W.sess[id] = { level: 22, map: FIELD, char: 'c' + id }; W.run(8); assert.ok(!W.profiles.some((x) => x.running), '모두 멈춰요'); assert.ok(!W.profiles.some((x) => x.relaunch)); assert.deepStrictEqual([1, 2, 3, 4].map((id) => W.acc(id).state), ['rest', 'rest', 'rest', 'rest']);
 });
 
+test('묶어서 켜기: 쉬는 계정도 맨 먼저 자리에 넣고, 형이 닫을 때까지 안 닫고, 닫으면 다시 쉬어요', () => {
+  V.reset(); const W = helped(12, 20, 4); W.run(2); W.open(1, 1); W.run(6); const old = W.on(1); assert.strictEqual(old.length, 4);
+  for (const id of old) W.sess[id] = { level: 22, map: FIELD, char: 'c' + id }; W.run(25); assert.ok(old.every((id) => W.acc(id).state === 'rest')); const at = W.acc(old[0]).first15_at;
+  const call = (ids, on) => V.ACTIONS['accounts/call']({ ids, on }, W.t), run = W.on(1); V.ACTIONS['accounts/keep']({ ids: [old[3]] }, W.t);
+  assert.strictEqual(call([...old, 999]).n, 3, '보관한 것 · 없는 것은 빼요'); assert.throws(() => call([old[0]]), /켤 수 있는/);
+  W.run(5); assert.deepStrictEqual(W.on(1).sort(), run.sort(), '돌던 게임은 안 밀어내요'); assert.ok(old.slice(0, 3).every((id) => W.acc(id).call && W.acc(id).state === 'new'), '자리가 날 때까지 기다려요');
+  for (const id of run) W.sess[id] = { level: 22, map: FIELD, char: 'c' + id }; W.run(40); assert.ok(old.slice(0, 3).every((id) => W.on(1).includes(id)), '자리가 나면 새 계정보다 먼저'); assert.ok(W.max[1] <= 5);
+  W.run(60); assert.ok(old.slice(0, 3).every((id) => W.acc(id).in_game), '22레벨이어도 안 닫아요'); assert.strictEqual(W.acc(old[0]).first15_at, at);
+  assert.strictEqual(call(old.slice(0, 3), false).n, 3); W.run(15); assert.ok(old.slice(0, 3).every((id) => W.acc(id).state === 'rest' && !W.acc(id).running && !W.acc(id).call)); assert.throws(() => call([old[0]], false), /닫을 계정/);
+  // 이미 켜져 있는 것을 묶으면 그대로 두고, 22레벨이 돼도 안 닫아요. 닫기를 누르면 보통 규칙으로 돌아가요
+  W.run(10); const [x] = W.on(1); assert.strictEqual(call([x]).n, 1); assert.ok(W.acc(x).in_game, '끄지 않아요'); W.sess[x] = { level: 22, map: FIELD, char: 'c' + x }; W.run(30); assert.ok(W.acc(x).in_game && W.acc(x).call);
+  call([x], false); W.run(10); assert.strictEqual(W.acc(x).state, 'rest');
+});
+
 test('22레벨로 쉬는 계정은 「바로 이어 하기」로 72시간을 건너뛰어요', () => {
   V.reset(); const W = helped(2, 9, 2); W.run(2); W.open(1, 1); W.run(3); W.sess[1] = { level: 22, map: FIELD, char: 'A' }; W.run(5); assert.strictEqual(W.acc(1).state, 'rest'); assert.deepStrictEqual(W.on(1), [2]);
   V.ACTIONS['accounts/state']({ id: 1, state: 'new' }, W.t); W.run(8); assert.deepStrictEqual(W.on(1), [1, 2]); assert.strictEqual(W.acc(1).state, 'run');

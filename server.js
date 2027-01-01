@@ -132,8 +132,8 @@ function offEnd(a, end, now) {
 }
 
 const topLevel = (a) => Math.max(0, ...Object.values(a.chars || {}).map((c) => c.max));
-// 22레벨을 찍었는데 15레벨부터 센 72시간이 아직 안 지난 계정 (「바로 이어 하기」를 누른 것은 빼고)
-const mustRest = (a, now) => !!a.first15_at && !a.early && topLevel(a) >= RULE.restLevel && now - ms(a.first15_at) < RULE.trade;
+// 22레벨을 찍었는데 15레벨부터 센 72시간이 아직 안 지난 계정 (「바로 이어 하기」 · 「묶어서 켜기」를 누른 것은 빼고)
+const mustRest = (a, now) => !!a.first15_at && !a.early && !a.call && topLevel(a) >= RULE.restLevel && now - ms(a.first15_at) < RULE.trade;
 const swapHeld = (now) => all().filter((a) => a.state === 'ban' && !a.vban && a.first15_at && now - ms(a.ban_at) < 30 * MIN).length >= RULE.swapBan;
 const doneChars = (a) => Object.values(a.chars || {}).filter((c) => c.max >= RULE.level).length;
 const all = () => Object.values(db.accounts);
@@ -216,7 +216,7 @@ function readMarks(b, now) {
 
 // 계정을 자리에서 내려요: 완료 · 밴 의심 · 되돌리기. 켜져 있으면 타워가 꺼요
 function unseat(a, state, now) {
-  a.state = state; a.was_pc = a.pc || a.was_pc || null; a.pc = null; a.stop = true; delete a.early; delete a.launch; delete a.slow; delete a.skip; delete a.nolua; delete a.noshow; delete a.afk; delete a.wait; delete a.ready; delete a.assign; delete a.stop_at; delete a.stop_since; delete a.del; delete a.del_at; delete a.del_n; delete a.del_err; delete a.stray;
+  a.state = state; a.was_pc = a.pc || a.was_pc || null; a.pc = null; a.stop = true; delete a.early; delete a.call; delete a.launch; delete a.slow; delete a.skip; delete a.nolua; delete a.noshow; delete a.afk; delete a.wait; delete a.ready; delete a.assign; delete a.stop_at; delete a.stop_since; delete a.del; delete a.del_at; delete a.del_n; delete a.del_err; delete a.stray;
   if (state === 'done') a.done_at = iso(now);
   if (state === 'ban') a.ban_at = iso(now); else delete a.ban_ok;
   save();
@@ -315,7 +315,7 @@ function plan(b, me, now) {
   // 빈 자리에 다음 계정: 꺼져 있는 대기 계정을 Violet 목록 순서대로. 쓸 프록시가 하나도 안 남았으면 넣지 않고 기다려요
   // 켜진 게임이 없는 PC에는 형이 켤 첫 계정 하나만 (모든 PC의 첫 계정부터), 그 게임이 연락하면 나머지 자리를 채워요
   // 이미 15레벨을 찍고 22레벨까지 덜 키운 계정 → 새 계정 → 72시간을 다 쉰 계정 (15레벨을 먼저 찍은 것부터)
-  const turn = (a) => a.state === 'rest' ? 2 : a.first15_at ? 0 : 1;
+  const turn = (a) => a.call ? -1 : a.state === 'rest' ? 2 : a.first15_at ? 0 : 1;   // 형이 묶어서 켠 것이 맨 먼저
   const rested = (a) => a.state === 'rest' && now - ms(a.first15_at) >= RULE.trade;
   for (const a of all()) {
     if (a.early && topLevel(a) < RULE.restLevel) delete a.early;
@@ -349,7 +349,7 @@ function plan(b, me, now) {
     if (a.running && a.in_game && alive(a, now) && mustRest(a, now) && (canLeave(a, p) || lastOne(a, p))) {
       unseat(a, 'rest', now); ev('level', label(a) + ' ' + (a.first15_char || '첫 캐릭터') + ' ' + RULE.restLevel + '레벨 → 닫고 ' + Math.ceil((RULE.trade - now + ms(a.first15_at)) / 60 / MIN) + '시간쯤 쉬어요 (' + RULE.tradeLevel + '레벨부터 ' + RULE.trade / 60 / MIN + '시간, PC ' + p.no + ' 자리 비움)', now); continue;
     }
-    if (doneChars(a) >= RULE.chars && a.afk && now - a.afk.since >= RULE.afk && (canLeave(a, p) || lastOne(a, p))) {
+    if (!a.call && doneChars(a) >= RULE.chars && a.afk && now - a.afk.since >= RULE.afk && (canLeave(a, p) || lastOne(a, p))) {
       unseat(a, 'done', now); ev('done', label(a) + ' ' + RULE.level + '레벨 ' + RULE.chars + '개 + 마을 대기 ' + Math.round(RULE.afk / MIN) + '분 → 완료 (PC ' + p.no + ' 자리 비움)', now); continue;
     }
     const L = a.launch || (a.launch = { n: 0, at: 0 });
@@ -664,7 +664,7 @@ function view(now = Date.now()) {
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,
     afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, noshow: a.state === 'run' && !a.running && a.launch ? (a.noshow || 0) + a.launch.n : 0, launching: !!(a.state === 'run' && !a.running && a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), launch_err: a.launch_err || null,
-    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, before: a.state === 'ban' ? before(a) : null, watch: !!a.watch, lies: a.lie_n || 0, vban: a.vban || null, bags: Object.entries(a.bags || {}).map(([char, b]) => ({ char, level: (a.chars[char] || {}).max || null, at: b.at, meso: b.meso, crit: b.crit, scrolls: b.scrolls, gloves: b.gloves })), kept: isKept(a), can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
+    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, before: a.state === 'ban' ? before(a) : null, watch: !!a.watch, lies: a.lie_n || 0, vban: a.vban || null, bags: Object.entries(a.bags || {}).map(([char, b]) => ({ char, level: (a.chars[char] || {}).max || null, at: b.at, meso: b.meso, crit: b.crit, scrolls: b.scrolls, gloves: b.gloves })), kept: isKept(a), call: !!a.call, can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
   }));
   const proxies = ((snap && snap.proxies) || []).map((x) => { const key = pxKey(x), h = db.holds[key], ids = used.get(x.id) || []; return { id: x.id, key, managed: x.managed, hold: h || null, accounts: ids, state: h ? 'hold' : ids.length > 1 ? 'dup' : ids.length ? 'used' : x.managed ? 'managed' : 'free' }; });
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });
@@ -723,6 +723,16 @@ const ACTIONS = {
     const list = (b.grown ? all().filter((a) => Object.keys(a.chars || {}).length) : arr(b.ids).slice(0, 1000).map((id) => db.accounts[id]).filter(Boolean)).filter(can); if (!list.length) throw new Bad(on ? '보관할 계정이 없어요' : '꺼낼 계정이 없어요');
     for (const a of list) { if (on) { if (a.state === 'run') unseat(a, 'new', now); a.kept = true; } else delete a.kept; }
     save(); ev('seat', '계정 ' + list.length + '개를 ' + (on ? '보관했어요. 꺼낼 때까지 안 켜요 (형)' : '보관에서 꺼내서 대기에 넣었어요 (형)'), now); return { ok: true, n: list.length };
+  },
+  // 묶어서 켜기: 형이 고른 계정을 쉬는 중이어도 맨 먼저 자리에 넣어요. 자리가 모자라면 나는 대로. 켠 뒤에는 형이 닫을 때까지 22레벨이 넘어도 안 닫아요. 이미 자리에 있는 것은 그대로 두고 안 닫게만 해요. on: false면 켜기 전 상태로 돌려서 꺼요 (키우던 것 · 새 계정은 안 끄고 보통 규칙으로 돌아가요)
+  'accounts/call': (b, now) => {
+    const on = b.on !== false, list = arr(b.ids).slice(0, 500).map((id) => db.accounts[id]).filter((a) => a && !a.gone && (on ? !a.call && !isKept(a) && (a.state === 'run' || (!a.running && ['new', 'rest', 'done'].includes(a.state))) : a.call));
+    if (!list.length) throw new Bad(on ? '켤 수 있는 계정이 없어요 (이미 켜져 있거나 보관 · 밴 계정이에요)' : '닫을 계정이 없어요');
+    for (const a of list) {
+      const from = on ? a.state : a.call.from;
+      if (on) { if (from !== 'run') { unseat(a, 'new', now); delete a.done_at; } a.call = { at: iso(now), from }; } else if (from === 'new' || from === 'run') delete a.call; else unseat(a, from, now);
+    }
+    save(); ev('seat', '계정 ' + list.length + '개를 ' + (on ? '묶어서 켜요 (형)' : '닫아요 (형이 묶어서 켠 것)') + ': ' + list.slice(0, 20).map((a) => a.tag || a.id).join(', ') + (list.length > 20 ? ' …' : ''), now); return { ok: true, n: list.length };
   },
   // 켜져 있는 게임이 몇 번 PC에 있는지 형이 알려 줘요 (PC의 첫 게임을 아무 계정으로나 켰을 때 · 다른 PC에서 켰을 때)
   'accounts/pc': (b, now) => {
