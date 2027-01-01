@@ -75,6 +75,8 @@ function load() {
   }
   // 2026-12-31 15:56에 Violet 목록이 깜빡여서 생긴 가짜 기록을 지워요
   if (db.offs) db.offs = db.offs.filter((o) => !(o.end === 'back' && (o.up === 0 || db.offs.some((x) => x !== o && x.id === o.id && Math.abs(ms(x.at) - ms(o.at)) < MIN))));
+  // 2027-01-01 아이템 탭 첫 판에서 읽은 목장갑: 캐릭터 크리가 6까지면 목장갑은 많아야 1이라 그대로 알 수 있어요 (7부터는 아대 것일 수도 있어서 모름)
+  for (const a of Object.values(db.accounts)) for (const b of Object.values(a.bags || {})) b.gloves = arr(b.gloves).map((g) => (g.crit !== undefined ? g : { worn: g.worn, left: g.left, up: g.up, crit: g.worn && b.crit != null && b.crit <= CRIT.base + 1 ? b.crit - CRIT.base : null }));
   if (!db.offs) { db.offs = []; for (const a of Object.values(db.accounts).filter((x) => x.state === 'run' && !x.running && x.seen_at && x.char).sort((x, y) => ms(x.seen_at) - ms(y.seen_at))) offRec(a);   // 기록이 생기기 전에 꺼져 있던 것 (채널은 몰라요)
     for (const a of Object.values(db.accounts)) if (a.running && a.char && !a.up_at) a.up_at = (a.launch && a.launch.at) || ms(a.started_at) || Date.now(); }
 }

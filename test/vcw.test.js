@@ -445,6 +445,12 @@ test('노가다 목장갑의 크리: 캐릭터 크리에서 계산하고, 나중
   assert.strictEqual(wear('B', 9, 'Work Gloves', 'New Claw'), 2, '다른 건 그대로인데 크리가 늘었으면 목장갑을 더 좋은 것으로 바꾼 것');
   assert.strictEqual(wear('E', 8, 'New Claw'), '없음'); assert.strictEqual(wear('E', 10, 'New Claw', 'Work Gloves'), 2, '목장갑을 새로 낀 만큼'); assert.strictEqual(wear('F', null, 'Work Gloves'), null);
 });
+test('아이템 탭 첫 판에서 읽은 목장갑은 캐릭터 크리가 6까지면 그대로 알고, 7이면 모름', () => {
+  V.reset(); const W = world(3, 3); pcSave({ no: 1, seats: 3 }); for (const id of [1, 2, 3]) W.seat(id, 1); V.flush();
+  const f = path.join(process.env.DATA_DIR, 'vcw.json'), d = JSON.parse(fs.readFileSync(f, 'utf8')), old = (crit) => ({ c: { at: '2027-01-01T00:00:00Z', meso: 5, crit, scrolls: {}, gloves: [{ name: 'Work Gloves', worn: true, left: 5, up: 0, opt: null, pot: [] }] } });
+  d.accounts[1].bags = old(6); d.accounts[2].bags = old(7); d.accounts[3].bags = { c: { ...old(8).c, gloves: [{ worn: true, left: 5, up: 0, crit: 2 }] } };
+  fs.writeFileSync(f, JSON.stringify(d)); V.load(); assert.deepStrictEqual([1, 2, 3].map((id) => W.acc(id).bags[0].gloves), [[{ worn: true, left: 5, up: 0, crit: 1 }], [{ worn: true, left: 5, up: 0, crit: null }], [{ worn: true, left: 5, up: 0, crit: 2 }]]);
+});
 test('봇 로그 받기: 디스코드 웹훅 모양이면 글만 뽑고, 아니면 온 그대로', () => {
   V.reset();
   V.logIn(JSON.stringify({ username: 'Beaver', content: 'hello', embeds: [{ title: 'Level up', description: 'now 21', fields: [{ name: 'Char', value: 'Mango' }] }] }), T0);
