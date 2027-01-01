@@ -94,7 +94,7 @@ const label = (a) => (a.tag || (a.t ? 'T-' + a.t : a.name) || '이름 없음') +
 // Violet 프로필 이름: 그 PC에 들어온 순번 (1-001). 완료는 앞에 OK, 쉬는 중은 22, 밴 의심은 BAN?, 확정한 밴은 BAN, 확인해 보니 안 켜지는 새 계정은 NO. 자리에 앉은 적 없는 계정은 그대로 둬요
 // 자동 켜기를 멈춘 동안 이름 없이 들어온 계정(확인할 계정)은 들어온 차례로 T-1, T-2 … 자리에 앉은 뒤에도 뒤에 붙여서(1-036 T-12) 나중에 골라낼 수 있어요
 const seatName = (a) => [a.tag, a.t && 'T-' + a.t].filter(Boolean).join(' '), freshName = (a) => (a.t ? 'T-' + a.t : a.orig);
-const wantName = (a) => (a.state === 'new' && a.check && a.check.end && a.check.ok === false ? 'NO ' + (freshName(a) || a.id) : !a.tag && (a.state === 'new' || !a.t) ? (a.t || (/^NO /.test(a.name || '') && a.check && a.check.ok) ? freshName(a) || null : null) : a.state === 'done' ? 'OK ' + seatName(a) : a.state === 'rest' ? RULE.restLevel + ' ' + seatName(a) : a.state === 'ban' ? (a.ban_ok ? 'BAN ' : 'BAN? ') + seatName(a) : seatName(a));
+const wantName = (a) => (a.dup ? DUP + a.t : a.state === 'new' && a.check && a.check.end && a.check.ok === false ? 'NO ' + (freshName(a) || a.id) : !a.tag && (a.state === 'new' || !a.t) ? (a.t || (/^NO /.test(a.name || '') && a.check && a.check.ok) ? freshName(a) || null : null) : a.state === 'done' ? 'OK ' + seatName(a) : a.state === 'rest' ? RULE.restLevel + ' ' + seatName(a) : a.state === 'ban' ? (a.ban_ok ? 'BAN ' : 'BAN? ') + seatName(a) : seatName(a));
 function ev(kind, text, now) { db.events.unshift({ at: iso(now), kind, text }); if (db.events.length > 500) db.events.length = 500; save(); }
 
 // 게임이 본 일 (타워 루아 0.11.0부터): 거탐 창 · 맵과 채널이 바뀐 때 · GM 의심. 밴되기 직전에 무슨 일이 있었는지 보려고 남겨요
@@ -194,7 +194,10 @@ function banMark(m) {
   return '';
 }
 // Violet에서 지워도 되는 계정: 타워가 알아챈 밴을 형이 확정한 것만. 손으로 밴이라고 표시한 것은 안 지워요 (잘못 눌러 멀쩡한 계정을 지우지 않게)
-const canDelete = (a) => a.state === 'ban' && !!a.ban_ok && !a.gone && !a.running && !!a.ban_why && a.ban_why !== HAND;
+const canDelete = (a) => a.dup ? canDrop(a) : a.state === 'ban' && !!a.ban_ok && !a.gone && !a.running && !!a.ban_why && a.ban_why !== HAND;
+// 한 번 더 들어온 계정: 확인하려고 넣은 T 계정 가운데 한 번도 안 켜 본 것만. 자리에 앉은 적 있거나 캐릭터가 있는 계정은 못 지워요
+const canDrop = (a) => !!a.t && a.state === 'new' && !a.tag && !a.pc && !a.running && !a.gone && !a.started_at && !(a.check && a.check.s) && !Object.keys(a.chars || {}).length;
+const DUP = 'BAN DUP T-';   // 루아는 이름이 BAN으로 시작하는 것만 지워요 (타워 루아 0.9.1부터)
 const HAND = '형이 표시', DELETE_V = '0.9.1';   // 지우기를 할 줄 아는 타워 루아
 const newer = (v, than) => { const n = (x) => String(x || '').split('.').reduce((s, y) => s * 1000 + (Number(y) || 0), 0); return n(v) >= n(than); };
 // 목록에서 정지로 보이는 계정을 바로 밴 확정해요. 지금 게임 안에 있는 계정이 여럿이거나 한꺼번에 20개 넘게 새로 정지로 읽히면 칸을 잘못 읽은 것으로 보고 아무것도 안 해요
@@ -283,7 +286,7 @@ function plan(b, me, now) {
   const seen = new Set();
   if (db.paused) for (const x of profiles.filter((x) => !db.accounts[x.id] && /\*{2,}.*@/.test(x.name || '')).sort((x, y) => x.id - y.id)) db.accounts[x.id] = { id: x.id, state: 'new', chars: {}, added_at: iso(now), t: db.tno = (db.tno || 0) + 1 };
   profiles.forEach((x, i) => {
-    seen.add(String(x.id));
+    seen.add(String(x.id)); if (!db.accounts[x.id] && String(x.name || '').startsWith(DUP)) return;   // 지운 것이 늦게 온 목록에 아직 있음
     const a = db.accounts[x.id] || (db.accounts[x.id] = { id: x.id, state: 'new', chars: {}, added_at: iso(now) });
     a.name = str(x.name, 80); if (!a.orig) a.orig = a.name; a.settings_id = x.settings_profile_id || 0; a.order = i; const was = a.running; a.running = !!x.running || hidden(a);
     if (was && !a.running && a.up_at && a.state === 'run' && !a.stop && !(a.launch && a.launch.kill)) offRec(a); a.relaunch = !!x.relaunch; a.proxy_id = x.proxy_id || 0; delete a.gone;
@@ -293,7 +296,7 @@ function plan(b, me, now) {
   for (const a of all()) if (!seen.has(String(a.id))) {   // Violet에서 없어진 계정: 완료 · 밴 의심 기록만 남겨요
     // 놀다가 꺼져서 켜기를 보내도 안 나타나던 계정을 형이 지웠으면 밴이에요: 밴 의심을 기다리지 않고 프록시를 격리해요
     if (a.state === 'run' && !a.running && a.launch && (a.launch.n || a.noshow) && Object.keys(a.chars || {}).length) ban(a, '켜기를 보내도 안 나타나던 계정을 Violet에서 지움', now, true);
-    if (a.state === 'done' || a.state === 'ban') { if (a.del) { ev('ban', label(a) + ' Violet에서 지웠어요', now); delete a.del; delete a.del_err; } a.gone = true; a.running = false; a.in_game = false; delete a.stop; } else { if (a.state === 'run') ev('seat', label(a) + ' Violet에서 없어져서 PC ' + a.pc + ' 자리를 비워요', now); delete db.accounts[a.id]; }
+    if (a.state === 'done' || a.state === 'ban') { if (a.del) { ev('ban', label(a) + ' Violet에서 지웠어요', now); delete a.del; delete a.del_err; } a.gone = true; a.running = false; a.in_game = false; delete a.stop; } else { if (a.dup && a.del) { const k = db.drop; if (k && ++k.done >= k.n) { ev('ban', '겹치는 계정 ' + k.done + '개를 Violet에서 모두 지웠어요', now); delete db.drop; } } if (a.state === 'run') ev('seat', label(a) + ' Violet에서 없어져서 PC ' + a.pc + ' 자리를 비워요', now); delete db.accounts[a.id]; }
   }
   const got = new Set();
   for (const s of arr(b.sessions)) { const a = db.accounts[s.profile_id]; if (a) { got.add(a.id); if (!(alive(a, now) && agents.get(a.id).self)) session(a, s, now); } }
@@ -461,10 +464,11 @@ function plan(b, me, now) {
     a.name_at = now; ops.push({ op: 'set', key: 'name|' + a.id + '|' + now, profile_id: a.id, pname: w, label: label(a) + ' 이름 ' + w });
   }
   // 형이 지우라고 한 밴 계정: 한 번에 하나씩, 3번 안 되면 멈춰요
+  let wiped = false;
   if (newer(b.v, DELETE_V)) for (const a of all()) {
-    if (!a.del || !room() || (a.del_at && now - a.del_at < RULE.again)) continue;
+    if (!a.del || (a.dup ? a.name !== wantName(a) : wiped) || !room() || (a.del_at && now - a.del_at < RULE.again)) continue;
     if (!canDelete(a) || (a.del_n || 0) >= 3) { a.del_err = a.del_err || '안 지워져요'; delete a.del; ev('ban', label(a) + ' Violet에서 못 지웠어요 (' + a.del_err + ')', now); continue; }
-    a.del_at = now; a.del_n = (a.del_n || 0) + 1; ops.push({ op: 'delete', key: 'delete|' + a.id + '|' + now, profile_id: a.id, label: label(a) + ' 지우기' }); break;
+    a.del_at = now; a.del_n = (a.del_n || 0) + 1; ops.push({ op: 'delete', key: 'delete|' + a.id + '|' + now, profile_id: a.id, label: label(a) + ' 지우기' }); if (!a.dup) wiped = true;
   }
   save();
   return ops;
@@ -761,7 +765,7 @@ function view(now = Date.now()) {
     lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a) && !a.helper && !(a.check && a.check.s)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
     agent: agent ? { at: iso(agent.at), v: agent.v, on: agent.on, note: agent.note, live: now - agent.at < 2 * MIN, fails: [...hands].filter(([, h]) => h.why).map(([pc, h]) => ({ pc, why: h.why })) } : null, agent_v: AGENT_V,
-    swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.kept && !a.gone && !a.running).length : 0, held: swapHeld(now) },
+    drop: all().filter((a) => a.dup && a.del).length, swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.kept && !a.gone && !a.running).length : 0, held: swapHeld(now) },
     prices: priceView(), probe, jobs: jobs.slice(0, 30).map(({ key, ...x }) => x), accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
 }
@@ -811,9 +815,15 @@ const ACTIONS = {
     for (const a of list) { a.del = iso(now); delete a.del_at; delete a.del_n; delete a.del_err; }
     ev('ban', '밴 확정 ' + list.length + '개를 Violet에서 지워 달라고 했어요 (형): ' + list.slice(0, 20).map((a) => a.tag || a.id).join(', '), now); return { ok: true, n: list.length };
   },
+  // 겹쳐서 들어온 T 계정 지우기: 고른 것 가운데 하나라도 지우면 안 되는 계정이 있으면 아무것도 안 해요
+  'accounts/drop': (b, now) => {
+    const l = arr(b.ids).slice(0, 1000).map((id) => db.accounts[id]); if (!l.length || l.some((a) => !a || !canDrop(a))) throw new Bad('지울 수 없는 계정이 섞여 있어요: ' + l.filter((a) => a && !canDrop(a)).slice(0, 5).map(label).join(', '));
+    const list = l.filter((a) => !a.del); for (const a of list) { a.kept = true; a.dup = true; a.del = iso(now); delete a.del_at; delete a.del_n; delete a.del_err; delete a.name_at; }
+    db.drop = { n: ((db.drop && db.drop.n) || 0) + list.length, done: (db.drop && db.drop.done) || 0 }; save(); ev('ban', '겹치는 계정 ' + list.length + '개를 Violet에서 지워 달라고 했어요 (형)', now); return { ok: true, n: list.length };
+  },
   // 보관: 형이 꺼낼 때까지 자리에 안 넣어요 (레벨 · 72시간 기록은 그대로). grown이면 게임에 한 번이라도 들어가 본 계정 모두. 자리에 있던 것은 내려서 꺼요
   'accounts/keep': (b, now) => {
-    const on = b.on !== false, can = (a) => ['new', 'run', 'rest'].includes(a.state) && !a.gone && isKept(a) !== on;
+    const on = b.on !== false, can = (a) => ['new', 'run', 'rest'].includes(a.state) && !a.gone && !a.dup && isKept(a) !== on;
     const list = (b.grown ? all().filter((a) => Object.keys(a.chars || {}).length) : arr(b.ids).slice(0, 1000).map((id) => db.accounts[id]).filter(Boolean)).filter(can); if (!list.length) throw new Bad(on ? '보관할 계정이 없어요' : '꺼낼 계정이 없어요');
     for (const a of list) { if (on) { if (a.state === 'run') unseat(a, 'new', now); a.kept = true; } else delete a.kept; }
     save(); ev('seat', '계정 ' + list.length + '개를 ' + (on ? '보관했어요. 꺼낼 때까지 안 켜요 (형)' : '보관에서 꺼내서 대기에 넣었어요 (형)'), now); return { ok: true, n: list.length };

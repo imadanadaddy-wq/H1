@@ -181,6 +181,17 @@ test('계정 확인에서 나온 밴은 프록시를 격리하지 않아요. 자
   V.ACTIONS['accounts/state']({ id: 1, state: 'ban' }, W.t); assert.strictEqual(held(), 1, '자리에 있던 계정은 격리');
 });
 
+test('겹쳐서 들어온 T 계정만 Violet에서 지워요. 다른 계정이 섞이면 아무것도 안 하고, 나머지는 그대로', () => {
+  V.reset(); const W = helped(6, 30, 2), drop = (ids) => V.ACTIONS['accounts/drop']({ ids }, W.t); W.v = '0.10.0'; W.self = true; W.run(1); V.ACTIONS['tower/pause']({ on: true }, W.t);
+  for (let i = 201; i <= 240; i++) W.profiles.push({ id: i, name: 'ab***@example.com', running: false, relaunch: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' });
+  W.run(1); const dup = Array.from({ length: 30 }, (_, i) => 206 + i), rest = () => W.profiles.map((p) => p.id).filter((id) => !dup.includes(id)), before = rest(); assert.throws(() => drop([206, 1]), /지울 수 없는/); assert.throws(() => drop([206, 9999]), /지울 수 없는/);
+  W.open(207, 1); W.tick(); assert.throws(() => drop(dup), /지울 수 없는/, '켜져 있는 것'); W.close(207); W.run(2); W.sess[207] = undefined; const ok = dup.filter((id) => !W.acc(id).chars.length); assert.ok(ok.length >= 29);
+  assert.strictEqual(drop(ok).n, ok.length); assert.throws(() => V.ACTIONS['accounts/keep']({ ids: [ok[0]], on: false }, W.t), /꺼낼/); const n = W.profiles.length; W.run(6);
+  assert.strictEqual(W.profiles.length, n - ok.length); assert.ok(ok.every((id) => !W.prof(id) && !W.acc(id))); assert.deepStrictEqual(rest(), before); assert.strictEqual(V.view(W.t).drop, 0); assert.ok(V.view(W.t).events.some((e) => /모두 지웠어요/.test(e.text)));
+  // 늦게 온 목록에 지운 계정이 남아 있어도 새 계정으로 보지 않아요
+  W.profiles.push({ id: ok[0], name: 'BAN DUP T-6', running: false, relaunch: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' }); W.run(1); assert.ok(!W.acc(ok[0]));
+});
+
 test('계정 확인: 런처가 더 못 켠다고 하면 한 번에 10개로 낮춰요', () => {
   V.reset(); const W = helped(40, 30, 1); W.self = true; W.run(1); V.ACTIONS['tower/pause']({ on: true }, W.t); W.prof(1).proxy_id = 51; W.open(1, 1); W.tick(); if (W.acc(1).pc !== 1) V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); W.tick();
   for (let i = 2; i <= 40; i++) W.broken.add(i); V.ACTIONS['check/run']({ pc: 1 }, W.t); assert.strictEqual(V.view(W.t).check.sessions, 15); const go = () => W.profiles.find((p) => p.id > 1 && p.id !== HELP && W.acc(p.id).check && W.acc(p.id).check.s === 'go'); while (!go()) W.tick(); const x = go().id;
