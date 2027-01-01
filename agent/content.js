@@ -6,7 +6,7 @@
   const seen = (e) => !!e && !ours(e) && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   const label = (e) => norm(e.innerText) || norm(e.getAttribute('aria-label')) || norm(e.title);
   const hide = (s) => norm(s).replace(/[\w.+*-]+@[\w.-]+/g, '(이메일)');
-  const NAME = /^(?:(?:OK|BAN\??|\d{2}) )?\d+-\d{3}$/, LAUNCH = /^(실행|시작|켜기|launch|start|play|run)$/i;
+  const NAME = /^(?:(?:OK|NO|BAN\??(?: (?:DUP|OLD))?|\d{2}) )?(?:\d+-\d{3}(?: T-\d+)?|T-\d+)$/, LAUNCH = /^(실행|시작|켜기|launch|start|play|run)$/i;
   const BUSY = /^(종료|중지|정지|끄기|닫기|실행 ?중|시작 ?중|켜는 ?중|대기 ?중|stop|close|terminate|kill|running|launching|starting|queued)/i;
   const IP = /\b\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}\b/g;
 

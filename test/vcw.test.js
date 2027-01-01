@@ -430,6 +430,12 @@ test('밴 의심이 된 뒤에 늦게라도 게임이 뜨면 저절로 풀어요
   V.ACTIONS['accounts/state']({ id: 3, state: 'ban' }, W.t); W.tick(); assert.deepStrictEqual([W.acc(3).state, W.acc(3).ban_ok], ['ban', true], '형이 확정한 밴은 안 풀어요');
 });
 
+test('에이전트: 이름 뒤에 T 번호가 붙은 새 계정도 맡겨요', () => {
+  V.reset(); const W = helped(1, 14, 1), ask = (b) => V.ACTIONS.agent({ v: '1', on: true, ...b }, W.t), go = (m) => { for (let i = 0; i < m * 2; i++) { W.run(0.5); ask({ on: false }); } }; V.ACTIONS['tower/pause']({ on: true }, W.t);
+  W.profiles.push({ id: 500, name: 'ab***@example.com', running: false, relaunch: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' }); W.run(1); V.ACTIONS['accounts/keep']({ ids: [1] }, W.t); V.ACTIONS['tower/pause']({ on: false }, W.t); go(6);
+  const j = ask(); assert.ok(j.todo, j.note); assert.match(j.todo.name, /^1-\d{3} T-\d+$/); assert.strictEqual(j.todo.name, W.prof(500).name); assert.strictEqual(j.pcs[0].sample, j.todo.name);
+});
+
 test('에이전트: 게임이 없는 PC의 준비된 첫 계정을 하나씩 맡기고, 켜지면 그만. 안 되면 쉬었다가 다시', () => {
   V.reset(); const W = helped(8, 14, 2), ask = (b) => V.ACTIONS.agent({ v: '1', on: true, ...b }, W.t); const go = (m) => { for (let i = 0; i < m * 2; i++) { W.run(0.5); ask({ on: false }); } }; pcSave({ no: 2, seats: 2 }, W.t); W.run(1);
   assert.strictEqual(ask().todo, null, '처음 2분은 기다려요'); go(1); assert.strictEqual(ask({ on: false }).todo, null); go(1.5); const a = ask().todo;

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VCW 에이전트",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "게임이 모두 꺼진 PC의 첫 게임을 Violet 웹에서 대신 켜요.",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "alarms"],

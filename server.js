@@ -675,7 +675,7 @@ function logIn(body, now = Date.now()) {
 // 확장은 30초마다 물어보고, 서버가 한 번에 하나씩 맡겨요. 카드에 적힌 프록시가 여기서 알려 준 것과 다르면 확장이 안 눌러요 (진짜 IP로 접속하지 않게)
 let agent = null;            // 마지막으로 물어본 에이전트 { at, v, on, note, since }
 const hands = new Map();     // PC 번호 → 마지막으로 맡긴 일 { key, at, id, state: 'lease' | 'ok' | 'already' | 'fail', why, n, tried }
-const NAMED = /\d+-\d{3}$/;  // 타워가 붙인 이름이 있는 계정만 (카드를 이름으로 찾아요)
+const NAMED = /\d+-\d{3}(?: T-\d+)?$/;  // 타워가 붙인 이름이 있는 계정만 (카드를 이름으로 찾아요)
 const soloProxy = (a) => !!a.proxy && !db.holds[a.proxy] && !all().some((x) => x.id !== a.id && x.proxy === a.proxy && (x.running || x.state === 'run'));
 const deadPc = (p, now) => p.seats > 0 && !crew(p.no, now).length && !(p.tower_at && now - ms(p.tower_at) < 3 * MIN);
 function agentJob(now) {
