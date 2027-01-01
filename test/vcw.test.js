@@ -135,9 +135,16 @@ test('첫 캐릭터 22레벨 → 닫고 15레벨부터 72시간이 될 때까지
   assert.deepStrictEqual(held(W), []); assert.deepStrictEqual(V.view(W.t).offs, []); assert.strictEqual(Date.parse(W.acc(1).trade_at) - Date.parse(W.acc(1).first15_at), 72 * 60 * MIN);
   W.sess[2] = { level: 22, map: FIELD, char: 'B' }; W.run(5); assert.deepStrictEqual(W.on(1), [3, 4]);
   W.sess[3] = { level: 22, map: FIELD, char: 'C' }; W.run(5); assert.strictEqual(W.acc(3).state, 'rest'); assert.deepStrictEqual(W.on(1), [4]);
-  W.sess[4] = { level: 22, map: FIELD, char: 'D' }; W.run(5); assert.deepStrictEqual(W.on(1), [4], '넣을 계정이 없으면 하나는 남아서 72시간 뒤를 기다려요');
-  W.t = Date.parse(at15) + 72 * 60 * MIN - 10 * MIN; W.run(5); assert.deepStrictEqual(W.on(1), [4], '72시간 전에는 안 켜요'); W.run(15); assert.ok(W.on(1).includes(1), '15레벨부터 72시간이 지난 계정부터'); W.run(180); assert.strictEqual(W.on(1).length, 2);
+  W.sess[4] = { level: 22, map: FIELD, char: 'D' }; W.run(5); assert.deepStrictEqual(W.on(1), [], '넣을 계정이 없으면 마지막 하나도 22레벨에서 꺼요'); assert.strictEqual(W.acc(4).state, 'rest'); assert.ok(!W.prof(4).relaunch, 'Violet이 도로 켜지 않게'); assert.ok(W.on(9).length, '다른 PC는 그대로');
+  W.t = Date.parse(at15) + 72 * 60 * MIN - 10 * MIN; W.run(5); assert.strictEqual(W.pc(1).first, null, '72시간 전에는 안 켜요'); W.run(15); assert.strictEqual(W.pc(1).first.id, 1, '15레벨부터 72시간이 지난 계정부터, 첫 하나는 형이 켜요'); W.open(1, 1); W.run(180); assert.strictEqual(W.on(1).length, 2);
   W.sess[1] = { level: 22, map: FIELD, char: 'A' }; W.run(5); assert.strictEqual(W.acc(1).state, 'run', '다시 켠 뒤에는 안 닫아요');
+});
+
+test('새 계정이 떨어지면 다 키운 PC부터 모두 꺼지고, 아직 켜야 할 계정이 있는 PC의 마지막 게임은 남아요', () => {
+  V.reset(); const W = world(4, 9); pcSave({ no: 1, seats: 2 }); pcSave({ no: 2, seats: 2 }); W.seat(1, 1); W.run(6); W.open(W.pc(2).first.id, 2); W.run(6); const [a, b] = W.on(1), [c, e] = W.on(2); assert.ok(a && b && c && e);
+  W.broken.add(b); W.close(b); W.run(2); W.sess[a] = { level: 22, map: FIELD, char: 'A' }; W.run(3); assert.deepStrictEqual(W.on(1), [a], '꺼진 자리 계정을 켜 줄 게임은 남겨요');
+  W.broken.delete(b); W.run(12); assert.deepStrictEqual(W.on(1), [b]); W.sess[b] = { level: 22, map: FIELD, char: 'B' }; W.run(5); assert.deepStrictEqual(W.on(1), []); assert.deepStrictEqual(W.on(2).sort(), [c, e].sort(), '덜 키운 것은 이어 해요');
+  for (const id of [c, e]) W.sess[id] = { level: 22, map: FIELD, char: 'c' + id }; W.run(8); assert.ok(!W.profiles.some((x) => x.running), '모두 멈춰요'); assert.ok(!W.profiles.some((x) => x.relaunch)); assert.deepStrictEqual([1, 2, 3, 4].map((id) => W.acc(id).state), ['rest', 'rest', 'rest', 'rest']);
 });
 
 test('22레벨로 쉬는 계정은 「바로 이어 하기」로 72시간을 건너뛰어요', () => {
