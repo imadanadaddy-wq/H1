@@ -10,72 +10,78 @@
 <body>
 <header>
   <div class="brand"><img src="/img/logo.png" alt=""><b>VCW</b></div>
-  <span id="clock" class="sub"></span>
+  <nav class="tabs" role="tablist" aria-label="화면 고르기">
+    <button type="button" role="tab" id="t-pc" aria-controls="v-pc">현황</button>
+    <button type="button" role="tab" id="t-lv15" aria-controls="v-lv15">72시간<span id="n-lv15" class="n"></span></button>
+    <button type="button" role="tab" id="t-ban" aria-controls="v-ban"><span class="w">격리 · </span>밴<span id="n-ban" class="n"></span></button>
+    <button type="button" role="tab" id="t-accounts" aria-controls="v-accounts">계정<span id="n-accounts" class="n"></span></button>
+    <button type="button" role="tab" id="t-items" aria-controls="v-items">아이템<span id="n-items" class="n"></span></button>
+    <button type="button" role="tab" id="t-proxy" aria-controls="v-proxy">프록시<span id="n-proxy" class="n"></span></button>
+    <button type="button" role="tab" id="t-log" aria-controls="v-log">기록</button>
+  </nav>
+  <span id="clock" class="sub num"></span>
 </header>
-<nav class="tabs" role="tablist" aria-label="화면 고르기">
-  <button type="button" role="tab" id="t-pc" aria-controls="v-pc">요약 · 현황</button>
-  <button type="button" role="tab" id="t-lv15" aria-controls="v-lv15">72시간 <span id="n-lv15" class="n"></span></button>
-  <button type="button" role="tab" id="t-ban" aria-controls="v-ban">격리 · 밴 <span id="n-ban" class="n"></span></button>
-  <button type="button" role="tab" id="t-accounts" aria-controls="v-accounts">계정 <span id="n-accounts" class="n"></span></button>
-  <button type="button" role="tab" id="t-items" aria-controls="v-items">아이템</button>
-  <button type="button" role="tab" id="t-proxy" aria-controls="v-proxy">프록시 <span id="n-proxy" class="n"></span></button>
-  <button type="button" role="tab" id="t-log" aria-controls="v-log">기록</button>
-</nav>
 <main>
   <div id="alert" class="alert" hidden></div>
   <div id="swap" class="alert info" hidden></div>
 
   <div id="v-pc" class="view" role="tabpanel" aria-labelledby="t-pc">
-    <section id="tiles" class="tiles"></section>
-    <div id="knocks"></div>
-    <section class="head bar"><h2>PC</h2>
-      <form id="pc-add" class="row"><input id="pc-no" inputmode="numeric" placeholder="PC 번호" aria-label="PC 번호" size="6"><input id="pc-seats" inputmode="numeric" placeholder="자리 수 (10)" aria-label="자리 수" size="8"><button class="btn">PC 넣기</button><a class="btn" id="lua" href="/api/tower" download>타워 루아 받기</a></form>
+    <section aria-label="계정 현황">
+      <div id="mix" class="mix"></div>
+      <div id="tiles" class="tiles"></div>
     </section>
+    <div id="old-line" class="alert info" hidden><span></span><a class="btn lua" href="/api/tower" download>새 타워 루아 받기</a></div>
+    <div id="knocks"></div>
+    <section class="head bar"><h2>PC</h2><span id="pc-line" class="sub"></span></section>
     <section id="pcs" class="pcs"></section>
-    <section class="card" id="agent">
-      <div class="head"><div class="row"><h2>에이전트</h2><span id="agent-tag"></span></div><a class="btn" id="agent-zip" href="/api/agent.zip" download>에이전트 받기</a></div>
+    <details class="card"><summary>PC 넣기 · 타워 루아 받기</summary>
+      <form id="pc-add" class="row"><input id="pc-no" inputmode="numeric" placeholder="PC 번호" aria-label="PC 번호" size="6"><input id="pc-seats" inputmode="numeric" placeholder="자리 수 (10)" aria-label="자리 수" size="8"><button class="btn">PC 넣기</button><a class="btn lua" href="/api/tower" download>타워 루아 받기</a></form>
+    </details>
+    <details class="card" id="agent"><summary>에이전트 <span id="agent-tag"></span></summary>
       <p id="agent-line" class="sub"></p>
-      <details><summary>설치하는 방법 (크롬 하나에만)</summary><ol class="sub">
+      <p><a class="btn" id="agent-zip" href="/api/agent.zip" download>에이전트 받기</a></p>
+      <p><b>설치하는 방법 (크롬 하나에만)</b></p><ol class="sub">
         <li>「에이전트 받기」로 받은 파일의 압축을 풀어요. 푼 폴더는 지우지 마세요.</li>
         <li>크롬 주소창에 <b>chrome://extensions</b> 를 열고, 오른쪽 위 「개발자 모드」를 켜요.</li>
         <li>「압축해제된 확장 프로그램을 로드합니다」를 누르고 <b>vcw-agent</b> 폴더를 골라요.</li>
         <li>Violet 웹을 열면 오른쪽 아래에 「VCW 에이전트」가 보여요. 펼쳐서 PC 번호 → 「가르치기」를 누르고, 평소처럼 그 PC를 고른 뒤 「다 골랐어요」를 눌러요.</li>
         <li>「시험」으로 계정 카드를 잘 찾는지 보고, 잘 되면 「자동 켜기」를 켜요. 그 크롬은 켜 두세요.</li>
-      </ol></details>
-    </section>
-    <section class="card"><h2>지금 규칙</h2><ul id="rule" class="sub rule"></ul></section>
+      </ol>
+    </details>
+    <details class="card"><summary>지금 규칙</summary><ul id="rule" class="sub rule"></ul></details>
   </div>
 
   <div id="v-lv15" class="view" role="tabpanel" aria-labelledby="t-lv15" hidden>
-    <section id="lv15-tiles" class="tiles"></section>
+    <section id="lv15-tiles" class="tiles four"></section>
     <section class="card">
       <div class="head"><div id="lv15-filter" class="seg"></div><span id="lv15-line" class="sub"></span></div>
-      <div class="scroll"><table id="lv15"></table></div>
+      <div class="scroll"><table id="lv15" class="fold"></table></div>
     </section>
   </div>
 
   <div id="v-accounts" class="view" role="tabpanel" aria-labelledby="t-accounts" hidden>
     <section class="card">
       <div class="head"><div id="filter" class="seg"></div><div id="keep-ops"></div><input id="q" type="search" placeholder="이름 · 번호 · 프록시 찾기" aria-label="계정 찾기"></div>
-      <div class="scroll"><table id="accounts"></table></div>
+      <div class="scroll"><table id="accounts" class="fold"></table></div>
     </section>
   </div>
 
   <div id="v-items" class="view" role="tabpanel" aria-labelledby="t-items" hidden>
-    <section id="item-tiles" class="tiles"></section>
+    <section id="item-tiles" class="tiles four"></section>
     <p id="item-note" class="alert info" hidden></p>
+    <div id="call-bar" class="alert info" hidden></div>
     <section class="card">
-      <div class="head"><h2>크2상노목 모아 보기</h2><span class="sub" id="crit-line"></span></div>
+      <div class="head"><div><h2>크2상노목 모아 보기</h2><span class="sub" id="crit-line"></span></div><div id="crit-call"></div></div>
       <div class="scroll"><table id="crits"></table></div>
     </section>
     <section class="card">
-      <div class="head"><h2>주문서 모아 보기</h2><span class="sub" id="scroll-line"></span></div>
+      <div class="head"><div><h2>주문서 모아 보기</h2><span class="sub" id="scroll-line"></span></div><div id="scroll-call"></div></div>
       <div class="scroll"><table id="scrolls"></table></div>
       <div id="scroll-more" class="row"></div>
       <p id="price-line" class="sub" hidden></p>
     </section>
     <section class="card">
-      <div class="head"><h2>캐릭터마다 보기</h2></div>
+      <div class="head"><h2>캐릭터마다 보기</h2><div id="item-call"></div></div>
       <div class="head"><div id="item-filter" class="seg"></div><input id="iq" type="search" placeholder="계정 · 캐릭터 · 주문서 찾기" aria-label="아이템 찾기"></div>
       <div class="scroll"><table id="items"></table></div>
     </section>
@@ -88,7 +94,7 @@
     </section>
     <section class="card">
       <div class="head"><h2>격리한 프록시</h2><span id="held-line" class="sub"></span></div>
-      <div class="scroll"><table id="held"></table></div>
+      <div class="scroll"><table id="held" class="fold"></table></div>
     </section>
     <section class="card">
       <div class="head"><h2>확정한 밴 <span id="banned-line" class="sub"></span></h2><div id="ban-del"></div></div>
@@ -100,14 +106,14 @@
     <section class="card">
       <div class="head"><div id="px-filter" class="seg"></div><span id="px-line" class="sub"></span></div>
       <p class="sub">계정에 묶지 않고 돌려 써요. 같은 때에 한 게임만 쓰고, 게임에 못 들어간 것과 밴된 것만 격리해요.</p>
-      <div class="scroll"><table id="proxies"></table></div>
+      <div class="scroll"><table id="proxies" class="fold"></table></div>
     </section>
   </div>
 
   <div id="v-log" class="view" role="tabpanel" aria-labelledby="t-log" hidden>
     <section class="card">
       <div class="head"><h2>몰려서 꺼진 때</h2><span class="sub">10분 안에 이어서 꺼진 것끼리 묶었어요.</span></div>
-      <div class="scroll"><table id="waves"></table></div>
+      <div class="scroll"><table id="waves" class="fold"></table></div>
     </section>
     <section class="card">
       <div class="head"><h2>꺼진 기록</h2><span class="sub">타워가 끈 것이 아닌데 꺼진 게임의 꺼지기 직전 모습이에요.</span></div>
@@ -120,16 +126,17 @@
     </section>
     <section class="card">
       <div class="head"><h2>타워가 맡긴 일</h2><span class="sub">게임의 루아가 받은 일과 Violet의 답이에요. 최근 30개.</span></div>
-      <div class="scroll"><table id="jobs"></table></div>
+      <div class="scroll"><table id="jobs" class="fold"></table></div>
     </section>
-    <section class="card">
-      <div class="head"><h2>봇 로그</h2><div class="row"><span id="log-line" class="sub"></span><button type="button" class="btn" id="log-copy">보낼 곳 주소 복사</button><button type="button" class="btn danger" id="log-clear">비우기</button></div></div>
+    <details class="card"><summary>봇 로그 <span id="log-line" class="sub"></span></summary>
       <p class="sub">봇의 「로그 전송 · 보낼 곳」에 이 주소를 넣으면 여기에 쌓여요: <code id="log-url"></code></p>
+      <div class="row"><button type="button" class="btn" id="log-copy">보낼 곳 주소 복사</button><button type="button" class="btn danger" id="log-clear">비우기</button></div>
       <div id="logs" class="events logs"></div>
-    </section>
+    </details>
   </div>
 </main>
 <div id="tip" class="tip" role="tooltip" hidden></div>
+<dialog id="ask" aria-labelledby="ask-t"></dialog>
 <div id="toast" class="toast" hidden></div>
 <script src="/app.js"></script>
 </body>
