@@ -89,6 +89,8 @@ div.tile { cursor: default; } div.tile:hover { border-color: var(--line); }
 .alert.info { color: var(--blue); border-color: var(--blue); background: rgba(68, 147, 248, .1); }
 .nb { white-space: nowrap; }
 #item-note { margin: 0; }
+#scroll-more:empty { display: none; }
+#scroll-more { margin-top: 12px; }
 .sort { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
 .sort[aria-pressed="true"] { color: var(--text); }
 @media (max-width: 640px) {   /* 아이템: 전화기에서는 다섯 칸을 한 줄에, 주문서는 그 아랫줄에 */
@@ -101,6 +103,8 @@ div.tile { cursor: default; } div.tile:hover { border-color: var(--line); }
   #items td:nth-child(2) { overflow-wrap: anywhere; }
   #items td .tag { padding: 1px 6px; font-size: 11px; white-space: nowrap; }
   #items td.empty { grid-column: 1 / -1; }
+  #crits th, #crits td { padding: 8px 4px; font-size: 13px; }
+  #crits td .sub { display: none; }
   #scrolls thead { display: none; }
   #scrolls tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   #scrolls td:nth-child(5) { grid-column: 1 / -1; color: var(--sub); }

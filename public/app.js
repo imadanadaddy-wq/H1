@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 function el(tag, cls, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat()) if (k != null && k !== false) e.append(k); return e; }
 function btn(text, on, cls) { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.addEventListener('click', on); return b; }
 const tag = (cls, text, title) => { const t = el('span', 'tag ' + cls, text); if (title) t.title = title; return t; };
-let token = localStorage.getItem('vcw-token') || '', V = null, filter = 'run', pxFilter = 'all', evFilter = 'all', lvFilter = 'count', itemFilter = 'all', itemSort = 'no', showGone = false;
+let token = localStorage.getItem('vcw-token') || '', V = null, filter = 'run', pxFilter = 'all', evFilter = 'all', lvFilter = 'count', itemFilter = 'all', itemSort = 'no', showGone = false, showCheap = false;
 function toast(text, bad) { const t = $('toast'); t.textContent = text; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
 async function api(path, body) {
   for (let i = 0; i < 2; i++) {
@@ -35,6 +35,7 @@ function beforeCell(b) {
   ];
 }
 
+const DEAR = 100000;   // 주문서 모아 보기에서 처음에는 한 장에 이 값(메소)부터만 보여 줘요
 // 여러 개 중 하나 고르기 (계정 · 프록시 · 기록 거르기)
 function seg(box, items, now, pick) { box.replaceChildren(...items.map(([k, t]) => { const b = el('button', '', t); b.type = 'button'; b.setAttribute('aria-pressed', String(now === k)); b.addEventListener('click', () => { pick(k); draw(); }); return b; })); }
 const TABS = ['pc', 'lv15', 'ban', 'accounts', 'items', 'proxy', 'log'];
@@ -169,23 +170,29 @@ function draw() {
   $('item-note').hidden = !inote; $('item-note').textContent = inote;
   seg($('item-filter'), [['all', '전체 ' + (have.length + wait.length)], ['crit', '크2상노목 ' + have.filter((h) => h.crit.length).length], ['scroll', '주문서 ' + have.filter((h) => h.n).length]], itemFilter, (k) => { itemFilter = k; });
   const iq = $('iq').value.trim().toLowerCase(), list = have.concat(wait).filter((h) => (itemFilter === 'all' || (itemFilter === 'crit' ? h.crit.length : h.n)) && (!iq || [h.a.tag, h.a.name, h.a.id, h.char, ...Object.keys(h.scrolls).flatMap((k) => [k, scrollKo(k)])].some((x) => x != null && String(x).toLowerCase().includes(iq))));
+  const worth = (k, n) => (price(k) ? price(k).p * n : 0), dear = (x, y) => worth(y[0], 1) - worth(x[0], 1) || scrollKo(x[0]).localeCompare(scrollKo(y[0]), 'ko'), rich = (h) => Object.entries(h.scrolls).reduce((s, [k, n]) => s + worth(k, n), 0);   // 비싼 주문서부터
   const no = (h) => String(h.a.tag || h.a.name || h.a.id), byNo = (x, y) => no(x).localeCompare(no(y), undefined, { numeric: true });
-  list.sort((x, y) => (itemSort === 'meso' ? (y.meso ?? -1) - (x.meso ?? -1) : itemSort === 'scroll' ? y.n - x.n : 0) || byNo(x, y));
+  list.sort((x, y) => (itemSort === 'meso' ? (y.meso ?? -1) - (x.meso ?? -1) : itemSort === 'scroll' ? rich(y) - rich(x) || y.n - x.n : 0) || byNo(x, y));
   const sorter = (k, t) => { const b = el('button', 'sort', t + (itemSort === k ? (k === 'no' ? ' ▲' : ' ▼') : '')); b.type = 'button'; b.setAttribute('aria-pressed', String(itemSort === k)); b.addEventListener('click', () => { itemSort = k; draw(); }); return b; };
   const stateOf = (a) => a.in_game ? ['good', '게임 중'] : a.running ? ['warn', '로그인 중'] : a.state === 'run' ? (a.launching ? ['warn', '켜는 중'] : ['bad', '꺼짐']) : a.kept ? ['muted', '보관'] : STATE[a.state];
-  const tip = (e, k, n) => { e.dataset.tip = k; e.dataset.n = n; return e; }, worth = (k, n) => (price(k) ? price(k).p * n : 0);
+  const tip = (e, k, n) => { e.dataset.tip = k; e.dataset.n = n; return e; };
   const gloveCell = (g) => el('div', '', tip(tag('good', '크리 ' + g.crit + (g.up ? ' (+' + g.up + ')' : '')), 'Work Gloves', 1), g.left != null ? el('span', 'sub more', ' 업글 ' + g.left + '번 남음') : null);
   table($('items'), [sorter('no', '넘버'), 'IGN', sorter('meso', '메소'), '상태', '크2상노목', sorter('scroll', '보유 주문서')], list.map((h) => { const old = h.at && now - new Date(h.at).getTime() > 300000, playing = h.char === h.a.char; return el('tr', '',
     el('td', 'num', no(h)), el('td', '', h.char || '—', h.level ? el('span', 'sub', ' Lv.' + h.level) : null), el('td', 'num', h.meso == null ? el('span', 'muted', '아직') : num(h.meso)),
     el('td', '', playing || !h.a.running ? tag(...stateOf(h.a)) : tag('muted', '다른 캐릭'), old ? el('span', 'sub more', ' ' + ago(h.at, now) + ' 기준') : null),
     el('td', '', h.crit.length ? h.crit.map(gloveCell) : el('span', 'muted', h.blind ? '?' : h.at ? '—' : '')),
-    el('td', 'wrap', h.n ? Object.entries(h.scrolls).sort((x, y) => worth(...y) - worth(...x) || y[1] - x[1]).map(([k, n]) => el('div', '', tip(el('span', '', scrollKo(k), el('b', '', ' ×' + n)), k, n))) : el('span', 'muted', h.at ? '—' : ''))); }), A.length ? '맞는 캐릭터가 없어요.' : '아직 없어요.');
+    el('td', 'wrap', h.n ? Object.entries(h.scrolls).sort(dear).map(([k, n]) => el('div', '', tip(el('span', '', scrollKo(k), el('b', '', ' ×' + n)), k, n))) : el('span', 'muted', h.at ? '—' : ''))); }), A.length ? '맞는 캐릭터가 없어요.' : '아직 없어요.');
   const kinds = new Map(); for (const h of have) for (const [k, n] of Object.entries(h.scrolls)) { const x = kinds.get(k) || { n: 0, who: [] }; x.n += n; x.who.push([h.a.tag || h.a.name, n]); kinds.set(k, x); }
   const pr = v.prices, sum = [...kinds].reduce((s, [k, x]) => s + worth(k, x.n), 0), day = pr && new Date(new Date(pr.of).getTime() + 9 * 3600000), phone = (t) => el('span', 'sub ph', t);
   const from = () => { const l = el('a', '', pr.from); l.href = pr.url; l.target = '_blank'; l.rel = 'noopener noreferrer'; return l; };
   $('price-line').hidden = !pr; if (pr) $('price-line').replaceChildren('주문서에 손을 올리면 (전화기에서는 누르면) 시세가 떠요. 출처 ', from(), ' · ' + (day.getUTCMonth() + 1) + '월 ' + day.getUTCDate() + '일까지 팔린 값의 가운데 값');
   $('scroll-line').textContent = pr ? '시세대로 모두 ' + num(sum) + ' 메소' : '종류마다 몇 장이 어느 계정에 있는지예요.';
-  table($('scrolls'), ['주문서', '모두', '한 장 시세', '합계', '갖고 있는 계정'], [...kinds].sort((x, y) => worth(y[0], y[1].n) - worth(x[0], x[1].n) || y[1].n - x[1].n || scrollKo(x[0]).localeCompare(scrollKo(y[0]), 'ko')).map(([k, x]) => el('tr', '', el('td', 'wrap', tip(el('span', '', scrollKo(k)), k, x.n)), el('td', 'num', num(x.n), phone('장')), el('td', 'num', phone('한 장 '), price(k) ? num(price(k).p) : '—'), el('td', 'num', phone('합계 '), price(k) ? num(worth(k, x.n)) : '—'), el('td', 'wrap', x.who.sort((p, q) => q[1] - p[1]).flatMap(([t, n], i) => [i ? ', ' : '', el('span', 'nb', t + (n > 1 ? ' ×' + n : ''))])))), '아직 없어요.');
+  const cheap = [...kinds].filter(([k]) => price(k) && price(k).p < DEAR), some = cheap.length > 0 && cheap.length < kinds.size, hide = some && !showCheap;   // 시세를 모르는 것은 안 숨겨요
+  table($('scrolls'), ['주문서', '모두', '한 장 시세', '합계', '갖고 있는 계정'], [...kinds].filter(([k]) => !hide || !price(k) || price(k).p >= DEAR).sort(dear).map(([k, x]) => el('tr', '', el('td', 'wrap', tip(el('span', '', scrollKo(k)), k, x.n)), el('td', 'num', num(x.n), phone('장')), el('td', 'num', phone('한 장 '), price(k) ? num(price(k).p) : '—'), el('td', 'num', phone('합계 '), price(k) ? num(worth(k, x.n)) : '—'), el('td', 'wrap', x.who.sort((p, q) => q[1] - p[1]).flatMap(([t, n], i) => [i ? ', ' : '', el('span', 'nb', t + (n > 1 ? ' ×' + n : ''))])))), '아직 없어요.');
+  const more = some && btn(showCheap ? '비싼 것만 보기' : '한 장에 ' + DEAR / 10000 + '만 메소 아래 ' + cheap.length + '가지 더 보기 (모두 ' + num(cheap.reduce((s, [k, x]) => s + worth(k, x.n), 0)) + ')', () => { showCheap = !showCheap; draw(); }); $('scroll-more').replaceChildren(...(more ? [more] : []));
+  // 크2상노목: 몇 개를 누가 갖고 있는지
+  const crit = have.filter((h) => h.crit.length).sort(byNo); $('crit-line').textContent = '모두 ' + crits + '개 · 캐릭터 ' + crit.length + '개';
+  table($('crits'), ['넘버', 'IGN', '갯수', '남은 업글', '상태'], crit.map((h) => el('tr', '', el('td', 'num', no(h)), el('td', '', el('b', '', h.char), h.level ? el('span', 'sub', ' Lv.' + h.level) : null), el('td', 'num', h.crit.length + '개'), el('td', 'num', h.crit.map((g) => (g.left == null ? '?' : g.left + '번')).join(', ')), el('td', '', h.char === h.a.char || !h.a.running ? tag(...stateOf(h.a)) : tag('muted', '다른 캐릭')))), '아직 없어요.');
 
   const PX = { hold: ['bad', '격리'], dup: ['warn', '겹침'], used: ['info', '쓰는 중'], free: ['good', '쉬는 중'], managed: ['muted', 'Violet 프록시'] }, order = ['hold', 'dup', 'free', 'used', 'managed'], nameOf = new Map(A.map((a) => [a.id, a.name || '#' + a.id]));
   seg($('px-filter'), [['all', '전체 ' + v.proxies.length], ['hold', '격리 ' + held], ['free', '쉬는 중 ' + free], ['used', '쓰는 중 ' + v.proxies.filter((x) => x.state === 'used' || x.state === 'dup').length]], pxFilter, (k) => { pxFilter = k; });
