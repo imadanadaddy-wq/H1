@@ -446,15 +446,17 @@ function launch(p, now) {
 const isScroll = (x) => x.tab === 2 && ((x.id >= 2040000 && x.id < 2050000) || /scroll/i.test(x.name)) && !/\breturn\b|nearest town/i.test(x.name);   // 마을 귀환 주문서는 빼요
 const isGlove = (x) => x.tab === 1 && /^work gloves?$/i.test(x.name);
 // 노가다 목장갑의 크리: Violet은 장비에 붙은 옵션을 안 알려 줘요 (2027-01-01 장비 797개 확인). 그래서 캐릭터의 크리 수치로 계산해요.
-// 라이브 105명: 목장갑을 안 낀 46명은 모두 5, 낀 59명은 5 · 6 · 7. 목장갑 말고 크리가 붙는 것은 Steel Igor(낀 8명이 모두 7)뿐이었어요.
-const CRIT = { base: 5, items: { 'Steel Igor': 1 } };
+// 라이브 105명: 목장갑을 안 낀 46명은 모두 5, 낀 59명은 5 · 6 · 7. Steel Igor로 바꾼 5명은 모두 1씩 올랐어요. 공개 DB에서도 목장갑 기본 크리 1, Steel Igor 1이에요.
+// items: 크리가 붙은 아대 (40레벨까지, 공개 DB 기준). 크리 데미지가 붙은 것은 상관없어요
+const CRIT = { base: 5, items: { 'Mithril Titans': 1, 'Steel Igor': 1, 'Mithril Guards': 1, 'Silver Guardian': 1, 'Adamantium Avarice': 1 } };
 // 낀 목장갑의 크리. 앞서 본 것이 있으면 그 뒤 달라진 만큼만 반영해서, 나중에 크리 붙은 무기로 바꿔도 목장갑 것으로 세지 않아요
 function gloveCrit(crit, others, was) {
   if (crit == null) return null;
   const g = was && arr(was.gloves).find((x) => x.worn), known = CRIT.base + others.reduce((s, n) => s + (CRIT.items[n] || 0), 0);
-  if (!was || was.crit == null || was.others == null) return crit - known;
-  if (was.others === others.join('|')) return g ? (g.crit == null ? crit - known : g.crit + crit - was.crit) : crit - was.crit;
-  return g && g.crit != null ? g.crit : crit - known;
+  const sane = (n) => (n >= 0 && n <= 9 ? Math.round(n) : null);   // 전직 스킬처럼 크게 오르는 것은 목장갑 것이 아니에요
+  if (!was || was.crit == null || was.others == null) return sane(crit - known);
+  if (was.others === others.join('|')) return sane(g ? (g.crit == null ? crit - known : g.crit + crit - was.crit) : crit - was.crit);
+  return g && g.crit != null ? g.crit : sane(crit - known);
 }
 function bagIn(a, b, now) {
   const char = str(b.char, 30); if (!char) return;
