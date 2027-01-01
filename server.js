@@ -93,8 +93,8 @@ const pxKey = (x) => x.ip + ':' + x.port;
 const label = (a) => (a.tag || (a.t ? 'T-' + a.t : a.name) || '이름 없음') + ' (#' + a.id + ')';
 // Violet 프로필 이름: 그 PC에 들어온 순번 (1-001). 완료는 앞에 OK, 쉬는 중은 22, 밴 의심은 BAN?, 확정한 밴은 BAN, 확인해 보니 안 켜지는 새 계정은 NO. 자리에 앉은 적 없는 계정은 그대로 둬요
 // 자동 켜기를 멈춘 동안 이름 없이 들어온 계정(확인할 계정)은 들어온 차례로 T-1, T-2 … 자리에 앉은 뒤에도 뒤에 붙여서(1-036 T-12) 나중에 골라낼 수 있어요
-const seatName = (a) => a.tag + (a.t ? ' T-' + a.t : ''), freshName = (a) => (a.t ? 'T-' + a.t : a.orig);
-const wantName = (a) => (a.state === 'new' && a.check && a.check.end && a.check.ok === false ? 'NO ' + (freshName(a) || a.id) : !a.tag ? (a.t || (/^NO /.test(a.name || '') && a.check && a.check.ok) ? freshName(a) || null : null) : a.state === 'done' ? 'OK ' + seatName(a) : a.state === 'rest' ? RULE.restLevel + ' ' + seatName(a) : a.state === 'ban' ? (a.ban_ok ? 'BAN ' : 'BAN? ') + seatName(a) : seatName(a));
+const seatName = (a) => [a.tag, a.t && 'T-' + a.t].filter(Boolean).join(' '), freshName = (a) => (a.t ? 'T-' + a.t : a.orig);
+const wantName = (a) => (a.state === 'new' && a.check && a.check.end && a.check.ok === false ? 'NO ' + (freshName(a) || a.id) : !a.tag && (a.state === 'new' || !a.t) ? (a.t || (/^NO /.test(a.name || '') && a.check && a.check.ok) ? freshName(a) || null : null) : a.state === 'done' ? 'OK ' + seatName(a) : a.state === 'rest' ? RULE.restLevel + ' ' + seatName(a) : a.state === 'ban' ? (a.ban_ok ? 'BAN ' : 'BAN? ') + seatName(a) : seatName(a));
 function ev(kind, text, now) { db.events.unshift({ at: iso(now), kind, text }); if (db.events.length > 500) db.events.length = 500; save(); }
 
 // 게임이 본 일 (타워 루아 0.11.0부터): 거탐 창 · 맵과 채널이 바뀐 때 · GM 의심. 밴되기 직전에 무슨 일이 있었는지 보려고 남겨요
@@ -608,9 +608,11 @@ function session(a, s, now) {
   if (!town) delete a.afk; else if (!a.afk || a.afk.map !== map || a.afk.char !== name) a.afk = { map, char: name, since: now };
 }
 
+// 계정 확인에서 밴으로 나온 것은 원래 죽어 있던 계정이라 프록시 탓이 아니에요: 격리하지 않아요 (확인하는 동안 나머지를 켜 주는 게임도)
+const checkOnly = (a) => (!!a.check && !a.tag) || !!(db.check && db.check.on && a.pc && a.pc === db.check.pc);
 function ban(a, why, now, sure) {
   if (sure) a.ban_ok = true; else delete a.ban_ok;
-  const pc = a.pc, key = Object.values(db.accounts).some((x) => x.id !== a.id && x.proxy === a.proxy && (x.running || x.state === 'run')) ? null : a.proxy;   // 다른 게임이 쓰고 있는 프록시는 격리하지 않아요
+  const pc = a.pc, key = Object.values(db.accounts).some((x) => x.id !== a.id && x.proxy === a.proxy && (x.running || x.state === 'run')) || checkOnly(a) ? null : a.proxy;   // 다른 게임이 쓰고 있는 프록시는 격리하지 않아요
   offEnd(a, 'ban', now); unseat(a, 'ban', now); a.ban_why = why;
   if (key) hold(key, (sure ? '밴: ' : '밴 의심: ') + label(a), a.id, now);
   ev('ban', label(a) + (a.ban_ok ? ' 밴 (' : ' 밴 의심 (') + why + ')' + (key ? ', 프록시 ' + key + ' 격리' : '') + (pc ? ', PC ' + pc + ' 자리 비움' : ''), now);

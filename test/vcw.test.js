@@ -172,6 +172,15 @@ test('자동 켜기를 멈춘 동안 들어온 계정은 T-1부터 이름을 붙
   V.ACTIONS['tower/pause']({ on: false }, W.t); pcSave({ no: 1, seats: 3 }, W.t); W.run(20); assert.ok(/^1-\d+ T-1$/.test(W.prof(201).name), W.prof(201).name); assert.strictEqual(W.prof(202).name, 'NO T-2'); add(400, mail()); W.run(1); assert.strictEqual(W.acc(400).t, null, '다시 시작한 뒤에 들어온 것은 T가 아니에요');
 });
 
+test('계정 확인에서 나온 밴은 프록시를 격리하지 않아요. 자리에 앉아 돌던 계정의 밴은 그대로 격리해요', () => {
+  V.reset(); const W = helped(1, 30, 1), held = () => Object.keys(V.view(W.t).proxies.filter((x) => x.hold)).length; W.self = true; W.run(1); V.ACTIONS['tower/pause']({ on: true }, W.t);
+  for (let i = 201; i <= 206; i++) W.profiles.push({ id: i, name: 'ab***@example.com', running: false, relaunch: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' });
+  W.prof(1).proxy_id = 51; W.open(1, 1); W.tick(); if (W.acc(1).pc !== 1) V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); W.run(2); for (const id of [201, 202, 203]) W.broken.add(id);
+  V.ACTIONS['check/run']({ pc: 1 }, W.t); W.run(3); W.v = '0.9.0'; W.marks = { 202: { ban_status: 'banned' } }; W.run(1); assert.strictEqual(W.acc(202).state, 'ban', 'Violet이 정지라고 알려 준 것'); assert.ok(W.acc(202).proxy);
+  for (let i = 0; i < 400 && V.view(W.t).check.on; i++) W.tick(); assert.strictEqual(W.acc(201).check.ok, false); V.ACTIONS['accounts/state']({ id: 201, state: 'ban' }, W.t); W.run(2); assert.ok(W.acc(201).proxy); assert.strictEqual(held(), 0, '격리 없음'); assert.deepStrictEqual([201, 202].map((id) => W.prof(id).name), ['BAN T-1', 'BAN T-2']);
+  V.ACTIONS['accounts/state']({ id: 1, state: 'ban' }, W.t); assert.strictEqual(held(), 1, '자리에 있던 계정은 격리');
+});
+
 test('계정 확인: 런처가 더 못 켠다고 하면 한 번에 10개로 낮춰요', () => {
   V.reset(); const W = helped(40, 30, 1); W.self = true; W.run(1); V.ACTIONS['tower/pause']({ on: true }, W.t); W.prof(1).proxy_id = 51; W.open(1, 1); W.tick(); if (W.acc(1).pc !== 1) V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); W.tick();
   for (let i = 2; i <= 40; i++) W.broken.add(i); V.ACTIONS['check/run']({ pc: 1 }, W.t); assert.strictEqual(V.view(W.t).check.sessions, 15); const go = () => W.profiles.find((p) => p.id > 1 && p.id !== HELP && W.acc(p.id).check && W.acc(p.id).check.s === 'go'); while (!go()) W.tick(); const x = go().id;

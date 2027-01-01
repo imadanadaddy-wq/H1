@@ -212,7 +212,7 @@ function draw() {
     else if (a.state === 'rest') ops.append(skip(a));
     else if (a.gone) { /* Violet에 없는 계정이라 할 수 있는 일이 없어요 */ }
     else if (a.state === 'ban' || a.state === 'done') ops.append(...(a.state === 'ban' && !a.ban_ok ? [sure(a)] : []), undo(a));
-    else ops.append(btn('완료', () => { if (confirm((a.name || '#' + a.id) + '를 완료로 표시할까요? 켜져 있으면 꺼요.')) act('accounts/state', { id: a.id, state: 'done' }, '완료로 표시했어요'); }), btn('밴', () => { if (confirm((a.name || '#' + a.id) + '를 밴으로 표시하고 프록시를 격리할까요?')) act('accounts/state', { id: a.id, state: 'ban' }, '밴으로 표시했어요'); }, 'danger'));
+    else ops.append(btn('완료', () => { if (confirm((a.name || '#' + a.id) + '를 완료로 표시할까요? 켜져 있으면 꺼요.')) act('accounts/state', { id: a.id, state: 'done' }, '완료로 표시했어요'); }), btn('밴', () => { if (confirm((a.name || '#' + a.id) + (a.check && !a.tag ? '를 밴으로 표시할까요? 확인하던 계정이라 프록시는 격리하지 않아요.' : '를 밴으로 표시하고 프록시를 격리할까요?'))) act('accounts/state', { id: a.id, state: 'ban' }, '밴으로 표시했어요'); }, 'danger'));
     return el('tr', '', el('td', '', name(a), a.gone ? el('span', 'sub', ' · Violet에서 없어짐') : null), el('td', '', tag(cls, text), a.call ? tag('info', '묶음') : null), el('td', 'wrap', nowCell),
       el('td', '', el('span', 'chars', a.chars.length ? a.chars.map((c) => { const s = el('span', c.max >= v.rule.level ? 'ok' : '', String(c.max)); s.title = c.name; return s; }) : el('span', 'muted', '아직 없음')), el('span', 'sub', ' ' + a.done + '/' + v.rule.chars)),
       el('td', 'num', a.first15_at ? [el('span', trade ? '' : 'good', trade ? trade + ' 남음' : '지남'), el('span', 'sub', ' ' + when(a.trade_at))] : el('span', 'muted', '—')),
