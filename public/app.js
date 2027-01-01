@@ -1,9 +1,9 @@
-// VCW 화면: 탭 일곱 개 (현황 · 72시간 · 격리·밴 · 계정 · 아이템 · 프록시 · 기록). 주소 뒤 #이름으로 탭을 기억해요. 10초마다 /api/all을 다시 읽어요.
+// VCW 화면: 탭 여덟 개 (현황 · 통계 · 72시간 · 격리·밴 · 계정 · 아이템 · 프록시 · 기록). 주소 뒤 #이름으로 탭을 기억해요. 10초마다 /api/all을 다시 읽어요.
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat()) if (k != null && k !== false) e.append(k); return e; }
 function btn(text, on, cls) { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.addEventListener('click', on); return b; }
 const tag = (cls, text, title) => { const t = el('span', 'tag ' + cls, text); if (title) t.title = title; return t; };
-let token = localStorage.getItem('vcw-token') || '', V = null, filter = 'run', pxFilter = 'all', evFilter = 'all', lvFilter = 'count', itemFilter = 'all', itemSort = 'no', showGone = false, showCheap = false, menu = null, checkPc = 1;
+let token = localStorage.getItem('vcw-token') || '', V = null, filter = 'run', pxFilter = 'all', evFilter = 'all', lvFilter = 'count', itemFilter = 'all', band = 'all', showGone = false, showCheap = false, menu = null, checkPc = 1;
 function toast(text, bad) { const t = $('toast'); t.textContent = text; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
 async function api(path, body) {
   for (let i = 0; i < 2; i++) {
@@ -20,11 +20,26 @@ const when = (t) => (t ? kst(t).slice(5, 16).replace('T', ' ') : '');
 function ago(t, now) { if (!t) return ''; const s = Math.max(0, Math.round((now - new Date(t).getTime()) / 1000)); return s < 60 ? s + '초 전' : s < 3600 ? Math.floor(s / 60) + '분 전' : s < 172800 ? Math.floor(s / 3600) + '시간 전' : Math.floor(s / 86400) + '일 전'; }
 function left(t, now) { const m = Math.round((new Date(t).getTime() - now) / 60000); return m <= 0 ? null : m < 60 ? m + '분' : Math.floor(m / 60) + '시간 ' + (m % 60) + '분'; }
 const STATE = { new: ['muted', '대기'], run: ['info', '진행 중'], done: ['good', '완료'], rest: ['info', '쉬는 중'], ban: ['bad', '밴 의심'] };
+// 정렬: 표의 머리글을 누르면 내림차순 → 오름차순 → 원래대로. 칸에 key()로 붙인 값(data-s)이 있으면 그것으로, 없으면 보이는 글로 줄을 세워요
+let sorts = {}; try { sorts = JSON.parse(localStorage.getItem('vcw-sort')) || {}; } catch { /* 처음 */ }
+const key = (td, v) => { td.dataset.s = v == null ? '' : typeof v === 'boolean' ? Number(v) : v; return td; }, time = (t) => (t ? new Date(t).getTime() : null);
+const none = (x) => x === '' || x === '—', numeric = (l) => l.some((x) => !none(x)) && l.every((x) => none(x) || Number.isFinite(Number(x)));
+function ordered(list, keys, up) {   // 값이 없는 것은 늘 맨 뒤
+  const n = numeric(keys), at = list.map((x, i) => [x, keys[i], i]);
+  return at.sort(([, x, i], [, y, j]) => (none(x) || none(y) ? none(x) - none(y) : (n ? Number(x) - Number(y) : x.localeCompare(y, 'ko', { numeric: true })) * (up ? 1 : -1)) || i - j).map(([x]) => x);
+}
+function sortBtn(id, i, text, first) {   // first: 처음 눌렀을 때 오름차순인지 (글은 가나다, 숫자는 큰 것부터)
+  const now = sorts[id] && sorts[id].i === i ? sorts[id] : null, b = el('button', 'sort', text, el('i', '', now ? (now.up ? '▲' : '▼') : '⇅')); b.type = 'button'; b.setAttribute('aria-pressed', String(!!now)); b.title = now ? (now.up ? '오름차순' : '내림차순') : '눌러서 정렬';
+  b.addEventListener('click', () => { if (!now) sorts[id] = { i, up: first }; else if (now.up === first) sorts[id] = { i, up: !first }; else delete sorts[id]; try { localStorage.setItem('vcw-sort', JSON.stringify(sorts)); } catch { /* 못 적어도 돼요 */ } draw(); });
+  return b;
+}
 const LIMIT = 30, opened = new Set();   // 긴 표는 30줄만 먼저 보여 주고, 「더 보기」를 누른 표는 다 보여요
 function table(t, heads, rows, empty) {
+  const keys = (i) => rows.map((r) => { const td = r.children[i]; return td ? td.dataset.s ?? td.textContent.trim() : ''; }), by = sorts[t.id];
+  if (by && typeof heads[by.i] === 'string' && heads[by.i]) rows = ordered(rows, keys(by.i), by.up);
   const long = rows.length > LIMIT + 5, show = long && !opened.has(t.id) ? rows.slice(0, LIMIT) : rows;
   for (const r of show) [...r.children].forEach((td, i) => { if (typeof heads[i] === 'string' && heads[i]) td.dataset.h = heads[i]; });   // 전화기에서는 머리줄이 없어서 칸마다 이름을 붙여요
-  t.replaceChildren(el('thead', '', el('tr', '', heads.map((h) => el('th', '', h)))), el('tbody', '', rows.length ? show : el('tr', '', (() => { const td = el('td', 'empty', empty); td.colSpan = heads.length; return td; })())));
+  t.replaceChildren(el('thead', '', el('tr', '', heads.map((h, i) => { const th = el('th', '', typeof h === 'string' && h && rows.length > 1 ? sortBtn(t.id, i, h, !numeric(keys(i))) : h); if (by && by.i === i) th.setAttribute('aria-sort', by.up ? 'ascending' : 'descending'); return th; }))), el('tbody', '', rows.length ? show : el('tr', '', (() => { const td = el('td', 'empty', empty); td.colSpan = heads.length; return td; })())));
   if (!t.nextElementSibling) t.after(el('div', 'more-row'));
   t.nextElementSibling.replaceChildren(...(long ? [btn(opened.has(t.id) ? '처음 ' + LIMIT + '개만 보기' : rows.length - LIMIT + '개 더 보기', () => { if (!opened.delete(t.id)) opened.add(t.id); draw(); })] : []));
 }
@@ -72,7 +87,24 @@ function beforeCell(b) {
 const DEAR = 100000;   // 주문서 모아 보기에서 처음에는 한 장에 이 값(메소)부터만 보여 줘요
 // 여러 개 중 하나 고르기 (계정 · 프록시 · 기록 거르기)
 function seg(box, items, now, pick) { box.replaceChildren(...items.map(([k, t]) => { const b = el('button', '', t); b.type = 'button'; b.setAttribute('aria-pressed', String(now === k)); b.addEventListener('click', () => { pick(k); draw(); }); return b; })); }
-const TABS = ['pc', 'lv15', 'ban', 'accounts', 'items', 'proxy', 'log'];
+// 그림들. 손을 올리면 (전화기에서는 누르면) data-t의 글이 떠요: 첫 줄은 크게, 나머지는 작게
+const hint = (e, ...lines) => { e.dataset.t = lines.filter(Boolean).join('\n'); return e; };
+// 세로 막대. data = [{ n, x: 축 글, t: 손 올리면 뜨는 글 }]. 값은 적으면 다, 많으면 가장 큰 것만 적어요
+function cols(box, data, cls = '') {
+  const max = Math.max(1, ...data.map((d) => d.n)), big = data.findIndex((d) => d.n === max), few = data.length <= 12; box.className = 'cols ' + cls; box.setAttribute('role', 'img'); box.setAttribute('aria-label', data.filter((d) => d.n).map((d) => d.t + ' ' + d.n).join(', ') || '없음');
+  box.replaceChildren(...data.map((d, i) => { const bar = el('i', d.cls || ''), c = hint(el('div', 'col', el('div', 'up', d.n && (few || i === big) ? el('b', '', num(d.n)) : null, bar), el('span', '', d.x || '')), num(d.n) + '개', d.t); bar.style.height = d.n ? Math.max(3, d.n / max * 100) + '%' : '0'; return c; }));
+}
+// 가로 막대 하나와 숫자
+const meter = (n, max, text, cls) => { const i = el('i'), e = el('div', 'meter ' + (cls || ''), el('div', 'track', i), el('b', '', text)); i.style.width = (n && max ? Math.max(3, Math.min(100, n / max * 100)) : 0) + '%'; return e; };
+// 이어 붙인 막대와 그 설명. parts = [[색, 이름, 개수]]
+function stack(box, legend, parts) {
+  const all = parts.reduce((s, x) => s + x[2], 0) || 1; box.setAttribute('role', 'img'); box.setAttribute('aria-label', parts.map(([, t, n]) => t + ' ' + n + '개').join(', '));
+  box.replaceChildren(...parts.filter((x) => x[2]).map(([k, t, n]) => { const p = Math.round(n / all * 100), i = hint(el('i', k, p >= 8 ? p + '%' : ''), n + '개 · ' + p + '%', t); i.style.flexGrow = n; return i; }));
+  legend.replaceChildren(...parts.map(([k, t, n]) => el('span', '', el('i', 'key ' + k), t + ' ', el('b', '', num(n)))));
+}
+const place = (n) => { const l = [[/mushroom/i, '🍄'], [/snail/i, '🐌'], [/line \d|subway/i, '🚇'], [/construction/i, '🏗️'], [/beach|harbor|florina/i, '🏖️'], [/swamp/i, '🐊'], [/dungeon|cave|tunnel/i, '🕳️'], [/mountain|perion|rocky/i, '⛰️'], [/house/i, '🏚️'], [/tree|forest|ellinia/i, '🌲'], [/road|corner|street|split/i, '🛤️'], [/kerning/i, '🌃']].find(([r]) => r.test(n)); return l ? l[1] : '🌿'; };
+
+const TABS = ['pc', 'stat', 'lv15', 'ban', 'accounts', 'items', 'proxy', 'log'];
 function showTab() {
   const now = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'pc';
   for (const t of TABS) { const b = $('t-' + t), on = t === now; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $('v-' + t).hidden = !on; if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
@@ -83,31 +115,43 @@ function goTab(t) { if (location.hash !== '#' + t) location.hash = t; window.scr
 const SC_ON = { hat: '투구', helmet: '투구', topwear: '상의', bottomwear: '하의', overall: '전신 갑옷', 'overall armor': '전신 갑옷', shoes: '신발', gloves: '장갑', shield: '방패', cape: '망토', earring: '귀고리', earrings: '귀고리', 'one-handed sword': '한손검', 'one-handed axe': '한손도끼', 'one-handed blunt weapon': '한손둔기', dagger: '단검', wand: '완드', staff: '스태프', 'two-handed sword': '두손검', 'two-handed axe': '두손도끼', 'two-handed blunt weapon': '두손둔기', spear: '창', polearm: '폴암', bow: '활', crossbow: '석궁', claw: '아대', knuckle: '너클', gun: '건', 'pet equip': '펫장비' };
 const SC_ST = { accuracy: '명중률', hp: '체력', mp: '마나', def: '방어력', 'weapon def': '물리 방어력', 'magic def': '마법 방어력', attack: '공격력', 'weapon attack': '공격력', 'magic attack': '마력', speed: '이동속도', jump: '점프력', 'crit rate': '크리티컬', 'crit damage': '크리티컬 데미지', str: '힘', dex: '민첩', int: '지력', luk: '행운', avoidability: '회피율', evasion: '회피율' };
 const SC_LV = { lesser: '하급', intermediate: '중급', greater: '상급' };
-function scrollKo(en) {
-  const m = String(en).match(/^(.+) Scroll: (\w+)$/i), lv = m && SC_LV[m[2].toLowerCase()]; if (!lv) return en;
+const SC_PIC = { 투구: '⛑️', 상의: '👕', 하의: '👖', '전신 갑옷': '🥋', 신발: '👟', 장갑: '🧤', 방패: '🛡️', 망토: '🧣', 귀고리: '💎', 한손검: '🗡️', 두손검: '⚔️', 한손도끼: '🪓', 두손도끼: '🪓', 한손둔기: '🔨', 두손둔기: '🔨', 단검: '🔪', 완드: '✨', 스태프: '🔮', 창: '🔱', 폴암: '🔱', 활: '🏹', 석궁: '🎯', 아대: '🌟', 너클: '🥊', 건: '🔫', 펫장비: '🐾' };
+function scrollParts(en) {
+  const m = String(en).match(/^(.+) Scroll: (\w+)$/i), lv = m && SC_LV[m[2].toLowerCase()]; if (!lv) return null;
   const w = m[1].toLowerCase().replace(/\./g, ''), on = Object.keys(SC_ON).filter((k) => w.startsWith(k + ' ')).sort((x, y) => y.length - x.length)[0], st = on && SC_ST[w.slice(on.length + 1)];
-  return st ? SC_ON[on] + ' ' + st + ' 주문서 (' + lv + ')' : en;
+  return st ? { on: SC_ON[on], st, lv } : null;
+}
+const scrollKo = (en) => { const p = scrollParts(en); return p ? p.on + ' ' + p.st + ' 주문서 (' + p.lv + ')' : en; };
+// 주문서 하나를 그림으로: 🧤 공격력 상 ×2. 테두리 색이 값이에요 (금색 100만부터, 파랑 10만부터)
+function scrollChip(k, n) {
+  const p = scrollParts(k), c = price(k), e = el('span', 'sc' + (c && c.p >= 1000000 ? ' gold' : c && c.p >= DEAR ? ' blue' : ''), p ? [el('i', '', SC_PIC[p.on] || '📜'), p.st + ' ' + p.lv[0]] : [el('i', '', '📜'), scrollKo(k)], n > 1 ? el('b', '', ' ×' + n) : null);
+  e.dataset.tip = k; e.dataset.n = n; return e;
 }
 
 // 손을 올리면 (전화기에서는 누르면) 바로 위에 시세가 떠요. 표를 새로 그려도 되게 문서 전체에서 들어요
 const num = (n) => Number(n || 0).toLocaleString('ko-KR');
 const price = (k) => (V && V.prices && V.prices.list[k]) || null;
-const tipKey = (at) => at.closest('tr').innerText.split('\n')[0] + '|' + at.dataset.tip;   // 표를 새로 그리면 칸이 바뀌니 줄 이름으로 기억해요
+const tipKey = (at) => (at.dataset.t ? at.dataset.t.split('\n').slice(1).join() : ((at.closest('tr') || at).innerText || '').split('\n')[0]) + '|' + (at.dataset.tip || '');   // 표를 새로 그리면 칸이 바뀌니 줄 이름으로 기억해요
 function tipOn(t) {
-  const box = $('tip'), at = t.closest && t.closest('[data-tip]'); if (!at || !V) { box.hidden = true; box.key = null; return; }
+  const box = $('tip'), at = t.closest && t.closest('[data-tip], [data-t]'); if (!at || !V) { box.hidden = true; box.key = null; return; }
+  if (at.dataset.t) { const [big, ...rest] = at.dataset.t.split('\n'); box.replaceChildren(el('b', 'num', big), ...rest.map((x) => el('div', 'sub', x))); return tipAt(box, at); }
   const k = at.dataset.tip, n = Number(at.dataset.n) || 1, p = price(k), glove = k === 'Work Gloves';
   box.replaceChildren(...[el('div', 'sub', glove ? '노가다 목장갑 (보통 것)' : scrollKo(k)), p ? el('b', 'num', num(p.p) + ' 메소') : el('b', '', '시세 없음'),
     p && p.lo != null && p.hi != null ? el('div', 'sub num', '보통 ' + num(p.lo) + ' ~ ' + num(p.hi)) : null, p && n > 1 ? el('div', 'num', n + '장이면 ' + num(p.p * n)) : null, p && p.few ? el('div', 'warn', '팔린 것이 적어서 대략이에요') : null,
     glove ? el('div', 'warn', '크리 2인 것의 시세는 따로 없어요') : el('div', 'sub', k)].filter(Boolean));
+  tipAt(box, at);
+}
+function tipAt(box, at) {
   box.hidden = false; box.key = tipKey(at); const r = at.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, top = r.top - h - 8;
   box.style.left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8)) + 'px'; box.style.top = (top >= 8 ? top : r.bottom + 8) + 'px';
 }
 document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') tipOn(e.target); });
-document.addEventListener('click', (e) => { const at = e.target.closest('[data-tip]'); tipOn(at && $('tip').key === tipKey(at) && e.pointerType !== 'mouse' ? document.body : e.target); });
+document.addEventListener('click', (e) => { const at = e.target.closest('[data-tip], [data-t]'); tipOn(at && $('tip').key === tipKey(at) && e.pointerType !== 'mouse' ? document.body : e.target); });
 document.addEventListener('scroll', () => tipOn(document.body), true); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') tipOn(document.body); });
 
 function draw() {
   const v = V, now = v.now, A = v.accounts, by = (s) => s === 'kept' ? A.filter((a) => a.kept) : A.filter((a) => a.state === s && !a.kept);   // kept: 형이 보관한 계정
+  drawStat(v);
   const free = v.proxies.filter((x) => x.state === 'free').length, held = v.proxies.filter((x) => x.state === 'hold').length;
   $('rule').replaceChildren(...['첫 캐릭터가 ' + v.rule.rest_level + '레벨이 되면 닫고, ' + v.rule.trade_level + '레벨을 찍은 때부터 ' + v.rule.trade_h + '시간이 될 때까지 재워요. 자리에는 ' + v.rule.trade_level + '레벨을 찍고 덜 키운 계정, 새 계정 순서로 넣고, 둘 다 없으면 다 쉰 계정을 이어서 켜요.', '캐릭터 ' + v.rule.chars + '개가 ' + v.rule.level + '레벨이 된 뒤 마을에서 ' + v.rule.afk_min + '분 가만히 있으면 완료예요.', '켜고 ' + v.rule.login_min + '분 안에 못 들어가면 프록시만 격리하고 바꿔서 다시 켜요. 프록시 ' + v.rule.proxies + '개로 다 안 되거나, 켜도 게임이 안 나타나면 밴 의심이에요.', '타워 루아는 모든 PC가 같은 파일 하나예요. 설정 프로필 「' + v.rule.settings + '」에서 켜 두고, PC마다 첫 게임 하나만 직접 켜면 나머지는 그 게임이 켜요.'].map((t) => el('li', '', t)));
   const liveCount = v.pcs.filter((p) => p.live).length, al = $('alert');
@@ -136,14 +180,14 @@ function draw() {
   ].filter(Boolean));
   const sw = v.swap || { left: 0 }; $('swap').hidden = !sw.left; $('swap').textContent = sw.held ? v.rule.trade_level + '레벨 찍은 계정이 30분 안에 여러 개 밴 의심이 돼서 바꾸기를 멈췄어요. ' + sw.left + '개가 기다려요.' : v.rule.trade_level + '레벨 찍은 계정으로 바꾸는 중이에요 · ' + sw.left + '개 남음. PC마다 하나씩, 레벨이 낮은 게임부터 바꿔요.';
   const st = (k) => by(k).length, sus = by('ban').filter((a) => !a.ban_ok).sort((x, y) => new Date(y.ban_at) - new Date(x.ban_at)), playing = A.filter((a) => a.state === 'run' && a.in_game).length, seats = v.pcs.reduce((s, p) => s + p.seats, 0);
-  const tile = (n, t, go, { dot, cls, of } = {}) => { const b = el('button', 'tile', el('b', cls || '', String(n), of ? el('small', '', of) : null), el('span', '', dot ? el('i', 'dot ' + dot) : null, t)); b.type = 'button'; b.addEventListener('click', go); return b; };
+  const tile = (n, t, go, { dot, cls, of, pic } = {}) => { const b = el('button', 'tile', pic ? el('i', 'pic', pic) : null, el('b', cls || '', String(n), of ? el('small', '', of) : null), el('span', '', dot ? el('i', 'dot ' + dot) : null, t)); b.type = 'button'; b.addEventListener('click', go); return b; };
   const toAcc = (k) => () => { filter = k; $('q').value = ''; draw(); goTab('accounts'); };
   // 맨 위 막대: 지금 키우는 계정이 어느 단계에 몇 개 있는지. 아래 숫자판의 점 색이 막대 색이에요 (보관 · 밴은 빼요)
   const MIX = [['run', '게임 중', st('run')], ['new', '대기', st('new')], ['rest', v.rule.rest_level + '레벨 쉬는 중', st('rest')], ['done', '완료', st('done')]], whole = MIX.reduce((s, x) => s + x[2], 0);
   $('mix').hidden = !whole; $('mix').setAttribute('role', 'img'); $('mix').setAttribute('aria-label', MIX.map(([, t, n]) => t + ' ' + n + '개').join(', '));
   $('mix').replaceChildren(...MIX.filter((x) => x[2]).map(([k, t, n]) => { const i = el('i', k); i.style.flexGrow = n; i.title = t + ' ' + n + '개 · ' + Math.round(n / whole * 100) + '%'; return i; }));
-  $('tiles').replaceChildren(tile(playing, '게임 중', toAcc('run'), { dot: 'run', of: ' / ' + seats + '자리' }), tile(st('new'), '대기', toAcc('new'), { dot: 'new' }), tile(st('rest'), v.rule.rest_level + '레벨 쉬는 중', () => goTab('lv15'), { dot: 'rest' }), tile(st('done'), '완료', toAcc('done'), { dot: 'done' }),
-    tile(sus.length, '밴 의심 (확정 ' + (st('ban') - sus.length) + ')', () => goTab('ban'), { cls: sus.length ? 'bad' : '' }), tile(free, '쉬는 프록시 (격리 ' + held + ')', () => goTab(free ? 'proxy' : 'ban'), { cls: free ? '' : 'warn' }));
+  $('tiles').replaceChildren(tile(playing, '게임 중', toAcc('run'), { dot: 'run', of: ' / ' + seats, pic: '🎮' }), tile(st('new'), '대기', toAcc('new'), { dot: 'new', pic: '📦' }), tile(st('rest'), v.rule.rest_level + '레벨 쉬는 중', () => goTab('lv15'), { dot: 'rest', pic: '😴' }), tile(st('done'), '완료', toAcc('done'), { dot: 'done', pic: '🏁' }),
+    tile(sus.length, '밴 의심 (확정 ' + (st('ban') - sus.length) + ')', () => goTab('ban'), { cls: sus.length ? 'bad' : '', pic: '🚫' }), tile(free, '쉬는 프록시 (격리 ' + held + ')', () => goTab(free ? 'proxy' : 'ban'), { cls: free ? '' : 'warn', pic: '🌐' }));
   const badge = (id, n, cls) => { $(id).textContent = n || ''; $(id).className = 'n ' + (n ? cls : ''); };
   badge('n-accounts', st('run'), ''); badge('n-ban', sus.length, 'hot'); badge('n-items', A.filter((a) => a.call).length, 'on'); badge('n-lv15', A.filter((a) => !a.kept && a.first15_at && new Date(a.trade_at).getTime() > now && ['new', 'run', 'rest'].includes(a.state)).length, ''); badge('n-proxy', free ? 0 : '부족', 'hot');
 
@@ -153,31 +197,33 @@ function draw() {
   $('knocks').replaceChildren(...v.lost.map((g) => el('div', 'knock', (g.name || '#' + g.id) + (g.char ? ' (' + g.char + ')' : '') + ' 게임이 켜져 있는데 몇 번 PC인지 몰라요' + (['done', 'ban', 'rest'].includes(g.state) ? ' (' + STATE[g.state][1] + ' 계정)' : ''),
     ['done', 'ban', 'rest'].includes(g.state) ? null : v.pcs.map((p) => btn('PC ' + p.no, () => act('accounts/pc', { id: g.id, pc: p.no }, 'PC ' + p.no + '로 정했어요'))))));
   $('sus-all').replaceChildren(...(sus.length > 1 ? [btn(sus.length + '개 모두 밴 확정', () => { if (confirm('밴 의심 ' + sus.length + '개를 모두 밴으로 확정할까요?')) act('accounts/banall', { ids: sus.map((a) => a.id) }, '모두 밴으로 확정했어요'); }, 'danger')] : []));
-  table($('sus'), ['계정', 'PC', '왜', '끊기기 직전', '언제', ''], sus.map((a) => el('tr', '', el('td', '', name(a)), el('td', 'num', String(a.was_pc || '')), el('td', 'wrap', a.ban_why || ''), el('td', 'wrap pre', beforeCell(a.before)), el('td', '', ago(a.ban_at, now)), el('td', '', el('div', 'row', sure(a), undo(a))))), '확인할 밴 의심이 없어요.');
+  table($('sus'), ['계정', 'PC', '왜', '끊기기 직전', '언제', ''], sus.map((a) => el('tr', '', el('td', '', name(a)), el('td', 'num', String(a.was_pc || '')), el('td', 'wrap', a.ban_why || ''), el('td', 'wrap pre', beforeCell(a.before)), key(el('td', '', ago(a.ban_at, now)), time(a.ban_at)), el('td', '', el('div', 'row', sure(a), undo(a))))), '확인할 밴 의심이 없어요.');
 
   const heldPx = v.proxies.filter((x) => x.state === 'hold').sort((x, y) => new Date(y.hold.at) - new Date(x.hold.at)), banned = by('ban').filter((a) => a.ban_ok).sort((x, y) => new Date(y.ban_at) - new Date(x.ban_at));
   const release = (x) => btn('격리 풀기', () => { if (confirm(x.key + ' 격리를 풀까요? 다시 계정에 붙일 수 있게 돼요.')) act('proxies/release', { key: x.key }, '격리를 풀었어요'); });
   $('held-line').textContent = heldPx.length ? heldPx.length + '개 · 쉬는 프록시 ' + free + '개' : '';
-  table($('held'), ['프록시', '왜', '언제', ''], heldPx.map((x) => el('tr', '', el('td', 'num', x.key, x.id == null ? el('span', 'sub', ' · Violet에 없음') : null), el('td', 'wrap', x.hold.why), el('td', '', when(x.hold.at), el('span', 'sub', ' · ' + ago(x.hold.at, now))), el('td', '', release(x)))), '격리한 프록시가 없어요.');
+  table($('held'), ['프록시', '왜', '언제', ''], heldPx.map((x) => el('tr', '', el('td', 'num', x.key, x.id == null ? el('span', 'sub', ' · Violet에 없음') : null), el('td', 'wrap', x.hold.why), key(el('td', '', when(x.hold.at), el('span', 'sub', ' · ' + ago(x.hold.at, now))), time(x.hold.at)), el('td', '', release(x)))), '격리한 프록시가 없어요.');
   const gone = banned.filter((a) => a.gone).length, safe = banned.filter((a) => a.can_del && !a.del && (a.vban || /안 나타남|banned/.test(a.ban_why || ''))), unsure = banned.filter((a) => a.can_del && !a.del && !safe.includes(a)).length;
   $('banned-line').textContent = banned.length ? '모두 ' + banned.length + '개' + (gone ? ' · Violet에서 이미 지운 ' + gone + '개는 ' + (showGone ? '같이 보여 줘요' : '숨겼어요') : '') : '';
   const wipe = (list) => { if (confirm(list.length + '개를 Violet에서 지울까요?\n' + list.map((a) => a.tag || a.id).join(', ') + '\n\nViolet에 저장된 이메일 · 비번도 같이 없어지고 되돌릴 수 없어요.')) act('accounts/delete', { ids: list.map((a) => a.id) }, '지우기를 맡겼어요. 하나씩 지워요'); };
   $('ban-del').replaceChildren(...(safe.length ? [btn(safe.length + '개 Violet에서 삭제' + (unsure ? ' (확실하지 않은 ' + unsure + '개 빼고)' : ''), () => wipe(safe), 'danger')] : []), ...(gone ? [btn(showGone ? '지운 계정 숨기기' : '지운 계정 보기', () => { showGone = !showGone; draw(); })] : []));
   const delCell = (a) => a.gone ? tag('muted', 'Violet에서 지움') : a.del ? tag('warn', '지우는 중', '타워 루아 0.9.1부터 돼요') : el('div', 'row', undo(a), a.can_del ? btn('삭제', () => wipe([a]), 'danger') : null, a.del_err ? el('span', 'sub', '못 지움: ' + a.del_err) : null);
-  table($('banned'), ['계정', 'PC', '레벨', '왜', '끊기기 직전', '밴 된 때', ''], banned.filter((a) => showGone || !a.gone).map((a) => el('tr', '', el('td', '', name(a)), el('td', 'num', String(a.was_pc || '')), el('td', 'num', a.level ? 'Lv.' + a.level : '—'), el('td', 'wrap', a.ban_why || '', a.vban ? el('span', 'sub', ' · Violet에도 정지로 나와요') : v.probe && v.probe.ok && v.probe.n ? el('span', 'warn', ' · Violet에는 정지 표시가 없어요. 밴이 아니면 되돌려 주세요') : null), el('td', 'wrap pre', beforeCell(a.before)), el('td', '', when(a.ban_at)), el('td', '', delCell(a)))), gone ? 'Violet에 남아 있는 밴 계정이 없어요.' : '확정한 밴이 없어요.');
+  table($('banned'), ['계정', 'PC', '레벨', '왜', '끊기기 직전', '밴 된 때', ''], banned.filter((a) => showGone || !a.gone).map((a) => el('tr', '', el('td', '', name(a)), el('td', 'num', String(a.was_pc || '')), key(el('td', 'num', a.level ? 'Lv.' + a.level : '—'), a.level), el('td', 'wrap', a.ban_why || '', a.vban ? el('span', 'sub', ' · Violet에도 정지로 나와요') : v.probe && v.probe.ok && v.probe.n ? el('span', 'warn', ' · Violet에는 정지 표시가 없어요. 밴이 아니면 되돌려 주세요') : null), el('td', 'wrap pre', beforeCell(a.before)), key(el('td', '', when(a.ban_at)), time(a.ban_at)), el('td', '', delCell(a)))), gone ? 'Violet에 남아 있는 밴 계정이 없어요.' : '확정한 밴이 없어요.');
 
   // 72시간 탭: 15레벨을 찍은 때부터 72시간을 세요. 22레벨이 되면 닫고 남은 시간만큼 재워요
   const lv = A.filter((a) => a.first15_at).sort((x, y) => new Date(x.trade_at) - new Date(y.trade_at)), over = (a) => new Date(a.trade_at).getTime() <= now, hours = v.rule.trade_h, live = (a) => ['new', 'run', 'rest'].includes(a.state);
   const LV = { count: lv.filter((a) => live(a) && !a.kept && !over(a)), wait: lv.filter((a) => a.state === 'rest' && !a.kept), over: lv.filter((a) => live(a) && !a.kept && over(a)), kept: lv.filter((a) => a.kept), all: lv };   // 보관한 것은 안 켜니까 따로 둬요
   const next = LV.count[0];
-  const plain = (n, t, cls) => el('div', 'tile', el('b', cls || '', String(n)), el('span', '', t));
-  $('lv15-tiles').replaceChildren(plain(LV.count.length, hours + '시간 세는 중', LV.count.length ? 'info' : ''), plain(LV.wait.length, v.rule.rest_level + '레벨 찍고 쉬는 중'), plain(LV.over.length, hours + '시간 지남', LV.over.length ? 'good' : ''), plain(next ? left(next.trade_at, now) : '—', next ? '다음 풀림 · ' + next.tag + ' · ' + when(next.trade_at) : '다음 풀림'));
+  const plain = (n, t, cls, pic) => el('div', 'tile', el('i', 'pic', pic), el('b', cls || '', String(n)), el('span', '', t));
+  $('lv15-tiles').replaceChildren(plain(LV.count.length, hours + '시간 세는 중', LV.count.length ? 'info' : '', '⏳'), plain(LV.wait.length, v.rule.rest_level + '레벨 찍고 쉬는 중', '', '😴'), plain(LV.over.length, hours + '시간 지남', LV.over.length ? 'good' : '', '✅'), plain(next ? left(next.trade_at, now) : '—', next ? '다음 풀림 · ' + next.tag + ' · ' + when(next.trade_at) : '다음 풀림', '', '⏰'));
+  const wakes = A.filter((a) => a.state === 'rest' && !a.kept && a.trade_at), slot = 3 * 3600000, wake0 = Math.floor((now + 9 * 3600000) / slot) * slot - 9 * 3600000;
+  cols($('wake'), Array.from({ length: 25 }, (_, i) => { const s = wake0 + i * slot, h = Number(kst(s).slice(11, 13)); return { n: wakes.filter((a) => { const t = Math.max(now, time(a.trade_at)); return t >= s && t < s + slot; }).length, x: h === 0 ? Number(kst(s).slice(8, 10)) + '일' : h === 12 ? '낮' : '', t: when(s) + '부터 3시간 · 깨어날 계정' }; }));
   $('lv15-line').textContent = '첫 캐릭터가 ' + v.rule.trade_level + '레벨이 된 때부터 ' + hours + '시간을 세요. ' + v.rule.rest_level + '레벨이 되면 닫고 재워요.';
   seg($('lv15-filter'), [['count', '세는 중 ' + LV.count.length], ['wait', '쉬는 중 ' + LV.wait.length], ['over', hours + '시간 지남 ' + LV.over.length], ['kept', '보관 ' + LV.kept.length], ['all', '전체 ' + lv.length]], lvFilter, (k) => { lvFilter = k; });
   table($('lv15'), ['계정', '상태', '첫 캐릭터', v.rule.trade_level + '레벨 찍은 때', hours + '시간이 되는 때', '남은 시간', ''], LV[lvFilter].map((a) => {
     const rest = left(a.trade_at, now), pct = Math.max(0, Math.min(100, Math.round((now - new Date(a.first15_at).getTime()) / (hours * 36000)))), bar = el('div', 'bar15' + (rest ? '' : ' full'), el('i')); bar.firstChild.style.width = pct + '%'; bar.title = pct + '%';
     const [cls, text] = a.state === 'ban' ? (a.ban_ok ? ['bad', '밴'] : ['warn', '밴 의심']) : a.kept ? ['muted', '보관'] : a.state === 'rest' ? (rest ? ['info', '쉬는 중'] : ['good', '다 쉼 · 자리 기다림']) : STATE[a.state], c0 = a.chars.slice().sort((x, y) => y.max - x.max)[0];
-    return el('tr', '', el('td', '', name(a)), el('td', '', tag(cls, text)), el('td', '', c0 ? c0.name + ' Lv.' + c0.max : '—', a.chars.length > 1 ? el('span', 'sub', ' 외 ' + (a.chars.length - 1) + '개') : null), el('td', 'num', when(a.first15_at)), el('td', 'num', when(a.trade_at)), el('td', 'num', el('b', rest ? '' : 'good', rest ? rest + ' 남음' : '지남'), bar), el('td', '', a.state === 'rest' && rest && !a.kept ? skip(a) : ''));
+    return el('tr', '', el('td', '', name(a)), el('td', '', tag(cls, text)), key(el('td', '', c0 ? c0.name + ' Lv.' + c0.max : '—', a.chars.length > 1 ? el('span', 'sub', ' 외 ' + (a.chars.length - 1) + '개') : null), c0 && c0.max), key(el('td', 'num', when(a.first15_at)), time(a.first15_at)), key(el('td', 'num', when(a.trade_at)), time(a.trade_at)), key(el('td', 'num', el('b', rest ? '' : 'good', rest ? rest + ' 남음' : '지남'), bar), time(a.trade_at)), el('td', '', a.state === 'rest' && rest && !a.kept ? skip(a) : ''));
   }), lvFilter === 'wait' ? '쉬는 계정이 없어요. 첫 캐릭터가 ' + v.rule.rest_level + '레벨이 되면 여기로 와요.' : lvFilter === 'over' ? '아직 ' + hours + '시간이 지난 계정이 없어요.' : '아직 ' + v.rule.trade_level + '레벨을 찍은 계정이 없어요.');
 
   // 에이전트(크롬 확장): 게임이 하나도 없는 PC의 첫 게임을 대신 켜요
@@ -192,9 +238,12 @@ function draw() {
   $('tile-no').textContent = T.length && noT.length ? '연결 안 된 PC: ' + noT.map((p) => p.no).join(', ') + ' (그 PC에서 MapleTile을 한 번 켜면 나와요)' : '';
   // PC 카드: 자리마다 칸 하나. 색으로 게임 중 · 로그인 중 · 꺼짐을 구분해요
   $('pc-line').textContent = v.pcs.length ? '자리 ' + seats + '개 중 빈 자리 ' + Math.max(0, seats - A.filter((a) => a.pc).length) + '개' : '';
-  $('pcs').replaceChildren(...(v.pcs.length ? v.pcs.slice().sort((x, y) => !x.seats - !y.seats || x.no - y.no).map((p) => {
+  const crewOf = (p) => A.filter((a) => a.pc === p.no), avgLv = (p) => { const l = crewOf(p).filter((a) => a.in_game); return l.length ? l.reduce((s, a) => s + (a.level || 0), 0) / l.length : ''; }, PCS = [['번호', (p) => p.no, true], ['게임 수', (p) => crewOf(p).filter((a) => a.in_game).length, false], ['평균 레벨', avgLv, false]], ps = sorts.pcs;
+  $('pc-sort').replaceChildren(...(v.pcs.length > 1 ? PCS.map(([t, , up], i) => sortBtn('pcs', i, t, up)) : []));
+  let pcs = v.pcs.slice().sort((x, y) => !x.seats - !y.seats || x.no - y.no); if (ps && PCS[ps.i]) pcs = ordered(pcs, pcs.map((p) => (p.seats ? String(PCS[ps.i][1](p)) : '')), ps.up);
+  $('pcs').replaceChildren(...(v.pcs.length ? pcs.map((p) => {
     const on = A.filter((a) => a.pc === p.no).sort((x, y) => String(x.tag).localeCompare(String(y.tag), undefined, { numeric: true })), good = on.filter((a) => a.in_game).length, empty = p.seats - on.length;
-    const seat = (a) => { const [cls, text] = a.in_game ? ['good', 'Lv.' + (a.level || '?')] : a.running ? ['warn', '로그인 중'] : a.noshow >= 2 ? ['bad', '안 켜짐 ' + a.noshow + '번'] : a.launching ? ['warn', '켜는 중'] : ['muted', '꺼짐']; const fill = el('i'), s = el('div', 'seat ' + cls, el('b', '', a.tag || a.name || '#' + a.id), el('span', '', text, a.done ? ' · ' + a.done + '/' + v.rule.chars : ''), el('div', 'lv', fill)); fill.style.width = (a.in_game ? Math.min(100, Math.round((a.level || 0) / v.rule.level * 100)) : 0) + '%'; s.title = [a.char, a.map_name, a.channel != null ? '채널 ' + a.channel : '', a.proxy, a.wait, a.call ? '묶어서 켬' : ''].filter(Boolean).join(' · '); return s; };
+    const seat = (a) => { const [cls, text] = a.in_game ? ['good', 'Lv.' + (a.level || '?')] : a.running ? ['warn', '로그인 중'] : a.noshow >= 2 ? ['bad', '안 켜짐 ' + a.noshow + '번'] : a.launching ? ['warn', '켜는 중'] : ['muted', '꺼짐']; const s = el('div', 'seat ' + cls + (a.in_game && a.level >= v.rule.trade_level ? ' hi' : ''), el('span', '', a.tag || a.name || '#' + a.id), a.in_game ? el('b', '', String(a.level || '?'), a.done ? el('small', '', ' ' + a.done + '/' + v.rule.chars) : null) : el('b', 'pic', a.running ? '⏳' : a.noshow >= 2 ? '❗' : a.launching ? '🚀' : '💤')); s.style.setProperty('--p', (a.in_game ? Math.min(100, Math.round((a.level || 0) / v.rule.level * 100)) : 0) + '%'); return hint(s, (a.tag || a.name || '#' + a.id) + ' · ' + text, a.char, a.map_name && place(a.map_name) + ' ' + a.map_name + (a.channel != null ? ' · 채널 ' + a.channel : ''), a.proxy, a.wait, a.call ? '묶어서 켬' : ''); };
     const dots = btn('⋯', () => { menu = menu === p.no ? null : p.no; draw(); }, 'small'); dots.setAttribute('aria-label', 'PC ' + p.no + ' 설정'); dots.setAttribute('aria-expanded', String(menu === p.no));
     return el('article', 'card pc' + (p.seats || on.length ? '' : ' off'),
       el('div', 'head', el('div', 'row', el('h3', '', 'PC ' + p.no), !p.live ? tag(p.tower_at ? 'bad' : 'muted', p.tower_at ? '끊김 · ' + ago(p.tower_at, now) : '연락 없음') : null, p.memo ? el('span', 'sub', p.memo) : null), el('div', 'row', el('span', 'num count', p.seats || on.length ? [el('b', good >= p.seats ? 'good' : '', String(good)), ' / ' + p.seats] : '자리 0'), p.tile ? tileBtn(p) : null, dots)),
@@ -223,9 +272,9 @@ function draw() {
     else if (a.gone) { /* Violet에 없는 계정이라 할 수 있는 일이 없어요 */ }
     else if (a.state === 'ban' || a.state === 'done') ops.append(...(a.state === 'ban' && !a.ban_ok ? [sure(a)] : []), undo(a));
     else ops.append(btn('완료', () => { if (confirm((a.name || '#' + a.id) + '를 완료로 표시할까요? 켜져 있으면 꺼요.')) act('accounts/state', { id: a.id, state: 'done' }, '완료로 표시했어요'); }), btn('밴', () => { if (confirm((a.name || '#' + a.id) + (a.check && !a.tag ? '를 밴으로 표시할까요? 확인하던 계정이라 프록시는 격리하지 않아요.' : '를 밴으로 표시하고 프록시를 격리할까요?'))) act('accounts/state', { id: a.id, state: 'ban' }, '밴으로 표시했어요'); }, 'danger'));
-    return el('tr', '', el('td', '', name(a), a.gone ? el('span', 'sub', ' · Violet에서 없어짐') : null), el('td', '', tag(cls, text), a.call ? tag('info', '묶음') : null), el('td', 'wrap', nowCell),
-      el('td', '', el('span', 'chars', a.chars.length ? a.chars.map((c) => { const s = el('span', c.max >= v.rule.level ? 'ok' : '', String(c.max)); s.title = c.name; return s; }) : el('span', 'muted', '아직 없음')), el('span', 'sub', ' ' + a.done + '/' + v.rule.chars)),
-      el('td', 'num', a.first15_at ? [el('span', trade ? '' : 'good', trade ? trade + ' 남음' : '지남'), el('span', 'sub', ' ' + when(a.trade_at))] : el('span', 'muted', '—')),
+    return el('tr', '', el('td', '', name(a), a.gone ? el('span', 'sub', ' · Violet에서 없어짐') : null), el('td', '', tag(cls, text), a.call ? tag('info', '묶음') : null), key(el('td', 'wrap', nowCell), a.state === 'run' ? (a.in_game ? a.level : 0) : a.state === 'rest' ? time(a.trade_at) : a.state === 'ban' ? time(a.ban_at) : a.state === 'done' ? time(a.done_at) : ''),
+      key(el('td', '', el('span', 'chars', a.chars.length ? a.chars.map((c) => { const s = el('span', c.max >= v.rule.level ? 'ok' : '', String(c.max)); s.title = c.name; return s; }) : el('span', 'muted', '아직 없음')), el('span', 'sub', ' ' + a.done + '/' + v.rule.chars)), a.chars.reduce((s, c) => s + c.max, 0)),
+      key(el('td', 'num', a.first15_at ? [el('span', trade ? '' : 'good', trade ? trade + ' 남음' : '지남'), el('span', 'sub', ' ' + when(a.trade_at))] : el('span', 'muted', '—')), time(a.trade_at)),
       el('td', 'num', a.state === 'run' || a.running || a.state === 'ban' ? a.proxy || el('span', 'muted', a.proxy_id ? 'Violet 프록시' : '없음') : el('span', 'muted', '—')), el('td', '', ops));
   }), A.length ? '맞는 계정이 없어요.' : '타워가 Violet 계정 목록을 보내면 여기에 나와요.');
 
@@ -234,24 +283,23 @@ function draw() {
   const have = mine.flatMap((a) => a.bags.map((b) => ({ a, ...b, n: Object.values(b.scrolls).reduce((s, x) => s + x, 0), crit: b.gloves.filter((g) => g.crit >= 2), blind: b.gloves.filter((g) => g.crit == null).length })));   // 노목은 기본 크리 1에 +1이 붙어 2가 된 것만 보여요. 안 끼고 가방에 든 것은 크리를 알 수 없어요 (blind)
   const wait = mine.filter((a) => (a.state === 'run' || a.running) && !a.bags.some((b) => b.char === a.char)).map((a) => ({ a, char: a.char, level: a.level, at: null, meso: null, n: 0, scrolls: {}, crit: [], blind: 0 }));   // 켜져 있는데 가방을 아직 못 읽은 계정도 줄은 보여요
   const crits = have.reduce((s, h) => s + h.crit.length, 0), blind = have.reduce((s, h) => s + h.blind, 0);
-  const box = (n, t, cls) => el('div', 'tile', el('b', cls || '', String(n)), el('span', '', t));
-  $('item-tiles').replaceChildren(box(num(have.reduce((s, h) => s + (h.meso || 0), 0)), '모두 합친 메소'), box(blind && !crits ? '?' : crits, '크2상노목', crits ? 'good' : ''), box(num(have.reduce((s, h) => s + h.n, 0)), '주문서'), box(have.length, '읽은 캐릭터'));
+  const box = (n, t, cls, pic) => el('div', 'tile', el('i', 'pic', pic), el('b', cls || '', String(n)), el('span', '', t));
+  $('item-tiles').replaceChildren(box(num(have.reduce((s, h) => s + (h.meso || 0), 0)), '모두 합친 메소', '', '💰'), box(blind && !crits ? '?' : crits, '크2상노목', crits ? 'good' : '', '🧤'), box(num(have.reduce((s, h) => s + h.n, 0)), '주문서', '', '📜'), box(have.length, '읽은 캐릭터', '', '🧍'));
   const inote = !have.length ? '아직 읽은 가방이 없어요. 타워 루아 ' + v.tower_v + '을 받아 「' + v.rule.settings + '」에 바꿔 넣으면 1~2분 안에 채워져요.' : blind ? '노목 ' + blind + '개는 크리를 알 수 없어서 「?」로 보여요. 끼고 게임에 들어와 있으면 나와요.' : '';
   $('item-note').hidden = !inote; $('item-note').textContent = inote;
   seg($('item-filter'), [['all', '전체 ' + (have.length + wait.length)], ['crit', '크2상노목 ' + have.filter((h) => h.crit.length).length], ['scroll', '주문서 ' + have.filter((h) => h.n).length]], itemFilter, (k) => { itemFilter = k; });
   const iq = $('iq').value.trim().toLowerCase(), list = have.concat(wait).filter((h) => (itemFilter === 'all' || (itemFilter === 'crit' ? h.crit.length : h.n)) && (!iq || [h.a.tag, h.a.name, h.a.id, h.char, ...Object.keys(h.scrolls).flatMap((k) => [k, scrollKo(k)])].some((x) => x != null && String(x).toLowerCase().includes(iq))));
   const worth = (k, n) => (price(k) ? price(k).p * n : 0), dear = (x, y) => worth(y[0], 1) - worth(x[0], 1) || scrollKo(x[0]).localeCompare(scrollKo(y[0]), 'ko'), rich = (h) => Object.entries(h.scrolls).reduce((s, [k, n]) => s + worth(k, n), 0);   // 비싼 주문서부터
   const no = (h) => String(h.a.tag || h.a.name || h.a.id), byNo = (x, y) => no(x).localeCompare(no(y), undefined, { numeric: true });
-  list.sort((x, y) => (itemSort === 'meso' ? (y.meso ?? -1) - (x.meso ?? -1) : itemSort === 'scroll' ? rich(y) - rich(x) || y.n - x.n : 0) || byNo(x, y));
-  const sorter = (k, t) => { const b = el('button', 'sort', t + (itemSort === k ? (k === 'no' ? ' ▲' : ' ▼') : '')); b.type = 'button'; b.setAttribute('aria-pressed', String(itemSort === k)); b.addEventListener('click', () => { itemSort = k; draw(); }); return b; };
+  list.sort(byNo);
   const stateOf = (a) => a.in_game ? ['good', '게임 중'] : a.running ? ['warn', '로그인 중'] : a.call && a.state === 'new' ? ['warn', '기다림'] : a.state === 'run' ? (a.launching ? ['warn', '켜는 중'] : ['bad', '꺼짐']) : a.kept ? ['muted', '보관'] : STATE[a.state];
   const tip = (e, k, n) => { e.dataset.tip = k; e.dataset.n = n; return e; };
   const gloveCell = (g) => el('div', '', tip(tag('good', '크리 ' + g.crit + (g.up ? ' (+' + g.up + ')' : '')), 'Work Gloves', 1), g.left != null ? el('span', 'sub more', ' 업글 ' + g.left + '번 남음') : null);
-  table($('items'), [sorter('no', '넘버'), 'IGN', sorter('meso', '메소'), '상태', '크2상노목', sorter('scroll', '보유 주문서')], list.map((h) => { const old = h.at && now - new Date(h.at).getTime() > 300000, playing = h.char === h.a.char; return el('tr', '',
-    el('td', 'num', no(h)), el('td', '', h.char || '—', h.level ? el('span', 'sub', ' Lv.' + h.level) : null), el('td', 'num', h.meso == null ? el('span', 'muted', '아직') : num(h.meso)),
+  table($('items'), ['넘버', 'IGN', '메소', '상태', '크2상노목', '보유 주문서'], list.map((h) => { const old = h.at && now - new Date(h.at).getTime() > 300000, playing = h.char === h.a.char; return el('tr', '',
+    el('td', 'num', no(h)), el('td', '', h.char || '—', h.level ? el('span', 'sub', ' Lv.' + h.level) : null), key(el('td', 'num', h.meso == null ? el('span', 'muted', '아직') : num(h.meso)), h.meso),
     el('td', '', playing || !h.a.running ? tag(...stateOf(h.a)) : tag('muted', '다른 캐릭'), old ? el('span', 'sub more', ' ' + ago(h.at, now) + ' 기준') : null),
-    el('td', '', h.crit.length ? h.crit.map(gloveCell) : el('span', 'muted', h.blind ? '?' : h.at ? '—' : '')),
-    el('td', 'wrap', h.n ? Object.entries(h.scrolls).sort(dear).map(([k, n]) => el('div', '', tip(el('span', '', scrollKo(k), el('b', '', ' ×' + n)), k, n))) : el('span', 'muted', h.at ? '—' : ''))); }), A.length ? '맞는 캐릭터가 없어요.' : '아직 없어요.');
+    key(el('td', '', h.crit.length ? h.crit.map(gloveCell) : el('span', 'muted', h.blind ? '?' : h.at ? '—' : '')), h.crit.length),
+    key(el('td', 'wrap', h.n ? el('div', 'chips', Object.entries(h.scrolls).sort(dear).map(([k, n]) => scrollChip(k, n))) : el('span', 'muted', h.at ? '—' : '')), rich(h))); }), A.length ? '맞는 캐릭터가 없어요.' : '아직 없어요.');
   const called = A.filter((a) => a.call), cb = $('call-bar'), pick = list.length && (itemFilter !== 'all' || iq) ? callBtn('지금 보이는 계정', list.map((h) => h.a), '보이는 N개 묶어서 켜기') : null; $('item-call').replaceChildren(...(pick ? [pick] : []));
   cb.hidden = !called.length; cb.replaceChildren(...(called.length ? [el('span', '', '묶어서 켠 계정 ' + called.length + '개 · 게임 중 ' + called.filter((a) => a.in_game).length + '개 · 기다리는 중 ' + called.filter((a) => !a.in_game).length + '개'), btn('모두 닫기', () => closeCall(called))] : []));
   const kinds = new Map(); for (const h of have) for (const [k, n] of Object.entries(h.scrolls)) { const x = kinds.get(k) || { n: 0, who: [] }; x.n += n; x.who.push([h.a.tag || h.a.name, n, h.a]); kinds.set(k, x); }
@@ -260,7 +308,8 @@ function draw() {
   $('price-line').hidden = !pr; if (pr) $('price-line').replaceChildren('주문서에 손을 올리면 (전화기에서는 누르면) 시세가 떠요. 출처 ', from(), ' · ' + (day.getUTCMonth() + 1) + '월 ' + day.getUTCDate() + '일까지 팔린 값의 가운데 값');
   $('scroll-line').textContent = pr ? '시세대로 모두 ' + num(sum) + ' 메소' : '종류마다 몇 장이 어느 계정에 있는지예요.';
   const cheap = [...kinds].filter(([k]) => price(k) && price(k).p < DEAR), some = cheap.length > 0 && cheap.length < kinds.size, hide = some && !showCheap;   // 시세를 모르는 것은 안 숨겨요
-  table($('scrolls'), ['주문서', '모두', '한 장 시세', '합계', '갖고 있는 계정', ''], [...kinds].filter(([k]) => !hide || !price(k) || price(k).p >= DEAR).sort(dear).map(([k, x]) => el('tr', '', el('td', 'wrap', tip(el('span', '', scrollKo(k)), k, x.n)), el('td', 'num', num(x.n), phone('장')), el('td', 'num', phone('한 장 '), price(k) ? num(price(k).p) : '—'), el('td', 'num', phone('합계 '), price(k) ? num(worth(k, x.n)) : '—'), el('td', 'wrap', x.who.sort((p, q) => q[1] - p[1]).flatMap(([t, n], i) => [i ? ', ' : '', el('span', 'nb', t + (n > 1 ? ' ×' + n : ''))])), el('td', '', callBtn(scrollKo(k) + ' 가진 계정', x.who.map((w) => w[2]), 'N개 켜기', 'small')))), '아직 없어요.');
+  const dearest = Math.max(0, ...[...kinds].map(([k, x]) => worth(k, x.n)));
+  table($('scrolls'), ['주문서', '모두', '한 장 시세', '합계', '갖고 있는 계정', ''], [...kinds].filter(([k]) => !hide || !price(k) || price(k).p >= DEAR).sort(dear).map(([k, x]) => el('tr', '', key(el('td', 'wrap', tip(el('span', 'scname', el('i', '', (SC_PIC[(scrollParts(k) || {}).on] || '📜') + ' '), scrollKo(k)), k, x.n)), scrollKo(k)), key(el('td', 'num', num(x.n), phone('장')), x.n), key(el('td', 'num', phone('한 장 '), price(k) ? num(price(k).p) : '—'), price(k) && price(k).p), key(el('td', 'num', phone('합계 '), price(k) ? meter(worth(k, x.n), dearest, num(worth(k, x.n)), 'gold') : '—'), price(k) && worth(k, x.n)), el('td', 'wrap', x.who.sort((p, q) => q[1] - p[1]).flatMap(([t, n], i) => [i ? ', ' : '', el('span', 'nb', t + (n > 1 ? ' ×' + n : ''))])), el('td', '', callBtn(scrollKo(k) + ' 가진 계정', x.who.map((w) => w[2]), 'N개 켜기', 'small')))), '아직 없어요.');
   const lux = have.filter((h) => Object.keys(h.scrolls).some((k) => worth(k, 1) >= DEAR)).sort((x, y) => rich(y) - rich(x)), luxBtn = callBtn('비싼 주문서 가진 계정', lux.map((h) => h.a), '비싼 것 가진 N개 켜기'); $('scroll-call').replaceChildren(...(luxBtn ? [luxBtn] : []));
   const more = some && btn(showCheap ? '비싼 것만 보기' : '한 장에 ' + DEAR / 10000 + '만 메소 아래 ' + cheap.length + '가지 더 보기 (모두 ' + num(cheap.reduce((s, [k, x]) => s + worth(k, x.n), 0)) + ')', () => { showCheap = !showCheap; draw(); }); $('scroll-more').replaceChildren(...(more ? [more] : []));
   // 크2상노목: 몇 개를 누가 갖고 있는지
@@ -270,6 +319,8 @@ function draw() {
   const PX = { hold: ['bad', '격리'], dup: ['warn', '겹침'], used: ['info', '쓰는 중'], free: ['good', '쉬는 중'], managed: ['muted', 'Violet 프록시'] }, order = ['hold', 'dup', 'free', 'used', 'managed'], nameOf = new Map(A.map((a) => [a.id, a.name || '#' + a.id]));
   seg($('px-filter'), [['all', '전체 ' + v.proxies.length], ['hold', '격리 ' + held], ['free', '쉬는 중 ' + free], ['used', '쓰는 중 ' + v.proxies.filter((x) => x.state === 'used' || x.state === 'dup').length]], pxFilter, (k) => { pxFilter = k; });
   $('px-line').textContent = v.violet_at ? '게임이 보낸 목록 · ' + ago(v.violet_at, now) : '게임 연락이 아직 없어요';
+  $('px-grid').setAttribute('role', 'img'); $('px-grid').setAttribute('aria-label', '격리 ' + held + '개, 쉬는 중 ' + free + '개, 모두 ' + v.proxies.length + '개');
+  $('px-grid').replaceChildren(...v.proxies.slice().sort((x, y) => x.key.localeCompare(y.key, undefined, { numeric: true })).map((x) => hint(el('i', PX[x.state][0]), x.key, PX[x.state][1] + (x.hold ? ' · ' + x.hold.why : ''), x.accounts.map((id) => nameOf.get(id) || '#' + id).join(', '))));
   table($('proxies'), ['프록시', '상태', '쓰는 계정', '격리', ''], v.proxies.filter((x) => pxFilter === 'all' || x.state === pxFilter || (pxFilter === 'used' && x.state === 'dup')).sort((x, y) => order.indexOf(x.state) - order.indexOf(y.state) || x.key.localeCompare(y.key, undefined, { numeric: true })).map((x) => el('tr', '',
     el('td', 'num', x.key, x.id == null ? el('span', 'sub', ' · Violet에 없음') : null), el('td', '', tag(...PX[x.state])), el('td', '', x.accounts.map((id) => nameOf.get(id) || '#' + id).join(', ')),
     el('td', 'wrap', x.hold ? [x.hold.why, el('span', 'sub', ' · ' + when(x.hold.at))] : ''),
@@ -280,14 +331,14 @@ function draw() {
   const offs = v.offs.slice().sort((x, y) => new Date(y.at) - new Date(x.at)), waves = [];
   for (const o of offs) { const w = waves[waves.length - 1]; if (w && new Date(w[w.length - 1].at) - new Date(o.at) <= 600000) w.push(o); else waves.push([o]); }
   const most = (w, k, pre = '') => { const c = new Map(); for (const o of w) if (o[k] != null) c.set(o[k], (c.get(o[k]) || 0) + 1); return [...c].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([n, m]) => pre + n + ' (' + m + '개)').join(', ') || '모름'; };
-  table($('waves'), ['언제', '몇 개', 'PC', '채널', '맵', '그 뒤'], waves.filter((w) => w.length > 1).slice(0, 12).map((w) => el('tr', '', el('td', '', when(w[w.length - 1].at) + ' ~ ' + when(w[0].at).slice(6)), el('td', '', el('b', 'bad', w.length + '개')), el('td', 'wrap', most(w, 'pc', 'PC ')), el('td', 'wrap', most(w, 'channel', '채널 ')), el('td', 'wrap', most(w, 'map')), el('td', '', '밴 의심 ' + w.filter((o) => o.end === 'ban').length + ' · 돌아옴 ' + w.filter((o) => o.end === 'back').length))), '아직 없어요.');
-  table($('offs'), ['꺼진 때', '계정', 'PC', '캐릭터', '맵', '채널', '프록시', '켜져 있던 시간', '끊기기 직전', '그 뒤'], offs.slice(0, 100).map((o) => el('tr', '', el('td', '', when(o.at)), el('td', '', o.tag), el('td', '', o.pc || ''), el('td', '', (o.char || '') + ' Lv.' + (o.level || '?')), el('td', 'wrap', o.map || '모름'), el('td', '', o.channel == null ? '모름' : String(o.channel)), el('td', '', o.proxy || '—'), el('td', '', o.up == null ? '모름' : o.up < 60 ? o.up + '분' : Math.floor(o.up / 60) + '시간 ' + (o.up % 60) + '분'), el('td', 'wrap pre', beforeCell(o.before)), el('td', '', o.end === 'back' ? tag('good', '다시 들어감') : o.end === 'ban' ? tag('bad', '밴 의심') : tag('muted', '확인 중')))), '아직 없어요.');
+  table($('waves'), ['언제', '몇 개', 'PC', '채널', '맵', '그 뒤'], waves.filter((w) => w.length > 1).slice(0, 12).map((w) => el('tr', '', key(el('td', '', when(w[w.length - 1].at) + ' ~ ' + when(w[0].at).slice(6)), time(w[0].at)), key(el('td', '', el('b', 'bad', w.length + '개')), w.length), el('td', 'wrap', most(w, 'pc', 'PC ')), el('td', 'wrap', most(w, 'channel', '채널 ')), el('td', 'wrap', most(w, 'map')), el('td', '', '밴 의심 ' + w.filter((o) => o.end === 'ban').length + ' · 돌아옴 ' + w.filter((o) => o.end === 'back').length))), '아직 없어요.');
+  table($('offs'), ['꺼진 때', '계정', 'PC', '캐릭터', '맵', '채널', '프록시', '켜져 있던 시간', '끊기기 직전', '그 뒤'], offs.slice(0, 100).map((o) => el('tr', '', key(el('td', '', when(o.at)), time(o.at)), el('td', '', o.tag), el('td', '', o.pc || ''), key(el('td', '', (o.char || '') + ' Lv.' + (o.level || '?')), o.level), el('td', 'wrap', o.map || '모름'), el('td', '', o.channel == null ? '모름' : String(o.channel)), el('td', '', o.proxy || '—'), key(el('td', '', o.up == null ? '모름' : o.up < 60 ? o.up + '분' : Math.floor(o.up / 60) + '시간 ' + (o.up % 60) + '분'), o.up), el('td', 'wrap pre', beforeCell(o.before)), el('td', '', o.end === 'back' ? tag('good', '다시 들어감') : o.end === 'ban' ? tag('bad', '밴 의심') : tag('muted', '확인 중')))), '아직 없어요.');
 
   const wat = A.filter((a) => a.watch), lied = wat.filter((a) => a.lies), bad = (l) => l.filter((a) => a.state === 'ban').length;   // 밴 안 된 계정에도 거탐이 얼마나 뜨는지 같이 봐야 거탐 탓인지 알 수 있어요
   $('lie-line').textContent = wat.length ? '거탐이 뜬 계정 ' + lied.length + '개 중 밴 ' + bad(lied) + '개, 안 뜬 계정 ' + (wat.length - lied.length) + '개 중 밴 ' + (bad(wat) - bad(lied)) + '개예요 (밴 의심까지).' : '거탐은 타워 루아 ' + v.tower_v + '을 「' + v.rule.settings + '」에 넣으면 기록돼요.';
 
   const JOB = { set: '맞추기', launch: '켜기', terminate: '끄기', norelaunch: '자동 다시 켜기 끔', delete: '지우기' };
-  table($('jobs'), ['언제', '일', '계정', '결과'], (v.jobs || []).map((x) => el('tr', '', el('td', 'num', when(x.at)), el('td', '', JOB[x.op] || x.op), el('td', 'wrap', x.label), el('td', 'wrap', x.ok ? tag('good', '됨') : x.ok === false ? [tag('bad', '안 됨'), ' ' + x.why] : now - new Date(x.at).getTime() > 60000 ? tag('warn', '답 없음') : tag('muted', '기다리는 중')))), '아직 맡긴 일이 없어요.');
+  table($('jobs'), ['언제', '일', '계정', '결과'], (v.jobs || []).map((x) => el('tr', '', key(el('td', 'num', when(x.at)), time(x.at)), el('td', '', JOB[x.op] || x.op), el('td', 'wrap', x.label), el('td', 'wrap', x.ok ? tag('good', '됨') : x.ok === false ? [tag('bad', '안 됨'), ' ' + x.why] : now - new Date(x.at).getTime() > 60000 ? tag('warn', '답 없음') : tag('muted', '기다리는 중')))), '아직 맡긴 일이 없어요.');
   seg($('ev-filter'), [['all', '전체'], ['ban', '밴'], ['level', '레벨'], ['done', '완료'], ['launch', '켜기'], ['seat', '자리']], evFilter, (k) => { evFilter = k; });
   const evs = v.events.filter((e) => evFilter === 'all' || e.kind === evFilter);
   $('events').replaceChildren(...(evs.length ? evs.map((e) => { const [c, t] = EV[e.kind] || ['muted', e.kind]; return el('div', '', el('time', '', when(e.at)), el('span', 'k ' + c, t), el('span', '', e.text)); }) : [el('p', 'empty', '아직 없어요.')]));
@@ -296,6 +347,50 @@ function draw() {
   $('log-line').textContent = v.logs.length ? '마지막 ' + ago(v.logs[0].at, now) : ''; $('log-clear').hidden = !v.logs.length;
   $('logs').replaceChildren(...(v.logs.length ? v.logs.map((l) => el('div', '', el('time', '', when(l.at) + kst(l.at).slice(16, 19)), el('span', '', l.text))) : [el('p', 'empty', '아직 받은 로그가 없어요. 주소를 넣고 「시험 전송」을 눌러 보세요.')]));
 }
+// 통계 탭: 진행도 · 정지 · 남은 계정 · 사냥터를 한곳에
+const BAND = { all: ['전체', 1, 999], a: ['1~9', 1, 9], b: ['10~14', 10, 14], c: ['15~17', 15, 17], d: ['18~21', 18, 21] };
+function drawStat(v) {
+  const now = v.now, A = v.accounts, H = 3600000, goal = v.rule.rest_level, mid = v.rule.trade_level, top = (a) => Math.max(0, ...a.chars.map((c) => c.max)), pace = v.stat.pace;
+  const on = A.filter((a) => !a.gone && !a.kept && a.state !== 'ban'), did = on.filter((a) => top(a) >= goal), mids = on.filter((a) => top(a) >= mid && top(a) < goal), lows = on.filter((a) => top(a) < mid && (a.state === 'run' || a.chars.length)), fresh = on.length - did.length - mids.length - lows.length;
+  const bans = A.filter((a) => a.state === 'ban'), day = bans.filter((a) => now - time(a.ban_at) < 24 * H).length, left = on.length - did.length, clock = (t) => (kst(t).slice(5, 10) === kst(now).slice(5, 10) ? '' : Number(kst(t).slice(8, 10)) + '일 ') + kst(t).slice(11, 16);
+  const box = (pic, n, t, of, cls) => el('div', 'tile', el('i', 'pic', pic), el('b', cls || '', String(n), of ? el('small', '', of) : null), el('span', '', t));
+  $('st-tiles').replaceChildren(box('🏆', did.length, goal + '레벨 찍음', ' / ' + on.length, 'good'), box('⚔️', mids.length + lows.length, '키우는 중'), box('📦', fresh, '아직 안 켠 계정'), box('🚫', bans.length, '정지 · 24시간 안 ' + day, '', day ? 'bad' : ''), box('⏰', pace.end ? clock(pace.end) : '—', left ? '남은 ' + left + '개가 다 끝나는 때 (어림)' : '모두 끝났어요'));
+  const hour = (m) => Math.round(m / 6) / 10 + '시간'; $('st-pace').textContent = pace.full_min ? '켜고 보통 ' + hour(pace.full_min) + ' · ' + mid + '레벨부터 ' + hour(pace.from15_min) : '';
+  stack($('st-bar'), $('st-key'), [['p3', goal + '레벨 찍음', did.length], ['p2', mid + '~' + (goal - 1), mids.length], ['p1', '1~' + (mid - 1), lows.length], ['p0', '안 켬', fresh]]);
+  const h0 = Math.floor(now / H) * H - 23 * H, per = (l, cls) => Array.from({ length: 24 }, (_, i) => { const s = h0 + i * H, h = Number(kst(s).slice(11, 13)); return { n: l.filter((t) => t >= s && t < s + H).length, x: h % 6 ? '' : h + '시', t: when(s).slice(6) + '부터 1시간', cls }; });
+  cols($('st-22'), per(A.flatMap((a) => a.chars.filter((c) => c.done_at).map((c) => time(c.done_at))))); cols($('st-ban'), per(bans.map((a) => time(a.ban_at)), 'red'), 'low');
+  const live = A.filter((a) => a.in_game && a.level); cols($('st-lv'), Array.from({ length: Math.max(goal, ...live.map((a) => a.level)) }, (_, i) => ({ n: live.filter((a) => a.level === i + 1).length, x: (i + 1) % 5 && i ? '' : String(i + 1), t: 'Lv.' + (i + 1) })), 'tall');
+
+  // 사냥터 표. 빠르기: 같은 레벨의 전체 평균과 견준 배수 (레벨마다 걸리는 시간이 달라서)
+  seg($('st-band'), Object.entries(BAND).map(([k, [t]]) => [k, t]), band, (k) => { band = k; });
+  const [, lo, hi] = BAND[band], inside = (l) => l >= lo && l <= hi, fields = v.stat.maps.filter((m) => !m.town), rate = {};
+  for (const m of fields) for (const [l, [s, up]] of Object.entries(m.lv)) { const r = rate[l] = rate[l] || [0, 0]; r[0] += s; r[1] += up; }
+  const L = fields.map((m) => {
+    const lv = Object.entries(m.lv).filter(([l]) => inside(Number(l))), sec = lv.reduce((s, [, x]) => s + x[0], 0), up = lv.reduce((s, [, x]) => s + x[1], 0), want = lv.reduce((s, [l, [t]]) => s + (rate[l][0] ? t * rate[l][1] / rate[l][0] : 0), 0);
+    const here = m.now.filter(inside), worth = Object.entries(m.drop).reduce((s, [k, n]) => s + n * (price(k) ? price(k).p : 0), 0), all = Object.values(m.lv).reduce((s, x) => s + x[0], 0), heat = {}; for (const [l, [t]] of lv) heat[l] = t; if (!sec) for (const l of here) heat[l] = (heat[l] || 0) + 1;
+    return { m, sec, up, fast: up >= 5 && want ? up / want : null, here: here.length, ban: m.ban.filter(inside).length, top: hi >= goal - 1 ? m.top : 0, worth: all >= 3600 ? worth / all * 3600 : null, heat };
+  }).filter((x) => x.sec || x.here || x.ban || x.top).sort((x, y) => y.sec - x.sec || y.here - x.here || y.top - x.top || y.ban - x.ban);
+  const most = (f) => Math.max(0, ...L.map(f)), M = { here: most((x) => x.here), sec: most((x) => x.sec), meso: most((x) => x.m.meso || 0), ppl: most((x) => x.m.ppl || 0) }, dash = () => el('span', 'muted', '—');
+  const strip = (h) => { const big = Math.max(...Object.values(h)), ls = Object.keys(h).map(Number), e = el('div', 'strip', Array.from({ length: goal }, (_, i) => { const c = el('i'); if (h[i + 1]) c.style.opacity = .25 + .75 * h[i + 1] / big; else c.className = 'off'; return c; })); return ls.length ? hint(e, 'Lv.' + Math.min(...ls) + (ls.length > 1 ? ' ~ ' + Math.max(...ls) : ''), '진할수록 오래 있었어요') : dash(); };
+  const spent = (s) => (s < 3600 ? Math.round(s / 60) + '분' : num(Math.round(s / 3600)) + '시간'), avg = (h) => { const e = Object.entries(h), s = e.reduce((x, [, n]) => x + n, 0); return s ? e.reduce((x, [l, n]) => x + l * n, 0) / s : null; };
+  const crowdTip = (m) => Object.entries(m.crowd).map(([k, x]) => crowdName(Number(k)) + ' ' + num(x)).join(' · ');
+  table($('hunt'), ['사냥터', '지금', '레벨', '머문 시간', '메소/시간', '주문서', '유저 수', '레벨업', '🏆', '🚫'], L.map((x) => el('tr', '',
+    key(el('td', '', el('i', 'spot', place(x.m.n)), el('b', '', x.m.n)), x.m.n), key(el('td', '', x.here ? meter(x.here, M.here, x.here, 'green') : dash()), x.here || null), key(el('td', '', strip(x.heat)), avg(x.heat)),
+    key(el('td', '', x.sec ? meter(x.sec, M.sec, spent(x.sec)) : dash()), x.sec || null), key(el('td', '', x.m.meso == null ? dash() : hint(meter(x.m.meso, M.meso, num(x.m.meso), 'gold'), num(x.m.meso) + ' 메소', '한 계정이 1시간에 버는 평균', crowdTip(x.m))), x.m.meso),
+    key(el('td', '', Object.keys(x.m.drop).length ? el('div', 'chips', Object.entries(x.m.drop).sort((p, q) => (price(q[0]) ? price(q[0]).p : 0) - (price(p[0]) ? price(p[0]).p : 0)).map(([k, n], i) => { const c = scrollChip(k, n); if (i > 1) c.classList.add('extra'); return c; }), Object.keys(x.m.drop).length > 2 ? hint(el('span', 'sub plus', '+' + (Object.keys(x.m.drop).length - 2)), '주문서 ' + Object.keys(x.m.drop).length + '가지', ...Object.entries(x.m.drop).map(([k, n]) => scrollKo(k) + ' ×' + n)) : null) : dash()), Object.keys(x.m.drop).length ? x.worth ?? 0 : null),
+    key(el('td', '', x.m.ppl == null ? dash() : hint(el('span', 'crowd' + (x.m.ppl >= 6 ? ' c3' : x.m.ppl >= 3 ? ' c2' : x.m.ppl >= 1 ? ' c1' : ''), '👥 ' + x.m.ppl), '평균 ' + x.m.ppl + '명', '같은 맵에 있던 다른 유저 (우리 계정도 들어가요)')), x.m.ppl),
+    key(el('td', '', x.fast == null ? dash() : hint(el('b', x.fast >= 1.1 ? 'good' : x.fast <= .9 ? 'warn' : '', '×' + x.fast.toFixed(1)), '×' + x.fast.toFixed(2), '같은 레벨의 평균보다 몇 배 빨리 오르는지', x.up + '번 올랐어요')), x.fast), key(el('td', 'num', x.top ? String(x.top) : dash()), x.top || null), key(el('td', 'num', x.ban ? el('b', 'bad', String(x.ban)) : dash()), x.ban || null))), '아직 사냥터 기록이 없어요.');
+  $('st-since').textContent = v.stat.since ? when(v.stat.since) + '부터 쌓는 중 · 🏆 22레벨 찍은 곳 · 🚫 정지 전 마지막 곳' : '';
+  const C = v.stat.crowd, has = C.some((c) => c.rate != null); $('st-crowd').hidden = !has; if (has) cols($('st-crowd'), C.map((c) => ({ n: c.rate == null ? 0 : Math.round(c.rate * 100), x: crowdName(c.n), t: '같은 맵 평균을 100으로 · ' + c.hours + '시간 잼' })), 'pct');
+  $('st-crowd-no').textContent = has ? '' : v.pcs.some((p) => p.live && p.tower_v === v.tower_v) ? '쌓는 중이에요. 묶음마다 30분은 재야 나와요.' : '타워 루아 ' + v.tower_v + '을 넣으면 쌓이기 시작해요.';
+
+  // 밴 탭 위쪽 그림
+  const sure = bans.filter((a) => a.ban_ok), lvs = sure.filter((a) => a.level), at = new Map(); for (const a of sure) if (a.map_name) at.set(a.map_name, (at.get(a.map_name) || 0) + 1);
+  $('ban-tiles').replaceChildren(box('❓', bans.length - sure.length, '밴 의심', '', bans.length - sure.length ? 'bad' : ''), box('🚫', sure.length, '확정한 밴'), box('🕐', day, '24시간 안', '', day ? 'bad' : ''), box('🔒', v.proxies.filter((x) => x.state === 'hold').length, '격리한 프록시'));
+  cols($('ban-lv'), Array.from({ length: Math.max(goal, ...lvs.map((a) => a.level)) }, (_, i) => ({ n: lvs.filter((a) => a.level === i + 1).length, x: (i + 1) % 5 && i ? '' : String(i + 1), t: 'Lv.' + (i + 1) + '에서 정지', cls: 'red' })));
+  const spots = [...at].sort((x, y) => y[1] - x[1]).slice(0, 7); $('ban-map').replaceChildren(...(spots.length ? spots.flatMap(([m, n]) => [el('span', '', place(m) + ' ' + m), meter(n, spots[0][1], n, 'red')]) : [el('p', 'empty', '없어요.')]));
+}
+const crowdName = (n) => (n === 0 ? '혼자' : n === 4 ? '4~5명' : n === 6 ? '6명+' : n + '명');
 // 배포로 화면이 바뀌었으면 새로고침해요. 글자를 넣는 중이면 기다리고, 같은 버전으로는 한 번만 해요
 const MY_UI = (document.currentScript && new URL(document.currentScript.src).searchParams.get('v')) || '';
 function renew(ui) {

@@ -453,6 +453,36 @@ test('에이전트: 살아 있는 게임이 하나도 없으면 프록시가 붙
   assert.deepStrictEqual(got, { 1: '1-001', 2: '2-001' }); assert.strictEqual(W.acc(1).running, false, '준비용은 껐어요'); assert.strictEqual(W.acc(1).state, 'done'); assert.strictEqual(W.on(1).length, 2); assert.strictEqual(W.on(2).length, 2);
 });
 
+test('통계: 사냥터마다 머문 시간 · 레벨업 · 메소 · 주운 주문서 · 다른 유저 수를 쌓고, 마을과 맵을 옮긴 사이는 안 세요', () => {
+  V.reset(); let t = T0; V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, t); const W = world(2, 2); W.open(1, 1); W.run(1); t = W.t; const H = 20 * 1000, CAVE = 105040303;
+  const beat = (self, bag) => { t += H; V.tick({ me: 1, uid: '1', v: '0.12.0', self: { in_game: true, char: 'c1', channel: 1, ...self }, ...(bag ? { bag: { char: 'c1', ...bag } } : {}) }, t); }, sc = (n) => ({ tab: 2, id: 2040000, name: 'Gloves Crit. Rate Scroll: Greater', n });
+  const map = (n) => V.view(t).stat.maps.find((x) => x.n === n), name = V.view(t).accounts.find((a) => a.id === 1).map_name; assert.ok(name);
+  const t0 = Object.values(map(name).lv).reduce((s, x) => s + x[0], 0);
+  beat({ level: 15, map: FIELD, ppl: 0 }, { meso: 1000, items: [sc(1)] }); for (let i = 0; i < 5; i++) beat({ level: 15, map: FIELD, ppl: 0 }); beat({ level: 16, map: FIELD, ppl: 0 }, { meso: 4000, items: [sc(3)] });
+  let m = map(name); assert.deepStrictEqual(m.lv[15], [120, 1]); assert.ok(m.lv[15][0] + t0 > 0); assert.deepStrictEqual(m.drop, { 'Gloves Crit. Rate Scroll: Greater': 2 }); assert.strictEqual(m.meso, null, '10분은 재야 보여요'); assert.strictEqual(m.ppl, 0);
+  const go = (ppl, gain, n) => { let meso = 1e6; beat({ level: 16, map: FIELD, ppl }, { meso, items: [] }); for (let i = 0; i < n; i++) { beat({ level: 16, map: FIELD, ppl }); beat({ level: 16, map: FIELD, ppl }); meso += gain; beat({ level: 16, map: FIELD, ppl }, { meso, items: [] }); } };
+  go(0, 300, 40); go(7, 100, 40); m = map(name); assert.ok(m.meso > 11000 && m.meso < 14500, String(m.meso)); assert.ok(m.crowd[0] > 17500 && m.crowd[6] === 6000, JSON.stringify(m.crowd)); const c = V.view(t).stat.crowd; assert.ok(c[0].rate > 1.3 && c[5].rate < 0.6, JSON.stringify(c)); assert.strictEqual(c[2].rate, null);
+  const was = JSON.stringify(m.meso); beat({ level: 16, map: TOWN, ppl: 30 }, { meso: 9e6, items: [sc(5)] }); beat({ level: 16, map: TOWN, ppl: 30 }, { meso: 99e6, items: [sc(9)] }); beat({ level: 16, map: FIELD, ppl: 0 }, { meso: 199e6, items: [sc(9)] });
+  assert.strictEqual(JSON.stringify(map(name).meso), was); assert.strictEqual(map(name).drop['Gloves Crit. Rate Scroll: Greater'], 2); assert.ok(V.view(t).stat.maps.some((x) => x.town && x.lv[16]));
+  beat({ level: 21, map: FIELD }); const top = map(name).top; beat({ level: 22, map: FIELD }); assert.strictEqual(map(name).top, top + 1);
+});
+
+test('통계: 남은 계정이 모두 22레벨이 되는 때를 어림해요', () => {
+  V.reset(); const W = world(30, 40); for (const n of [1, 2]) V.ACTIONS['pcs/save']({ no: n, seats: 5 }, W.t); assert.deepStrictEqual(V.view(W.t).stat.pace, { n: 0 });
+  const t = W.t, db = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i + 1, { id: i + 1, order: i, name: 'x', chars: {}, state: 'new' }])), iso = (x) => new Date(x).toISOString(), H = 3600000;
+  for (let i = 1; i <= 10; i++) Object.assign(db[i], { state: 'rest', started_at: iso(t - 20 * H), first15_at: iso(t - 17 * H), chars: { a: { max: 22, done_at: iso(t - 10 * H) } } });   // 켜고 10시간, 15레벨부터 7시간
+  for (let i = 11; i <= 20; i++) Object.assign(db[i], { state: 'run', pc: i % 2 + 1, started_at: iso(t - 4 * H), chars: { a: { max: 12 } } });
+  fs.writeFileSync(path.join(process.env.DATA_DIR, 'vcw.json'), JSON.stringify({ pcs: [{ no: 1, seats: 5 }, { no: 2, seats: 5 }], accounts: db, strays: true, offs: [] })); V.load();
+  const p = V.view(t).stat.pace; assert.deepStrictEqual([p.full_min, p.from15_min, p.run_end, p.end], [600, 420, iso(t + 6 * H), iso(t + 16 * H)]); V.reset();
+});
+
+test('통계: 처음 켤 때 쉬는 계정이 마지막으로 있던 사냥터를 22레벨 찍은 곳으로 넣고, 다시 켜도 또 세지 않아요', () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'vcw-hunt-')), file = path.join(dir, 'vcw.json'), acc = (id, state, map) => ({ id, order: id, name: 'x', chars: { a: { max: 22 } }, state, map });
+  fs.writeFileSync(file, JSON.stringify({ strays: true, offs: [], accounts: { 1: acc(1, 'rest', FIELD), 2: acc(2, 'rest', FIELD), 3: acc(3, 'rest', TOWN), 4: acc(4, 'new', FIELD) } }));
+  const run = () => JSON.parse(require('child_process').execFileSync(process.execPath, ['-e', "const V=require(" + JSON.stringify(path.join(__dirname, '..', 'server.js')) + ");V.flush&&V.flush();console.log(JSON.stringify(V.statView(Date.now())));process.exit(0)"], { env: { ...process.env, DATA_DIR: dir } }).toString());
+  const one = run(); assert.deepStrictEqual(one.maps.map((m) => m.top), [2]); assert.ok(one.since); if (fs.readFileSync(file, 'utf8').includes('"hunt"')) assert.deepStrictEqual(run().maps.map((m) => m.top), [2]); else assert.fail('적어 둬야 해요');
+});
+
 test('MapleTile: 숨어서 기다리는 PC만 켜고 끌 수 있고, 한 번 받아 가면 되풀이하지 않고, 1분이 지난 것은 버려요', () => {
   V.reset(); let t = T0; for (const no of [1, 2, 3]) V.ACTIONS['pcs/save']({ no, seats: 2 }, t); const ask = (pc, o = {}) => V.tilePoll(new URLSearchParams({ pc, id: 'a' + pc, shown: 0, games: 0, done: 0, ...o }).toString(), t), tile = (no) => V.view(t).pcs.find((p) => p.no === no).tile;
   assert.throws(() => V.ACTIONS['tile/show']({ on: true }, t), /기다리는 MapleTile이 없어요/); assert.strictEqual(ask(9), 'nopc'); assert.strictEqual(ask('x'), 'nopc'); assert.strictEqual(ask(1), 'ok'); assert.strictEqual(ask(2), 'ok'); assert.strictEqual(tile(3), null);

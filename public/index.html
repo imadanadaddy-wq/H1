@@ -12,6 +12,7 @@
   <div class="brand"><img src="/img/logo.png" alt=""><b>VCW</b></div>
   <nav class="tabs" role="tablist" aria-label="화면 고르기">
     <button type="button" role="tab" id="t-pc" aria-controls="v-pc">현황</button>
+    <button type="button" role="tab" id="t-stat" aria-controls="v-stat">통계</button>
     <button type="button" role="tab" id="t-lv15" aria-controls="v-lv15">72시간<span id="n-lv15" class="n"></span></button>
     <button type="button" role="tab" id="t-ban" aria-controls="v-ban"><span class="w">격리 · </span>밴<span id="n-ban" class="n"></span></button>
     <button type="button" role="tab" id="t-accounts" aria-controls="v-accounts">계정<span id="n-accounts" class="n"></span></button>
@@ -33,7 +34,7 @@
     </section>
     <div id="old-line" class="alert info" hidden><span></span><a class="btn lua" href="/api/tower" download>새 타워 루아 받기</a></div>
     <div id="knocks"></div>
-    <section class="head bar"><h2>PC</h2><span id="pc-line" class="sub"></span><span id="pause-op"></span></section>
+    <section class="head bar"><h2>PC</h2><span id="pc-line" class="sub"></span><span id="pc-sort" class="sorts"></span><span id="pause-op"></span></section>
     <section id="pcs" class="pcs"></section>
     <details class="card"><summary>PC 넣기 · 타워 루아 받기</summary>
       <form id="pc-add" class="row"><input id="pc-no" inputmode="numeric" placeholder="PC 번호" aria-label="PC 번호" size="6"><input id="pc-seats" inputmode="numeric" placeholder="자리 수 (10)" aria-label="자리 수" size="8"><button class="btn">PC 넣기</button><a class="btn lua" href="/api/tower" download>타워 루아 받기</a></form>
@@ -65,8 +66,29 @@
     <details class="card"><summary>지금 규칙</summary><ul id="rule" class="sub rule"></ul></details>
   </div>
 
+  <div id="v-stat" class="view" role="tabpanel" aria-labelledby="t-stat" hidden>
+    <section id="st-tiles" class="tiles"></section>
+    <section class="card">
+      <div class="head"><h2>22레벨까지</h2><span id="st-pace" class="sub"></span></div>
+      <div id="st-bar" class="stack"></div><div id="st-key" class="legend"></div>
+    </section>
+    <div class="two">
+      <section class="card"><div class="head"><h2>22레벨 찍은 수</h2><span class="sub">1시간마다 · 최근 24시간</span></div><div id="st-22"></div><h3 class="under">정지</h3><div id="st-ban"></div></section>
+      <section class="card"><div class="head"><h2>지금 레벨</h2><span class="sub">게임 중인 계정</span></div><div id="st-lv"></div></section>
+    </div>
+    <section class="card">
+      <div class="head"><div><h2>사냥터</h2><span id="st-since" class="sub"></span></div><div id="st-band" class="seg"></div></div>
+      <div class="scroll"><table id="hunt" class="fold"></table></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>다른 유저 수와 메소</h2><span class="sub">같은 맵의 평균을 100으로 봤을 때</span></div>
+      <div id="st-crowd"></div><p id="st-crowd-no" class="sub"></p>
+    </section>
+  </div>
+
   <div id="v-lv15" class="view" role="tabpanel" aria-labelledby="t-lv15" hidden>
     <section id="lv15-tiles" class="tiles four"></section>
+    <section class="card"><div class="head"><h2>깨어나는 때</h2><span class="sub">3시간마다 · 앞으로 72시간</span></div><div id="wake"></div></section>
     <section class="card">
       <div class="head"><div id="lv15-filter" class="seg"></div><span id="lv15-line" class="sub"></span></div>
       <div class="scroll"><table id="lv15" class="fold"></table></div>
@@ -107,6 +129,11 @@
   </div>
 
   <div id="v-ban" class="view" role="tabpanel" aria-labelledby="t-ban" hidden>
+    <section id="ban-tiles" class="tiles four"></section>
+    <div class="two">
+      <section class="card"><div class="head"><h2>정지된 레벨</h2><span class="sub">확정한 것 모두</span></div><div id="ban-lv"></div></section>
+      <section class="card"><div class="head"><h2>마지막 사냥터</h2><span class="sub">많은 것부터</span></div><div id="ban-map" class="bars"></div></section>
+    </div>
     <section class="card">
       <div class="head"><h2>밴 의심</h2><div id="sus-all"></div></div>
       <div class="scroll"><table id="sus"></table></div>
@@ -124,7 +151,7 @@
   <div id="v-proxy" class="view" role="tabpanel" aria-labelledby="t-proxy" hidden>
     <section class="card">
       <div class="head"><div id="px-filter" class="seg"></div><span id="px-line" class="sub"></span></div>
-      <p class="sub">계정에 묶지 않고 돌려 써요. 같은 때에 한 게임만 쓰고, 게임에 못 들어간 것과 밴된 것만 격리해요.</p>
+      <div id="px-grid" class="dots"></div>
       <div class="scroll"><table id="proxies" class="fold"></table></div>
     </section>
   </div>

@@ -79,6 +79,7 @@ function load() {
   for (const a of Object.values(db.accounts)) for (const b of Object.values(a.bags || {})) b.gloves = arr(b.gloves).map((g) => (g.crit !== undefined ? g : { worn: g.worn, left: g.left, up: g.up, crit: g.worn && b.crit != null && b.crit <= CRIT.base + 1 ? b.crit - CRIT.base : null }));
   if (!db.offs) { db.offs = []; for (const a of Object.values(db.accounts).filter((x) => x.state === 'run' && !x.running && x.seen_at && x.char).sort((x, y) => ms(x.seen_at) - ms(y.seen_at))) offRec(a);   // 기록이 생기기 전에 꺼져 있던 것 (채널은 몰라요)
     for (const a of Object.values(db.accounts)) if (a.running && a.char && !a.up_at) a.up_at = (a.launch && a.launch.at) || ms(a.started_at) || Date.now(); }
+  huntInit(Date.now());
 }
 function flush() { if (!dirty) return; dirty = false; fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(FILE + '.tmp', JSON.stringify(db)); fs.renameSync(FILE + '.tmp', FILE); }
 const save = () => { dirty = true; };
@@ -594,26 +595,85 @@ function bagIn(a, b, now) {
   for (const x of items.filter(isScroll)) scrolls[x.name] = (scrolls[x.name] || 0) + x.n;
   a.bags = a.bags || {};
   const others = items.filter((x) => x.worn && !isGlove(x)).map((x) => x.name).sort();
+  const old = a.bags[char]; if (char === a.char) looted(a, old, { meso, scrolls }, now);
   a.bags[char] = { at: iso(now), meso, crit, scrolls, others: others.join('|'), gloves: items.filter(isGlove).map((x) => ({ worn: !!x.worn, left: int(x.left, 0, 99, null), up: int(x.up, 0, 99, null), crit: x.worn ? gloveCrit(crit, others, a.bags[char]) : null })) };
   save();
 }
 function session(a, s, now) {
+  const was = { at: ms(a.seen_at), on: a.in_game, map: a.map, char: a.char, lv: a.level, ppl: a.ppl };
   a.seen_at = iso(now); a.in_game = !!s.in_game;
   if (!a.in_game) { delete a.afk; return; }
   if (!a.up_at) { a.up_at = now; offEnd(a, 'back', now); }
   a.channel = int(s.channel, 0, 999, null);
   const lv = int(s.level, 1, 300, null), map = int(s.map, 0, 999999999, null), name = str(s.char, 30);
+  a.ppl = int(s.ppl, 0, 500, null); if (a.map !== map || a.char !== name || !a.map_at || !was.on) a.map_at = now;
   a.char = name || a.char || null; a.level = lv; a.map = map; a.map_name = map == null ? null : (MAPS[map] || {}).n || str(s.map_name, 60) || '맵 ' + map;
   if (name && lv) {
     const c = a.chars[name] || (a.chars[name] = { max: 0, at: iso(now) });
     if (lv > c.max) {
-      if (c.max < RULE.level && lv >= RULE.level) { c.done_at = iso(now); ev('level', label(a) + ' ' + name + ' ' + RULE.level + '레벨 (' + (doneChars(a) + 1) + '/' + RULE.chars + ')', now); }
+      if (c.max < RULE.level && lv >= RULE.level) { c.done_at = iso(now); const at = was.map != null && !isTown(was.map) ? was.map : map; if (at != null) huntAt(at).top = (huntAt(at).top || 0) + 1; ev('level', label(a) + ' ' + name + ' ' + RULE.level + '레벨 (' + (doneChars(a) + 1) + '/' + RULE.chars + ')', now); }
       c.max = lv;
       if (!a.first15_at && lv >= RULE.tradeLevel) { a.first15_at = iso(now); a.first15_char = name; ev('level', label(a) + ' 첫 캐릭터 ' + name + ' ' + RULE.tradeLevel + '레벨 (이때부터 72시간을 세요)', now); }
     }
   }
-  const town = map != null && !!(MAPS[map] || {}).t;
+  hunted(a, was, map, now);
+  const town = isTown(map);
   if (!town) delete a.afk; else if (!a.afk || a.afk.map !== map || a.afk.char !== name) a.afk = { map, char: name, since: now };
+}
+
+/* ---------- 통계 ---------- */
+// 사냥터: 게임이 연락할 때마다 지난 연락부터 지금까지를 그때 있던 맵에 더해요.
+// db.hunt.m[맵] = { top: 여기서 22레벨을 찍은 수, lv: { 레벨: [머문 ms, 오른 레벨 수] }, meso: [번 메소, 잰 ms], drop: { 주문서: 주운 수 }, ppl: [다른 유저 수 × ms, 잰 ms], crowd: { 유저 수 묶음: [번 메소, 잰 ms] } }
+const isTown = (map) => map != null && !!(MAPS[map] || {}).t;
+function huntAt(map) { return db.hunt.m[map] || (db.hunt.m[map] = { lv: {} }); }
+function hunted(a, was, map, now) {
+  const dt = now - was.at; if (!was.on || was.map == null || !was.lv || was.char !== a.char || dt <= 0 || dt > 2 * MIN || checkOnly(a)) return;
+  if (was.ppl != null) { const h = huntAt(was.map), p = h.ppl = h.ppl || [0, 0]; p[0] += was.ppl * dt; p[1] += dt; const c = a.crowd = a.crowd || [0, 0]; c[0] += was.ppl * dt; c[1] += dt; }   // a.crowd: 지난 가방부터 지금까지
+  const add = (m, t, up) => { const l = huntAt(m).lv, x = l[was.lv] = l[was.lv] || [0, 0]; x[0] += t; x[1] += up; };
+  add(was.map, dt, 0); const up = (a.level || 0) - was.lv; if (up > 0 && up < 5) add(isTown(was.map) && map != null ? map : was.map, 0, up);   // 마을에서 오른 것으로 보이면 막 옮겨 온 것이라 지금 맵에
+}
+const CROWD = [0, 1, 2, 3, 4, 6], crowdOf = (n) => CROWD.filter((x) => x <= Math.round(n)).pop();   // 다른 유저 수 묶음: 0 · 1 · 2 · 3 · 4~5 · 6명부터
+// 가방은 1분에 한 번 와요. 두 번 사이에 쭉 같은 사냥터에 있었으면 늘어난 메소 · 주문서를 그 맵에서 얻은 것으로 쳐요 (마을은 팔고 사서 안 세요)
+function looted(a, old, bag, now) {
+  const dt = old ? now - ms(old.at) : 0, c = a.crowd; delete a.crowd; if (dt <= 0 || dt > 5 * MIN || a.map == null || isTown(a.map) || !a.map_at || a.map_at > ms(old.at) || checkOnly(a)) return;
+  const h = huntAt(a.map);
+  if (old.meso != null && bag.meso != null && bag.meso >= old.meso && bag.meso - old.meso <= 50000) {   // 1분에 5만이 넘으면 사냥이 아니라 받은 것 (거래 · 퀘스트)
+    const m = h.meso = h.meso || [0, 0]; const up = bag.meso - old.meso; m[0] += up; m[1] += dt; if (c && c[1] >= dt / 2) { const g = h.crowd = h.crowd || {}, k = crowdOf(c[0] / c[1]), x = g[k] = g[k] || [0, 0]; x[0] += up; x[1] += dt; } }
+  for (const [k, n] of Object.entries(bag.scrolls)) { const up = n - ((old.scrolls || {})[k] || 0); if (up > 0 && up < 10) { h.drop = h.drop || {}; h.drop[k] = (h.drop[k] || 0) + up; } }
+}
+// 처음 한 번: 이미 22레벨을 찍고 쉬는 계정이 마지막으로 있던 맵을 「22레벨 찍은 곳」으로 넣어 둬요
+function huntInit(now) { if (db.hunt) return; db.hunt = { since: now, m: {} }; for (const a of Object.values(db.accounts)) if (a.state === 'rest' && a.map != null && !isTown(a.map)) { const h = huntAt(a.map); h.top = (h.top || 0) + 1; } save(); }
+const median = (l) => { const s = l.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
+// 걸리는 시간은 최근에 22레벨을 찍은 100개의 가운데 값. 남은 계정을 먼저 비는 자리부터 차례로 넣어 보고 마지막이 끝나는 때를 어림해요
+function pace(now) {
+  const L = all().filter((a) => !a.gone && !a.kept && a.state !== 'ban'), firsts = L.map((a) => ({ a, at: Math.min(...Object.values(a.chars || {}).filter((c) => c.done_at).map((c) => ms(c.done_at))) })).filter((x) => x.a.started_at && Number.isFinite(x.at)).sort((x, y) => y.at - x.at).slice(0, 100);
+  const full = median(firsts.map((x) => x.at - ms(x.a.started_at))), from15 = median(firsts.filter((x) => x.a.first15_at).map((x) => x.at - ms(x.a.first15_at))); if (firsts.length < 5 || !from15) return { n: firsts.length };
+  const run = L.filter((a) => a.state === 'run'), fresh = L.filter((a) => a.state === 'new').length, todo = run.filter((a) => topLevel(a) < RULE.restLevel);
+  const ends = todo.map((a) => now + Math.max(15 * MIN, a.first15_at ? from15 - (now - ms(a.first15_at)) : full - (now - ms(a.started_at || iso(now))))), last = ends.length ? Math.max(...ends) : null;
+  const free = ends.concat(Array(Math.max(0, db.pcs.reduce((s, p) => s + p.seats, 0) - run.length)).fill(now)); let end = last;
+  if (fresh && (db.paused || !free.length)) end = null; else for (let i = 0; i < fresh; i++) { free.sort((x, y) => x - y); free[0] += full; end = Math.max(end || 0, free[0]); }
+  return { n: firsts.length, full_min: Math.round(full / MIN), from15_min: Math.round(from15 / MIN), run_end: last && iso(last), end: end && iso(end) };
+}
+// 다른 유저 수에 따라 메소가 얼마나 달라지는지. 맵마다 버는 메소가 달라서, 같은 맵의 평균과 견준 배수(rate)로 봐요
+function crowdView() {
+  const out = CROWD.map((n) => ({ n, got: 0, want: 0, ms: 0 }));
+  for (const h of Object.values(db.hunt ? db.hunt.m : {})) {
+    const l = Object.entries(h.crowd || {}), sum = l.reduce((s, [, x]) => s + x[0], 0), t = l.reduce((s, [, x]) => s + x[1], 0); if (!sum || l.length < 2) continue;   // 한 가지 경우만 있는 맵은 견줄 것이 없어요
+    for (const [k, [got, dt]] of l) { const o = out.find((x) => x.n === Number(k)); if (o) { o.got += got; o.want += sum / t * dt; o.ms += dt; } }
+  }
+  return out.map((o) => ({ n: o.n, hours: Math.round(o.ms / 6 / MIN) / 10, rate: o.ms >= 30 * MIN && o.want ? Math.round(o.got / o.want * 100) / 100 : null }));
+}
+function statView(now) {
+  const by = {}, at = (map, name) => { const n = name || mapName(map), k = n + (isTown(map) ? '|t' : ''); return by[k] || (by[k] = { n, town: isTown(map), now: [], ban: [], top: 0, lv: {}, meso: [0, 0], drop: {}, ppl: [0, 0], crowd: {} }); };
+  for (const [map, h] of Object.entries(db.hunt ? db.hunt.m : {})) { const x = at(Number(map)); x.top += h.top || 0; for (const [lv, [t, up]] of Object.entries(h.lv)) { const y = x.lv[lv] = x.lv[lv] || [0, 0]; y[0] += t; y[1] += up; }
+    for (const k of ['meso', 'ppl']) if (h[k]) { x[k][0] += h[k][0]; x[k][1] += h[k][1]; } for (const [k, c] of Object.entries(h.crowd || {})) { const y = x.crowd[k] = x.crowd[k] || [0, 0]; y[0] += c[0]; y[1] += c[1]; } for (const [k, c] of Object.entries(h.drop || {})) x.drop[k] = (x.drop[k] || 0) + c; }
+  for (const a of Object.values(db.accounts)) if (a.map != null && a.level) { if (a.state === 'ban') at(a.map, a.map_name).ban.push(a.level); else if (a.in_game && a.running) at(a.map, a.map_name).now.push(a.level); }
+  for (const x of Object.values(by)) {   // 화면에는 초 · 시간당 메소 · 평균 유저 수로
+    for (const y of Object.values(x.lv)) y[0] = Math.round(y[0] / 1000);
+    x.crowd = Object.fromEntries(Object.entries(x.crowd).filter(([, c]) => c[1] >= 10 * MIN).map(([k, c]) => [k, Math.round(c[0] / c[1] * 60 * MIN)]));
+    x.meso = x.meso[1] >= 10 * MIN ? Math.round(x.meso[0] / x.meso[1] * 60 * MIN) : null; x.ppl = x.ppl[1] >= MIN ? Math.round(x.ppl[0] / x.ppl[1] * 10) / 10 : null;
+  }
+  return { since: db.hunt ? iso(db.hunt.since) : null, maps: Object.values(by), crowd: crowdView(), pace: pace(now) };
 }
 
 // 계정 확인에서 밴으로 나온 것은 원래 죽어 있던 계정이라 프록시 탓이 아니에요: 격리하지 않아요 (확인하는 동안 나머지를 켜 주는 게임도)
@@ -788,7 +848,7 @@ function view(now = Date.now()) {
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
     agent: agent ? { at: iso(agent.at), v: agent.v, on: agent.on, note: agent.note, live: now - agent.at < 2 * MIN, fails: [...hands].filter(([, h]) => h.why).map(([pc, h]) => ({ pc, why: h.why })) } : null, agent_v: AGENT_V,
     drop: all().filter((a) => a.dup && a.del).length, swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.kept && !a.gone && !a.running).length : 0, held: swapHeld(now) },
-    prices: priceView(), probe, jobs: jobs.slice(0, 30).map(({ key, ...x }) => x), accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
+    stat: statView(now), prices: priceView(), probe, jobs: jobs.slice(0, 30).map(({ key, ...x }) => x), accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
 }
 
@@ -990,4 +1050,4 @@ if (require.main === module) {
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, readPrices, priceCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; bags.clear(); jobs = []; agent = null; hands.clear(); tiles.clear(); }, tilePoll, tileZip };
+module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, readPrices, priceCheck, logIn, huntInit, statView, session, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [], hunt: { since: 0, m: {} } }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; bags.clear(); jobs = []; agent = null; hands.clear(); tiles.clear(); }, tilePoll, tileZip };

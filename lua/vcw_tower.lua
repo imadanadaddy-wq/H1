@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.11.0",
+    version = "0.12.0",
     author = "VCW",
     description = "VCW 타워 (모든 게임에 똑같은 파일 하나): VCW 서버에 연락하고 받은 일만 해요 (프록시 · 이름 · 설정 프로필 맞추기, 이 PC에서 다음 게임 켜기, 끄기). PC 번호는 서버가 알아요.",
     load = true,
@@ -22,6 +22,7 @@ local RUSH_MS  = 1000          -- 거탐 · 맵 바뀜은 EVERY_MS를 안 기다
 -- 받는 것: set(그 프로필의 프록시 · 이름 · 설정 프로필 · 자동 다시 켜기 바꾸기) · launch(켜기, 이 PC에서) · terminate(끄기) · norelaunch(Violet 자동 다시 켜기 끄기) · delete(형이 VCW에서 지우라고 한 밴 확정 계정의 프로필 지우기, 이름이 BAN으로 시작할 때만).
 -- 0.10.0: 1분에 한 번 이 캐릭터의 메소 · 크리티컬 확률 · 가방(아이템 번호 · 이름 · 개수, 장비는 남은 업그레이드 · 붙은 옵션까지)도 보내요. 읽기만 하고 아이템은 안 건드려요.
 -- 0.11.0: 거탐 창이 뜨고 닫힌 때, 맵 · 채널이 바뀐 때, GM 의심 알림이 몇 초 전이었는지도 보내요 (밴되기 직전에 무슨 일이 있었는지 보려고). 보기만 하고 거탐을 풀거나 피하지는 않아요.
+-- 0.12.0: 지금 맵에 다른 유저가 몇 명 있는지(숫자만)도 보내요. 사냥터 혼잡도를 보려고요
 -- 계정 이메일 · 비번은 읽지도 받지도 않아요.
 
 local json = {}
@@ -155,6 +156,7 @@ local function myself()
         if not player or not map then return end
         local char, level, id = player:get_name(), player:get_level(), map:get_id()
         if char and level and id then s = { in_game = true, char = char, level = level, map = id, channel = core.get_channel_id() } end
+        if s.in_game then pcall(function() s.ppl = #map:get_players() end) end
     end)
     return s
 end
