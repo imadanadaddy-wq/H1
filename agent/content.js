@@ -19,17 +19,23 @@
     e.dispatchEvent(new PointerEvent('pointerup', p)); e.dispatchEvent(new MouseEvent('mouseup', { ...at, detail: 1 })); if (e.isConnected) e.click();
   }
 
-  /* ---------- 계정 카드: 이름이 똑같은 글자를 찾고, 「실행」 버튼 하나와 이름 하나만 들어 있는 가장 작은 칸 ---------- */
+  /* ---------- 계정 카드: 이름이 똑같은 글자를 찾고, 「실행」 버튼 하나와 이름 하나만 들어 있는 가장 작은 칸. 프록시가 그 칸 밖(아랫줄)에 있으면 다른 계정이 안 들어오는 데까지만 넓혀요 ---------- */
   function* texts(root) { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (w.nextNode()) if (!ours(w.currentNode.parentElement)) yield w.currentNode; }
+  // 칸 안의 프록시. 옆 글자와 붙어서 틀리게 읽지 않게(「형1」 + 「10.0…」) 글자를 칸마다 따로 읽고, 주소와 포트가 다른 칸에 나뉘어 있을 때만 통째로 읽어요
+  function ips(box) {
+    const own = [...new Set([...texts(box)].map((x) => x.parentElement))].filter(seen).flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').match(IP) || []);
+    return [...new Set(own.length ? own : box.innerText.match(IP) || [])];
+  }
   function card(name) {
     let why = null;
     for (const t of texts(document.body)) {
       if (norm(t.data) !== name || !seen(t.parentElement)) continue;
       for (let e = t.parentElement, i = 0; e && e !== document.body && i < 12; e = e.parentElement, i++) {
         const b = [...e.querySelectorAll('button,a,[role=button]')].filter(seen), go = b.filter((x) => LAUNCH.test(label(x))), on = b.filter((x) => BUSY.test(label(x))); if (!go.length && !on.length) continue;
-        const names = new Set([...texts(e)].map((x) => norm(x.data)).filter((x) => NAME.test(x)));
-        if (names.size !== 1 || go.length > 1) { why = name + ' 옆의 「실행」이 어느 것인지 확실하지 않아서 안 눌렀어요'; break; }
-        return { box: e, go: go[0] || null, proxies: [...new Set(e.innerText.match(IP) || [])] };
+        const names = (x) => new Set([...texts(x)].map((y) => norm(y.data)).filter((y) => NAME.test(y))).size;
+        if (names(e) !== 1 || go.length > 1) { why = name + ' 옆의 「실행」이 어느 것인지 확실하지 않아서 안 눌렀어요'; break; }
+        let box = e; for (let u = e, k = 0; !ips(box).length && k < 4; k++) { u = u.parentElement; if (!u || u === document.body || names(u) !== 1 || [...u.querySelectorAll('button,a,[role=button]')].filter((x) => seen(x) && (LAUNCH.test(label(x)) || BUSY.test(label(x)))).length !== 1) break; if (ips(u).length) box = u; }
+        return { box, go: go[0] || null, proxies: ips(box) };
       }
     }
     return { why };
