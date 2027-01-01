@@ -199,6 +199,16 @@ test('자동 켜기를 멈춘 동안에는 쉬는 계정을 켜서 PC를 정하�
   V.ACTIONS['accounts/call']({ ids: [1], on: false }, W.t); W.run(12); assert.ok(!W.acc(1).running); assert.strictEqual(W.acc(1).state, 'rest'); assert.strictEqual(W.acc(1).first15_at, at, '72시간은 그대로');
 });
 
+test('보관한 계정은 old를 줘야 지워지고, 돌던 계정은 안 지워요. 다른 계정이 3개 없어지면 저절로 멈춰요', () => {
+  V.reset(); const W = helped(30, 30, 3), drop = (b) => V.ACTIONS['accounts/drop'](b, W.t); W.v = '0.10.0'; W.self = true; W.run(1); W.open(1, 1); W.tick(); if (W.acc(1).pc !== 1) V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); W.run(8); V.ACTIONS['tower/pause']({ on: true }, W.t); W.run(1);
+  const run = W.on(1), off = W.profiles.map((p) => p.id).filter((id) => id !== HELP && !run.includes(id)), old = off.slice(0, 20); assert.throws(() => drop({ ids: old, old: true }), /지울 수 없는/, '보관 안 한 계정'); V.ACTIONS['accounts/keep']({ ids: old }, W.t); assert.throws(() => drop({ ids: old }), /지울 수 없는/); assert.throws(() => drop({ ids: [...old, run[0]], old: true }), /지울 수 없는/);
+  assert.strictEqual(drop({ ids: old.slice(0, 5), old: true }).n, 5); W.run(4); assert.ok(old.slice(0, 5).every((id) => !W.prof(id) && !W.acc(id))); assert.ok(run.every((id) => W.acc(id).in_game)); assert.strictEqual(V.view(W.t).drop, 0);
+  drop({ ids: old.slice(5), old: true }); for (const id of off.slice(20, 23)) W.profiles.splice(W.profiles.indexOf(W.prof(id)), 1); W.tick(); W.tick(); assert.strictEqual(V.view(W.t).drop, 0, '멈춤'); const n = W.profiles.length; W.run(5); assert.strictEqual(W.profiles.length, n); assert.ok(V.view(W.t).events.some((e) => /멈췄어요/.test(e.text)));
+  const left = old.filter((id) => W.acc(id)); drop({ ids: left, old: true }); W.tick(); drop({ on: false }); assert.strictEqual(V.view(W.t).drop, 0); drop({ ids: left.filter((id) => W.acc(id)), old: true }); W.run(5); assert.ok(left.every((id) => !W.prof(id))); assert.ok(run.every((id) => W.prof(id)));
+  // 완료로 바꿔서 멈춰 둔 겹치는 계정도 이어서 지워요
+  W.profiles.push({ id: 400, name: 'ab***@example.com', running: false, relaunch: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' }); W.run(1); drop({ ids: [400] }); V.ACTIONS['accounts/state']({ id: 400, state: 'done' }, W.t); W.run(3); assert.ok(W.prof(400)); drop({ ids: [400] }); W.run(3); assert.ok(!W.prof(400) && !W.acc(400));
+});
+
 test('계정 확인: 런처가 더 못 켠다고 하면 한 번에 10개로 낮춰요', () => {
   V.reset(); const W = helped(40, 30, 1); W.self = true; W.run(1); V.ACTIONS['tower/pause']({ on: true }, W.t); W.prof(1).proxy_id = 51; W.open(1, 1); W.tick(); if (W.acc(1).pc !== 1) V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); W.tick();
   for (let i = 2; i <= 40; i++) W.broken.add(i); V.ACTIONS['check/run']({ pc: 1 }, W.t); assert.strictEqual(V.view(W.t).check.sessions, 15); const go = () => W.profiles.find((p) => p.id > 1 && p.id !== HELP && W.acc(p.id).check && W.acc(p.id).check.s === 'go'); while (!go()) W.tick(); const x = go().id;
