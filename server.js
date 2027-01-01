@@ -586,6 +586,32 @@ function agentDone(d, now) {
 const AGENT_DIR = path.join(__dirname, 'agent'), AGENT_V = JSON.parse(fs.readFileSync(path.join(AGENT_DIR, 'manifest.json'), 'utf8')).version;
 const agentZip = (origin) => zip(Object.fromEntries(fs.readdirSync(AGENT_DIR).sort().map((f) => ['vcw-agent/' + f, fs.readFileSync(path.join(AGENT_DIR, f), 'utf8').replaceAll('https://vcw.example', origin)])));
 
+/* ---------- 시세 ---------- */
+// 자유시장에서 팔린 값 (maplestory-classic.com). 아이템이 모두 든 시세 페이지 하나를 하루에 한 번만 읽고, 화면에 출처와 링크를 같이 보여요. 못 읽으면 예전 값을 그대로 두고 1시간 뒤에 다시 해요
+const PRICE_URL = 'https://maplestory-classic.com/market', PRICE_GAP = 24 * 60 * MIN, PRICE_RETRY = 60 * MIN;
+const PRICED = /^(.+ Scroll: \w+|Work Gloves)$/;
+function readPrices(html) {
+  const s = String(html).replace(/\\"/g, '"').replace(/<!--.*?-->/g, ''), list = {}, ok = (n) => Number.isFinite(n) && n >= 0;
+  for (const m of s.matchAll(/\{"item":"[^{}]*\}/g)) { let x; try { x = JSON.parse(m[0]); } catch { continue; } if (PRICED.test(x.item) && ok(x.price) && x.price > 0) list[x.item] = { p: Math.round(x.price), lo: ok(x.p25) ? Math.round(x.p25) : null, hi: ok(x.p75) ? Math.round(x.p75) : null, few: !!x.lowData }; }
+  const d = s.match(/Updated ([A-Z][a-z]+ \d+, \d{4}), (\d+:\d+) UTC/), at = d ? Date.parse(d[1] + ' ' + d[2] + ' UTC') : NaN;
+  return { of: Number.isFinite(at) ? iso(at) : null, list };
+}
+async function priceCheck(now = Date.now(), get = fetch) {
+  const p = db.prices || {}; if (now - ms(p.at) < PRICE_GAP || now - ms(p.tried) < PRICE_RETRY) return false;
+  db.prices = { ...p, tried: iso(now) }; save();
+  try {
+    const r = await get(PRICE_URL, { headers: { 'User-Agent': 'price-check/1.0' }, signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error('답 ' + r.status);
+    const x = readPrices(await r.text()); if (Object.keys(x.list).length < 50) throw new Error('시세 표를 못 찾았어요 (페이지 모양이 바뀐 것 같아요)');
+    db.prices = { at: iso(now), tried: iso(now), of: x.of || iso(now), list: x.list }; save(); return true;
+  } catch (e) { db.prices.err = str(e && e.message, 120); save(); return false; }
+}
+// 화면에는 지금 갖고 있는 것의 시세만 보내요
+function priceView() {
+  const p = db.prices; if (!p || !p.list) return null;
+  const has = new Set(['Work Gloves']); for (const a of Object.values(db.accounts)) for (const b of Object.values(a.bags || {})) for (const k of Object.keys(b.scrolls)) has.add(k);
+  return { of: p.of, from: 'maplestory-classic.com', url: PRICE_URL, list: Object.fromEntries([...has].filter((k) => Object.hasOwn(p.list, k)).map((k) => [k, p.list[k]])) };
+}
+
 /* ---------- 화면 ---------- */
 // 켜진 게임이 없는 PC에서 형이 켤 계정 (준비가 된 것부터)
 const isKept = (a) => !!a.kept && (a.state === 'new' || a.state === 'rest');
@@ -614,7 +640,7 @@ function view(now = Date.now()) {
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
     agent: agent ? { at: iso(agent.at), v: agent.v, on: agent.on, note: agent.note, live: now - agent.at < 2 * MIN, fails: [...hands].filter(([, h]) => h.why).map(([pc, h]) => ({ pc, why: h.why })) } : null, agent_v: AGENT_V,
     swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.kept && !a.gone && !a.running).length : 0, held: swapHeld(now) },
-    probe, jobs: jobs.slice(0, 30).map(({ key, ...x }) => x), accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
+    prices: priceView(), probe, jobs: jobs.slice(0, 30).map(({ key, ...x }) => x), accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
 }
 
@@ -756,9 +782,9 @@ function lostCheck(now = Date.now()) { for (const p of db.pcs) if (p.tower_at &&
 
 load();
 if (require.main === module) {
-  setInterval(flush, 2000); setInterval(lostCheck, 30000);
+  setInterval(flush, 2000); setInterval(lostCheck, 30000); setInterval(priceCheck, 10 * MIN); setTimeout(priceCheck, 5000);
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { flush(); } finally { process.exit(0); } });
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; bags.clear(); jobs = []; agent = null; hands.clear(); } };
+module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, readPrices, priceCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; bags.clear(); jobs = []; agent = null; hands.clear(); } };

@@ -67,9 +67,10 @@
     <section class="card">
       <div class="head"><div id="item-filter" class="seg"></div><input id="iq" type="search" placeholder="계정 · 캐릭터 · 주문서 찾기" aria-label="아이템 찾기"></div>
       <div class="scroll"><table id="items"></table></div>
+      <p id="price-line" class="sub" hidden></p>
     </section>
     <section class="card">
-      <div class="head"><h2>주문서 모아 보기</h2><span class="sub">종류마다 몇 장이 어느 계정에 있는지예요.</span></div>
+      <div class="head"><h2>주문서 모아 보기</h2><span class="sub" id="scroll-line"></span></div>
       <div class="scroll"><table id="scrolls"></table></div>
     </section>
   </div>
@@ -121,6 +122,7 @@
     </section>
   </div>
 </main>
+<div id="tip" class="tip" role="tooltip" hidden></div>
 <div id="toast" class="toast" hidden></div>
 <script src="/app.js"></script>
 </body>

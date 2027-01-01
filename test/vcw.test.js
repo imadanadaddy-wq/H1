@@ -451,6 +451,20 @@ test('아이템 탭 첫 판에서 읽은 목장갑은 캐릭터 크리가 6까�
   d.accounts[1].bags = old(6); d.accounts[2].bags = old(7); d.accounts[3].bags = { c: { ...old(8).c, gloves: [{ worn: true, left: 5, up: 0, crit: 2 }] } };
   fs.writeFileSync(f, JSON.stringify(d)); V.load(); assert.deepStrictEqual([1, 2, 3].map((id) => W.acc(id).bags[0].gloves), [[{ worn: true, left: 5, up: 0, crit: 1 }], [{ worn: true, left: 5, up: 0, crit: null }], [{ worn: true, left: 5, up: 0, crit: 2 }]]);
 });
+test('시세: 하루에 한 번만 읽고, 못 읽으면 예전 값을 두고 1시간 뒤에 다시. 갖고 있는 주문서 것만 화면에 보내요', async () => {
+  V.reset(); const W = world(1, 1); pcSave({ no: 1, seats: 1 }); W.seat(1, 1);
+  V.tick({ me: 1, uid: '1', v: '0.10.0', self: { in_game: true, level: 5, map: FIELD, char: 'A' }, bag: { char: 'A', meso: 1, items: [{ id: 2040000, name: 'Hat HP Scroll: Lesser', n: 2, tab: 2 }, { id: 2040001, name: 'Hat Odd Scroll: Lesser', n: 1, tab: 2 }] } }, W.t);
+  const row = (item, price, more = {}) => JSON.stringify({ item, slug: 'x', price, p25: price - 1.4, p75: price + 1, sold: 9, lowData: false, ...more }).replace(/"/g, '\\"');
+  const page = (p, n = 60) => '<p>Updated <!-- -->December 30, 2026, 12:00 UTC</p>' + [row('Hat HP Scroll: Lesser', p), row('Work Gloves', 2000), row('Iron Ore', 119), row('Bad Scroll: Lesser', 'x'), ...Array.from({ length: n }, (_, i) => row('T' + i + ' Scroll: Greater', 5, { lowData: true }))].join(',');
+  let calls = 0; const site = (body, ok = true) => async () => { calls++; if (!ok) throw new Error('끊김'); return { ok: true, text: async () => body }; };
+  assert.strictEqual(V.view(W.t).prices, null);
+  assert.strictEqual(await V.priceCheck(W.t, site(page(700.6))), true);
+  const p = V.view(W.t).prices; assert.deepStrictEqual(p.list, { 'Work Gloves': { p: 2000, lo: 1999, hi: 2001, few: false }, 'Hat HP Scroll: Lesser': { p: 701, lo: 699, hi: 702, few: false } }); assert.strictEqual(p.of, '2026-12-30T12:00:00.000Z');
+  const H = 60 * MIN; await V.priceCheck(W.t + 23 * H, site(page(1))); assert.strictEqual(calls, 1, '하루 안에는 다시 안 읽어요');
+  assert.strictEqual(await V.priceCheck(W.t + 25 * H, site('', false)), false); assert.strictEqual(await V.priceCheck(W.t + 25.5 * H, site(page(1))), false); assert.strictEqual(calls, 2, '못 읽으면 1시간 쉬어요');
+  assert.strictEqual(await V.priceCheck(W.t + 26 * H, site(page(1, 3))), false, '표가 거의 비었으면 안 믿어요'); assert.strictEqual(V.view(W.t).prices.list['Work Gloves'].p, 2000);
+  assert.strictEqual(await V.priceCheck(W.t + 28 * H, site(page(900))), true); assert.strictEqual(V.view(W.t).prices.list['Hat HP Scroll: Lesser'].p, 900);
+});
 test('봇 로그 받기: 디스코드 웹훅 모양이면 글만 뽑고, 아니면 온 그대로', () => {
   V.reset();
   V.logIn(JSON.stringify({ username: 'Beaver', content: 'hello', embeds: [{ title: 'Level up', description: 'now 21', fields: [{ name: 'Char', value: 'Mango' }] }] }), T0);
