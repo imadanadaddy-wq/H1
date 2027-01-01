@@ -706,6 +706,10 @@ function agentJob(now) {
   }
   return { note: blocked ? '첫 계정을 준비하는 중이에요' : 'PC ' + dead.map((p) => p.no).join(' · ') + ' 게임이 뜨기를 기다리는 중' };
 }
+// 「시험」으로 찾아볼 계정: 켜진 계정은 Violet 카드 모양이 달라서, 꺼져 있고 프록시가 있는 것으로 (이 PC 자리 → 이 PC에서 키우고 쉬는 것 → 아무거나)
+function sampleOf(p) {
+  const l = all().filter((a) => !a.gone && !a.running && a.proxy && !a.del && NAMED.test(a.name || '')); return (l.find((a) => a.pc === p.no) || l.find((a) => a.was_pc === p.no) || l[0] || seated(p.no).find((a) => NAMED.test(a.name || '')) || {}).name || null;
+}
 function agentDone(d, now) {
   const [no, h] = [...hands].find(([, x]) => x.key === d.key) || []; if (!h || h.state !== 'lease') return;
   const a = db.accounts[h.id]; h.at = now; h.state = ['ok', 'already'].includes(d.state) ? d.state : 'fail'; h.why = h.state === 'ok' ? null : str(d.why, 200) || (h.state === 'already' ? '이미 켜져 있는데 타워 루아가 연락하지 않아요' : '안 눌러졌어요');
@@ -882,7 +886,7 @@ const ACTIONS = {
     agent = { since: agent && now - agent.at < 2 * MIN ? agent.since : now, at: now, v: str(b.v, 12), on: !!b.on, note: null };
     if (b.done && typeof b.done === 'object') agentDone(b.done, now);
     const j = agent.on ? agentJob(now) : { note: '자동 켜기가 꺼져 있어요' }; agent.note = j.note;
-    return { ok: true, v: AGENT_V, note: j.note, todo: j.todo || null, pcs: db.pcs.slice().sort((x, y) => x.no - y.no).map((p) => ({ no: p.no, live: crew(p.no, now).length > 0, sample: (seated(p.no).find((a) => a.running && NAMED.test(a.name || '')) || seated(p.no).find((a) => NAMED.test(a.name || '')) || {}).name || null })) };
+    return { ok: true, v: AGENT_V, note: j.note, todo: j.todo || null, pcs: db.pcs.slice().sort((x, y) => x.no - y.no).map((p) => ({ no: p.no, live: crew(p.no, now).length > 0, sample: sampleOf(p) })) };
   },
   'proxies/hold': (b, now) => { const key = str(b.key, 100); if (!/^[^:\s]+:\d+$/.test(key)) throw new Bad('프록시는 주소:포트'); hold(key, '형이 격리', null, now); ev('ban', '프록시 ' + key + ' 격리 (형)', now); return { ok: true }; },
   'proxies/release': (b, now) => { const key = str(b.key, 100); if (!db.holds[key]) throw new Bad('격리된 프록시가 아니에요'); delete db.holds[key]; ev('seat', '프록시 ' + key + ' 격리 풂 (형)', now); return { ok: true }; },

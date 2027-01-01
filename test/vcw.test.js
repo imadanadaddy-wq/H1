@@ -442,7 +442,7 @@ test('에이전트: 게임이 없는 PC의 준비된 첫 계정을 하나씩 맡
   assert.deepStrictEqual([a.pc, a.name], [1, '1-001']); assert.strictEqual(a.proxy, W.acc(1).proxy); const b = ask().todo; assert.deepStrictEqual([b.pc, b.name], [2, '2-001'], '맡긴 일은 또 안 줘요'); assert.strictEqual(ask().todo, null);
   W.open(1, 1); assert.strictEqual(ask({ done: { key: a.key, state: 'ok' } }).todo, null); ask({ done: { key: b.key, state: 'fail', why: '못 찾음' } }); assert.deepStrictEqual(V.view(W.t).agent.fails, [{ pc: 2, why: '못 찾음' }]);
   go(4); assert.strictEqual(W.on(1).length, 2, '첫 게임이 들어가면 나머지는 타워가'); assert.strictEqual(ask().todo, null, '5분은 쉬어요'); go(1.5); const c = ask().todo; assert.deepStrictEqual([c.pc, c.name], [2, '2-001']); W.open(2, 2); ask({ done: { key: c.key, state: 'ok' } });
-  go(4); assert.strictEqual(W.on(2).length, 2); assert.match(ask().note, /모든 PC가 켜져/); assert.deepStrictEqual(V.view(W.t).agent.fails, []); assert.deepStrictEqual(V.view(W.t).accounts.filter((x) => x.state === 'ban'), []);
+  go(4); assert.strictEqual(W.on(2).length, 2); assert.match(ask().note, /모든 PC가 켜져/); { const q = V.ACTIONS['accounts/state']({ id: 1, state: 'done' }, W.t); assert.ok(q.ok); W.run(4); const s = ask().pcs; for (const x of s) { const a = V.view(W.t).accounts.find((y) => y.name === x.sample); assert.ok(a && !a.running, x.no + ' ' + x.sample + ': 시험은 꺼진 계정으로'); } } assert.deepStrictEqual(V.view(W.t).agent.fails, []); assert.deepStrictEqual(V.view(W.t).accounts.filter((x) => x.state === 'ban'), []);
 });
 
 test('에이전트: 살아 있는 게임이 하나도 없으면 프록시가 붙은 완료 계정으로 준비하고, 첫 게임들이 들어가면 꺼요', () => {
