@@ -90,9 +90,11 @@ const int = (v, lo, hi, d) => { const n = Number(v); return Number.isInteger(n) 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const pcOf = (no) => db.pcs.find((p) => p.no === no);
 const pxKey = (x) => x.ip + ':' + x.port;
-const label = (a) => (a.tag || a.name || '이름 없음') + ' (#' + a.id + ')';
+const label = (a) => (a.tag || (a.t ? 'T-' + a.t : a.name) || '이름 없음') + ' (#' + a.id + ')';
 // Violet 프로필 이름: 그 PC에 들어온 순번 (1-001). 완료는 앞에 OK, 쉬는 중은 22, 밴 의심은 BAN?, 확정한 밴은 BAN, 확인해 보니 안 켜지는 새 계정은 NO. 자리에 앉은 적 없는 계정은 그대로 둬요
-const wantName = (a) => (a.state === 'new' && a.check && a.check.end && a.check.ok === false ? 'NO ' + (a.orig || a.id) : !a.tag ? (/^NO /.test(a.name || '') && a.check && a.check.ok && a.orig ? a.orig : null) : a.state === 'done' ? 'OK ' + a.tag : a.state === 'rest' ? RULE.restLevel + ' ' + a.tag : a.state === 'ban' ? (a.ban_ok ? 'BAN ' : 'BAN? ') + a.tag : a.tag);
+// 자동 켜기를 멈춘 동안 이름 없이 들어온 계정(확인할 계정)은 들어온 차례로 T-1, T-2 … 자리에 앉은 뒤에도 뒤에 붙여서(1-036 T-12) 나중에 골라낼 수 있어요
+const seatName = (a) => a.tag + (a.t ? ' T-' + a.t : ''), freshName = (a) => (a.t ? 'T-' + a.t : a.orig);
+const wantName = (a) => (a.state === 'new' && a.check && a.check.end && a.check.ok === false ? 'NO ' + (freshName(a) || a.id) : !a.tag ? (a.t || (/^NO /.test(a.name || '') && a.check && a.check.ok) ? freshName(a) || null : null) : a.state === 'done' ? 'OK ' + seatName(a) : a.state === 'rest' ? RULE.restLevel + ' ' + seatName(a) : a.state === 'ban' ? (a.ban_ok ? 'BAN ' : 'BAN? ') + seatName(a) : seatName(a));
 function ev(kind, text, now) { db.events.unshift({ at: iso(now), kind, text }); if (db.events.length > 500) db.events.length = 500; save(); }
 
 // 게임이 본 일 (타워 루아 0.11.0부터): 거탐 창 · 맵과 채널이 바뀐 때 · GM 의심. 밴되기 직전에 무슨 일이 있었는지 보려고 남겨요
@@ -279,6 +281,7 @@ function plan(b, me, now) {
   const capped = Math.max(profiles.filter((x) => x.running).length, arr(b.sessions).length) >= RULE.cap;
   const hidden = (a) => (agents.has(a.id) && now - agents.get(a.id).at < RULE.fresh) || capped && (alive(a, now) || (a.running && now - boot < 1.5 * RULE.live) /* 서버가 막 다시 켜짐: 아직 연락을 다 못 받았어요 */ || (!!a.ghost && now - a.ghost < RULE.loginWait + RULE.launchGap));
   const seen = new Set();
+  if (db.paused) for (const x of profiles.filter((x) => !db.accounts[x.id] && /\*{2,}.*@/.test(x.name || '')).sort((x, y) => x.id - y.id)) db.accounts[x.id] = { id: x.id, state: 'new', chars: {}, added_at: iso(now), t: db.tno = (db.tno || 0) + 1 };
   profiles.forEach((x, i) => {
     seen.add(String(x.id));
     const a = db.accounts[x.id] || (db.accounts[x.id] = { id: x.id, state: 'new', chars: {}, added_at: iso(now) });
@@ -358,7 +361,7 @@ function plan(b, me, now) {
     const others = all().some((x) => x.id !== a.id && x.in_game);   // 다른 게임도 모두 못 들어가면 밴이 아니라 점검 · 서버 문제로 봐요
     if (a.running) {
       delete a.wait; delete a.assign; if (alive(a, now)) L.lua = true; delete a.noshow; L.seen = true;
-      if (a.name !== a.tag && room() && !(a.name_at && now - a.name_at < RULE.again)) { a.name_at = now; ops.push({ op: 'set', key: 'name|' + a.id + '|' + now, profile_id: a.id, pname: a.tag, label: label(a) }); }
+      if (a.name !== seatName(a) && room() && !(a.name_at && now - a.name_at < RULE.again)) { a.name_at = now; ops.push({ op: 'set', key: 'name|' + a.id + '|' + now, profile_id: a.id, pname: seatName(a), label: label(a) }); }
       if (a.in_game) { if (L.n) { delete p.bad; delete a.slow; delete a.skip; } delete a.nolua; L.n = 0; delete L.kill; if (a.proxy) db.last[a.proxy] = now; continue; }
       // 켜져 있는데 게임 안이 아님: 타워가 켠 뒤 한 번도 못 들어갔으면 miss, 들어간 적이 있으면(튕김 · 쉬는 시간) 껐다가 한 번 다시 켜 봐요. 그 PC에 다시 켜 줄 다른 게임이 없으면 안 꺼요
       if (!db.paused && now - Math.max(L.at, a.out_at || now, db.in_since || now) >= RULE.loginWait && others && crew(p.no, now).some((x) => x.id !== a.id) && !(L.kill && now - L.kill < RULE.again)) {
@@ -380,7 +383,7 @@ function plan(b, me, now) {
       if (!px) { delete a.assign; a.wait = '남은 프록시가 없어요'; continue; }
       set.proxy_id = px.id;
     }
-    if (a.name !== a.tag) set.pname = a.tag;
+    if (a.name !== seatName(a)) set.pname = seatName(a);
     if (a.settings_id !== sid) set.settings_id = sid;
     if (Object.keys(set).length) {
       if (a.assign && now - a.assign.at < RULE.again) continue;
@@ -486,7 +489,8 @@ function launch(p, now) {
 /* ---------- 계정 확인: 새 계정을 한 PC에서 하나씩 켜 보고, 뜨면 「됨」으로 적고 꺼요 ---------- */
 // 밴된 계정도 2단계 인증을 묻는 계정도 게임이 안 떠요. Violet은 이유를 루아에 안 알려 줘서 (2027-01-02 라이브: 밴 30개인데 정지 칸이 없음) 둘 다 「안 됨」이에요.
 // 그 PC에서 켜 줄 게임 하나는 계속 켜 둬요. 프록시는 시작할 때 몇 개를 맡아 두고 끝까지 그것만 돌려 써요 (한 번에 한 게임만)
-const CHECK = { sessions: 10, stay: MIN, sets: 5, streak: 20, early: 4 * MIN, quick: 2 * MIN };   // 한 PC에 켤 수 있는 게임 수, 떴는데 게임 안에 안 들어갈 때 기다리는 시간, 맞추기 횟수, 이만큼 이어서 안 뜨면 PC 문제로 보고 멈춤, 뒤에 켠 게임들이 먼저 떴을 때 넘어가는 시간, 보통 이 안에 뜨는 PC면 더 많이 같이 켜요
+const CHECK = { sessions: 15, cap: 10, stay: MIN, sets: 5, streak: 20, early: 4 * MIN, line: 12 * MIN, slow: 6 * MIN };   // 한 번에 켜는 게임 수(켜 주는 게임까지), 런처가 더 못 켠다고 하면 낮추는 수, 떴는데 게임 안에 안 들어갈 때 기다리는 시간, 맞추기 횟수, 이만큼 이어서 안 뜨면 PC 문제로 보고 멈춤, 뒤에 켠 게임들이 먼저 떴을 때 넘어가는 시간, 런처가 하나씩 여는 중이면 더 기다리는 시간, 평균 이보다 늦게 뜨면 조금씩만 켜요
+const most = () => Math.min(CHECK.sessions, (db.check && db.check.cap) || CHECK.sessions);
 const fresh = (a) => a.state === 'new' && !a.kept && !a.gone && !a.pc && !a.stop && !a.running && !(a.check && (a.check.s || a.check.end)) && (!!a.check || !Object.keys(a.chars || {}).length);   // 아직 확인할 새 계정
 const checking = () => all().filter((a) => a.check && a.check.s);
 function checkEnd(a, ok, why, now) {
@@ -499,14 +503,17 @@ function checkEnd(a, ok, why, now) {
 function checkResult(a, r, now) {
   const c = a.check; if (r.ok || c.s !== 'go' || ['busy', 'timeout', 'running'].includes(r.error)) return;
   const text = [str(r.message, 160), str(r.error, 80)].filter(Boolean).join(' · '), code = /2 ?fa|two.?factor|\botp\b|verif|authenticat|passcode|인증|보안 ?코드/i.test(text);
-  if (banMark({ message: str(r.message, 160) }) || code) { c.sure = true; checkEnd(a, false, (code ? '2단계 인증: ' : '밴: ') + text, now); c.s = null; } else { c.s = 'ready'; c.t = now; c.why = text; }   // 런처가 바쁘거나 꺼져 있던 것은 다시 켜요
+  if (banMark({ message: str(r.message, 160) }) || code) { c.sure = true; checkEnd(a, false, (code ? '2단계 인증: ' : '밴: ') + text, now); c.s = null; } else {
+    c.s = 'ready'; c.t = now; c.why = text; const k = db.check;
+    if (k && k.on && most() > CHECK.cap && r.error !== 'rate_limited' && /limit|too many|maximum|sessions?\b/i.test(text)) { k.cap = CHECK.cap; ev('launch', 'PC ' + k.pc + '에서 더 못 켠다고 해서 한 번에 ' + CHECK.cap + '개로 낮췄어요 (' + text + ')', now); }
+  }   // 런처가 바쁘거나 꺼져 있던 것은 다시 켜요
   save();
 }
 function checkPlan(proxies, sid, ops, room, now) {
   const k = db.check, set = (a, s) => { a.check.s = s; a.check.t = now; save(); };
   for (const a of all()) {
     const c = a.check; if (!c) continue;
-    if (!c.s) { if (c.ok === false && a.running && !a.pc && c.go && now - c.go < 15 * MIN) { c.end = false; checkEnd(a, true, '늦게 뜸', now); set(a, 'off'); } else continue; }   // 포기한 뒤에 늦게 뜬 것
+    if (!c.s) { if (c.ok === false && a.running && !a.pc && c.go && now - c.go < 30 * MIN) { c.end = false; checkEnd(a, true, '늦게 뜸', now); set(a, 'off'); } else continue; }   // 포기한 뒤에 늦게 뜬 것
     if (c.s === 'set' || c.s === 'ready') {
       if (!k || !k.on) { c.s = null; continue; }
       if (a.running) { set(a, 'up'); continue; }
@@ -516,8 +523,8 @@ function checkPlan(proxies, sid, ops, room, now) {
       if ((c.sets = (c.sets || 0) + 1) > CHECK.sets) { checkEnd(a, false, '프록시나 설정 프로필을 못 붙였어요', now); set(a, null); continue; }
       c.at = now; ops.push({ op: 'set', key: 'set|' + a.id + '|' + now, profile_id: a.id, proxy_id: c.px, settings_id: sid, relaunch: false, label: label(a) + ' 확인 준비' });
     } else if (c.s === 'go') {
-      const passed = !c.n && now - c.go >= CHECK.early && arr(k && k.ups).filter((x) => x.go > c.go).length >= 3;   // 처음 볼 때: 뒤에 켠 게임이 셋이나 먼저 떴으면 이건 안 뜨는 것. 나중에 한 번 더 볼 때는 끝까지 기다려요
-      if (a.running) { c.took = now - c.go; if (k) k.ups = arr(k.ups).concat({ go: c.go, took: c.took }).slice(-20); set(a, 'up'); } else if (passed || now - c.go >= RULE.lateWait) { checkEnd(a, false, '켰는데 ' + Math.round((now - c.go) / MIN) + '분 동안 게임이 안 떠요 (밴 · 2단계 인증 · 비밀번호)', now); set(a, null); }
+      const passed = !c.n && now - c.go >= CHECK.early && arr(k && k.ups).filter((x) => x.go > c.go).length >= 3, moved = Math.max(c.go, ...arr(k && k.ups).filter((x) => x.go <= c.go).map((x) => x.go + x.took));   // 처음 볼 때: 뒤에 켠 게임이 셋이나 먼저 떴으면 이건 안 뜨는 것. 나중에 한 번 더 볼 때는 끝까지 기다려요
+      if (a.running) { c.took = now - c.go; if (k) k.ups = arr(k.ups).concat({ go: c.go, took: c.took }).slice(-20); set(a, 'up'); } else if (passed || now - Math.min(moved, c.go + CHECK.line) >= RULE.lateWait) { checkEnd(a, false, '켰는데 ' + Math.round((now - c.go) / MIN) + '분 동안 게임이 안 떠요 (밴 · 2단계 인증 · 비밀번호)', now); set(a, null); }
     }
     if (c.s === 'up') { if (a.in_game || now - c.t >= CHECK.stay) { c.deep = !!a.in_game; checkEnd(a, true, c.deep ? null : '떴지만 게임 안까지는 못 봤어요', now); set(a, 'off'); } else if (!a.running) { checkEnd(a, false, '떴다가 바로 꺼졌어요', now); set(a, null); } }
     if (c.s === 'off') {
@@ -531,7 +538,7 @@ function checkPlan(proxies, sid, ops, room, now) {
   const on = checking(), team = crew(k.pc, now).length, used = new Set(on.map((a) => a.check.px)), todo = all().filter(fresh).sort((x, y) => ((x.check || {}).n || 0) - ((y.check || {}).n || 0) || x.order - y.order);
   const free = k.px.filter((id) => !used.has(id) && proxies.some((x) => x.id === id && !db.holds[pxKey(x)]));
   for (const a of todo) {
-    if (!free.length || checking().length + Math.max(1, team) >= CHECK.sessions) break;
+    if (!free.length || checking().length + Math.max(1, team) >= most()) break;
     const c = a.check || null; if (!c) { if (k.max && (k.taken || 0) >= k.max) continue; k.taken = (k.taken || 0) + 1; }
     const i = Math.max(0, free.findIndex((id) => !c || id !== c.last)); a.check = { s: 'set', px: free.splice(i, 1)[0], t: now, n: c ? c.n : 0, last: c ? c.last : null, ok: c ? c.ok : null }; save();
   }
@@ -542,8 +549,8 @@ function checkPlan(proxies, sid, ops, room, now) {
 // 켜기는 그 PC에 켜져 있는 게임만 할 수 있어요
 function checkLaunch(p, now) {
   const k = db.check; if (!k || !k.on || p.no !== k.pc || !snap || now - ms(snap.at) > RULE.live || (p.launch_at && now - ms(p.launch_at) < RULE.pcGap)) return null;
-  const on = checking(), took = arr(k.ups).map((x) => x.took).sort((x, y) => x - y), quick = took.length >= 5 && took[Math.floor(took.length * 0.8)] < CHECK.quick;
-  if (on.filter((a) => a.check.s === 'go' && now - a.check.go < CHECK.early).length >= RULE.queue * (quick ? 2 : 1)) return null;
+  const on = checking(), last = arr(k.ups).slice(-5), late = last.length >= 3 && last.reduce((s, x) => s + x.took, 0) / last.length > CHECK.slow;
+  if (late && on.filter((a) => a.check.s === 'go' && now - a.check.go < RULE.lateWait).length >= RULE.queue) return null;   // 런처가 밀리면 조금씩만
   const a = on.filter((x) => x.check.s === 'ready' && !x.running && (!x.check.go || now - x.check.go >= MIN)).sort((x, y) => x.order - y.order)[0]; if (!a) return null;
   a.check.s = 'go'; a.check.go = now; p.launch_at = iso(now); save();
   return { op: 'launch', key: 'launch|' + a.id + '|' + now, profile_id: a.id, label: label(a) + ' 확인' };
@@ -551,7 +558,7 @@ function checkLaunch(p, now) {
 function checkView(now) {
   const k = db.check, done = all().filter((a) => a.check && !a.gone && a.check.ok != null), left = all().filter(fresh), on = checking(), f = (k && k.fin) || [];
   const todo = k && k.max ? left.filter((a) => a.check).length + Math.min(left.filter((a) => !a.check).length, Math.max(0, k.max - (k.taken || 0))) : left.length, gap = f.length >= 5 ? (now - f[0]) / f.length : 0;
-  return { on: !!(k && k.on), pc: k ? k.pc : null, px: k ? k.px.length : 0, at: k ? k.at : null, end: (k && k.end) || null, why: (k && k.why) || null, max: (k && k.max) || null, ok: done.filter((a) => a.check.ok).length, no: done.filter((a) => a.check.ok === false).length, again: done.filter((a) => a.check.ok === false && !a.check.end).length, left: todo, fresh: left.filter((a) => !a.check).length, now: on.map((a) => ({ id: a.id, name: a.name, s: a.check.s, t: a.check.go || a.check.t })), took_sec: k && arr(k.ups).length ? Math.round(k.ups.reduce((s, x) => s + x.took, 0) / k.ups.length / 1000) : null, eta_min: k && k.on && gap ? Math.round((todo + on.length) * gap / MIN) : null };
+  return { on: !!(k && k.on), sessions: most(), pc: k ? k.pc : null, px: k ? k.px.length : 0, at: k ? k.at : null, end: (k && k.end) || null, why: (k && k.why) || null, max: (k && k.max) || null, ok: done.filter((a) => a.check.ok).length, no: done.filter((a) => a.check.ok === false).length, again: done.filter((a) => a.check.ok === false && !a.check.end).length, left: todo, fresh: left.filter((a) => !a.check).length, now: on.map((a) => ({ id: a.id, name: a.name, s: a.check.s, t: a.check.go || a.check.t })), took_sec: k && arr(k.ups).length ? Math.round(k.ups.reduce((s, x) => s + x.took, 0) / k.ups.length / 1000) : null, eta_min: k && k.on && gap ? Math.round((todo + on.length) * gap / MIN) : null };
 }
 
 // 켜진 게임 하나: 캐릭터마다 가장 높았던 레벨, 첫 15레벨 시각, 마을에서 가만히 있기 시작한 때
@@ -737,7 +744,7 @@ function view(now = Date.now()) {
   const used = new Map();   // 프록시 번호 → 지금 그것을 쓰는 계정 (자리에 앉았거나 켜져 있는 것)
   for (const a of Object.values(db.accounts)) if ((a.state === 'run' || a.running) && a.proxy_id) used.set(a.proxy_id, [...(used.get(a.proxy_id) || []), a.id]);
   const accounts = Object.values(db.accounts).sort((x, y) => (x.order ?? 1e9) - (y.order ?? 1e9)).map((a) => ({
-    id: a.id, name: a.name, tag: a.tag || null, orig: a.orig || null, state: a.state, pc: a.pc, was_pc: a.was_pc || null, gone: !!a.gone, running: !!a.running, in_game: !!a.in_game, proxy: a.proxy, proxy_id: a.proxy_id, wait: a.wait || null,
+    id: a.id, name: a.name, tag: a.tag || null, t: a.t || null, orig: a.orig || null, state: a.state, pc: a.pc, was_pc: a.was_pc || null, gone: !!a.gone, running: !!a.running, in_game: !!a.in_game, proxy: a.proxy, proxy_id: a.proxy_id, wait: a.wait || null,
     char: a.char || null, level: a.level || null, map_name: a.map_name || null, channel: a.channel ?? null, seen_at: a.seen_at || null,
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,

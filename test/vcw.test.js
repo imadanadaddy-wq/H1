@@ -147,7 +147,7 @@ test('새 계정이 떨어지면 다 키운 PC부터 모두 꺼지고, 아직 �
   for (const id of [c, e]) W.sess[id] = { level: 22, map: FIELD, char: 'c' + id }; W.run(8); assert.ok(!W.profiles.some((x) => x.running), '모두 멈춰요'); assert.ok(!W.profiles.some((x) => x.relaunch)); assert.deepStrictEqual([1, 2, 3, 4].map((id) => W.acc(id).state), ['rest', 'rest', 'rest', 'rest']);
 });
 
-test('계정 확인: 한 PC에서 새 계정을 켜 보고 꺼요. 뜨면 됨, 두 번 안 뜨면 안 됨, 한 PC 10개 · 프록시 하나에 한 게임', () => {
+test('계정 확인: 한 PC에서 새 계정을 켜 보고 꺼요. 뜨면 됨, 두 번 안 뜨면 안 됨, 한 PC 15개 · 프록시 하나에 한 게임', () => {
   V.reset(); const W = helped(31, 30, 0); W.self = true; W.run(1); const dead = new Set([5, 9, 17, 30]); for (const id of dead) W.broken.add(id);
   const go = (b) => V.ACTIONS['check/run']({ pc: 1, ...b }, W.t), C = () => V.view(W.t).check; assert.throws(() => go(), /먼저 켜/);
   V.ACTIONS['tower/pause']({ on: true }, W.t); W.prof(1).proxy_id = 51; W.open(1, 1); W.tick(); V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); assert.strictEqual(W.pc(1).seats, 1, '자리 0이던 PC는 그 게임 하나만'); W.tick();
@@ -158,9 +158,24 @@ test('계정 확인: 한 PC에서 새 계정을 켜 보고 꺼요. 뜨면 됨, �
   const run = (min) => { for (let i = 0; i < min * 6 && C().on; i++) { W.tick(); pop(); most = Math.max(most, C().now.length + 1); for (const id of W.on(1)) if (id !== 1) pxs.add(W.prof(id).proxy_id); } };
   run(60); assert.ok(!C().on && C().end, '6개만 보고 끝나요'); assert.deepStrictEqual([C().ok, C().no], [5, 1]); assert.strictEqual(W.acc(5).check.ok, false); assert.deepStrictEqual(W.on(1), [1], '켠 것은 다 꺼요');
   go(); run(240); assert.ok(C().end); assert.deepStrictEqual([C().ok, C().no, C().left], [26, 4, 0]); assert.deepStrictEqual(V.view(W.t).accounts.filter((a) => a.check && a.check.ok === false).map((a) => a.id).sort((x, y) => x - y), [...dead].sort((x, y) => x - y));
-  assert.ok(most > 5 && most <= 10, '한 PC에 10개까지: ' + most); assert.ok(pxs.size <= 18 && !pxs.has(51)); assert.ok(W.acc(1).in_game, '켜 주는 게임은 22레벨이어도 안 닫아요');
+  assert.ok(most > 10 && most <= 15, '한 PC에 15개까지: ' + most); assert.ok(pxs.size <= 28 && !pxs.has(51)); assert.ok(W.acc(1).in_game, '켜 주는 게임은 22레벨이어도 안 닫아요');
   W.run(3); assert.ok(W.prof(5).name.startsWith('NO ') && !W.prof(6).name.startsWith('NO ')); pcSave({ no: 1, seats: 10 }, W.t); V.ACTIONS['tower/pause']({ on: false }, W.t); W.slow = false; W.run(40);
   assert.ok(W.on(1).length > 5 && !W.on(1).some((id) => dead.has(id)), '안 되는 계정은 자리에 안 넣어요'); assert.strictEqual(V.ACTIONS['check/redo']({}, W.t).n, 4);
+});
+
+test('자동 켜기를 멈춘 동안 들어온 계정은 T-1부터 이름을 붙이고, 안 되면 NO, 자리에 앉아도 T 번호가 남아요', () => {
+  V.reset(); const W = helped(3, 30, 0), mail = (i) => 'ab***@example.com', add = (id, name) => W.profiles.push({ id, name, running: false, relaunch: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' }); W.self = true; W.run(1);
+  V.ACTIONS['tower/pause']({ on: true }, W.t); add(203, mail()); add(201, mail()); add(202, mail()); add(300, 'temp'); W.run(2); add(150, mail()); W.run(2);
+  assert.deepStrictEqual([201, 202, 203, 150, 300, 1].map((id) => W.prof(id).name), ['T-1', 'T-2', 'T-3', 'T-4', 'temp', W.prof(1).name]); assert.ok(!/^T-/.test(W.prof(1).name), '전에 있던 계정은 그대로'); assert.strictEqual(W.acc(201).orig, mail());
+  W.prof(150).proxy_id = 51; W.open(150, 1); W.tick(); V.ACTIONS['accounts/pc']({ id: 150, pc: 1 }, W.t); W.run(2); assert.strictEqual(W.prof(150).name, W.acc(150).tag + ' T-4'); for (const id of [1, 2, 3, 300]) W.profiles.splice(W.profiles.indexOf(W.prof(id)), 1); W.run(1);
+  W.broken.add(202); V.ACTIONS['check/run']({ pc: 1 }, W.t); for (let i = 0; i < 400 && V.view(W.t).check.on; i++) W.tick(); W.run(2); assert.deepStrictEqual([201, 202, 203].map((id) => W.prof(id).name), ['T-1', 'NO T-2', 'T-3']);
+  V.ACTIONS['tower/pause']({ on: false }, W.t); pcSave({ no: 1, seats: 3 }, W.t); W.run(20); assert.ok(/^1-\d+ T-1$/.test(W.prof(201).name), W.prof(201).name); assert.strictEqual(W.prof(202).name, 'NO T-2'); add(400, mail()); W.run(1); assert.strictEqual(W.acc(400).t, null, '다시 시작한 뒤에 들어온 것은 T가 아니에요');
+});
+
+test('계정 확인: 런처가 더 못 켠다고 하면 한 번에 10개로 낮춰요', () => {
+  V.reset(); const W = helped(40, 30, 1); W.self = true; W.run(1); V.ACTIONS['tower/pause']({ on: true }, W.t); W.prof(1).proxy_id = 51; W.open(1, 1); W.tick(); if (W.acc(1).pc !== 1) V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); W.tick();
+  for (let i = 2; i <= 40; i++) W.broken.add(i); V.ACTIONS['check/run']({ pc: 1 }, W.t); assert.strictEqual(V.view(W.t).check.sessions, 15); const go = () => W.profiles.find((p) => p.id > 1 && p.id !== HELP && W.acc(p.id).check && W.acc(p.id).check.s === 'go'); while (!go()) W.tick(); const x = go().id;
+  (W.results[1] = W.results[1] || []).push({ op: 'launch', key: 'k', profile_id: x, ok: false, error: 'failed', message: 'Session limit reached' }); W.tick(); assert.strictEqual(V.view(W.t).check.sessions, 10); assert.ok(W.acc(x).check.ok !== false, '계정 탓이 아니에요');
 });
 
 test('계정 확인: 이어서 많이 안 뜨면 PC 문제로 보고 멈추고, 2단계 인증이라고 알려 주면 바로 안 됨', () => {
@@ -168,7 +183,7 @@ test('계정 확인: 이어서 많이 안 뜨면 PC 문제로 보고 멈추고, 
   for (let i = 2; i <= 40; i++) W.broken.add(i); V.ACTIONS['check/run']({ pc: 1 }, W.t);
   while (!W.profiles.some((p) => p.id > 1 && W.acc(p.id).check && W.acc(p.id).check.s === 'go')) W.tick(); const x = W.profiles.find((p) => p.id > 1 && p.id !== HELP && W.acc(p.id).check && W.acc(p.id).check.s === 'go').id;
   (W.results[1] = W.results[1] || []).push({ op: 'launch', key: 'k', profile_id: x, ok: false, error: 'failed', message: '2FA code required' }); W.tick(); assert.ok(W.acc(x).check.end && /2단계/.test(W.acc(x).check.why));
-  W.run(120); const c = V.view(W.t).check; assert.ok(!c.on && /이어서 \d+개가 안 떴어요/.test(c.why)); assert.ok(c.no >= 20 && c.no < 30, String(c.no));
+  W.run(120); const c = V.view(W.t).check; assert.ok(!c.on && /이어서 \d+개가 안 떴어요/.test(c.why)); assert.ok(c.no >= 20 && c.no <= 34, String(c.no));
 });
 
 test('자동 켜기 멈추기: 새 계정도 꺼진 게임도 안 켜고, 밖에서 켠 게임은 안 건드리고, 풀면 이어서 해요', () => {
