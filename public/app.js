@@ -298,6 +298,7 @@ function renew(ui) {
 async function load() { try { const v = await api('all'); if (renew(v.ui)) return; const first = !V; V = v; draw(); if (first) showTab(); /* 숫자가 붙어 탭 폭이 바뀌니 고른 탭을 다시 보이게 */ } catch (e) { toast(e.message, true); } }
 async function getFile(url, as) { try { const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } }); if (!r.ok) throw new Error('받기 안 됨 ' + r.status); const u = URL.createObjectURL(await r.blob()), a = el('a'); a.href = u; a.download = as; a.click(); URL.revokeObjectURL(u); } catch (x) { toast(x.message, true); } }
 for (const a of document.querySelectorAll('a.lua')) a.addEventListener('click', (e) => { if (token) { e.preventDefault(); getFile('/api/tower', 'vcw_tower.lua'); } });
+$('tile-zip').addEventListener('click', (e) => { if (token) { e.preventDefault(); getFile('/api/mapletile.zip', 'MapleTile.zip'); } });
 $('agent-zip').addEventListener('click', (e) => { if (token) { e.preventDefault(); getFile('/api/agent.zip', 'vcw-agent.zip'); } });
 $('pc-add').addEventListener('submit', (e) => { e.preventDefault(); const no = Number($('pc-no').value), s = $('pc-seats').value.trim(); if (!no) return toast('PC 번호를 넣어 주세요', true); act('pcs/save', { no, ...(s ? { seats: Number(s) } : {}) }, 'PC ' + no + '번을 넣었어요'); $('pc-no').value = ''; $('pc-seats').value = ''; });
 $('log-clear').addEventListener('click', () => { if (confirm('받은 봇 로그를 모두 비울까요?')) act('logs/clear', {}, '비웠어요'); });

@@ -718,6 +718,7 @@ function agentDone(d, now) {
 }
 // 확장에 줄 파일: 이 서버 주소를 채워서 한 폴더로 묶어요
 const AGENT_DIR = path.join(__dirname, 'agent'), AGENT_V = JSON.parse(fs.readFileSync(path.join(AGENT_DIR, 'manifest.json'), 'utf8')).version;
+const TILE_DIR = path.join(__dirname, 'mapletile'), tileZip = () => zip(Object.fromEntries(['MapleTile.exe', 'README.md', 'maple_tile.c'].map((f) => ['MapleTile/' + f, fs.readFileSync(path.join(TILE_DIR, f))])));   // 메이플 창 미리보기 (윈도우 프로그램)
 const agentZip = (origin) => zip(Object.fromEntries(fs.readdirSync(AGENT_DIR).sort().map((f) => ['vcw-agent/' + f, fs.readFileSync(path.join(AGENT_DIR, f), 'utf8').replaceAll('https://vcw.example', origin)])));
 
 /* ---------- 시세 ---------- */
@@ -938,6 +939,7 @@ async function handle(req, res) {
     if (what === 'bags' && req.method === 'GET') return send(res, 200, { now, bags: Object.fromEntries(bags) });   // 가방 통째 (확인용)
     const mine = () => (process.env.PUBLIC_URL || ((req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host)).replace(/["\\\s]/g, '');
     if (what === 'agent.zip' && req.method === 'GET') { res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="vcw-agent.zip"', 'Cache-Control': 'no-store' }); return res.end(agentZip(mine())); }
+    if (what === 'mapletile.zip' && req.method === 'GET') { res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="MapleTile.zip"', 'Cache-Control': 'no-store' }); return res.end(tileZip()); }
     if (what === 'tower' && req.method === 'GET') {
       if (!LUA_TOKEN) return send(res, 503, { error: '서버에 루아 토큰(LUA_TOKEN)이 없어요' });
       res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="vcw_tower.lua"', 'Cache-Control': 'no-store' });

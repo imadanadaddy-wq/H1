@@ -44,6 +44,7 @@ Violet의 빈 계정에 프록시를 붙이고, PC의 자리에 넣어 켜고, �
 
 ## 파일
 - `server.js` : 서버 전부 (규칙 · API · 화면 파일 주기). 데이터는 `DATA_DIR/vcw.json` 하나
+- `mapletile/` : 메이플 창 미리보기 (윈도우 프로그램과 소스, 설명은 그 안의 README)
 - `agent/` : 크롬 확장 (서버 주소는 받을 때 채워요), `zip.js` : 그것을 묶는 곳
 - `lua/vcw_tower.lua` : 타워 루아 (토큰 칸은 비워 둠)
 - `public/` : 화면 (`index.html` · `app.js` · `style.css`)
@@ -62,5 +63,6 @@ Violet의 빈 계정에 프록시를 붙이고, PC의 자리에 넣어 켜고, �
 - `GET /api/bags` : 게임마다 마지막으로 보낸 가방 통째 (확인용, 서버가 다시 켜지면 1분 안에 다시 차요)
 - `POST /api/log/<열쇠>` : 봇 로그 받기. 화면 「봇 로그」의 「보낼 곳 주소 복사」로 나온 주소를 봇의 「로그 전송 · 보낼 곳」에 넣어요. 디스코드 웹훅 모양이면 글만 뽑아요 (최근 1000개)
 - `GET /api/tower` : 채워진 타워 루아
+- `GET /api/mapletile.zip` : MapleTile
 - `GET /api/agent.zip` : 에이전트 확장, `POST /api/agent` : 에이전트가 30초마다 물어보는 곳
 - `POST /api/pcs/save` · `pcs/delete` · `accounts/state` · `accounts/pc`(켜진 게임의 PC 정하기) · `proxies/hold` · `proxies/release`
