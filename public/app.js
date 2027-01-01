@@ -147,7 +147,7 @@ function draw() {
   }), A.length ? '맞는 계정이 없어요.' : '타워가 Violet 계정 목록을 보내면 여기에 나와요.');
 
   // 아이템: 캐릭터마다 메소 · 크리 2인 노가다 목장갑(Work Gloves) · 주문서 (타워 루아 0.10.0부터 1분에 한 번)
-  const mine = A.filter((a) => !a.gone && a.state !== 'ban');
+  const mine = A.filter((a) => !a.gone && a.state !== 'ban' && !a.kept);   // 밴 · 밴 의심 · 보관한 계정은 안 보여요
   const have = mine.flatMap((a) => a.bags.map((b) => ({ a, ...b, n: Object.values(b.scrolls).reduce((s, x) => s + x, 0), crit: b.gloves.filter((g) => g.crit >= 2), blind: b.gloves.filter((g) => g.crit == null).length })));   // 노목은 기본 크리 1에 +1이 붙어 2가 된 것만 보여요. 안 끼고 가방에 든 것은 크리를 알 수 없어요 (blind)
   const wait = mine.filter((a) => (a.state === 'run' || a.running) && !a.bags.some((b) => b.char === a.char)).map((a) => ({ a, char: a.char, level: a.level, at: null, meso: null, n: 0, scrolls: {}, crit: [], blind: 0 }));   // 켜져 있는데 가방을 아직 못 읽은 계정도 줄은 보여요
   const crits = have.reduce((s, h) => s + h.crit.length, 0), blind = have.reduce((s, h) => s + h.blind, 0);

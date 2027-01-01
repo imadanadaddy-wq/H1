@@ -359,6 +359,16 @@ test('보관: 키운 계정은 꺼내기 전까지 안 넣고, 새 계정만 넣
   W.run(6); assert.strictEqual(W.acc(2).state, 'run', '꺼내면 15레벨을 넘은 계정부터 다시 들어가요');
 });
 
+test('보관한 계정이 저절로 켜지면 바로 끄고, 그 게임에는 켜기를 안 맡겨요. 자리 밖에서 22레벨을 넘긴 계정도 재워요', () => {
+  V.reset(); const W = helped(9, 14, 2); W.run(2); W.open(1, 1); W.run(8); assert.deepStrictEqual(W.on(1), [1, 2]);
+  V.ACTIONS['accounts/keep']({ ids: [1, 2] }, W.t); W.run(12); W.open(3, 1); W.run(6); assert.deepStrictEqual(W.on(1), [3, 4]); assert.ok(W.acc(1).kept && !W.prof(1).running);
+  for (const id of W.on(1)) W.close(id); V.ACTIONS['pcs/save']({ no: 1, seats: 3 }, W.t); W.prof(1).relaunch = true; W.run(0.5); assert.strictEqual(W.prof(1).relaunch, false, 'Violet이 다시 켜지 않게 해 둬요');
+  const n = W.launches; W.open(1, 5); W.run(1); assert.ok(!W.prof(1).running, '보관한 계정은 꺼요'); assert.strictEqual(W.launches, n, '다른 PC(5)에서 켜진 게임에게 PC 1 켜기를 안 맡겨요'); assert.ok(V.view(W.t).events.some((e) => /보관한 계정이 켜져 있어서 꺼요/.test(e.text)));
+  W.run(3); W.open(1, 5); W.run(1); assert.ok(!W.prof(1).running, '나중에 또 켜져도 꺼요'); assert.ok(W.acc(1).kept);
+  W.open(9, 6); W.sess[9] = { level: 21, map: FIELD, char: 'Z' }; W.run(2); assert.ok(W.prof(9).running && !W.acc(9).pc, '22레벨 전에는 안 건드려요');
+  W.sess[9].level = 22; W.run(1); assert.deepStrictEqual([W.prof(9).running, W.acc(9).state], [false, 'rest']);
+});
+
 test('런처가 밀려서 늦게 뜨는 새 계정은 밴 의심이 아니에요. 한 PC에서 4개까지만 줄 세워요', () => {
   V.reset(); const W = helped(12, 20, 10); W.run(2); W.open(1, 1); W.slow = true; let next = 0;   // 런처가 4분에 하나씩만 켜요
   for (let i = 0; i < 70 * 6; i++) { W.tick(); if (W.queue && W.queue.length && W.t >= next) { if (next) { const x = W.queue.shift(); W.open(x.id, x.pc); } next = W.t + 4 * MIN; } }

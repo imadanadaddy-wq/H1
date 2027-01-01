@@ -114,7 +114,7 @@ const doneChars = (a) => Object.values(a.chars || {}).filter((c) => c.max >= RUL
 const all = () => Object.values(db.accounts);
 const seated = (pc) => all().filter((a) => a.pc === pc && a.state === 'run');
 const alive = (a, now) => agents.has(a.id) && now - agents.get(a.id).at < RULE.live;
-const pcFor = (a) => a.pc || (a.stop ? a.was_pc : null) || null;   // 그 게임이 켜져 있는 PC (자리에서 내렸어도 꺼지기 전까지는 그 PC)
+const pcFor = (a) => a.pc || (a.stop && !a.stray ? a.was_pc : null) || null;   // 그 게임이 켜져 있는 PC (자리에서 내렸어도 꺼지기 전까지는 그 PC)
 const crew = (pc, now) => all().filter((a) => a.running && pcFor(a) === pc && alive(a, now));   // 그 PC에서 다음 게임을 켜 줄 수 있는 게임들
 function giveTag(a, p) { if (a.tag && a.tag.startsWith(p.no + '-')) return; p.seq = (p.seq || 0) + 1; a.tag = p.no + '-' + String(p.seq).padStart(3, '0'); }
 
@@ -191,7 +191,7 @@ function readMarks(b, now) {
 
 // 계정을 자리에서 내려요: 완료 · 밴 의심 · 되돌리기. 켜져 있으면 타워가 꺼요
 function unseat(a, state, now) {
-  a.state = state; a.was_pc = a.pc || a.was_pc || null; a.pc = null; a.stop = true; delete a.early; delete a.launch; delete a.slow; delete a.skip; delete a.nolua; delete a.noshow; delete a.afk; delete a.wait; delete a.ready; delete a.assign; delete a.stop_at; delete a.stop_since; delete a.del; delete a.del_at; delete a.del_n; delete a.del_err;
+  a.state = state; a.was_pc = a.pc || a.was_pc || null; a.pc = null; a.stop = true; delete a.early; delete a.launch; delete a.slow; delete a.skip; delete a.nolua; delete a.noshow; delete a.afk; delete a.wait; delete a.ready; delete a.assign; delete a.stop_at; delete a.stop_since; delete a.del; delete a.del_at; delete a.del_n; delete a.del_err; delete a.stray;
   if (state === 'done') a.done_at = iso(now);
   if (state === 'ban') a.ban_at = iso(now); else delete a.ban_ok;
   save();
@@ -397,14 +397,22 @@ function plan(b, me, now) {
   // 에이전트가 준비용으로 켠 완료 계정: PC마다 첫 게임이 들어가면(늦어도 20분 뒤) 꺼요
   for (const a of all()) if (a.helper && (now - a.helper > 20 * MIN || (a.running && db.pcs.every((p) => !p.seats || crew(p.no, now).some((x) => x.id !== a.id))))) { delete a.helper; if (a.running) a.stop = true; }
 
+  // 타워 자리 밖에서 켜진 게임 (stray: 몇 번 PC인지 몰라서 그 게임에게 켜기를 맡기지 않아요): 보관한 계정이면 꺼요. 첫 캐릭터가 22레벨을 넘긴 계정이면 똑같이 재워요
+  // 2027-01-01 라이브: 보관한 10-007 · 11-012가 저절로 다시 켜져 8~10시간을 돌다가 둘 다 밴. 자리에서 잘 도는 게임이 하나도 없을 때는 새 계정을 준비할 손이 필요하니 그대로 둬요
+  if (all().some((x) => x.state === 'run' && x.in_game && alive(x, now))) for (const a of all()) {
+    if (!a.running || a.pc || a.stop || a.helper) continue;
+    if (isKept(a)) { a.stop = true; a.stray = true; ev('launch', label(a) + ' 보관한 계정이 켜져 있어서 꺼요', now); }
+    else if (a.state === 'new' && a.in_game && mustRest(a, now)) { unseat(a, 'rest', now); a.stray = true; ev('level', label(a) + ' 자리 밖에서 ' + RULE.restLevel + '레벨을 넘겨서 닫고 쉬어요', now); }
+  }
+
   // 자리에서 내린 계정이 아직 켜져 있으면 꺼요 (Violet 자동 다시 켜기를 먼저 끄고)
   for (const a of all()) {
     if (!a.stop && a.off_by && a.running && a.state !== 'run' && now - a.off_by < RULE.undead) { a.stop = true; ev('launch', label(a) + ' 껐는데 아직 켜져 있어서 다시 꺼요', now); }
     if (!a.stop) continue;
-    if (!a.running) { if (a.stop_at && now - a.stop_at < RULE.quiet) continue; if (a.stop_at) a.off_by = now; delete a.stop; delete a.stop_at; delete a.stop_since; continue; }
+    if (!a.running) { if (a.stop_at && now - a.stop_at < RULE.quiet) continue; if (a.stop_at) a.off_by = now; delete a.stop; delete a.stop_at; delete a.stop_since; delete a.stray; continue; }
     a.stop_since = a.stop_since || now;
     if (!alive(a, now) && now - boot < 1.5 * RULE.live) continue;   // 서버가 막 다시 켜짐: 누가 연락하는지 다 듣고 나서 꺼요
-    const p = pcOf(a.was_pc), last = p && alive(a, now) && !crew(p.no, now).some((x) => x.id !== a.id && (!x.stop || x.id < a.id));   // 내린 게임만 남았으면 하나만 남겨요
+    const p = a.stray ? null : pcOf(a.was_pc), last = p && alive(a, now) && !crew(p.no, now).some((x) => x.id !== a.id && (!x.stop || x.id < a.id));   // 내린 게임만 남았으면 하나만 남겨요
     if (last && p.seats > 0 && now - a.stop_since < RULE.hand && (waiting.length || seated(p.no).length)) continue;   // 이 PC에서 켜 줄 게임이 이것뿐: 다음 게임이 켜지고 나서 꺼요
     if (!room() || (a.stop_at && now - a.stop_at < RULE.again)) continue;
     a.stop_at = now;
@@ -413,7 +421,7 @@ function plan(b, me, now) {
   }
   // 완료 · 쉬는 중 · 밴 의심 계정의 이름표 (OK · 22 · BAN). 대기로 돌아온 계정은 이름표를 떼요
   for (const a of all()) {
-    if (a.state === 'ban' && a.relaunch && !a.gone && !a.running && room() && !(a.re_at && now - a.re_at < RULE.again)) { a.re_at = now; ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) }); }   // 밴된 계정을 Violet이 자꾸 다시 켜지 않게
+    if ((a.state === 'ban' || isKept(a)) && a.relaunch && !a.gone && !a.running && room() && !(a.re_at && now - a.re_at < RULE.again)) { a.re_at = now; ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) }); }   // 밴된 계정 · 보관한 계정을 Violet이 다시 켜지 않게
     const w = wantName(a); if (!room() || !w || a.gone || a.state === 'run' || a.name === w || (a.name_at && now - a.name_at < RULE.again)) continue;
     a.name_at = now; ops.push({ op: 'set', key: 'name|' + a.id + '|' + now, profile_id: a.id, pname: w, label: label(a) + ' 이름 ' + w });
   }
@@ -579,7 +587,7 @@ function agentJob(now) {
 function agentDone(d, now) {
   const [no, h] = [...hands].find(([, x]) => x.key === d.key) || []; if (!h || h.state !== 'lease') return;
   const a = db.accounts[h.id]; h.at = now; h.state = ['ok', 'already'].includes(d.state) ? d.state : 'fail'; h.why = h.state === 'ok' ? null : str(d.why, 200) || (h.state === 'already' ? '이미 켜져 있는데 타워 루아가 연락하지 않아요' : '안 눌러졌어요');
-  if (a && h.state === 'ok') { if (h.helper) { a.helper = now; for (const k of ['stop', 'stop_at', 'stop_since', 'off_by']) delete a[k]; } else a.launch = { ...(a.launch || { n: 0 }), at: now }; ev('launch', label(a) + ' 에이전트가 PC ' + no + '에서 켰어요' + (h.helper ? ' (준비용)' : ''), now); }
+  if (a && h.state === 'ok') { if (h.helper) { a.helper = now; for (const k of ['stop', 'stop_at', 'stop_since', 'stray', 'off_by']) delete a[k]; } else a.launch = { ...(a.launch || { n: 0 }), at: now }; ev('launch', label(a) + ' 에이전트가 PC ' + no + '에서 켰어요' + (h.helper ? ' (준비용)' : ''), now); }
   else if (h.why !== h.last) ev('launch', '에이전트: PC ' + no + '에서 ' + (a ? label(a) : '') + ' 못 켰어요 · ' + h.why, now);
 }
 // 확장에 줄 파일: 이 서버 주소를 채워서 한 폴더로 묶어요
@@ -702,7 +710,7 @@ const ACTIONS = {
       unseat(out, 'new', now); ev('seat', label(out) + ' 대기로 (PC ' + p.no + ' 자리를 켜진 게임에 줌)', now);
     }
     a.state = 'run'; a.pc = p.no; a.started_at = a.started_at || iso(now); a.launch = { n: 0, at: now };
-    for (const k of ['stop', 'stop_at', 'stop_since', 'assign', 'wait']) delete a[k];
+    for (const k of ['stop', 'stop_at', 'stop_since', 'stray', 'assign', 'wait']) delete a[k];
     giveTag(a, p); ev('seat', label(a) + ' 는 PC ' + p.no + '에 켜져 있어요 (형이 정함)', now); save(); return { ok: true };
   },
   // 에이전트가 30초마다 물어봐요. done: 맡은 일의 결과 { key, state, why }, on: 자동 켜기를 켜 뒀는지
