@@ -22,7 +22,7 @@ function world(n, px) {
       const p = prof(op.profile_id); let ok = true;
       if (op.op === 'set' && W.refuse && W.refuse.has(p.id)) ok = false; else if (op.op === 'set') { if (op.proxy_id) p.proxy_id = op.proxy_id; if (op.pname) p.name = op.pname; if (op.settings_id) p.settings_profile_id = op.settings_id; if (op.relaunch != null) p.relaunch = op.relaunch; }
       else if (op.op === 'launch' && W.slow) { const q = W.queue = W.queue || []; if (q.some((x) => x.id === p.id)) { ok = false; W.busy = (W.busy || 0) + 1; } else { q.push({ id: p.id, pc }); W.most = Math.max(W.most || 0, q.length); } }
-      else if (op.op === 'launch') { ok = !p.running; if (ok) { W.launches++; if (!W.broken.has(p.id)) W.open(p.id, pc); assert.ok(op.label.startsWith(pc + '-'), '그 PC에 앉은 계정만 켜요: ' + op.label + ' / PC ' + pc); } }
+      else if (op.op === 'launch') { ok = !p.running; if (ok) { W.launches++; if (!W.broken.has(p.id)) W.open(p.id, pc); assert.ok(op.label.startsWith(pc + '-') || op.label.endsWith(' 확인'), '그 PC에 앉은 계정만 켜요: ' + op.label + ' / PC ' + pc); } }
       else if (op.op === 'terminate') { ok = p.running; if (ok && !W.sticky.delete(p.id)) W.close(p.id); } else if (op.op === 'norelaunch') p.relaunch = false; else if (op.op === 'delete') { assert.ok(p.name.startsWith('BAN') && !p.running); ok = !(W.refuse && W.refuse.has(p.id)); if (ok) W.profiles.splice(W.profiles.indexOf(p), 1); } else ok = false;
       (W.results[id] = W.results[id] || []).push({ op: op.op, key: op.key, profile_id: op.profile_id, ok, error: ok ? null : op.op === 'launch' && !W.slow ? 'running' : 'busy' });
     }
@@ -145,6 +145,30 @@ test('새 계정이 떨어지면 다 키운 PC부터 모두 꺼지고, 아직 �
   W.broken.add(b); W.close(b); W.run(2); W.sess[a] = { level: 22, map: FIELD, char: 'A' }; W.run(3); assert.deepStrictEqual(W.on(1), [a], '꺼진 자리 계정을 켜 줄 게임은 남겨요');
   W.broken.delete(b); W.run(12); assert.deepStrictEqual(W.on(1), [b]); W.sess[b] = { level: 22, map: FIELD, char: 'B' }; W.run(5); assert.deepStrictEqual(W.on(1), []); assert.deepStrictEqual(W.on(2).sort(), [c, e].sort(), '덜 키운 것은 이어 해요');
   for (const id of [c, e]) W.sess[id] = { level: 22, map: FIELD, char: 'c' + id }; W.run(8); assert.ok(!W.profiles.some((x) => x.running), '모두 멈춰요'); assert.ok(!W.profiles.some((x) => x.relaunch)); assert.deepStrictEqual([1, 2, 3, 4].map((id) => W.acc(id).state), ['rest', 'rest', 'rest', 'rest']);
+});
+
+test('계정 확인: 한 PC에서 새 계정을 켜 보고 꺼요. 뜨면 됨, 두 번 안 뜨면 안 됨, 한 PC 10개 · 프록시 하나에 한 게임', () => {
+  V.reset(); const W = helped(31, 30, 0); W.self = true; W.run(1); const dead = new Set([5, 9, 17, 30]); for (const id of dead) W.broken.add(id);
+  const go = (b) => V.ACTIONS['check/run']({ pc: 1, ...b }, W.t), C = () => V.view(W.t).check; assert.throws(() => go(), /먼저 켜/);
+  V.ACTIONS['tower/pause']({ on: true }, W.t); W.prof(1).proxy_id = 51; W.open(1, 1); W.tick(); V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); assert.strictEqual(W.pc(1).seats, 1, '자리 0이던 PC는 그 게임 하나만'); W.tick();
+  W.sess[1] = { level: 22, map: FIELD, char: 'host' }; V.ACTIONS['tower/pause']({ on: false }, W.t);
+  go({ max: 6 }); assert.ok(V.view(W.t).paused, '자동 켜기는 멈춰요'); assert.throws(() => V.ACTIONS['tower/pause']({ on: false }, W.t), /확인하는 중/);
+  const pxs = new Set(); let most = 0; const due = new Map(); W.slow = true;   // 게임은 켠 지 3분 뒤에 떠요. 안 되는 계정은 안 떠요
+  const pop = () => { for (const q of W.queue || []) if (!due.has(q.id)) due.set(q.id, W.t + 3 * MIN); W.queue = (W.queue || []).filter((q) => { if (W.t < due.get(q.id)) return true; due.delete(q.id); if (!dead.has(q.id)) W.open(q.id, q.pc); return false; }); };
+  const run = (min) => { for (let i = 0; i < min * 6 && C().on; i++) { W.tick(); pop(); most = Math.max(most, C().now.length + 1); for (const id of W.on(1)) if (id !== 1) pxs.add(W.prof(id).proxy_id); } };
+  run(60); assert.ok(!C().on && C().end, '6개만 보고 끝나요'); assert.deepStrictEqual([C().ok, C().no], [5, 1]); assert.strictEqual(W.acc(5).check.ok, false); assert.deepStrictEqual(W.on(1), [1], '켠 것은 다 꺼요');
+  go(); run(240); assert.ok(C().end); assert.deepStrictEqual([C().ok, C().no, C().left], [26, 4, 0]); assert.deepStrictEqual(V.view(W.t).accounts.filter((a) => a.check && a.check.ok === false).map((a) => a.id).sort((x, y) => x - y), [...dead].sort((x, y) => x - y));
+  assert.ok(most > 5 && most <= 10, '한 PC에 10개까지: ' + most); assert.ok(pxs.size <= 18 && !pxs.has(51)); assert.ok(W.acc(1).in_game, '켜 주는 게임은 22레벨이어도 안 닫아요');
+  W.run(3); assert.ok(W.prof(5).name.startsWith('NO ') && !W.prof(6).name.startsWith('NO ')); pcSave({ no: 1, seats: 10 }, W.t); V.ACTIONS['tower/pause']({ on: false }, W.t); W.slow = false; W.run(40);
+  assert.ok(W.on(1).length > 5 && !W.on(1).some((id) => dead.has(id)), '안 되는 계정은 자리에 안 넣어요'); assert.strictEqual(V.ACTIONS['check/redo']({}, W.t).n, 4);
+});
+
+test('계정 확인: 이어서 많이 안 뜨면 PC 문제로 보고 멈추고, 2단계 인증이라고 알려 주면 바로 안 됨', () => {
+  V.reset(); const W = helped(40, 30, 1); W.self = true; W.run(1); V.ACTIONS['tower/pause']({ on: true }, W.t); W.prof(1).proxy_id = 51; W.open(1, 1); W.tick(); if (W.acc(1).pc !== 1) V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); W.tick();
+  for (let i = 2; i <= 40; i++) W.broken.add(i); V.ACTIONS['check/run']({ pc: 1 }, W.t);
+  while (!W.profiles.some((p) => p.id > 1 && W.acc(p.id).check && W.acc(p.id).check.s === 'go')) W.tick(); const x = W.profiles.find((p) => p.id > 1 && p.id !== HELP && W.acc(p.id).check && W.acc(p.id).check.s === 'go').id;
+  (W.results[1] = W.results[1] || []).push({ op: 'launch', key: 'k', profile_id: x, ok: false, error: 'failed', message: '2FA code required' }); W.tick(); assert.ok(W.acc(x).check.end && /2단계/.test(W.acc(x).check.why));
+  W.run(120); const c = V.view(W.t).check; assert.ok(!c.on && /이어서 \d+개가 안 떴어요/.test(c.why)); assert.ok(c.no >= 20 && c.no < 30, String(c.no));
 });
 
 test('자동 켜기 멈추기: 새 계정도 꺼진 게임도 안 켜고, 밖에서 켠 게임은 안 건드리고, 풀면 이어서 해요', () => {

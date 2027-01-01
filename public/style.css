@@ -19,10 +19,11 @@ header { position: sticky; top: 0; z-index: 5; display: flex; align-items: cente
 .brand { display: flex; align-items: center; gap: 8px; font-size: 18px; }
 .brand img { width: 28px; height: 28px; }
 #pause-op { margin-left: auto; }
+#check-note { margin: 0; } #check-note .dot.no { margin-left: 12px; } #check-note:empty { display: none; } #check-note .btn { margin-top: 8px; }
 #clock { margin-left: auto; white-space: nowrap; }
 .dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--sub); vertical-align: 1px; }
 .dot.on { background: var(--green); } .dot.off { background: var(--red); }
-.dot.run, .mix .run { background: var(--m-run); } .dot.new, .mix .new { background: var(--m-new); } .dot.rest, .mix .rest { background: var(--m-rest); } .dot.done, .mix .done { background: var(--m-done); }
+.dot.run, .mix .run { background: var(--m-run); } .dot.new, .mix .new { background: var(--m-new); } .dot.rest, .mix .rest { background: var(--m-rest); } .dot.done, .mix .done { background: var(--m-done); } .dot.no, .mix .no { background: #e05252; }
 .tabs { display: flex; gap: 2px; }
 .tabs button { position: relative; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--sub); padding: 14px 12px 11px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .tabs button:hover { color: var(--text); }
@@ -65,7 +66,7 @@ button.tile { cursor: pointer; } button.tile:hover { border-color: var(--blue); 
 .btn.danger { color: var(--red); }
 .btn.small, td .btn, .tools .btn { padding: 3px 10px; font-size: 13px; }
 td .row { flex-wrap: nowrap; gap: 6px; }
-input { background: var(--bg); color: var(--text); border: 1px solid #36414f; border-radius: 9px; padding: 6px 11px; font: inherit; }
+input, select { background: var(--bg); color: var(--text); border: 1px solid #36414f; border-radius: 9px; padding: 6px 11px; font: inherit; }
 .seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .seg button { background: none; border: 1px solid transparent; border-radius: 999px; color: var(--sub); padding: 5px 12px; font: inherit; cursor: pointer; }
 .seg button:hover { color: var(--text); }
