@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.9.1",
+    version = "0.10.0",
     author = "VCW",
     description = "VCW 타워 (모든 게임에 똑같은 파일 하나): VCW 서버에 연락하고 받은 일만 해요 (프록시 · 이름 · 설정 프로필 맞추기, 이 PC에서 다음 게임 켜기, 끄기). PC 번호는 서버가 알아요.",
     load = true,
@@ -12,11 +12,13 @@ local SERVER   = "https://vcw.up.railway.app"
 local TOKEN    = ""            -- 루아 토큰 (VCW 화면의 「타워 루아 받기」로 받으면 채워져 와요)
 local EVERY_MS = 10000         -- 서버에 묻는 간격 (짧은 연락. 목록 전체는 서버가 달라고 할 때만)
 local OP_GAP   = 1200          -- Violet: 요청은 한 번에 5개, 그 뒤 1초에 1개
+local BAG_MS   = 60000         -- 메소 · 가방을 보내는 간격
 -- ================================================================
 -- 늘 보내는 것: 이 게임의 프로필 id · 캐릭터 이름 · 레벨 · 맵 · 채널, Violet 계정 번호(다른 계정과 안 섞이게), 지난 일의 결과.
 -- 서버가 달라고 할 때만: 게임 프로필(id · 이름 · 켜짐 · 프록시 id · 설정 프로필 id · 자동 다시 켜기), 프록시(id · 주소 · 포트), 설정 프로필(id · 이름), 켜진 게임(프로필 id · 레벨 · 맵 · 캐릭터 이름).
 -- 0.9.0: Violet 화면의 「영구 정지」 표시도 찾아요. 설명서에 없는 칸이라, 모르는 칸은 이름만 보내고 정지 · 상태처럼 보이는 칸만 값을 보내요 (메일 · 비번 · 로그인 같은 칸은 이름도 값도 안 보내요).
 -- 받는 것: set(그 프로필의 프록시 · 이름 · 설정 프로필 · 자동 다시 켜기 바꾸기) · launch(켜기, 이 PC에서) · terminate(끄기) · norelaunch(Violet 자동 다시 켜기 끄기) · delete(형이 VCW에서 지우라고 한 밴 확정 계정의 프로필 지우기, 이름이 BAN으로 시작할 때만).
+-- 0.10.0: 1분에 한 번 이 캐릭터의 메소 · 크리티컬 확률 · 가방(아이템 번호 · 이름 · 개수, 장비는 남은 업그레이드 · 붙은 옵션까지)도 보내요. 읽기만 하고 아이템은 안 건드려요.
 -- 계정 이메일 · 비번은 읽지도 받지도 않아요.
 
 local json = {}
@@ -158,6 +160,48 @@ local function beat(me)
     return { me = me.id, uid = tostring(core.get_user_id()), v = VERSION, results = st.results, self = myself() }
 end
 
+-- 이 캐릭터의 메소와 가방 (0.10.0). 통째로 보내고, 무엇을 골라 보여 줄지는 서버가 정해요 (그래야 루아를 다시 안 바꿔도 돼요)
+-- 장비의 공격력 · 크리 같은 옵션은 설명서에 없는 칸이라, 설명서에 있는 칸(PLAIN)이 아닌 것은 이름과 값을 그대로 보내 봐요
+local PLAIN = { id = true, position = true, count = true, name = true, tab_id = true, is_protected = true, is_quest_item = true, is_sellable = true, potentials = true, current_star_count = true, max_star_count = true, remaining_upgrade_count = true, current_upgrade_count = true, sn = true, essence_id = true, essence_sn = true, cash_item_sn = true, equip_slots = true, is_dead = true, is_active = true }
+local STATS = { "stats", "options", "str", "dex", "int", "luk", "hp", "mp", "watk", "attack_power", "matk", "wdef", "mdef", "acc", "avoid", "speed", "jump", "crit_rate", "crit_damage" }
+local function extra(it)
+    local out, n = {}, 0
+    local function put(k, v, depth)
+        local t = type(v)
+        if t == "table" then
+            if depth < 2 then for k2, x in pairs(v) do put(k .. "." .. tostring(k2), x, depth + 1) end end
+        elseif n < 30 and out[k] == nil and ((t == "string" and v ~= "") or (t == "number" and v ~= 0) or v == true) then
+            n = n + 1; out[k] = t == "string" and string.sub(v, 1, 80) or v
+        end
+    end
+    pcall(function() for k, v in pairs(it) do if type(k) == "string" and not PLAIN[k] then put(k, v, 0) end end end)
+    for _, k in ipairs(STATS) do pcall(function() local v = it[k]; if v ~= nil then put(k, v, 0) end end) end
+    return n > 0 and out or nil
+end
+local function bag()
+    local out
+    pcall(function()
+        local player = core.object_manager.get_local_player()
+        local char, items = player:get_name(), {}
+        local function add(list, worn)
+            for _, it in ipairs(list or {}) do if worn or not it.position or it.position > 0 then   -- 끼고 있는 것은 한 번만
+                local x = { id = it.id, name = it.name, n = it.count, tab = it.tab_id }
+                if worn or it.tab_id == 1 then
+                    x.tab, x.worn, x.left, x.up, x.more = 1, worn, it.remaining_upgrade_count, it.current_upgrade_count, extra(it)
+                    if type(it.potentials) == "table" and #it.potentials > 0 then x.pot = it.potentials end
+                end
+                items[#items + 1] = x
+            end end
+        end
+        add(core.inventory.get_equipped_items(), true)
+        add(core.inventory.get_all_items())
+        if not char or #items == 0 then return end   -- 캐릭터를 막 불러오는 중이면 빈 가방으로 보낼 수 있어서 안 보내요
+        local crit; pcall(function() crit = player:get_combat_stats().crit_rate end)
+        out = { char = char, meso = player:get_meso(), crit = crit, items = items }
+    end)
+    return out
+end
+
 -- 프로필에 붙은 정지 표시 찾기 (0.9.0)
 local KNOWN = { id = true, name = true, game = true, auto_relaunch = true, settings_profile_id = true, proxy_id = true, running = true, is_current = true, truncated = true }
 local PRIVATE = { "mail", "pass", "user", "token", "secret", "login", "cred", "phone", "hwid" }
@@ -206,7 +250,8 @@ end
 local function ask(me)
     st.busy = true
     local b = beat(me)
-    if st.full then st.full = false; b = snapshot(b) end
+    if st.full then st.full = false; b = snapshot(b)
+    elseif b.self.in_game and now() >= (st.bag_at or 0) then st.bag_at = now() + BAG_MS; b.bag = bag() end
     local body = json.encode(b)   -- 지난 일의 결과를 담은 뒤에 비워요
     local sent = st.results
     st.results = {}

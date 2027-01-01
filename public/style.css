@@ -80,3 +80,15 @@ div.tile { cursor: default; } div.tile:hover { border-color: var(--line); }
 .bar15.full i { background: var(--green); }
 #lv15-tiles .tile b { white-space: nowrap; }
 .alert.info { color: var(--blue); border-color: var(--blue); background: rgba(68, 147, 248, .1); }
+.nb { white-space: nowrap; }
+#item-note { margin: 0; }
+@media (max-width: 640px) {   /* 아이템: 전화기에서는 옆으로 안 밀고 계정마다 한 덩어리로 */
+  #items thead, #scrolls thead { display: none; }
+  #items tr { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  #scrolls tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  #scrolls td:nth-child(3) { grid-column: 1 / -1; color: var(--sub); }
+  #items td, #scrolls td { padding: 0; border: 0; white-space: normal; }
+  #items td:nth-child(n+4) { grid-column: 1 / -1; }
+  #items td:nth-child(4):not(:has(div)), #items td:nth-child(5):not(:has(div)), #items td:nth-child(6) { display: none; }
+  #items td.empty { grid-column: 1 / -1; }
+}

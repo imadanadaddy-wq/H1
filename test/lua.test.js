@@ -24,8 +24,9 @@ core.game_profiles = {
   terminate = function(id) return req(function() local p = find(id); if not p.running then return { ok = false, error = "not_running" } end; p.running = false; return { ok = true } end) end,
 }
 G_me = { char = 'first', level = 1, map = 10001010 }
-core.object_manager = { get_local_player = function() return G_me and { get_name = function() return G_me.char end, get_level = function() return G_me.level end } end, get_current_map = function() return G_me and { get_id = function() return G_me.map end } end }
+core.object_manager = { get_local_player = function() return G_me and { get_name = function() return G_me.char end, get_level = function() return G_me.level end, get_meso = function() return G_me.meso or 0 end, get_combat_stats = function() return { crit_rate = 6 } end } end, get_current_map = function() return G_me and { get_id = function() return G_me.map end } end }
 core.get_channel_id = function() return 7 end
+core.inventory = { get_equipped_items = function() return G_worn or {} end, get_all_items = function() return G_bag or {} end }
 core.profiles = { list = function() return { { id = 7, name = "형1" } } end }
 core.get_active_sessions = function() local out = {}; for _, p in ipairs(G.profiles) do if p.running then out[#out + 1] = { profile_id = p.id, in_game = true, level = p.id == 1 and G_level or 1, map_id = p.id == 1 and G_map or 10001010, character_name = G_char or "A" } end end; return out end
 function __step(ms) __clock = __clock + ms; on_tick(2); local q = G.queue; G.queue = {}; for _, r in ipairs(q) do on_game_profile_result(r.id, r.fn()) end end
@@ -38,8 +39,8 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   V.reset(); let now = Date.parse('2027-01-01T00:00:00Z'); V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, now);
   const src = fs.readFileSync(path.join(__dirname, '..', 'lua', 'vcw_tower.lua'), 'utf8').replace(/^local TOKEN\s*=\s*""/m, 'local TOKEN = "tok"');
   const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
-  let auth = null, sent = null, full = null; const extra = [], got = [];
-  lua.lua_pushjsfunction(L, (S) => { auth = to_jsstring(lua.lua_tostring(S, 3)); sent = JSON.parse(to_jsstring(lua.lua_tostring(S, 2))); if (sent.fields) full = sent; const r = V.tick(sent, now); r.ops.push(...extra.splice(0)); if (sent.results) got.push(...sent.results); lua.lua_pushinteger(S, 200); lua.lua_pushstring(S, to_luastring(JSON.stringify(r))); return 2; });
+  let auth = null, sent = null, full = null; const extra = [], got = [], bagged = [];
+  lua.lua_pushjsfunction(L, (S) => { auth = to_jsstring(lua.lua_tostring(S, 3)); sent = JSON.parse(to_jsstring(lua.lua_tostring(S, 2))); if (sent.fields) full = sent; if (sent.bag) bagged.push(sent.bag); const r = V.tick(sent, now); r.ops.push(...extra.splice(0)); if (sent.results) got.push(...sent.results); lua.lua_pushinteger(S, 200); lua.lua_pushstring(S, to_luastring(JSON.stringify(r))); return 2; });
   lua.lua_setglobal(L, to_luastring('__post'));
   const run = (code) => { if (lauxlib.luaL_dostring(L, to_luastring(code)) !== lua.LUA_OK) throw new Error(to_jsstring(lua.lua_tostring(L, -1))); };
   const get = (expr) => { run('__out = tostring(' + expr + ')'); lua.lua_getglobal(L, to_luastring('__out')); const s = to_jsstring(lua.lua_tostring(L, -1)); lua.lua_pop(L, 1); return s; };
@@ -54,6 +55,13 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   const me = () => V.view(now).accounts.find((a) => a.id === 900);
   run('G_me = { char = "Self", level = 9, map = 10001010 }'); go(0.5); assert.deepStrictEqual([me().char, me().level, me().in_game, me().channel], ['Self', 9, true, 7], '자기 상태는 직접 알려 줘요');
   run('G_me = nil'); go(0.5); assert.strictEqual(me().in_game, false); run('G_me = { char = "Self", level = 9, map = 10001010 }'); go(0.5);
+  // 가방: 1분에 한 번. 설명서에 없는 칸은 이름째 보내고, 일련번호는 안 보내요. 빈 가방(불러오는 중)은 안 보내요
+  assert.ok(!bagged.length, '빈 가방은 안 보내요');
+  run('G_me.meso = 12345; G_worn = { { id = 1082002, name = "Work Gloves", position = -8, count = 1, tab_id = 1, remaining_upgrade_count = 5, current_upgrade_count = 0, sn = 99, potentials = {}, equip_slots = { -8 }, stats = { crit_rate = 1, wdef = 2, luk = 0 } } }; G_bag = { G_worn[1], { id = 2040804, name = "Scroll for Gloves for ATT 60%", position = 1, count = 3, tab_id = 2 }, { id = 2030000, name = "Return Scroll - Nearest Town", position = 2, count = 9, tab_id = 2 } }');
+  go(3); assert.ok(bagged.length >= 2 && bagged.length <= 4, '1분에 한 번: ' + bagged.length);
+  assert.deepStrictEqual(bagged[0], { char: 'Self', meso: 12345, crit: 6, items: [{ id: 1082002, name: 'Work Gloves', n: 1, tab: 1, worn: true, left: 5, up: 0, more: { 'stats.crit_rate': 1, 'stats.wdef': 2 } }, { id: 2040804, name: 'Scroll for Gloves for ATT 60%', n: 3, tab: 2 }, { id: 2030000, name: 'Return Scroll - Nearest Town', n: 9, tab: 2 }] });
+  const b0 = me().bags[0]; assert.deepStrictEqual([b0.char, b0.level, b0.meso, b0.scrolls, b0.gloves], ['Self', 9, 12345, { 'Scroll for Gloves for ATT 60%': 3 }, [{ name: 'Work Gloves', worn: true, left: 5, up: 0, opt: { crit_rate: 1, wdef: 2 }, pot: [] }]]);
+  run('core.inventory.get_all_items = function() error("x") end'); go(2); assert.strictEqual(get('__err'), 'nil'); assert.strictEqual(me().in_game, true, '가방을 못 읽어도 타워는 그대로 일해요');
   for (const c of ['A', 'B', 'C']) { run('G_char = "' + c + '"; G_level = 22'); go(1); }
   run('G_map = 10001000'); go(22);
   assert.strictEqual(V.view(now).accounts.find((a) => a.id === 1).state, 'done');

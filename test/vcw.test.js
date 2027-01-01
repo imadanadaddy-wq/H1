@@ -426,6 +426,16 @@ test('순번 없이 앉아 있던 예전 계정도 켜진 채로 이름을 받�
   W.close(2); W.run(6); assert.deepStrictEqual(W.on(1), [1, 2, 3]);
 });
 
+test('아이템: 캐릭터마다 메소 · 주문서 · 노가다 목장갑을 남기고, 게임이 꺼져도 마지막 것이 보여요. 귀환 주문서 · 기타 창 종이는 빼요', () => {
+  V.reset(); const W = world(1, 1); pcSave({ no: 1, seats: 1 }); W.seat(1, 1); W.run(1);
+  const bag = (char, items, meso = 10) => V.tick({ me: 1, uid: '1', v: '0.10.0', self: { in_game: true, level: 5, map: FIELD, char }, bag: { char, meso, items } }, W.t);
+  bag('One', [{ id: 2040804, name: 'Scroll A', n: 2, tab: 2 }, { id: 2040804, name: 'Scroll A', n: 1, tab: 2 }, { id: 2030000, name: 'Return Scroll to Henesys', n: 5, tab: 2 }, { id: 4031000, name: 'Old Scroll', n: 1, tab: 4 }, { id: 1082002, name: 'Work Gloves', n: 1, tab: 1, left: 4, up: 1 }, { id: 1002001, name: 'Cap', n: 1, tab: 1 }, null, { id: 'x' }], 777);
+  bag('Two', [{ id: 2000000, name: 'Potion', n: 50, tab: 2 }]);
+  const got = Object.fromEntries(W.acc(1).bags.map((b) => [b.char, b]));
+  assert.deepStrictEqual([got.One.meso, got.One.scrolls, got.One.gloves], [777, { 'Scroll A': 3 }, [{ name: 'Work Gloves', worn: false, left: 4, up: 1, opt: null, pot: [] }]]);
+  assert.deepStrictEqual([got.Two.meso, got.Two.scrolls, got.Two.gloves], [10, {}, []]);
+  W.close(1); W.t += 5 * MIN; assert.strictEqual(W.acc(1).bags.length, 2);
+});
 test('봇 로그 받기: 디스코드 웹훅 모양이면 글만 뽑고, 아니면 온 그대로', () => {
   V.reset();
   V.logIn(JSON.stringify({ username: 'Beaver', content: 'hello', embeds: [{ title: 'Level up', description: 'now 21', fields: [{ name: 'Char', value: 'Mango' }] }] }), T0);

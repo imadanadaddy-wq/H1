@@ -17,6 +17,7 @@
   <button type="button" role="tab" id="t-lv15" aria-controls="v-lv15">72시간 <span id="n-lv15" class="n"></span></button>
   <button type="button" role="tab" id="t-ban" aria-controls="v-ban">격리 · 밴 <span id="n-ban" class="n"></span></button>
   <button type="button" role="tab" id="t-accounts" aria-controls="v-accounts">계정 <span id="n-accounts" class="n"></span></button>
+  <button type="button" role="tab" id="t-items" aria-controls="v-items">아이템</button>
   <button type="button" role="tab" id="t-proxy" aria-controls="v-proxy">프록시 <span id="n-proxy" class="n"></span></button>
   <button type="button" role="tab" id="t-log" aria-controls="v-log">기록</button>
 </nav>
@@ -57,6 +58,19 @@
     <section class="card">
       <div class="head"><div id="filter" class="seg"></div><div id="keep-ops"></div><input id="q" type="search" placeholder="이름 · 번호 · 프록시 찾기" aria-label="계정 찾기"></div>
       <div class="scroll"><table id="accounts"></table></div>
+    </section>
+  </div>
+
+  <div id="v-items" class="view" role="tabpanel" aria-labelledby="t-items" hidden>
+    <section id="item-tiles" class="tiles"></section>
+    <p id="item-note" class="alert info" hidden></p>
+    <section class="card">
+      <div class="head"><div id="item-filter" class="seg"></div><input id="iq" type="search" placeholder="계정 · 캐릭터 · 주문서 찾기" aria-label="아이템 찾기"></div>
+      <div class="scroll"><table id="items"></table></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>주문서 모아 보기</h2><span class="sub">종류마다 몇 장이 어느 계정에 있는지예요.</span></div>
+      <div class="scroll"><table id="scrolls"></table></div>
     </section>
   </div>
 

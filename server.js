@@ -58,6 +58,7 @@ const agents = new Map();                                    // 루아가 연락
 let boot = 0;                                                // 서버가 켜지고 첫 연락을 받은 때
 let asked = 0, oldTower = null;                              // 목록을 마지막으로 달라고 한 때, 0.6.0까지의 타워가 연락한 때
 let jobs = [];     // 게임에 맡긴 일과 그 결과 (최근 60개, 서버가 다시 켜지면 비어요). ok가 null이면 아직 답이 없어요
+const bags = new Map();   // 마지막으로 받은 가방 통째 (프로필 번호 → { at, char, meso, crit, items }). 서버가 다시 켜지면 비고 1분 안에 다시 차요. 화면에 쓰는 것만 골라 a.bags에 남겨요
 let probe = null;   // 마지막으로 읽은 Violet 정지 표시 칸들 (화면 · 확인용)
 let dirty = false;
 function load() {
@@ -224,7 +225,7 @@ function tick(b, now = Date.now()) {
   if (uid && uid !== db.uid) { db.uid = uid; save(); }
   const self = b.self && typeof b.self === 'object' ? b.self : null;   // 0.8.0부터: 자기 레벨 · 맵 · 캐릭터를 직접 알려 줘요
   boot = boot || now; agents.set(me, { at: now, v: str(b.v, 12), self: !!self });
-  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); revive(a, now); }
+  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); if (b.bag && typeof b.bag === 'object') bagIn(a, b.bag, now); revive(a, now); }
   for (const r of arr(b.results)) result(r, now);
   const ops = b.listed ? plan(b, me, now) : [];
   const a = db.accounts[me], p = a && pcOf(pcFor(a));
@@ -441,6 +442,25 @@ function launch(p, now) {
 }
 
 // 켜진 게임 하나: 캐릭터마다 가장 높았던 레벨, 첫 15레벨 시각, 마을에서 가만히 있기 시작한 때
+// 가방 (타워 루아 0.10.0부터, 게임마다 1분에 한 번): 메소 · 주문서 · 노가다 목장갑만 캐릭터별로 남겨요
+const STAT = ['crit_rate', 'crit_damage', 'watk', 'attack_power', 'matk', 'str', 'dex', 'int', 'luk', 'hp', 'mp', 'wdef', 'mdef', 'acc', 'avoid', 'speed', 'jump'];
+const isScroll = (x) => x.tab === 2 && ((x.id >= 2040000 && x.id < 2050000) || /scroll/i.test(x.name)) && !/\breturn\b|nearest town/i.test(x.name);   // 마을 귀환 주문서는 빼요
+const isGlove = (x) => x.tab === 1 && (x.id === 1082002 || /\bwork gloves?\b/i.test(x.name));
+function options(x) {   // 붙은 옵션: 루아가 보낸 칸 이름의 끝이 아는 능력치면 그 값. 하나도 없으면 null (옵션을 못 읽은 것. 목장갑은 방어력이 늘 있어요)
+  const o = {};
+  for (const [k, v] of Object.entries(x.more && typeof x.more === 'object' ? x.more : {})) { const s = k.split('.').pop().toLowerCase(); if (STAT.includes(s) && typeof v === 'number' && Number.isFinite(v)) o[s] = v; }
+  return Object.keys(o).length ? o : null;
+}
+function bagIn(a, b, now) {
+  const char = str(b.char, 30); if (!char) return;
+  const items = arr(b.items).filter((x) => x && Number.isInteger(x.id)).slice(0, 1000).map((x) => ({ ...x, name: str(x.name, 80) || '#' + x.id, n: int(x.n, 1, 1e6, 1) }));
+  const meso = int(b.meso, 0, Number.MAX_SAFE_INTEGER, null), crit = typeof b.crit === 'number' ? Math.round(b.crit * 10) / 10 : null, scrolls = {};
+  bags.set(a.id, { at: iso(now), char, meso, crit, items });
+  for (const x of items.filter(isScroll)) scrolls[x.name] = (scrolls[x.name] || 0) + x.n;
+  a.bags = a.bags || {};
+  a.bags[char] = { at: iso(now), meso, crit, scrolls, gloves: items.filter(isGlove).map((x) => ({ name: x.name, worn: !!x.worn, left: int(x.left, 0, 99, null), up: int(x.up, 0, 99, null), opt: options(x), pot: arr(x.pot).slice(0, 7).map((p) => str(p, 60)).filter(Boolean) })) };
+  save();
+}
 function session(a, s, now) {
   a.seen_at = iso(now); a.in_game = !!s.in_game;
   if (!a.in_game) { delete a.afk; return; }
@@ -573,7 +593,7 @@ function view(now = Date.now()) {
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,
     afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, noshow: a.state === 'run' && !a.running && a.launch ? (a.noshow || 0) + a.launch.n : 0, launching: !!(a.state === 'run' && !a.running && a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), launch_err: a.launch_err || null,
-    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, vban: a.vban || null, kept: isKept(a), can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
+    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, vban: a.vban || null, bags: Object.entries(a.bags || {}).map(([char, b]) => ({ char, level: (a.chars[char] || {}).max || null, ...b })), kept: isKept(a), can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
   }));
   const proxies = ((snap && snap.proxies) || []).map((x) => { const key = pxKey(x), h = db.holds[key], ids = used.get(x.id) || []; return { id: x.id, key, managed: x.managed, hold: h || null, accounts: ids, state: h ? 'hold' : ids.length > 1 ? 'dup' : ids.length ? 'used' : x.managed ? 'managed' : 'free' }; });
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });
@@ -703,6 +723,7 @@ async function handle(req, res) {
     if (!authorized(req)) return send(res, 401, { error: '로그인이 필요해요' });
     const what = url.pathname.slice(5);
     if (what === 'all' && req.method === 'GET') return send(res, 200, view(now));
+    if (what === 'bags' && req.method === 'GET') return send(res, 200, { now, bags: Object.fromEntries(bags) });   // 가방 통째 (확인용)
     const mine = () => (process.env.PUBLIC_URL || ((req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host)).replace(/["\\\s]/g, '');
     if (what === 'agent.zip' && req.method === 'GET') { res.writeHead(200, { ...SECURITY, 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="vcw-agent.zip"', 'Cache-Control': 'no-store' }); return res.end(agentZip(mine())); }
     if (what === 'tower' && req.method === 'GET') {
@@ -730,4 +751,4 @@ if (require.main === module) {
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; jobs = []; agent = null; hands.clear(); } };
+module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, logIn, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [] }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; bags.clear(); jobs = []; agent = null; hands.clear(); } };

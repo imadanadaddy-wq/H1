@@ -1,9 +1,9 @@
-// VCW 화면: 탭 여섯 개 (요약·현황 · 72시간 · 격리·밴 · 계정 · 프록시 · 기록). 주소 뒤 #이름으로 탭을 기억해요. 10초마다 /api/all을 다시 읽어요.
+// VCW 화면: 탭 일곱 개 (요약·현황 · 72시간 · 격리·밴 · 계정 · 아이템 · 프록시 · 기록). 주소 뒤 #이름으로 탭을 기억해요. 10초마다 /api/all을 다시 읽어요.
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat()) if (k != null && k !== false) e.append(k); return e; }
 function btn(text, on, cls) { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.addEventListener('click', on); return b; }
 const tag = (cls, text, title) => { const t = el('span', 'tag ' + cls, text); if (title) t.title = title; return t; };
-let token = localStorage.getItem('vcw-token') || '', V = null, filter = 'run', pxFilter = 'all', evFilter = 'all', lvFilter = 'count', showGone = false;
+let token = localStorage.getItem('vcw-token') || '', V = null, filter = 'run', pxFilter = 'all', evFilter = 'all', lvFilter = 'count', itemFilter = 'all', showGone = false;
 function toast(text, bad) { const t = $('toast'); t.textContent = text; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
 async function api(path, body) {
   for (let i = 0; i < 2; i++) {
@@ -25,7 +25,7 @@ const name = (a) => [a.name || '이름 없음', el('span', 'sub', ' #' + a.id + 
 
 // 여러 개 중 하나 고르기 (계정 · 프록시 · 기록 거르기)
 function seg(box, items, now, pick) { box.replaceChildren(...items.map(([k, t]) => { const b = el('button', '', t); b.type = 'button'; b.setAttribute('aria-pressed', String(now === k)); b.addEventListener('click', () => { pick(k); draw(); }); return b; })); }
-const TABS = ['pc', 'lv15', 'ban', 'accounts', 'proxy', 'log'];
+const TABS = ['pc', 'lv15', 'ban', 'accounts', 'items', 'proxy', 'log'];
 function showTab() {
   const now = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'pc';
   for (const t of TABS) { const b = $('t-' + t), on = t === now; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $('v-' + t).hidden = !on; if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
@@ -119,6 +119,26 @@ function draw() {
       el('td', 'wrap', nowCell), el('td', 'num', a.first15_at ? [when(a.trade_at), el('span', trade ? 'sub' : 'good', trade ? ' · ' + trade + ' 남음' : ' · 지남')] : el('span', 'muted', '—')), el('td', '', ops));
   }), A.length ? '맞는 계정이 없어요.' : '타워가 Violet 계정 목록을 보내면 여기에 나와요.');
 
+  // 아이템: 캐릭터마다 메소 · 노가다 목장갑 · 주문서 (타워 루아 0.10.0부터 1분에 한 번)
+  const STAT = { crit_rate: '크리', crit_damage: '크뎀', watk: '공', attack_power: '공격력', matk: '마력', str: '힘', dex: '덱', int: '인트', luk: '럭', hp: 'HP', mp: 'MP', wdef: '방', mdef: '마방', acc: '명중', avoid: '회피', speed: '이속', jump: '점프' }, num = (n) => Number(n || 0).toLocaleString('ko-KR');
+  const potCrit = (g) => g.pot.reduce((s, p) => { const m = !/damage/i.test(p) && p.match(/crit[^0-9]*(\d+)/i); return s + (m ? Number(m[1]) : 0); }, 0), critOf = (g) => ((g.opt && g.opt.crit_rate) || 0) + potCrit(g);
+  const have = A.filter((a) => !a.gone && a.state !== 'ban').flatMap((a) => a.bags.map((b) => ({ a, ...b, n: Object.values(b.scrolls).reduce((s, x) => s + x, 0), crit1: Math.max(0, ...b.gloves.map(critOf)) })));
+  const gloves = have.flatMap((h) => h.gloves), critGloves = gloves.filter((g) => critOf(g) > 0), blind = gloves.filter((g) => !g.opt && !g.pot.length).length, online = A.filter((a) => a.in_game).length;
+  const box = (n, t, cls) => el('div', 'tile', el('b', cls || '', String(n)), el('span', '', t));
+  $('item-tiles').replaceChildren(box(num(have.reduce((s, h) => s + (h.meso || 0), 0)), '모두 합친 메소'), box(blind && !critGloves.length ? '?' : critGloves.length, '크리 붙은 노목', critGloves.length ? 'good' : ''), box(gloves.length, '노목 모두'), box(num(have.reduce((s, h) => s + h.n, 0)), '주문서'), box(have.length, '읽은 캐릭터'));
+  const inote = !have.length ? (online ? '아직 받은 게 없어요. 타워 루아 ' + v.tower_v + '을 받아 「' + v.rule.settings + '」에 바꿔 넣으면 1분 안에 나와요.' : '게임이 켜지면 나와요.') : blind ? '노목 ' + blind + '개는 붙은 옵션을 게임에서 읽지 못했어요.' : '';
+  $('item-note').hidden = !inote; $('item-note').textContent = inote;
+  const gloveText = (g, crit) => { const o = Object.keys(STAT).filter((k) => g.opt && g.opt[k]).map((k) => el('span', k === 'crit_rate' ? 'good' : '', STAT[k] + ' ' + (g.opt[k] > 0 ? '+' : '') + g.opt[k])); return el('div', '', el('b', critOf(g) ? 'good' : '', g.name), g.up ? ' +' + g.up : '', ' ', ...o.flatMap((x) => [x, ' ']), g.pot.length ? el('span', potCrit(g) ? 'good' : '', g.pot.join(' · ') + ' ') : null, !g.opt && !g.pot.length ? el('span', 'muted', '옵션 못 읽음 ' + (g.worn && crit != null ? '(캐릭터 크리 ' + crit + '%) ' : '')) : null, el('span', 'sub', [g.left != null ? '업글 ' + g.left + '번 남음' : '', g.worn ? '끼고 있음' : ''].filter(Boolean).join(' · '))); };
+  seg($('item-filter'), [['all', '전체 ' + have.length], ['crit', '크리 노목 ' + have.filter((h) => h.crit1).length], ['glove', '노목 ' + have.filter((h) => h.gloves.length).length], ['scroll', '주문서 ' + have.filter((h) => h.n).length]], itemFilter, (k) => { itemFilter = k; });
+  const iq = $('iq').value.trim().toLowerCase(), list = have.filter((h) => (itemFilter === 'all' || (itemFilter === 'crit' ? h.crit1 : itemFilter === 'glove' ? h.gloves.length : h.n)) && (!iq || [h.a.tag, h.a.name, h.a.id, h.char, ...Object.keys(h.scrolls), ...h.gloves.map((g) => g.name)].some((x) => x != null && String(x).toLowerCase().includes(iq))));
+  list.sort((x, y) => (itemFilter === 'crit' || itemFilter === 'glove' ? y.crit1 - x.crit1 : itemFilter === 'scroll' ? y.n - x.n : 0) || (y.meso || 0) - (x.meso || 0));
+  table($('items'), ['계정', '캐릭터', '메소', '노목', '주문서', '읽은 때'], list.map((h) => el('tr', '',
+    el('td', '', h.a.tag || h.a.name || '#' + h.a.id, el('span', 'sub', h.a.pc ? ' · PC ' + h.a.pc : h.a.kept ? ' · 보관' : '')), el('td', '', h.char, el('span', 'sub', ' Lv.' + (h.level || '?'))), el('td', 'num', h.meso == null ? '모름' : num(h.meso)),
+    el('td', 'wrap', h.gloves.length ? h.gloves.slice().sort((x, y) => critOf(y) - critOf(x)).map((g) => gloveText(g, h.crit)) : el('span', 'muted', '—')),
+    el('td', 'wrap', h.n ? Object.entries(h.scrolls).sort((x, y) => y[1] - x[1]).map(([k, n]) => el('div', '', k, el('b', '', ' ×' + n))) : el('span', 'muted', '—')), el('td', '', el('span', 'sub', ago(h.at, now))))), have.length ? '맞는 캐릭터가 없어요.' : '아직 없어요.');
+  const kinds = new Map(); for (const h of have) for (const [k, n] of Object.entries(h.scrolls)) { const x = kinds.get(k) || { n: 0, who: [] }; x.n += n; x.who.push([h.a.tag || h.a.name, n]); kinds.set(k, x); }
+  table($('scrolls'), ['주문서', '모두', '갖고 있는 계정'], [...kinds].sort((x, y) => y[1].n - x[1].n || x[0].localeCompare(y[0])).map(([k, x]) => el('tr', '', el('td', 'wrap', k), el('td', 'num', num(x.n)), el('td', 'wrap', x.who.sort((p, q) => q[1] - p[1]).flatMap(([t, n], i) => [i ? ', ' : '', el('span', 'nb', t + (n > 1 ? ' ×' + n : ''))])))), '아직 없어요.');
+
   const PX = { hold: ['bad', '격리'], dup: ['warn', '겹침'], used: ['info', '쓰는 중'], free: ['good', '쉬는 중'], managed: ['muted', 'Violet 프록시'] }, order = ['hold', 'dup', 'free', 'used', 'managed'], nameOf = new Map(A.map((a) => [a.id, a.name || '#' + a.id]));
   seg($('px-filter'), [['all', '전체 ' + v.proxies.length], ['hold', '격리 ' + held], ['free', '쉬는 중 ' + free], ['used', '쓰는 중 ' + v.proxies.filter((x) => x.state === 'used' || x.state === 'dup').length]], pxFilter, (k) => { pxFilter = k; });
   $('px-line').textContent = v.violet_at ? '게임이 보낸 목록 · ' + ago(v.violet_at, now) : '게임 연락이 아직 없어요';
@@ -152,13 +172,13 @@ function renew(ui) {
   try { if (sessionStorage.getItem('vcw-ui') === ui) return false; sessionStorage.setItem('vcw-ui', ui); } catch { return false; }
   location.reload(); return true;
 }
-async function load() { try { const v = await api('all'); if (renew(v.ui)) return; V = v; draw(); } catch (e) { toast(e.message, true); } }
+async function load() { try { const v = await api('all'); if (renew(v.ui)) return; const first = !V; V = v; draw(); if (first) showTab(); /* 숫자가 붙어 탭 폭이 바뀌니 고른 탭을 다시 보이게 */ } catch (e) { toast(e.message, true); } }
 async function getFile(url, as) { try { const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } }); if (!r.ok) throw new Error('받기 안 됨 ' + r.status); const u = URL.createObjectURL(await r.blob()), a = el('a'); a.href = u; a.download = as; a.click(); URL.revokeObjectURL(u); } catch (x) { toast(x.message, true); } }
 $('lua').addEventListener('click', (e) => { if (token) { e.preventDefault(); getFile('/api/tower', 'vcw_tower.lua'); } });
 $('agent-zip').addEventListener('click', (e) => { if (token) { e.preventDefault(); getFile('/api/agent.zip', 'vcw-agent.zip'); } });
 $('pc-add').addEventListener('submit', (e) => { e.preventDefault(); const no = Number($('pc-no').value), s = $('pc-seats').value.trim(); if (!no) return toast('PC 번호를 넣어 주세요', true); act('pcs/save', { no, ...(s ? { seats: Number(s) } : {}) }, 'PC ' + no + '번을 넣었어요'); $('pc-no').value = ''; $('pc-seats').value = ''; });
 $('log-clear').addEventListener('click', () => { if (confirm('받은 봇 로그를 모두 비울까요?')) act('logs/clear', {}, '비웠어요'); });
-$('q').addEventListener('input', () => V && draw());
+for (const q of ['q', 'iq']) $(q).addEventListener('input', () => V && draw());
 for (const t of TABS) $('t-' + t).addEventListener('click', () => goTab(t));
 document.querySelector('.tabs').addEventListener('keydown', (e) => { const i = TABS.findIndex((t) => $('t-' + t) === e.target), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (i < 0 || !d) return; e.preventDefault(); const t = TABS[(i + d + TABS.length) % TABS.length]; goTab(t); $('t-' + t).focus(); });
 window.addEventListener('hashchange', showTab); showTab();
