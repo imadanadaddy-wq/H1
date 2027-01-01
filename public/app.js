@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 function el(tag, cls, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat()) if (k != null && k !== false) e.append(k); return e; }
 function btn(text, on, cls) { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.addEventListener('click', on); return b; }
 const tag = (cls, text, title) => { const t = el('span', 'tag ' + cls, text); if (title) t.title = title; return t; };
-let token = localStorage.getItem('vcw-token') || '', V = null, filter = 'run', pxFilter = 'all', evFilter = 'all', lvFilter = 'count', itemFilter = 'all', showGone = false;
+let token = localStorage.getItem('vcw-token') || '', V = null, filter = 'run', pxFilter = 'all', evFilter = 'all', lvFilter = 'count', itemFilter = 'all', itemSort = 'no', showGone = false;
 function toast(text, bad) { const t = $('toast'); t.textContent = text; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
 async function api(path, body) {
   for (let i = 0; i < 2; i++) {
@@ -122,20 +122,26 @@ function draw() {
   // 아이템: 캐릭터마다 메소 · 크리 2인 노가다 목장갑(Work Gloves) · 주문서 (타워 루아 0.10.0부터 1분에 한 번)
   const STAT = { crit_rate: '크리', crit_damage: '크뎀', watk: '공', attack_power: '공격력', matk: '마력', str: '힘', dex: '덱', int: '인트', luk: '럭', hp: 'HP', mp: 'MP', wdef: '방', mdef: '마방', acc: '명중', avoid: '회피', speed: '이속', jump: '점프' }, num = (n) => Number(n || 0).toLocaleString('ko-KR');
   const potCrit = (g) => g.pot.reduce((s, p) => { const m = !/damage/i.test(p) && p.match(/crit[^0-9]*(\d+)/i); return s + (m ? Number(m[1]) : 0); }, 0), critOf = (g) => ((g.opt && g.opt.crit_rate) || 0) + potCrit(g);
-  const have = A.filter((a) => !a.gone && a.state !== 'ban').flatMap((a) => a.bags.map((b) => ({ a, ...b, n: Object.values(b.scrolls).reduce((s, x) => s + x, 0), crit: b.gloves.filter((g) => critOf(g) >= 2).sort((x, y) => critOf(y) - critOf(x)) })));   // 노목은 기본 크리 1에 +1이 붙어 2가 된 것만 보여요
-  const crits = have.reduce((s, h) => s + h.crit.length, 0), blind = have.flatMap((h) => h.gloves).filter((g) => !g.opt && !g.pot.length).length, online = A.filter((a) => a.in_game).length;
+  const mine = A.filter((a) => !a.gone && a.state !== 'ban');
+  const have = mine.flatMap((a) => a.bags.map((b) => ({ a, ...b, n: Object.values(b.scrolls).reduce((s, x) => s + x, 0), crit: b.gloves.filter((g) => critOf(g) >= 2).sort((x, y) => critOf(y) - critOf(x)), blind: b.gloves.filter((g) => !g.opt && !g.pot.length).length })));   // 노목은 기본 크리 1에 +1이 붙어 2가 된 것만 보여요
+  const wait = mine.filter((a) => (a.state === 'run' || a.running) && !a.bags.some((b) => b.char === a.char)).map((a) => ({ a, char: a.char, level: a.level, at: null, meso: null, n: 0, scrolls: {}, crit: [], blind: 0 }));   // 켜져 있는데 가방을 아직 못 읽은 계정도 줄은 보여요
+  const crits = have.reduce((s, h) => s + h.crit.length, 0), blind = have.reduce((s, h) => s + h.blind, 0);
   const box = (n, t, cls) => el('div', 'tile', el('b', cls || '', String(n)), el('span', '', t));
-  $('item-tiles').replaceChildren(box(num(have.reduce((s, h) => s + (h.meso || 0), 0)), '모두 합친 메소'), box(blind && !crits ? '?' : crits, '크리 2 노목', crits ? 'good' : ''), box(num(have.reduce((s, h) => s + h.n, 0)), '주문서'), box(have.length, '읽은 캐릭터'));
-  const inote = !have.length ? (online ? '아직 받은 게 없어요. 타워 루아 ' + v.tower_v + '을 받아 「' + v.rule.settings + '」에 바꿔 넣으면 1분 안에 나와요.' : '게임이 켜지면 나와요.') : blind ? '노목 ' + blind + '개는 붙은 옵션을 못 읽어서, 크리가 2인지 몰라 아래 목록에서 뺐어요.' : '';
+  $('item-tiles').replaceChildren(box(num(have.reduce((s, h) => s + (h.meso || 0), 0)), '모두 합친 메소'), box(blind && !crits ? '?' : crits, '크2상노목', crits ? 'good' : ''), box(num(have.reduce((s, h) => s + h.n, 0)), '주문서'), box(have.length, '읽은 캐릭터'));
+  const inote = !have.length ? '아직 읽은 가방이 없어요. 타워 루아 ' + v.tower_v + '을 받아 「' + v.rule.settings + '」에 바꿔 넣으면 1~2분 안에 채워져요.' : blind ? '노목 ' + blind + '개는 붙은 옵션을 못 읽어서, 크리가 2인지 몰라 「?」로 보여요.' : '';
   $('item-note').hidden = !inote; $('item-note').textContent = inote;
-  const gloveText = (g) => { const o = Object.keys(STAT).filter((k) => g.opt && g.opt[k]).map((k) => el('span', k === 'crit_rate' ? 'good' : '', STAT[k] + ' ' + g.opt[k])); return el('div', '', el('b', 'good', g.name), g.up ? ' +' + g.up : '', ' ', ...o.flatMap((x) => [x, ' ']), g.pot.length ? el('span', potCrit(g) ? 'good' : '', g.pot.join(' · ') + ' ') : null, el('span', 'sub', [g.left != null ? '업글 ' + g.left + '번 남음' : '', g.worn ? '끼고 있음' : ''].filter(Boolean).join(' · '))); };
-  seg($('item-filter'), [['all', '전체 ' + have.length], ['crit', '크리 2 노목 ' + have.filter((h) => h.crit.length).length], ['scroll', '주문서 ' + have.filter((h) => h.n).length]], itemFilter, (k) => { itemFilter = k; });
-  const iq = $('iq').value.trim().toLowerCase(), list = have.filter((h) => (itemFilter === 'all' || (itemFilter === 'crit' ? h.crit.length : h.n)) && (!iq || [h.a.tag, h.a.name, h.a.id, h.char, ...Object.keys(h.scrolls), ...h.crit.map((g) => g.name)].some((x) => x != null && String(x).toLowerCase().includes(iq))));
-  list.sort((x, y) => (itemFilter === 'crit' ? critOf(y.crit[0]) - critOf(x.crit[0]) : itemFilter === 'scroll' ? y.n - x.n : 0) || (y.meso || 0) - (x.meso || 0));
-  table($('items'), ['계정', '캐릭터', '메소', '크리 2 노목', '주문서', '읽은 때'], list.map((h) => el('tr', '',
-    el('td', '', h.a.tag || h.a.name || '#' + h.a.id, el('span', 'sub', h.a.pc ? ' · PC ' + h.a.pc : h.a.kept ? ' · 보관' : '')), el('td', '', h.char, el('span', 'sub', ' Lv.' + (h.level || '?'))), el('td', 'num', h.meso == null ? '모름' : num(h.meso)),
-    el('td', 'wrap', h.crit.length ? h.crit.map(gloveText) : el('span', 'muted', '—')),
-    el('td', 'wrap', h.n ? Object.entries(h.scrolls).sort((x, y) => y[1] - x[1]).map(([k, n]) => el('div', '', k, el('b', '', ' ×' + n))) : el('span', 'muted', '—')), el('td', '', el('span', 'sub', ago(h.at, now))))), have.length ? '맞는 캐릭터가 없어요.' : '아직 없어요.');
+  seg($('item-filter'), [['all', '전체 ' + (have.length + wait.length)], ['crit', '크2상노목 ' + have.filter((h) => h.crit.length).length], ['scroll', '주문서 ' + have.filter((h) => h.n).length]], itemFilter, (k) => { itemFilter = k; });
+  const iq = $('iq').value.trim().toLowerCase(), list = have.concat(wait).filter((h) => (itemFilter === 'all' || (itemFilter === 'crit' ? h.crit.length : h.n)) && (!iq || [h.a.tag, h.a.name, h.a.id, h.char, ...Object.keys(h.scrolls)].some((x) => x != null && String(x).toLowerCase().includes(iq))));
+  const no = (h) => String(h.a.tag || h.a.name || h.a.id), byNo = (x, y) => no(x).localeCompare(no(y), undefined, { numeric: true });
+  list.sort((x, y) => (itemSort === 'meso' ? (y.meso ?? -1) - (x.meso ?? -1) : itemSort === 'scroll' ? y.n - x.n : 0) || byNo(x, y));
+  const sorter = (k, t) => { const b = el('button', 'sort', t + (itemSort === k ? (k === 'no' ? ' ▲' : ' ▼') : '')); b.type = 'button'; b.setAttribute('aria-pressed', String(itemSort === k)); b.addEventListener('click', () => { itemSort = k; draw(); }); return b; };
+  const stateOf = (a) => a.in_game ? ['good', '게임 중'] : a.running ? ['warn', '로그인 중'] : a.state === 'run' ? (a.launching ? ['warn', '켜는 중'] : ['bad', '꺼짐']) : a.kept ? ['muted', '보관'] : STATE[a.state];
+  const gloveCell = (g) => el('div', '', tag('good', g.worn ? '착용' : '가방', '크리 ' + critOf(g)), el('span', 'sub more', ' ' + [...Object.keys(STAT).filter((k) => g.opt && g.opt[k]).map((k) => STAT[k] + ' ' + g.opt[k]), ...g.pot, g.left != null ? '업글 ' + g.left + '번 남음' : ''].filter(Boolean).join(' · ')));
+  table($('items'), [sorter('no', '넘버'), 'IGN', sorter('meso', '메소'), '상태', '크2상노목', sorter('scroll', '보유 주문서')], list.map((h) => { const old = h.at && now - new Date(h.at).getTime() > 300000, playing = h.char === h.a.char; return el('tr', '',
+    el('td', 'num', no(h)), el('td', '', h.char || '—', h.level ? el('span', 'sub', ' Lv.' + h.level) : null), el('td', 'num', h.meso == null ? el('span', 'muted', '아직') : num(h.meso)),
+    el('td', '', playing || !h.a.running ? tag(...stateOf(h.a)) : tag('muted', '다른 캐릭'), old ? el('span', 'sub more', ' ' + ago(h.at, now) + ' 기준') : null),
+    el('td', '', h.crit.length ? h.crit.map(gloveCell) : el('span', 'muted', h.blind ? '?' : h.at ? '—' : '')),
+    el('td', 'wrap', h.n ? Object.entries(h.scrolls).sort((x, y) => y[1] - x[1]).map(([k, n]) => el('div', '', k, el('b', '', ' ×' + n))) : el('span', 'muted', h.at ? '—' : ''))); }), A.length ? '맞는 캐릭터가 없어요.' : '아직 없어요.');
   const kinds = new Map(); for (const h of have) for (const [k, n] of Object.entries(h.scrolls)) { const x = kinds.get(k) || { n: 0, who: [] }; x.n += n; x.who.push([h.a.tag || h.a.name, n]); kinds.set(k, x); }
   table($('scrolls'), ['주문서', '모두', '갖고 있는 계정'], [...kinds].sort((x, y) => y[1].n - x[1].n || x[0].localeCompare(y[0])).map(([k, x]) => el('tr', '', el('td', 'wrap', k), el('td', 'num', num(x.n)), el('td', 'wrap', x.who.sort((p, q) => q[1] - p[1]).flatMap(([t, n], i) => [i ? ', ' : '', el('span', 'nb', t + (n > 1 ? ' ×' + n : ''))])))), '아직 없어요.');
 
