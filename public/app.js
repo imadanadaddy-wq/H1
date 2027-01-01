@@ -130,7 +130,7 @@ function draw() {
     seenN ? el('span', '', el('i', 'dot run'), '됨 ' + ck.ok + '개   ', el('i', 'dot no'), '안 됨 ' + ck.no + '개' + (ck.again ? ' (한 번 더 볼 것 ' + ck.again + '개)' : '') + (ck.no ? '. Violet에서 「NO」로 찾으면 안 되는 계정만 나와요. 밴인지 2단계 인증인지는 Violet 화면에서 봐야 알아요.' : '')) : null,
     !ck.on && ck.why ? el('div', 'warn', ck.why) : null,
     !ck.on && ck.fresh + ck.again && cp && !cp.live ? el('div', '', 'PC ' + cp.no + '에서 아무 계정이나 하나를 직접 켜 주세요 (설정 프로필 「' + v.rule.settings + '」, 쉬는 프록시). 그 게임이 나머지를 켜요.') : null,
-    ...(!ck.on && cp && !cp.live ? v.lost.filter((g) => !['done', 'ban', 'rest'].includes(g.state)).map((g) => btn((g.name || '#' + g.id) + ' 게임이 PC ' + cp.no + '에 켜져 있어요', () => act('accounts/pc', { id: g.id, pc: cp.no }, 'PC ' + cp.no + '로 정했어요'), 'main')) : []),
+    ...(!ck.on && cp && !cp.live ? v.lost.filter((g) => g.state !== 'ban' && (v.paused || !['done', 'rest'].includes(g.state))).map((g) => btn((g.name || '#' + g.id) + ' 게임이 PC ' + cp.no + '에 켜져 있어요', () => act('accounts/pc', { id: g.id, pc: cp.no }, 'PC ' + cp.no + '로 정했어요'), 'main')) : []),
   ].filter(Boolean));
   const sw = v.swap || { left: 0 }; $('swap').hidden = !sw.left; $('swap').textContent = sw.held ? v.rule.trade_level + '레벨 찍은 계정이 30분 안에 여러 개 밴 의심이 돼서 바꾸기를 멈췄어요. ' + sw.left + '개가 기다려요.' : v.rule.trade_level + '레벨 찍은 계정으로 바꾸는 중이에요 · ' + sw.left + '개 남음. PC마다 하나씩, 레벨이 낮은 게임부터 바꿔요.';
   const st = (k) => by(k).length, sus = by('ban').filter((a) => !a.ban_ok).sort((x, y) => new Date(y.ban_at) - new Date(x.ban_at)), playing = A.filter((a) => a.state === 'run' && a.in_game).length, seats = v.pcs.reduce((s, p) => s + p.seats, 0);

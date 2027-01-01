@@ -857,7 +857,8 @@ const ACTIONS = {
   'accounts/pc': (b, now) => {
     const a = need(b.id), p = pcOf(int(b.pc, 1, 9999, null)); if (!p) throw new Bad('그 PC가 없어요');
     if (!a.running) throw new Bad('켜져 있는 게임만 PC를 정할 수 있어요');
-    if (a.state !== 'new' && a.state !== 'run') throw new Bad('완료 · 밴 의심 · 쉬는 계정이에요. 먼저 되돌려 주세요');
+    const nap = db.paused && (a.state === 'rest' || a.state === 'done') ? a.state : null;   // 자동 켜기를 멈춘 동안에는 쉬는 계정 · 완료한 계정도 형이 켜서 쓸 수 있어요 (계정 확인에서 나머지를 켜 줄 게임). 「닫기」를 누르면 전 상태로 돌아가요
+    if (a.state !== 'new' && a.state !== 'run' && !nap) throw new Bad('완료 · 밴 의심 · 쉬는 계정이에요. 먼저 되돌려 주세요');
     if (a.pc === p.no) return { ok: true };
     if (!p.seats) p.seats = 1;   // 꺼 둔 PC(자리 0)에서 켰으면 그 게임 하나의 자리만
     if (a.kept) throw new Bad('보관한 계정이에요. 먼저 계정 탭에서 꺼내 주세요');
@@ -866,6 +867,7 @@ const ACTIONS = {
       if (!out) throw new Bad('PC ' + p.no + '에 빈 자리가 없어요');
       unseat(out, 'new', now); ev('seat', label(out) + ' 대기로 (PC ' + p.no + ' 자리를 켜진 게임에 줌)', now);
     }
+    if (nap) { unseat(a, 'new', now); delete a.done_at; a.call = { at: iso(now), from: nap }; }
     a.state = 'run'; a.pc = p.no; a.started_at = a.started_at || iso(now); a.launch = { n: 0, at: now };
     for (const k of ['stop', 'stop_at', 'stop_since', 'stray', 'assign', 'wait']) delete a[k];
     giveTag(a, p); ev('seat', label(a) + ' 는 PC ' + p.no + '에 켜져 있어요 (형이 정함)', now); save(); return { ok: true };

@@ -192,6 +192,13 @@ test('겹쳐서 들어온 T 계정만 Violet에서 지워요. 다른 계정이 �
   W.profiles.push({ id: ok[0], name: 'BAN DUP T-6', running: false, relaunch: false, proxy_id: 0, settings_profile_id: 8, game: 'classic' }); W.run(1); assert.ok(!W.acc(ok[0]));
 });
 
+test('자동 켜기를 멈춘 동안에는 쉬는 계정을 켜서 PC를 정하고 계정 확인을 시작할 수 있어요. 안 닫히고, 닫으면 다시 쉬어요', () => {
+  V.reset(); const W = helped(8, 30, 1); W.self = true; W.run(2); W.open(1, 1); W.tick(); if (W.acc(1).pc !== 1) V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); W.sess[1] = { level: 22, map: FIELD, char: 'A' }; W.run(3); assert.strictEqual(W.acc(1).state, 'rest'); const at = W.acc(1).first15_at;
+  V.ACTIONS['tower/pause']({ on: true }, W.t); for (const id of W.on(1)) W.close(id); W.run(2); pcSave({ no: 1, seats: 0 }, W.t); W.run(2); W.open(1, 1); W.run(3); assert.ok(W.prof(1).running, '형이 켠 쉬는 계정을 안 꺼요'); assert.deepStrictEqual(V.view(W.t).lost.map((g) => g.id), [1]);
+  V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); W.run(5); assert.ok(W.acc(1).in_game && W.acc(1).pc === 1, '22레벨이어도 안 닫아요'); assert.ok(V.ACTIONS['check/run']({ pc: 1 }, W.t).ok); for (let i = 0; i < 600 && V.view(W.t).check.on; i++) W.tick(); assert.ok(V.view(W.t).check.ok >= 5); W.run(5); assert.ok(W.acc(1).in_game);
+  V.ACTIONS['accounts/call']({ ids: [1], on: false }, W.t); W.run(12); assert.ok(!W.acc(1).running); assert.strictEqual(W.acc(1).state, 'rest'); assert.strictEqual(W.acc(1).first15_at, at, '72시간은 그대로');
+});
+
 test('계정 확인: 런처가 더 못 켠다고 하면 한 번에 10개로 낮춰요', () => {
   V.reset(); const W = helped(40, 30, 1); W.self = true; W.run(1); V.ACTIONS['tower/pause']({ on: true }, W.t); W.prof(1).proxy_id = 51; W.open(1, 1); W.tick(); if (W.acc(1).pc !== 1) V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); W.tick();
   for (let i = 2; i <= 40; i++) W.broken.add(i); V.ACTIONS['check/run']({ pc: 1 }, W.t); assert.strictEqual(V.view(W.t).check.sessions, 15); const go = () => W.profiles.find((p) => p.id > 1 && p.id !== HELP && W.acc(p.id).check && W.acc(p.id).check.s === 'go'); while (!go()) W.tick(); const x = go().id;
