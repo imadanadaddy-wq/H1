@@ -506,7 +506,7 @@ function checkEnd(a, ok, why, now) {
 }
 function checkResult(a, r, now) {
   const c = a.check; if (r.ok || c.s !== 'go' || ['busy', 'timeout', 'running'].includes(r.error)) return;
-  const text = [str(r.message, 160), str(r.error, 80)].filter(Boolean).join(' · '), code = /2 ?fa|two.?factor|\botp\b|verif|authenticat|passcode|인증|보안 ?코드/i.test(text);
+  const text = [str(r.message, 160), str(r.error, 80)].filter(Boolean).join(' · '), code = /\bmfa\b|2 ?fa|two.?factor|\botp\b|verif|authenticat|passcode|인증|보안 ?코드/i.test(text);
   if (banMark({ message: str(r.message, 160) }) || code) { c.sure = true; checkEnd(a, false, (code ? '2단계 인증: ' : '밴: ') + text, now); c.s = null; } else {
     c.s = 'ready'; c.t = now; c.why = text; const k = db.check;
     if (k && k.on && most() > CHECK.cap && r.error !== 'rate_limited' && /limit|too many|maximum|sessions?\b/i.test(text)) { k.cap = CHECK.cap; ev('launch', 'PC ' + k.pc + '에서 더 못 켠다고 해서 한 번에 ' + CHECK.cap + '개로 낮췄어요 (' + text + ')', now); }

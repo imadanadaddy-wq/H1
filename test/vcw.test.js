@@ -203,6 +203,8 @@ test('계정 확인: 이어서 많이 안 뜨면 PC 문제로 보고 멈추고, 
   for (let i = 2; i <= 40; i++) W.broken.add(i); V.ACTIONS['check/run']({ pc: 1 }, W.t);
   while (!W.profiles.some((p) => p.id > 1 && W.acc(p.id).check && W.acc(p.id).check.s === 'go')) W.tick(); const x = W.profiles.find((p) => p.id > 1 && p.id !== HELP && W.acc(p.id).check && W.acc(p.id).check.s === 'go').id;
   (W.results[1] = W.results[1] || []).push({ op: 'launch', key: 'k', profile_id: x, ok: false, error: 'failed', message: '2FA code required' }); W.tick(); assert.ok(W.acc(x).check.end && /2단계/.test(W.acc(x).check.why));
+  let y; while (!y) { W.tick(); y = (W.profiles.find((p) => p.id > 1 && p.id !== HELP && p.id !== x && W.acc(p.id).check && W.acc(p.id).check.s === 'go') || {}).id; }
+  (W.results[1] = W.results[1] || []).push({ op: 'launch', key: 'k2', profile_id: y, ok: false, error: 'failed', message: 'MFA cancelled' }); W.tick(); assert.ok(W.acc(y).check.end && /2단계/.test(W.acc(y).check.why), 'Violet 기록에 나오는 말');
   W.run(120); const c = V.view(W.t).check; assert.ok(!c.on && /이어서 \d+개가 안 떴어요/.test(c.why)); assert.ok(c.no >= 20 && c.no <= 34, String(c.no));
 });
 
