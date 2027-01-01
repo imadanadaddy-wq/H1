@@ -107,3 +107,11 @@ div.tile { cursor: default; } div.tile:hover { border-color: var(--line); }
   #scrolls td:nth-child(2), #scrolls td:nth-child(4) { text-align: right; }
   #scrolls .ph { display: inline; }
 }
+@media (max-width: 640px) {   /* 밴 · 꺼진 기록: 전화기에서는 한 계정을 여러 줄로 접어서 「끊기기 직전」까지 다 보이게. PC 번호는 이름에 있어서 빼요 */
+  #sus thead, #banned thead, #offs thead, #sus td:nth-child(2), #banned td:nth-child(2), #offs td:nth-child(3) { display: none; }
+  #sus tr, #banned tr, #offs tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  #sus td, #banned td, #offs td { padding: 0; border: 0; min-width: 0; }
+  #sus td:first-child, #banned td:first-child, #sus td.wrap, #banned td.wrap, #offs td.pre, #sus td.empty, #banned td.empty, #offs td.empty { flex: 0 0 100%; white-space: normal; }
+  #offs td:nth-child(6)::before { content: '채널 '; }
+  #offs td:nth-child(8)::before { content: '켜진 시간 '; color: var(--sub); }
+}

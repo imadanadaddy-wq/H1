@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.10.0",
+    version = "0.11.0",
     author = "VCW",
     description = "VCW 타워 (모든 게임에 똑같은 파일 하나): VCW 서버에 연락하고 받은 일만 해요 (프록시 · 이름 · 설정 프로필 맞추기, 이 PC에서 다음 게임 켜기, 끄기). PC 번호는 서버가 알아요.",
     load = true,
@@ -13,12 +13,15 @@ local TOKEN    = ""            -- 루아 토큰 (VCW 화면의 「타워 루아 
 local EVERY_MS = 10000         -- 서버에 묻는 간격 (짧은 연락. 목록 전체는 서버가 달라고 할 때만)
 local OP_GAP   = 1200          -- Violet: 요청은 한 번에 5개, 그 뒤 1초에 1개
 local BAG_MS   = 60000         -- 메소 · 가방을 보내는 간격
+local PEEK_MS  = 250           -- 맵 · 채널이 바뀌었는지 보는 간격 (서버에 묻는 것이 아니에요)
+local RUSH_MS  = 1000          -- 거탐 · 맵 바뀜은 EVERY_MS를 안 기다리고 바로 보내요. 그래도 이 간격보다 자주는 안 보내요
 -- ================================================================
 -- 늘 보내는 것: 이 게임의 프로필 id · 캐릭터 이름 · 레벨 · 맵 · 채널, Violet 계정 번호(다른 계정과 안 섞이게), 지난 일의 결과.
 -- 서버가 달라고 할 때만: 게임 프로필(id · 이름 · 켜짐 · 프록시 id · 설정 프로필 id · 자동 다시 켜기), 프록시(id · 주소 · 포트), 설정 프로필(id · 이름), 켜진 게임(프로필 id · 레벨 · 맵 · 캐릭터 이름).
 -- 0.9.0: Violet 화면의 「영구 정지」 표시도 찾아요. 설명서에 없는 칸이라, 모르는 칸은 이름만 보내고 정지 · 상태처럼 보이는 칸만 값을 보내요 (메일 · 비번 · 로그인 같은 칸은 이름도 값도 안 보내요).
 -- 받는 것: set(그 프로필의 프록시 · 이름 · 설정 프로필 · 자동 다시 켜기 바꾸기) · launch(켜기, 이 PC에서) · terminate(끄기) · norelaunch(Violet 자동 다시 켜기 끄기) · delete(형이 VCW에서 지우라고 한 밴 확정 계정의 프로필 지우기, 이름이 BAN으로 시작할 때만).
 -- 0.10.0: 1분에 한 번 이 캐릭터의 메소 · 크리티컬 확률 · 가방(아이템 번호 · 이름 · 개수, 장비는 남은 업그레이드 · 붙은 옵션까지)도 보내요. 읽기만 하고 아이템은 안 건드려요.
+-- 0.11.0: 거탐 창이 뜨고 닫힌 때, 맵 · 채널이 바뀐 때, GM 의심 알림이 몇 초 전이었는지도 보내요 (밴되기 직전에 무슨 일이 있었는지 보려고). 보기만 하고 거탐을 풀거나 피하지는 않아요.
 -- 계정 이메일 · 비번은 읽지도 받지도 않아요.
 
 local json = {}
@@ -105,7 +108,7 @@ do
     json.decode = function(s) return (parse(s, 1)) end
 end
 
-local st = { next_at = 0, busy = false, ops = {}, op_at = 0, pending = {}, results = {}, seen = {}, warned = {} }
+local st = { next_at = 0, busy = false, ops = {}, op_at = 0, pending = {}, results = {}, seen = {}, warned = {}, saw = {}, sent_at = 0, peek_at = 0 }
 local function now() return core.get_system_time().epoch end
 local function log(m) core.log("[VCW 타워] " .. m) end
 local function warn_once(k, m) if not st.warned[k] then st.warned[k] = true; core.log_warning("[VCW 타워] " .. m) end end
@@ -156,8 +159,26 @@ local function myself()
     return s
 end
 
+-- 본 일 (0.11.0). 꺼지기 전에 닿게 바로 보내요. 거탐: appeared(창이 뜸) · started(Violet이 풀기 시작) · ended(풀기 멈춤) · closed(창이 닫힘), 맵: map
+local function saw(e, map, ch, calm)
+    st.saw[#st.saw + 1] = { e = e, t = now(), map = map, ch = ch }
+    if #st.saw > 40 then table.remove(st.saw, 1) end
+    if not calm then st.next_at = math.min(st.next_at, math.max(now(), st.sent_at + RUSH_MS)) end
+end
+function on_lie_detector(event) if type(event) == "string" then saw(event) end end
+local function peek()
+    local s = myself()
+    if s.in_game and (s.map ~= st.map or (s.channel and s.channel ~= st.ch)) then
+        local first = st.map == nil   -- 루아가 막 켜졌을 때는 게임들이 한꺼번에 연락하지 않게 제 차례에 보내요
+        st.map, st.ch = s.map, s.channel or st.ch; saw("map", s.map, s.channel, first)
+    end
+end
+
 local function beat(me)
-    return { me = me.id, uid = tostring(core.get_user_id()), v = VERSION, results = st.results, self = myself() }
+    local t, b = now(), { me = me.id, uid = tostring(core.get_user_id()), v = VERSION, results = st.results, self = myself(), saw = {} }
+    for i, x in ipairs(st.saw) do b.saw[i] = { e = x.e, ago = t - x.t, map = x.map, ch = x.ch } end   -- PC 시계가 틀려도 되게 「몇 ms 전」으로 보내요
+    pcall(function() b.gm = core.gm_suspected_ago() end)
+    return b
 end
 
 -- 이 캐릭터의 메소와 가방 (0.10.0). 통째로 보내고, 무엇을 골라 보여 줄지는 서버가 정해요 (그래야 루아를 다시 안 바꿔도 돼요)
@@ -248,17 +269,18 @@ local function snapshot(b)
 end
 
 local function ask(me)
-    st.busy = true
+    st.busy, st.sent_at = true, now()
     local b = beat(me)
     if st.full then st.full = false; b = snapshot(b)
     elseif b.self.in_game and now() >= (st.bag_at or 0) then st.bag_at = now() + BAG_MS; b.bag = bag() end
     local body = json.encode(b)   -- 지난 일의 결과를 담은 뒤에 비워요
-    local sent = st.results
-    st.results = {}
+    local sent, told = st.results, st.saw
+    st.results, st.saw = {}, {}
     core.http.post(SERVER .. "/api/lua/tower", body, "application/json", { ["Authorization"] = "Bearer " .. TOKEN }, function(resp)
         st.busy = false
         if resp.status ~= 200 then
             for _, r in ipairs(sent) do st.results[#st.results + 1] = r end   -- 결과는 다음에 다시 보내요
+            for i, x in ipairs(told) do table.insert(st.saw, i, x) end
             warn_once("http" .. tostring(resp.status), "서버 답 " .. tostring(resp.status) .. " " .. string.sub(tostring(resp.body), 1, 100))
             return
         end
@@ -285,6 +307,7 @@ function on_tick(stage)
         local ok, err = pcall(run, op)
         if not ok then result(op, false, "lua:" .. tostring(err)) end
     end
+    if t - st.peek_at >= PEEK_MS then st.peek_at = t; peek() end
     if st.busy or t < st.next_at then return end
     if TOKEN == "" then return warn_once("cfg", "TOKEN이 비어 있어요. VCW 화면의 「타워 루아 받기」로 받아 주세요") end
     if not core.game_profiles.list() then return end   -- Violet 목록을 기다려요

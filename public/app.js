@@ -23,6 +23,18 @@ function table(t, heads, rows, empty) {
 }
 const name = (a) => [a.name || '이름 없음', el('span', 'sub', ' #' + a.id + (a.orig && a.orig !== a.name ? ' · ' + a.orig : ''))];
 
+// 끊기기 직전에 본 것: 거탐 · GM 의심 · 마지막으로 옮긴 맵 (타워 루아 0.11.0부터)
+const span = (s) => (s < 60 ? s + '초' : s < 3600 ? Math.floor(s / 60) + '분' : Math.floor(s / 3600) + '시간');
+function beforeCell(b) {
+  if (!b) return el('span', 'muted', '기록 없음');
+  const l = b.lie, [m, was] = b.trail;
+  return [
+    el('div', '', l ? [tag(l.ago < 600 ? 'bad' : 'warn', '거탐 ' + span(l.ago) + ' 전'), el('span', 'sub', l.len == null ? ' 떠 있는 채로 끊김' : ' ' + span(l.len) + ' 만에 끝남')] : tag('muted', '거탐 안 뜸')),
+    b.gm != null && b.gm < 3600 ? el('div', '', tag('bad', 'GM 의심 ' + span(b.gm) + ' 전')) : null,
+    m && was ? el('div', 'sub', '맵 옮김 ' + span(m.ago) + ' 전: ' + was.map + (was.channel == null ? '' : ' (' + was.channel + ')') + ' → ' + m.map + (m.channel == null ? '' : ' (' + m.channel + ')')) : null,
+  ];
+}
+
 // 여러 개 중 하나 고르기 (계정 · 프록시 · 기록 거르기)
 function seg(box, items, now, pick) { box.replaceChildren(...items.map(([k, t]) => { const b = el('button', '', t); b.type = 'button'; b.setAttribute('aria-pressed', String(now === k)); b.addEventListener('click', () => { pick(k); draw(); }); return b; })); }
 const TABS = ['pc', 'lv15', 'ban', 'accounts', 'items', 'proxy', 'log'];
@@ -81,7 +93,7 @@ function draw() {
   $('knocks').replaceChildren(...v.lost.map((g) => el('div', 'knock', (g.name || '#' + g.id) + (g.char ? ' (' + g.char + ')' : '') + ' 게임이 켜져 있는데 몇 번 PC인지 몰라요' + (['done', 'ban', 'rest'].includes(g.state) ? ' (' + STATE[g.state][1] + ' 계정)' : ''),
     ['done', 'ban', 'rest'].includes(g.state) ? null : v.pcs.map((p) => btn('PC ' + p.no, () => act('accounts/pc', { id: g.id, pc: p.no }, 'PC ' + p.no + '로 정했어요'))))));
   $('sus-all').replaceChildren(...(sus.length > 1 ? [btn(sus.length + '개 모두 밴 확정', () => { if (confirm('밴 의심 ' + sus.length + '개를 모두 밴으로 확정할까요?')) act('accounts/banall', { ids: sus.map((a) => a.id) }, '모두 밴으로 확정했어요'); }, 'danger')] : []));
-  table($('sus'), ['계정', 'PC', '왜', '언제', ''], sus.map((a) => el('tr', '', el('td', '', name(a)), el('td', 'num', String(a.was_pc || '')), el('td', 'wrap', a.ban_why || ''), el('td', '', ago(a.ban_at, now)), el('td', '', el('div', 'row', sure(a), undo(a))))), '확인할 밴 의심이 없어요.');
+  table($('sus'), ['계정', 'PC', '왜', '끊기기 직전', '언제', ''], sus.map((a) => el('tr', '', el('td', '', name(a)), el('td', 'num', String(a.was_pc || '')), el('td', 'wrap', a.ban_why || ''), el('td', 'wrap pre', beforeCell(a.before)), el('td', '', ago(a.ban_at, now)), el('td', '', el('div', 'row', sure(a), undo(a))))), '확인할 밴 의심이 없어요.');
 
   const heldPx = v.proxies.filter((x) => x.state === 'hold').sort((x, y) => new Date(y.hold.at) - new Date(x.hold.at)), banned = by('ban').filter((a) => a.ban_ok).sort((x, y) => new Date(y.ban_at) - new Date(x.ban_at));
   const release = (x) => btn('격리 풀기', () => { if (confirm(x.key + ' 격리를 풀까요? 다시 계정에 붙일 수 있게 돼요.')) act('proxies/release', { key: x.key }, '격리를 풀었어요'); });
@@ -92,7 +104,7 @@ function draw() {
   const wipe = (list) => { if (confirm(list.length + '개를 Violet에서 지울까요?\n' + list.map((a) => a.tag || a.id).join(', ') + '\n\nViolet에 저장된 이메일 · 비번도 같이 없어지고 되돌릴 수 없어요.')) act('accounts/delete', { ids: list.map((a) => a.id) }, '지우기를 맡겼어요. 하나씩 지워요'); };
   $('ban-del').replaceChildren(...(safe.length ? [btn(safe.length + '개 Violet에서 삭제' + (unsure ? ' (확실하지 않은 ' + unsure + '개 빼고)' : ''), () => wipe(safe), 'danger')] : []), ...(gone ? [btn(showGone ? '지운 계정 숨기기' : '지운 계정 보기', () => { showGone = !showGone; draw(); })] : []));
   const delCell = (a) => a.gone ? tag('muted', 'Violet에서 지움') : a.del ? tag('warn', '지우는 중', '타워 루아 0.9.1부터 돼요') : el('div', 'row', undo(a), a.can_del ? btn('삭제', () => wipe([a]), 'danger') : null, a.del_err ? el('span', 'sub', '못 지움: ' + a.del_err) : null);
-  table($('banned'), ['계정', 'PC', '레벨', '왜', '밴 된 때', ''], banned.filter((a) => showGone || !a.gone).map((a) => el('tr', '', el('td', '', name(a)), el('td', 'num', String(a.was_pc || '')), el('td', 'num', a.level ? 'Lv.' + a.level : '—'), el('td', 'wrap', a.ban_why || '', a.vban ? el('span', 'sub', ' · Violet에도 정지로 나와요') : v.probe && v.probe.ok && v.probe.n ? el('span', 'warn', ' · Violet에는 정지 표시가 없어요. 밴이 아니면 되돌려 주세요') : null), el('td', '', when(a.ban_at)), el('td', '', delCell(a)))), gone ? 'Violet에 남아 있는 밴 계정이 없어요.' : '확정한 밴이 없어요.');
+  table($('banned'), ['계정', 'PC', '레벨', '왜', '끊기기 직전', '밴 된 때', ''], banned.filter((a) => showGone || !a.gone).map((a) => el('tr', '', el('td', '', name(a)), el('td', 'num', String(a.was_pc || '')), el('td', 'num', a.level ? 'Lv.' + a.level : '—'), el('td', 'wrap', a.ban_why || '', a.vban ? el('span', 'sub', ' · Violet에도 정지로 나와요') : v.probe && v.probe.ok && v.probe.n ? el('span', 'warn', ' · Violet에는 정지 표시가 없어요. 밴이 아니면 되돌려 주세요') : null), el('td', 'wrap pre', beforeCell(a.before)), el('td', '', when(a.ban_at)), el('td', '', delCell(a)))), gone ? 'Violet에 남아 있는 밴 계정이 없어요.' : '확정한 밴이 없어요.');
 
   // 72시간 탭: 15레벨을 찍은 때부터 72시간을 세요. 22레벨이 되면 닫고 남은 시간만큼 재워요
   const lv = A.filter((a) => a.first15_at).sort((x, y) => new Date(x.trade_at) - new Date(y.trade_at)), over = (a) => new Date(a.trade_at).getTime() <= now, hours = v.rule.trade_h, live = (a) => ['new', 'run', 'rest'].includes(a.state);
@@ -189,7 +201,10 @@ function draw() {
   for (const o of offs) { const w = waves[waves.length - 1]; if (w && new Date(w[w.length - 1].at) - new Date(o.at) <= 600000) w.push(o); else waves.push([o]); }
   const most = (w, k, pre = '') => { const c = new Map(); for (const o of w) if (o[k] != null) c.set(o[k], (c.get(o[k]) || 0) + 1); return [...c].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([n, m]) => pre + n + ' (' + m + '개)').join(', ') || '모름'; };
   table($('waves'), ['언제', '몇 개', 'PC', '채널', '맵', '그 뒤'], waves.filter((w) => w.length > 1).slice(0, 12).map((w) => el('tr', '', el('td', '', when(w[w.length - 1].at) + ' ~ ' + when(w[0].at).slice(6)), el('td', '', el('b', 'bad', w.length + '개')), el('td', 'wrap', most(w, 'pc', 'PC ')), el('td', 'wrap', most(w, 'channel', '채널 ')), el('td', 'wrap', most(w, 'map')), el('td', '', '밴 의심 ' + w.filter((o) => o.end === 'ban').length + ' · 돌아옴 ' + w.filter((o) => o.end === 'back').length))), '아직 없어요.');
-  table($('offs'), ['꺼진 때', '계정', 'PC', '캐릭터', '맵', '채널', '프록시', '켜져 있던 시간', '그 뒤'], offs.slice(0, 100).map((o) => el('tr', '', el('td', '', when(o.at)), el('td', '', o.tag), el('td', '', o.pc || ''), el('td', '', (o.char || '') + ' Lv.' + (o.level || '?')), el('td', 'wrap', o.map || '모름'), el('td', '', o.channel == null ? '모름' : String(o.channel)), el('td', '', o.proxy || '—'), el('td', '', o.up == null ? '모름' : o.up < 60 ? o.up + '분' : Math.floor(o.up / 60) + '시간 ' + (o.up % 60) + '분'), el('td', '', o.end === 'back' ? tag('good', '다시 들어감') : o.end === 'ban' ? tag('bad', '밴 의심') : tag('muted', '확인 중')))), '아직 없어요.');
+  table($('offs'), ['꺼진 때', '계정', 'PC', '캐릭터', '맵', '채널', '프록시', '켜져 있던 시간', '끊기기 직전', '그 뒤'], offs.slice(0, 100).map((o) => el('tr', '', el('td', '', when(o.at)), el('td', '', o.tag), el('td', '', o.pc || ''), el('td', '', (o.char || '') + ' Lv.' + (o.level || '?')), el('td', 'wrap', o.map || '모름'), el('td', '', o.channel == null ? '모름' : String(o.channel)), el('td', '', o.proxy || '—'), el('td', '', o.up == null ? '모름' : o.up < 60 ? o.up + '분' : Math.floor(o.up / 60) + '시간 ' + (o.up % 60) + '분'), el('td', 'wrap pre', beforeCell(o.before)), el('td', '', o.end === 'back' ? tag('good', '다시 들어감') : o.end === 'ban' ? tag('bad', '밴 의심') : tag('muted', '확인 중')))), '아직 없어요.');
+
+  const wat = A.filter((a) => a.watch), lied = wat.filter((a) => a.lies), bad = (l) => l.filter((a) => a.state === 'ban').length;   // 밴 안 된 계정에도 거탐이 얼마나 뜨는지 같이 봐야 거탐 탓인지 알 수 있어요
+  $('lie-line').textContent = wat.length ? '거탐이 뜬 계정 ' + lied.length + '개 중 밴 ' + bad(lied) + '개, 안 뜬 계정 ' + (wat.length - lied.length) + '개 중 밴 ' + (bad(wat) - bad(lied)) + '개예요 (밴 의심까지).' : '거탐은 타워 루아 ' + v.tower_v + '을 「' + v.rule.settings + '」에 넣으면 기록돼요.';
 
   const JOB = { set: '맞추기', launch: '켜기', terminate: '끄기', norelaunch: '자동 다시 켜기 끔', delete: '지우기' };
   table($('jobs'), ['언제', '일', '계정', '결과'], (v.jobs || []).map((x) => el('tr', '', el('td', 'num', when(x.at)), el('td', '', JOB[x.op] || x.op), el('td', 'wrap', x.label), el('td', 'wrap', x.ok ? tag('good', '됨') : x.ok === false ? [tag('bad', '안 됨'), ' ' + x.why] : now - new Date(x.at).getTime() > 60000 ? tag('warn', '답 없음') : tag('muted', '기다리는 중')))), '아직 맡긴 일이 없어요.');

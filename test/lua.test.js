@@ -39,8 +39,8 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   V.reset(); let now = Date.parse('2027-01-01T00:00:00Z'); V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, now);
   const src = fs.readFileSync(path.join(__dirname, '..', 'lua', 'vcw_tower.lua'), 'utf8').replace(/^local TOKEN\s*=\s*""/m, 'local TOKEN = "tok"');
   const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
-  let auth = null, sent = null, full = null; const extra = [], got = [], bagged = [];
-  lua.lua_pushjsfunction(L, (S) => { auth = to_jsstring(lua.lua_tostring(S, 3)); sent = JSON.parse(to_jsstring(lua.lua_tostring(S, 2))); if (sent.fields) full = sent; if (sent.bag) bagged.push(sent.bag); const r = V.tick(sent, now); r.ops.push(...extra.splice(0)); if (sent.results) got.push(...sent.results); lua.lua_pushinteger(S, 200); lua.lua_pushstring(S, to_luastring(JSON.stringify(r))); return 2; });
+  let auth = null, sent = null, full = null, down = false; const extra = [], got = [], bagged = [];
+  lua.lua_pushjsfunction(L, (S) => { auth = to_jsstring(lua.lua_tostring(S, 3)); sent = JSON.parse(to_jsstring(lua.lua_tostring(S, 2))); if (down) { lua.lua_pushinteger(S, 500); lua.lua_pushstring(S, to_luastring('x')); return 2; } if (sent.fields) full = sent; if (sent.bag) bagged.push(sent.bag); const r = V.tick(sent, now); r.ops.push(...extra.splice(0)); if (sent.results) got.push(...sent.results); lua.lua_pushinteger(S, 200); lua.lua_pushstring(S, to_luastring(JSON.stringify(r))); return 2; });
   lua.lua_setglobal(L, to_luastring('__post'));
   const run = (code) => { if (lauxlib.luaL_dostring(L, to_luastring(code)) !== lua.LUA_OK) throw new Error(to_jsstring(lua.lua_tostring(L, -1))); };
   const get = (expr) => { run('__out = tostring(' + expr + ')'); lua.lua_getglobal(L, to_luastring('__out')); const s = to_jsstring(lua.lua_tostring(L, -1)); lua.lua_pop(L, 1); return s; };
@@ -77,4 +77,11 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   got.length = 0; for (const id of [31, 32, 33, 34]) extra.push({ op: 'delete', key: 'd' + id, profile_id: id, label: 'x' }); go(0.6);
   assert.deepStrictEqual(got.filter((r) => r.op === 'delete').map((r) => [r.profile_id, r.ok, r.error]).sort((x, y) => x[0] - y[0]), [[31, true, undefined], [32, false, 'not_ban'], [33, false, 'not_ban'], [34, false, 'not_found']]);
   assert.deepStrictEqual([31, 32, 33].map((id) => get('find_(' + id + ')')), ['false', 'true', 'true']);
+  // 거탐 · 맵 바뀜은 10초를 안 기다리고 보내고, 못 보냈으면 다시 보내요
+  const step = () => { now += 2000; run('__step(2000)'); };
+  run('__err = nil; core.gm_suspected_ago = function() return 42 end; G_me = { char = "Self", level = 9, map = 10001020 }'); go(1); run('G_me.map = 10001010'); go(1); sent = null; step(); while (sent) { sent = null; step(); }   // 막 보낸 바로 뒤 말고 쉬는 때
+  run('on_lie_detector("appeared"); on_lie_detector("started")'); step(); assert.deepStrictEqual(sent && sent.saw.map((x) => x.e), ['appeared', 'started'], '바로 보내요'); assert.strictEqual(sent.gm, 42);
+  down = true; run('on_lie_detector("ended"); on_lie_detector("closed"); G_me.map = 10001000'); step(); step(); down = false; go(0.5); assert.strictEqual(get('__err'), 'nil'); assert.deepStrictEqual(sent.saw, [], '받았으면 또 안 보내요');
+  V.ACTIONS['accounts/state']({ id: 900, state: 'ban' }, now); const bf = me().before;
+  assert.deepStrictEqual([me().watch, bf.lies, bf.lie.tried, bf.trail.slice(0, 2).map((x) => [x.map, x.channel])], [true, 1, true, [['Henesys', 7], ['Henesys Hunting Ground I', 7]]]); assert.ok(bf.lie.len <= 4 && bf.lie.ago <= 40 && bf.trail[0].ago < bf.lie.ago && bf.gm >= 42 && bf.gm < 60, JSON.stringify(bf));
 });

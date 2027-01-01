@@ -95,10 +95,35 @@ const label = (a) => (a.tag || a.name || '이름 없음') + ' (#' + a.id + ')';
 const wantName = (a) => (!a.tag ? null : a.state === 'done' ? 'OK ' + a.tag : a.state === 'rest' ? RULE.restLevel + ' ' + a.tag : a.state === 'ban' ? (a.ban_ok ? 'BAN ' : 'BAN? ') + a.tag : a.tag);
 function ev(kind, text, now) { db.events.unshift({ at: iso(now), kind, text }); if (db.events.length > 500) db.events.length = 500; save(); }
 
+// 게임이 본 일 (타워 루아 0.11.0부터): 거탐 창 · 맵과 채널이 바뀐 때 · GM 의심. 밴되기 직전에 무슨 일이 있었는지 보려고 남겨요
+function sawIn(a, b, now) {
+  if (!Array.isArray(b.saw)) { delete a.watch; return; }   // 예전 루아: 거탐이 안 뜬 것이 아니라 모르는 것
+  if (!a.watch) a.watch = now;
+  const gm = Number(b.gm); if (b.gm != null && gm >= 0 && gm < 86400) a.gm_at = now - Math.round(gm * 1000);
+  for (const x of b.saw.slice(0, 40)) {
+    const at = now - int(x && Math.round(x.ago), 0, 86400000, 0), e = x && x.e, lies = a.lies = a.lies || [], open = lies[0] && !lies[0].closed ? lies[0] : null;
+    if (e === 'map') {
+      const map = int(x.map, 0, 999999999, null), channel = int(x.ch, 0, 999, null), t = a.trail = a.trail || []; if (map == null || (t[0] && t[0].map === map && t[0].channel === channel)) continue;
+      t.unshift({ at, map, channel }); if (t.length > 6) t.length = 6;
+    } else if (e === 'appeared' || (e === 'started' && !open)) {
+      if (open && at - open.at < 1000) continue;   // 답을 못 받아 다시 보낸 것
+      lies.unshift({ at, ...(e === 'started' ? { tried: true } : {}) }); a.lie_n = (a.lie_n || 0) + 1; if (lies.length > 5) lies.length = 5;
+    } else if (open && e === 'started') open.tried = true;
+    else if (open && (e === 'ended' || e === 'closed')) { open.end = at; if (e === 'closed') open.closed = true; }
+  }
+}
+const mapName = (map) => (MAPS[map] || {}).n || '맵 ' + map;
+// 마지막 연락에서 거꾸로 몇 초 전이었는지. 지켜보지 않은 계정은 null
+function before(a) {
+  if (!a.watch) return null;
+  const end = ms(a.seen_at), sec = (t) => Math.max(0, Math.round((end - t) / 1000)), l = arr(a.lies)[0];
+  return { lie: l ? { ago: sec(l.at), len: l.end ? Math.max(0, Math.round((l.end - l.at) / 1000)) : null, tried: !!l.tried } : null, lies: a.lie_n || 0, gm: a.gm_at ? sec(a.gm_at) : null, trail: arr(a.trail).map((x) => ({ ago: sec(x.at), map: mapName(x.map), channel: x.channel })) };
+}
+
 // 꺼진 기록: 타워가 끈 것이 아닌데 꺼진 게임 (튕김 · 밴). 꺼지기 직전에 본 것을 남겨요. end: 그 뒤 어떻게 됐는지 (back = 다시 들어감, ban = 밴 의심)
 function offRec(a) {
   db.offs = db.offs || [];
-  db.offs.unshift({ at: a.seen_at, id: a.id, tag: a.tag || a.name, pc: a.pc, char: a.char || null, level: a.level || null, map: a.map_name || null, channel: a.channel ?? null, proxy: a.proxy || null, up: a.up_at ? Math.max(0, Math.round((ms(a.seen_at) - a.up_at) / MIN)) : null });
+  db.offs.unshift({ at: a.seen_at, id: a.id, tag: a.tag || a.name, pc: a.pc, char: a.char || null, level: a.level || null, map: a.map_name || null, channel: a.channel ?? null, proxy: a.proxy || null, up: a.up_at ? Math.max(0, Math.round((ms(a.seen_at) - a.up_at) / MIN)) : null, before: before(a) });
   if (db.offs.length > 1000) db.offs.length = 1000; save();
 }
 function offEnd(a, end, now) {
@@ -227,7 +252,7 @@ function tick(b, now = Date.now()) {
   if (uid && uid !== db.uid) { db.uid = uid; save(); }
   const self = b.self && typeof b.self === 'object' ? b.self : null;   // 0.8.0부터: 자기 레벨 · 맵 · 캐릭터를 직접 알려 줘요
   boot = boot || now; agents.set(me, { at: now, v: str(b.v, 12), self: !!self });
-  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); if (b.bag && typeof b.bag === 'object') bagIn(a, b.bag, now); revive(a, now); }
+  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); sawIn(a, b, now); if (b.bag && typeof b.bag === 'object') bagIn(a, b.bag, now); revive(a, now); }
   for (const r of arr(b.results)) result(r, now);
   const ops = b.listed ? plan(b, me, now) : [];
   const a = db.accounts[me], p = a && pcOf(pcFor(a));
@@ -637,7 +662,7 @@ function view(now = Date.now()) {
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,
     afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, noshow: a.state === 'run' && !a.running && a.launch ? (a.noshow || 0) + a.launch.n : 0, launching: !!(a.state === 'run' && !a.running && a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), launch_err: a.launch_err || null,
-    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, vban: a.vban || null, bags: Object.entries(a.bags || {}).map(([char, b]) => ({ char, level: (a.chars[char] || {}).max || null, at: b.at, meso: b.meso, crit: b.crit, scrolls: b.scrolls, gloves: b.gloves })), kept: isKept(a), can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
+    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, before: a.state === 'ban' ? before(a) : null, watch: !!a.watch, lies: a.lie_n || 0, vban: a.vban || null, bags: Object.entries(a.bags || {}).map(([char, b]) => ({ char, level: (a.chars[char] || {}).max || null, at: b.at, meso: b.meso, crit: b.crit, scrolls: b.scrolls, gloves: b.gloves })), kept: isKept(a), can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
   }));
   const proxies = ((snap && snap.proxies) || []).map((x) => { const key = pxKey(x), h = db.holds[key], ids = used.get(x.id) || []; return { id: x.id, key, managed: x.managed, hold: h || null, accounts: ids, state: h ? 'hold' : ids.length > 1 ? 'dup' : ids.length ? 'used' : x.managed ? 'managed' : 'free' }; });
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });

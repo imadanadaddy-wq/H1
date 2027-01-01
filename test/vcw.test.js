@@ -389,6 +389,18 @@ test('꺼진 기록: 저절로 꺼진 것만 직전 맵 · 채널과 함께 남�
   V.ACTIONS['accounts/state']({ id: 3, state: 'done' }, W.t); W.run(5); assert.strictEqual(V.view(W.t).offs.length, 2, '타워가 끈 것은 안 남겨요');
 });
 
+test('끊기기 직전: 거탐 · 맵 바뀜을 꺼진 기록과 밴에 같이 남기고, 예전 루아는 모르는 것으로 둬요', () => {
+  V.reset(); const W = helped(8, 20, 4); W.run(2); W.open(1, 1); W.run(30);
+  const saw = (id, ...list) => V.tick({ me: id, uid: '1', v: '0.11.0', self: { in_game: true, level: 9, map: FIELD, channel: 3, char: 'c' + id }, saw: list }, W.t), off = (id) => V.view(W.t).offs.find((x) => x.id === id);
+  saw(2, { e: 'map', map: TOWN, ch: 3, ago: 90000 }, { e: 'map', map: TOWN, ch: 3, ago: 89000 }, { e: 'map', map: 999999, ch: 3, ago: 4000 }, { e: 'appeared', ago: 60000 }, { e: 'appeared', ago: 60000 }, { e: 'started', ago: 59000 }, { e: 'ended', ago: 50000 }, { e: 'closed', ago: 49000 }, { e: 'x', ago: 1 }, null);
+  saw(3, { e: 'appeared', ago: 5000 }); saw(4);
+  for (const id of [2, 3, 4]) { W.broken.add(id); W.close(id); } W.run(1);
+  assert.deepStrictEqual(off(2).before, { lie: { ago: 60, len: 11, tried: true }, lies: 1, gm: null, trail: [{ ago: 4, map: '맵 999999', channel: 3 }, { ago: 90, map: 'Henesys', channel: 3 }] });
+  assert.deepStrictEqual(off(3).before.lie, { ago: 5, len: null, tried: false }, '떠 있는 채로 끊김'); assert.strictEqual(off(4).before.lie, null);
+  W.run(25); assert.strictEqual(W.acc(2).state, 'ban'); assert.strictEqual(W.acc(2).before.lie.ago, 60); assert.strictEqual(W.acc(2).watch, true);
+  assert.strictEqual(W.acc(1).watch, false); W.close(1); W.run(1); assert.strictEqual(off(1).before, null, '예전 루아는 거탐을 몰라요');
+});
+
 test('Violet 목록이 잠깐 깜빡여도 연락하는 게임은 꺼진 걸로 안 보고 기록도 안 남겨요', () => {
   V.reset(); const W = helped(6, 20, 4); W.run(2); W.open(1, 1); W.run(10); const cap = V.RULE.cap, n = W.launches;
   W.blink = true; W.run(0.5); W.blink = false; W.run(5); assert.strictEqual(V.RULE.cap, cap); assert.deepStrictEqual(V.view(W.t).offs, []); assert.strictEqual(W.launches, n); assert.strictEqual(W.on(1).length, 4);
