@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.15.0",
+    version = "0.15.1",
     author = "VCW",
     description = "VCW 타워 (모든 게임에 똑같은 파일 하나): VCW 서버에 연락하고 받은 일만 해요 (프록시 · 이름 · 설정 프로필 맞추기, 이 PC에서 다음 게임 켜기, 끄기). PC 번호는 서버가 알아요.",
     load = true,
@@ -394,6 +394,8 @@ local function beat(me)
     local t, b = now(), { me = me.id, uid = tostring(core.get_user_id()), v = VERSION, results = st.results, self = myself(), saw = {} }
     for i, x in ipairs(st.saw) do b.saw[i] = { e = x.e, ago = t - x.t, map = x.map, ch = x.ch } end   -- PC 시계가 틀려도 되게 「몇 ms 전」으로 보내요
     pcall(function() b.gm = core.gm_suspected_ago() end)
+    -- 어느 컴퓨터인지 (0.15.1): 지금 시각 − 윈도우가 켜진 뒤 흐른 시간. 같은 컴퓨터의 게임은 값이 같아요. 큰 수라서 둘로 나눠 보내요
+    pcall(function() local up = core.get_update_time(); local d = core.get_utc_time().epoch - up; if up > 0 and d > 0 then b.mt = { math.floor(d / 1000000), math.floor(d % 1000000), math.floor(up / 60000) } end end)
     b.enter, b.hats, b.can_hi = { n = hat.n, ok = hat.ok }, hat_report(t), true
     if hat.out then b.greet = {}; for k, v in pairs(hat.out) do b.greet[k] = v end; hat.out.sent = true end
     if #hat.heard > 0 then b.heard = {}; for i, x in ipairs(hat.heard) do b.heard[i] = { name = x.name, text = x.text, gm = x.gm, ago = t - x.t }; x.sent = true end end

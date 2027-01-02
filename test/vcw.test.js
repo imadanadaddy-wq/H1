@@ -821,3 +821,13 @@ test('일시 정지는 밴이 아니에요: 풀릴 때까지 쉬고, 프록시�
   assert.throws(() => V.ACTIONS['accounts/sus']({ id: two, text: '내일' }, W.t)); assert.throws(() => V.ACTIONS['accounts/sus']({ id: two, text: '2020-01-01 00:00' }, W.t)); V.ACTIONS['accounts/sus']({ id: two, text }, W.t); a = acc(two); assert.deepStrictEqual([a.state, !!a.sus], ['new', true]); assert.ok(!V.view(W.t).proxies.find((p) => p.key === p2).hold);
   W.broken.clear(); W.t += 13 * 60 * MIN; W.run(3); assert.deepStrictEqual([acc(who).sus, acc(two).sus], [null, null], '때가 지나면 풀려요'); V.reset();
 });
+
+test('에이전트: 「실행」이 안 눌리는 계정에서 멈추지 않고 바로 그 PC의 다음 계정으로 넘어가요. 다시 해 보기 버튼', () => {
+  V.reset(); const W = helped(8, 14, 3), ask = (b) => V.ACTIONS.agent({ v: '1', on: true, ...b }, W.t); const go = (m) => { for (let i = 0; i < m * 2; i++) { W.run(0.5); ask({ on: false }); } }; W.run(1); W.seat(1, 1); W.run(8);
+  assert.strictEqual(W.on(1).length, 3); for (const id of W.on(1)) { W.close(id); W.broken.add(id); } go(6);   // PC 1의 게임 3개가 한꺼번에 꺼졌어요
+  const a = ask().todo; assert.strictEqual(a.pc, 1); ask({ done: { key: a.key, state: 'fail', why: '「실행」이 눌리지 않는 상태예요 (' + a.name + ')' } }); W.t += 5000;
+  const b = ask().todo; assert.ok(b && b.pc === 1 && b.name !== a.name, '5초 뒤 다음 계정'); ask({ done: { key: b.key, state: 'fail', why: '「실행」이 눌리지 않는 상태예요 (' + b.name + ')' } }); W.t += 5000;
+  const c = ask().todo; assert.ok(c && ![a.name, b.name].includes(c.name)); ask({ done: { key: c.key, state: 'fail', why: '「실행」이 눌리지 않는 상태예요 (' + c.name + ')' } }); W.t += 5000;
+  assert.strictEqual(ask().todo, null, '한 바퀴를 다 돌면 1분 쉬어요'); W.t += 70000; const d = ask().todo; assert.ok(d && d.pc === 1);
+  ask({ done: { key: d.key, state: 'fail', why: '못 찾음' } }); W.t += 70000; assert.strictEqual(ask().todo, null, '다른 이유면 5분'); V.ACTIONS['agent/retry']({}, W.t); assert.ok(ask().todo, '다시 해 보기를 누르면 바로'); V.reset();
+});

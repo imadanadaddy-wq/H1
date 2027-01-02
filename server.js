@@ -285,6 +285,22 @@ function revive(a, now) {
 }
 function hold(key, why, account, now) { if (key && !db.holds[key]) { db.holds[key] = { at: iso(now), why, account: account || null }; save(); } }
 
+/* ---------- 어느 컴퓨터에서 도는지 (타워 루아 0.15.1부터) ---------- */
+// 게임이 「지금 시각 − 윈도우가 켜진 뒤 흐른 시간」(= 그 컴퓨터가 켜진 때)을 보내요. 같은 컴퓨터의 게임은 값이 같고 컴퓨터마다 달라요.
+// VCW가 아는 PC 번호는 「누가 켰는지」로 따라가는 것이라, 첫 게임이 다른 컴퓨터에 켜지면 그 PC 자리가 통째로 남의 컴퓨터에 쌓여요 (2027-01-02: PC 4 · 5에 50개 넘게 몰림)
+const mach = new Map();      // 프로필 번호 → { at, s: [[받은 때, 값]…], f: 최근 1분의 가장 작은 값, up: 컴퓨터가 켜진 지 몇 분 }
+const MACH = { near: 300, live: 40000 };
+function machIn(id, mt, now) {
+  const f = Number(mt[0]) * 1e6 + Number(mt[1]); if (!Number.isFinite(f) || f <= 0) return;
+  const m = mach.get(id) || { s: [] }; m.s.push([now, f]); m.s = m.s.filter(([t]) => now - t < 70000); m.f = Math.min(...m.s.map((x) => x[1])); m.at = now; m.up = Number(mt[2]) || 0; mach.set(id, m);
+}
+// 같은 컴퓨터끼리 묶기: 값을 줄 세워서 near(ms) 안에 붙어 있는 것끼리. by: PC 번호 → 그 컴퓨터에 떠 있는 그 PC 자리 게임 수
+function machines(now) {
+  const l = [...mach].filter(([id, m]) => now - m.at < MACH.live && db.accounts[id] && db.accounts[id].running).map(([id, m]) => ({ id, f: m.f })).sort((x, y) => x.f - y.f), out = [];
+  for (const x of l) { const g = out[out.length - 1]; if (g && x.f - g.last <= MACH.near) { g.ids.push(x.id); g.last = x.f; } else out.push({ ids: [x.id], last: x.f, f: x.f }); }
+  return out.map((g) => { const by = {}; for (const id of g.ids) { const pc = pcFor(db.accounts[id]) || 0; by[pc] = (by[pc] || 0) + 1; } return { n: g.ids.length, ids: g.ids, by, f: g.f, up: mach.get(g.ids[0]).up }; });
+}
+
 /* ---------- 타워 연락 ---------- */
 // 모든 게임이 10초마다 짧게 연락해요 (me = 자기 프로필 번호). 서버가 full로 달라고 한 게임만 Violet 목록 전체를 바로 한 번 더 보내요
 function tick(b, now = Date.now()) {
@@ -299,7 +315,7 @@ function tick(b, now = Date.now()) {
   if (uid && db.uid && uid !== db.uid && db.pcs.length) return { ok: true, ops: [], note: '다른 Violet 계정의 게임이에요. VCW 하나는 Violet 계정 하나만 맡아요' };
   if (uid && uid !== db.uid) { db.uid = uid; save(); }
   const self = b.self && typeof b.self === 'object' ? b.self : null;   // 0.8.0부터: 자기 레벨 · 맵 · 캐릭터를 직접 알려 줘요
-  boot = boot || now; agents.set(me, { at: now, v: str(b.v, 12), self: !!self });
+  boot = boot || now; agents.set(me, { at: now, v: str(b.v, 12), self: !!self }); if (Array.isArray(b.mt)) machIn(me, b.mt, now);
   if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); sawIn(a, b, now); if (b.bag && typeof b.bag === 'object') bagIn(a, b.bag, now); if (b.quest && typeof b.quest === 'object') questIn(a, b.quest); hatIn(a, b, now); revive(a, now); }
   for (const r of arr(b.results)) result(r, now);
   const ops = b.listed ? plan(b, me, now) : [];
@@ -896,10 +912,11 @@ function agentJob(now) {
   if (db.paused) return { note: '자동 켜기를 멈춰 뒀어요' };
   if (now - agent.since < 2 * MIN || (boot && now - boot < 2 * MIN)) return { note: '잠깐 기다려요 (어느 PC가 꺼졌는지 확인하는 중)' };
   const dead = db.pcs.filter((p) => deadPc(p, now)).sort((x, y) => x.no - y.no); if (!dead.length) return { note: '모든 PC가 켜져 있어서 할 일이 없어요' };
-  const wait = (h) => h && now - h.at < (h.state === 'lease' ? 3 * MIN : h.n >= 3 ? RULE.slowGap : RULE.launchGap);
+  // 「실행」이 안 눌리는 계정(Violet이 아직 켜져 있다고 보는 것)은 기다리지 않고 바로 그 PC의 다음 계정으로 넘어가요. 한 바퀴를 다 돌고도 안 되면 1분 쉬어요
+  const wait = (h) => h && now - h.at < (h.state === 'lease' ? 3 * MIN : h.quick ? 3000 : h.soft ? MIN : h.n >= 3 ? RULE.slowGap : RULE.launchGap);
   const give = (p, a, helper) => {
     const h = hands.get(p.no) || { n: 0, tried: {} }, key = 'agent|' + p.no + '|' + a.id + '|' + now;
-    hands.set(p.no, { key, at: now, id: a.id, helper, state: 'lease', why: null, last: h.why || h.last || null, n: h.n + 1, tried: { ...h.tried, [a.id]: (h.tried[a.id] || 0) + 1 } });
+    hands.set(p.no, { key, at: now, id: a.id, helper, state: 'lease', why: null, last: h.why || h.last || null, n: h.n + 1, tried: { ...h.tried, [a.id]: (h.tried[a.id] || 0) + 1 }, round: [...(h.quick ? h.round || [] : []), a.id] });
     return { note: 'PC ' + p.no + '에서 ' + a.name + ' 켜는 중', todo: { key, pc: p.no, name: a.name, proxy: a.proxy } };
   };
   const stale = !snap || now - ms(snap.at) > 3 * MIN;   // 연락하는 게임이 없으면 켜져 있다는 표시도 옛날 것이에요
@@ -926,6 +943,7 @@ function sampleOf(p) {
 function agentDone(d, now) {
   const [no, h] = [...hands].find(([, x]) => x.key === d.key) || []; if (!h || h.state !== 'lease') return;
   const a = db.accounts[h.id]; h.at = now; h.state = ['ok', 'already'].includes(d.state) ? d.state : 'fail'; h.why = h.state === 'ok' ? null : str(d.why, 200) || (h.state === 'already' ? '이미 켜져 있는데 타워 루아가 연락하지 않아요' : '안 눌러졌어요');
+  h.soft = h.state === 'already' || (h.state === 'fail' && /눌리지 않는|이미 켜져/.test(h.why)); h.quick = h.soft && !h.helper && seated(no).some((x) => !x.gone && !x.stop && NAMED.test(x.name || '') && soloProxy(x) && !(h.round || []).includes(x.id));
   if (a && h.state === 'ok') { if (h.helper) { a.helper = now; for (const k of ['stop', 'stop_at', 'stop_since', 'stray', 'off_by']) delete a[k]; } else a.launch = { ...(a.launch || { n: 0 }), at: now }; ev('launch', label(a) + ' 에이전트가 PC ' + no + '에서 켰어요' + (h.helper ? ' (준비용)' : ''), now); }
   else if (h.why !== h.last) ev('launch', '에이전트: PC ' + no + '에서 ' + (a ? label(a) : '') + ' 못 켰어요 · ' + h.why, now);
 }
@@ -1032,6 +1050,7 @@ function view(now = Date.now()) {
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });
   return {
     now, rule: { level: RULE.level, chars: RULE.chars, afk_min: RULE.afk / MIN, trade_h: RULE.trade / 60 / MIN, trade_level: RULE.tradeLevel, rest_level: RULE.restLevel, tries: RULE.tries, login_min: RULE.loginWait / MIN, old_min: RULE.oldWait / MIN, misses: RULE.misses, settings: SETTINGS }, tower_v: TOWER_V, ui: UI_V, paused: db.paused || null, check: checkView(now),
+    machines: machines(now).map((g) => ({ n: g.n, by: g.by, up: g.up })),
     pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tile: tileView(p.no, now), tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: crew(p.no, now).length > 0, games: crew(p.no, now).length, guard: p.guard || null, stuck: stuck(p), nolua: seated(p.no).filter((a) => a.running && a.launch && a.launch.n && !alive(a, now) && now - a.launch.at > 2 * MIN).map((a) => a.tag), wait: p.wait || null, first: first(p, now) })),
     lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a) && !a.helper && !(a.check && a.check.s)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null, more: a.more ? a.more.n : 0 })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
@@ -1186,6 +1205,8 @@ const ACTIONS = {
     const can = [...eyes].filter(([id, e]) => e.can && now - e.at < 30000 && db.accounts[id] && db.accounts[id].in_game && (b.id == null || id === b.id)).sort((x, y) => !!y[1].ppl - !!x[1].ppl); if (!can.length) throw new Bad('타워 루아 0.15.0으로 게임 중인 계정이 없어요');
     const [id] = can[0], a = db.accounts[id], key = 'hat|test|' + id + '|' + now; for (const [k, t] of todo) if (t.test) todo.delete(k); todo.set(id, { key, test: true, at: now, tag: a.tag || '#' + id, go: { key, test: true, ducks: 2, faces: 1 } }); return { ok: true, tag: a.tag };
   },
+  // 다시 해 보기: 에이전트가 쉬고 있던 PC를 지금 바로 다시 해 봐요
+  'agent/retry': (b, now) => { for (const h of hands.values()) if (h.state !== 'lease') { h.at = 0; h.n = 0; h.round = []; h.quick = false; } if (agent) agent.since = Math.min(agent.since, now - 3 * MIN); ev('launch', '에이전트: 지금 바로 다시 해 봐요 (형)', now); return { ok: true }; },
   'agent/look': (b, now) => { if (!agent || now - agent.at > 2 * MIN || !agent.look) throw new Bad('에이전트 1.1.0이 켜져 있어야 해요'); web.want = true; web.lease = 0; return { ok: true }; },
   'agent/ban': (b, now) => { const l = arr(web.many).map(([id, why]) => [db.accounts[id], why]).filter(([a]) => a && !a.gone && !a.in_game && a.state !== 'ban'); for (const [a, why] of l) banSeen(a, why, now); web.many = []; save(); return { ok: true, n: l.length }; },   // 20개 넘게 한꺼번에 정지로 나온 것을 형이 확정
   'proxies/hold': (b, now) => { const key = str(b.key, 100); if (!/^[^:\s]+:\d+$/.test(key)) throw new Bad('프록시는 주소:포트'); hold(key, '형이 격리', null, now); ev('ban', '프록시 ' + key + ' 격리 (형)', now); return { ok: true }; },

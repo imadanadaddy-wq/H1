@@ -269,6 +269,7 @@ function draw() {
   // 에이전트(크롬 확장): 게임이 하나도 없는 PC의 첫 게임을 대신 켜요
   const g = v.agent, gOn = !!(g && g.live && g.on);
   $('agent-tag').replaceChildren(tag(gOn ? 'good' : g && g.live ? 'warn' : 'muted', gOn ? '켜짐' : g && g.live ? '자동 켜기 꺼짐' : g ? '끊김 · ' + ago(g.at, now) : '설치 안 됨'));
+  $('agent-act').hidden = !(g && g.live && (g.fails.length || /기다리는 중|준비하는 중/.test(g.note || '')));
   $('agent-line').textContent = (g && g.live ? g.note + (g.fails.length ? ' · ' + g.fails.map((f) => 'PC ' + f.pc + ': ' + f.why).join(' / ') : '') + (g.v !== v.agent_v ? ' · 새 버전 ' + v.agent_v + '이 있어요. 다시 받아 주세요' : '') : '게임이 모두 꺼진 PC의 첫 게임을 Violet 웹에서 대신 켜 줘요. 크롬 하나에만 설치하면 돼요.');
   // MapleTile: 숨어서 기다리는 PC의 미리보기를 켜고 꺼요
   const T = v.pcs.filter((p) => p.tile), noT = v.pcs.filter((p) => !p.tile && p.seats), dupT = T.filter((p) => p.tile.dup);
@@ -507,6 +508,7 @@ async function getFile(url, as) { try { const r = await fetch(url, { headers: { 
 for (const a of document.querySelectorAll('a.lua')) a.addEventListener('click', (e) => { if (token) { e.preventDefault(); getFile('/api/tower', 'vcw_tower.lua'); } });
 $('tile-zip').addEventListener('click', (e) => { if (token) { e.preventDefault(); getFile('/api/mapletile.zip', 'MapleTile.zip'); } });
 $('agent-zip').addEventListener('click', (e) => { if (token) { e.preventDefault(); getFile('/api/agent.zip', 'vcw-agent.zip'); } });
+$('agent-retry').addEventListener('click', () => act('agent/retry', {}, '에이전트가 지금 바로 다시 해 봐요'));
 $('pc-add').addEventListener('submit', (e) => { e.preventDefault(); const no = Number($('pc-no').value), s = $('pc-seats').value.trim(); if (!no) return toast('PC 번호를 넣어 주세요', true); act('pcs/save', { no, ...(s ? { seats: Number(s) } : {}) }, 'PC ' + no + '번을 넣었어요'); $('pc-no').value = ''; $('pc-seats').value = ''; });
 $('log-clear').addEventListener('click', () => { if (confirm('받은 봇 로그를 모두 비울까요?')) act('logs/clear', {}, '비웠어요'); });
 for (const q of ['q', 'iq']) $(q).addEventListener('input', () => V && draw());
