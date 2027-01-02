@@ -27,7 +27,8 @@
     return [...new Set(own.length ? own : box.innerText.match(IP) || [])];
   }
   // 정지된 계정은 카드에 「영구 정지 · 1월 1일」이 나와요 (영어 화면은 Banned · Permanent ban). 글자 하나하나를 보고, 정지라고 적힌 칸의 글만 가져와요
-  const BANNED = /영구 ?정지|permanent(ly)? ban|\bbanned\b/i;
+  // 일시 정지(「일시 정지 · 해제 예정: 2027-01-02 23:04:00 UTC」)도 같이 읽어요. 밴인지 아닌지는 서버가 글을 보고 정해요 (1.1.3부터)
+  const BANNED = /(영구|일시) ?정지|permanent(ly)? ban|\bbanned\b|temporar(y|ily)|\bsuspended\b/i;
   function marks() {
     const out = new Map();
     for (const t of texts(document.body)) {

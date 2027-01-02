@@ -123,3 +123,42 @@ test('모자 쓴 사람: 들어오는 패킷에서 찾아 언제부터 언제까
   const ids = V.HAT.ids.slice(); V.HAT.ids.push(1002008); go(12); run('P = { { id = 501, name = "Plain", position = { x = 1, y = 2 } } }'); recv(0x227, 9001, 501, 'Plain', [[1, 1002008], ...body]); go(3); assert.strictEqual(hats().n, 3); V.HAT.ids.splice(0, 9, ...ids);
   assert.strictEqual(get('on_packet_recv({ get_opcode = function() return 0x227 end, to_string = function() return "27 02 01" end })'), 'true'); assert.strictEqual(get('on_packet_recv({ get_opcode = function() return 0x227 end, to_string = function() error("x") end })'), 'true'); go(3); assert.strictEqual(hats().eyes, 1);
 });
+
+// 인사 시험용 게임: 사냥(core.farm)을 빌리면 half초 뒤에 멈추고, 누른 것을 차례로 적어요
+const HI_GAME = `
+P = {}; __did = {}; G_x = 0; G_ch = 7; G_walk = true; G_hold = 0; G_half = 1500; G_lie = false; G_emote = true
+local function did(x) __did[#__did + 1] = x end
+core.object_manager.get_current_map = function() return G_me and { get_id = function() return G_me.map end, get_players = function() return P end } end
+local who = core.object_manager.get_local_player
+core.object_manager.get_local_player = function() local p = who(); if not p then return end; p.is_valid = function() return true end; p.is_alive = function() return not G_dead end; p.get_position = function() return { x = G_x, y = 0 } end; return p end
+core.get_channel_id = function() return G_ch end
+core.is_solving_lie_detector = function() return G_lie end
+core.change_channel = function(n) did("ch"); G_ch = n; return true end
+core.chat = { send = function(s) did("say:" .. s); return true end }
+core.keys = { get = function(vk) return G_emote and vk ~= 0x73 and { type = 6, id = 100 } or nil end }
+core.input = { set_facing = function(l) did(l and "left" or "right") end, press_key = function(k) did("face") end, hold_key = function(k) did("down") end, release_key = function(k) did("up") end }
+core.farm = { status = function() return { state = "attacking" } end, hold = function(s) if G_hold == 0 then G_hold = __clock end; return __clock - G_hold >= G_half end, release = function() did("release"); G_hold = 0 end }
+function __move(ms) if G_walk and (G_hold == 0 or __clock - G_hold < G_half) then G_x = G_x + 5 end end
+`;
+test('모자 쓴 사람에게 인사: 사냥을 멈추고 마주 보고 표정 · 덕킹 · 한마디. 거탐이 뜨거나 안 멈추면 그만둬요', () => {
+  V.reset(); let now = Date.parse('2027-01-02T05:00:00Z'), sent = null; V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, now); const all = [];
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lua', 'vcw_tower.lua'), 'utf8').replace(/^local TOKEN\s*=\s*""/m, 'local TOKEN = "tok"'), L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
+  lua.lua_pushjsfunction(L, (S) => { sent = JSON.parse(to_jsstring(lua.lua_tostring(S, 2))); all.push(sent); lua.lua_pushinteger(S, 200); lua.lua_pushstring(S, to_luastring(JSON.stringify(V.tick(sent, now)))); return 2; }); lua.lua_setglobal(L, to_luastring('__post'));
+  const run = (code) => { if (lauxlib.luaL_dostring(L, to_luastring(code)) !== lua.LUA_OK) throw new Error(to_jsstring(lua.lua_tostring(L, -1))); }, get = (x) => { run('__out = tostring(' + x + ')'); lua.lua_getglobal(L, to_luastring('__out')); const r = to_jsstring(lua.lua_tostring(L, -1)); lua.lua_pop(L, 1); return r; };
+  run(PRELUDE); run(HI_GAME); run(src); const go = (sec) => { for (let i = 0; i < sec * 10; i++) { now += 100; run('__move(100); __step(100)'); } }, did = () => { const x = get('table.concat(__did, " ")'); run('__did = {}'); return x; };
+  const le = (n, k) => Array.from({ length: k }, (_, i) => Math.floor(n / 256 ** i) % 256), came = (id, name) => { const x = [...le(0x227, 2), ...le(9000 + id, 4), ...le(id, 4), 1, 2, 3, 4, 5, 6, 7, 8, ...le(name.length, 2), ...Buffer.from(name), 0, 0, 0, 9, ...[[1, 1002995], [5, 1040002], [6, 1060002]].flatMap(([s, i]) => [s, ...le(i, 4)]), 255, 255, 0, 0, 0, 0, 0, 0].map((y) => y.toString(16).padStart(2, '0')).join(' ');
+    run(`P = { { id = ${id}, name = "${name}", position = { x = -300, y = 0 } } }`); run(`on_packet_recv({ get_opcode = function() return 0x227 end, to_string = function() return "${x}" end })`); }, last = (n) => V.view(now).hats.list.find((y) => y.name === n), mode = (m) => V.ACTIONS['hats/mode']({ mode: m }, now);
+  go(70); V.ACTIONS['accounts/pc']({ id: 900, pc: 1 }, now); go(12);
+  came(701, 'AaaWIN'); go(20); assert.strictEqual(did(), '', '처음에는 적기만'); assert.strictEqual(V.view(now).hats.mode, 'log'); run('P = {}'); go(8);
+  // 인사
+  mode('greet'); came(702, 'BbbWIN'); go(20); const a = did(), d = last('BbbWIN').did[0]; assert.match(a, /^left (left face ){1,2}(left down up ){2,3}left say:[^|]+ release$/, a); assert.deepStrictEqual([d.ok, d.farm, d.moved, d.left, d.hi], [true, 'attacking', false, false, true]); assert.ok(d.held >= 1500 && d.held < 5000, String(d.held)); assert.ok(d.said && !d.said.startsWith('/')); assert.strictEqual(get('G_hold'), '0', '사냥으로 돌아가요');
+  run('on_chat("BbbWIN", "are you there?", "public", 0, false); on_chat("Other", "buy pots", "public", 0, false)'); go(3); assert.deepStrictEqual(last('BbbWIN').said.map((x) => x.text), ['are you there?']); go(12); assert.strictEqual(sent.heard, undefined); assert.strictEqual(sent.greet, undefined, '한 번만 알려요');
+  run('P = {}'); go(70); came(702, 'BbbWIN'); go(20); assert.strictEqual(did(), '', '같은 사람에게는 30분에 한 번');
+  run('P = {}'); go(70); mode('leave'); came(702, 'BbbWIN'); go(20); assert.match(did(), /^left ch release$/, '인사한 사람이면 조용히 옮겨요'); run('P = {}'); go(8);
+  came(703, 'CccWIN'); go(45); assert.match(did(), /say:[^|]+ left ch release$/); assert.strictEqual(last('CccWIN').did[0].left, true); run('P = {}'); go(8);
+  // 그만두는 때
+  came(704, 'DddWIN'); go(3.5); run('on_lie_detector("appeared")'); go(3); assert.match(did(), /release$/); go(12); assert.strictEqual(last('DddWIN').did[0].why, '거탐'); assert.ok(!last('DddWIN').did[0].said); run('on_lie_detector("closed"); P = {}'); go(8); did();
+  run('G_half = 1e9'); came(705, 'EeeWIN'); go(25); assert.strictEqual(did(), 'release', '안 멈추면 아무것도 안 해요'); assert.strictEqual(last('EeeWIN').did[0].ok, false); run('G_half = 1500; P = {}'); go(8);
+  // 시험: 말도 안 하고 채널도 안 옮겨요
+  mode('log'); run('P = { { id = 1, name = "Someone", position = { x = 1e7, y = 0 } } }'); V.ACTIONS['hats/try']({}, now); go(25); assert.match(did(), /^right right face (right down up ){2}release$/); assert.strictEqual(V.view(now).hats.test.out.ok, true); go(20); assert.strictEqual(did(), ''); assert.strictEqual(get('__err'), 'nil');
+});

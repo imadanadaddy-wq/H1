@@ -810,3 +810,14 @@ test('에이전트: 정지 확인을 3분 하고 와도 다시 기다리지 않�
   const wait = /잠깐/; ask(t); for (let s = 30; s <= 150; s += 30) ask(t + s * 1000); const a = t + 150000, b = a + 3 * MIN;
   assert.ok(!wait.test(ask(b, { marks: { seen: ['1-001'], bans: [], total: 2 } }).note), '확인하고 온 것'); assert.ok(wait.test(ask(b + 3 * MIN).note), '그냥 끊겼다 온 것은 2분 기다려요'); V.reset();
 });
+
+test('일시 정지는 밴이 아니에요: 풀릴 때까지 쉬고, 프록시는 안 격리하고, 풀리면 다시 차례를 기다려요', () => {
+  const W = world(6, 8); V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, W.t); W.seat(1, 1); W.run(4); const acc = (id) => V.view(W.t).accounts.find((a) => a.id === id), who = W.on(1).find((id) => id !== 1), tagged = acc(who), px = tagged.proxy, until = new Date(W.t + 12 * 60 * MIN).toISOString();
+  W.close(who); W.broken.add(who); W.run(3); const text = '일시 정지 · 해제 예정: ' + until.slice(0, 10) + ' ' + until.slice(11, 19) + ' UTC';
+  V.ACTIONS.agent({ v: '1.1.3', on: false, look: true }, W.t); V.ACTIONS.agent({ v: '1.1.3', on: false, look: true, marks: { seen: [tagged.name], bans: [[tagged.name, text]], total: 6 } }, W.t);
+  let a = acc(who); assert.deepStrictEqual([a.state, a.pc, !!a.sus, a.ban_ok], ['new', null, true, false]); assert.ok(Math.abs(Date.parse(a.sus) - Date.parse(until)) < MIN); assert.ok(!V.view(W.t).proxies.find((p) => p.key === px).hold, '프록시는 그대로'); W.broken.clear(); W.run(30); assert.ok(!acc(who).pc, '풀리기 전에는 안 켜요');
+  // 밴 의심이 먼저 됐어도 글을 붙여 넣으면 되돌려요
+  const two = W.on(1).find((id) => id !== 1); W.close(two); W.broken.add(two); W.run(40); assert.strictEqual(acc(two).state, 'ban'); const p2 = acc(two).proxy; assert.ok(V.view(W.t).proxies.find((p) => p.key === p2).hold);
+  assert.throws(() => V.ACTIONS['accounts/sus']({ id: two, text: '내일' }, W.t)); assert.throws(() => V.ACTIONS['accounts/sus']({ id: two, text: '2020-01-01 00:00' }, W.t)); V.ACTIONS['accounts/sus']({ id: two, text }, W.t); a = acc(two); assert.deepStrictEqual([a.state, !!a.sus], ['new', true]); assert.ok(!V.view(W.t).proxies.find((p) => p.key === p2).hold);
+  W.broken.clear(); W.t += 13 * 60 * MIN; W.run(3); assert.deepStrictEqual([acc(who).sus, acc(two).sus], [null, null], '때가 지나면 풀려요'); V.reset();
+});

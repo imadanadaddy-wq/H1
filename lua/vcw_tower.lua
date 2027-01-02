@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.14.0",
+    version = "0.15.0",
     author = "VCW",
     description = "VCW 타워 (모든 게임에 똑같은 파일 하나): VCW 서버에 연락하고 받은 일만 해요 (프록시 · 이름 · 설정 프로필 맞추기, 이 PC에서 다음 게임 켜기, 끄기). PC 번호는 서버가 알아요.",
     load = true,
@@ -169,7 +169,10 @@ local function saw(e, map, ch, calm)
     if #st.saw > 40 then table.remove(st.saw, 1) end
     if not calm then st.next_at = math.min(st.next_at, math.max(now(), st.sent_at + RUSH_MS)) end
 end
-function on_lie_detector(event) if type(event) == "string" then saw(event) end end
+function on_lie_detector(event)
+    if type(event) ~= "string" then return end
+    saw(event); st.lie_hook(event)
+end
 local function peek()
     local s = myself()
     if s.in_game and (s.map ~= st.map or (s.channel and s.channel ~= st.ch)) then
@@ -220,7 +223,8 @@ end
 -- 패킷 번호(op)와 모자 번호는 서버가 답할 때마다 알려 줘요. 게임이 패치돼서 번호가 바뀌어도 루아를 다시 안 넣게요
 local HAT = { op = 0x0227, ids = { [1002993] = true, [1002995] = true, [1002999] = true } }
 local HAT_MS, HAT_LEFT = 1000, 5000   -- 아직 있는지 보는 간격 · 이만큼 안 보이면 간 것으로 봐요
-local hat = { n = 0, ok = 0, came = {}, list = {}, at = 0 }   -- n: 들어온 사람 패킷 수, ok: 그중 입은 것을 읽은 수 (번호나 모양이 바뀌면 서버가 알 수 있게)
+local hat = { n = 0, ok = 0, came = {}, list = {}, heard = {}, at = 0 }   -- n: 들어온 사람 패킷 수, ok: 그중 입은 것을 읽은 수 (번호나 모양이 바뀌면 서버가 알 수 있게)
+st.lie_hook = function(event) if event == "appeared" or event == "started" then hat.lie = now() else hat.lie = nil end end
 local function worn(b)
     local n = #b
     local function item(p)   -- 아이템 하나 = 자리 1바이트 + 번호 4바이트
@@ -296,9 +300,92 @@ local function hat_report(t)
     for i, r in ipairs(hat.list) do out[i] = { name = r.name, item = r.item, map = r.map, ch = r.ch, x = r.x, y = r.y, ago = t - r.at, last = t - r.last, was = r.was, left = r.left, done = r.done }; r.sent = r.done end
     return #out > 0 and out or nil
 end
-local function hat_told() for i = #hat.list, 1, -1 do if hat.list[i].sent then table.remove(hat.list, i) end end end
+local function hat_told()   -- 서버가 받았으니 지워요
+    for i = #hat.list, 1, -1 do if hat.list[i].sent then table.remove(hat.list, i) end end
+    if hat.out and hat.out.sent then hat.out = nil end
+    for i = #hat.heard, 1, -1 do if hat.heard[i].sent then table.remove(hat.heard, i) end end
+end
+-- 모자 쓴 사람에게 인사 (0.15.0). 누구에게 · 무슨 말을 할지는 서버가 골라 줘요 (go). 순서: 사냥 멈추기 → 그 사람 쪽 보기 → 표정 → 덕킹 → 한마디 → (시키면) 채널 옮기기
+-- 거탐이 뜨거나, 죽거나, 그 사람이 가거나, 맵이 바뀌면 바로 그만두고 사냥으로 돌아가요. 사냥이 안 멈추면 아무것도 안 해요 (걸으면서 덕킹하면 더 이상해 보여서)
+local DOWN, HOLD_S, STILL_MS, GIVE_MS = 0x28, 90, 700, 8000
+local function soon(t) st.next_at = math.min(st.next_at, math.max(t, st.sent_at + RUSH_MS)) end
+local function hi_end(ok, why)
+    local g = hat.go; if not g then return end
+    hat.go = nil
+    if g.down then pcall(core.input.release_key, DOWN) end
+    pcall(function() core.farm.release() end)
+    hat.out = { key = g.key, ok = ok, why = why, held = g.held, farm = g.farm, ducks = g.did_d, faces = g.did_f, said = g.did_s, err = g.err, moved = g.moved, went = g.went }
+    soon(now())
+end
+local function hi_start(x)
+    if type(x) ~= "table" or type(x.key) ~= "string" or hat.go or hat.seen == x.key then return end
+    hat.seen = x.key
+    local t, plan = now(), {}
+    local function add(ms, what) plan[#plan + 1] = { ms, what } end   -- 이것을 하고 ms만큼 쉬어요
+    if x.say or x.test then
+        add(math.random(300, 900), "look")
+        for _ = 1, tonumber(x.faces) or 1 do add(math.random(700, 1500), "face") end
+        for _ = 1, tonumber(x.ducks) or 2 do add(math.random(250, 600), "duck"); add(math.random(200, 500), "up") end
+        if x.say then add(math.random(1500, 3000), "say") end
+    end
+    if tonumber(x.leave) then add(tonumber(x.leave), "look"); for _ = 1, 6 do add(3000, "go") end end
+    hat.go = { key = x.key, name = x.name, say = x.say, test = x.test, plan = plan, at = t, next = t, still = t, did_d = 0, did_f = 0 }
+end
+local function hi_step(t)
+    local g = hat.go
+    local me, map = core.object_manager.get_local_player(), core.object_manager.get_current_map()
+    if not me or not map or not me:is_valid() then if g.went or t - g.at > 20000 then hi_end(g.went == true, "맵을 옮김") end return end
+    local id, ch, pos = map:get_id(), core.get_channel_id(), me:get_position()
+    g.map, g.ch, g.x = g.map or id, g.ch or ch, g.x or pos.x
+    if id ~= g.map or ch ~= g.ch then return hi_end(g.went == true, not g.went and "맵을 옮김" or nil) end
+    if (hat.lie and t - hat.lie < 120000) or core.is_solving_lie_detector() then return hi_end(false, "거탐") end
+    if me:is_alive() == false then return hi_end(false, "죽음") end
+    local who, far
+    for _, p in ipairs(map:get_players() or {}) do
+        if p.position and (g.test or tostring(p.name) == g.name) then local d = math.abs(p.position.x - pos.x); if not far or d < far then who, far = p, d end end
+    end
+    if who then g.saw = t elseif not g.test and t - (g.saw or g.at) > HAT_LEFT then return hi_end(false, "그 사람이 감") end
+    if not g.held then   -- 사냥을 빌려 와서 캐릭터가 가만히 설 때까지
+        if t < g.next then return end
+        g.next = t + 250
+        local ok, r = pcall(function() if not g.farm then g.farm = tostring(core.farm.status().state) end; return core.farm.hold(HOLD_S) end)
+        if not ok then g.farm, r = "모름", true end
+        if math.abs(pos.x - g.x) > 3 or r ~= true then g.x, g.still = pos.x, t end
+        if t - g.still >= STILL_MS then g.held = t - g.at; g.next = t + math.random(200, 900)
+        elseif t - g.at > GIVE_MS then hi_end(false, r == true and "사냥이 안 멈춤" or "다른 기능이 움직이는 중") end
+        return
+    end
+    if math.abs(pos.x - g.x) > 60 then g.moved = true end
+    if t < g.next then return end
+    local s = table.remove(g.plan, 1)
+    if not s then return hi_end(true) end
+    g.next = t + s[1]
+    if s[2] == "go" then
+        local n = math.random(1, 30); if n == ch then n = n % 30 + 1 end
+        if core.change_channel(n) then g.went = true end
+    elseif s[2] == "up" then core.input.release_key(DOWN); g.down = nil
+    else
+        if who and math.abs(who.position.x - pos.x) > 5 then core.input.set_facing(who.position.x < pos.x) end
+        if s[2] == "duck" then g.down = true; core.input.hold_key(DOWN); g.did_d = g.did_d + 1
+        elseif s[2] == "face" then
+            local keys = {}
+            for vk = 0x70, 0x77 do local ok, k = pcall(core.keys.get, vk); if ok and k and k.type == 6 then keys[#keys + 1] = vk end end
+            if #keys > 0 then core.input.press_key(keys[math.random(#keys)]); g.did_f = g.did_f + 1 end
+        elseif s[2] == "say" then local ok, err = core.chat.send(g.say); if ok then g.did_s = g.say else g.err = tostring(err) end end
+    end
+end
+function on_unload() hi_end(false, "루아가 꺼짐") end
+-- 모자 쓴 사람이나 GM이 옆에서 한 말 (읽기만 해요)
+function on_chat(sender, message, channel, _, is_gm)
+    if channel ~= "public" and channel ~= "whisper" then return end
+    local from; for _, r in ipairs(hat.list) do if not r.done and r.name == sender then from = true end end
+    if not from and not is_gm then return end
+    if #hat.heard < 10 then hat.heard[#hat.heard + 1] = { name = tostring(sender), text = string.sub((string.gsub(tostring(message), "[^\32-\126]", "?")), 1, 120), gm = is_gm == true, t = now() }; soon(now()) end
+end
+
 local function hat_rule(x)
     if type(x) ~= "table" then return end
+    hi_start(x.go)
     if tonumber(x.op) then HAT.op = tonumber(x.op) end
     if type(x.ids) == "table" and #x.ids > 0 then HAT.ids = {}; for _, id in ipairs(x.ids) do if tonumber(id) then HAT.ids[tonumber(id)] = true end end end
 end
@@ -307,7 +394,9 @@ local function beat(me)
     local t, b = now(), { me = me.id, uid = tostring(core.get_user_id()), v = VERSION, results = st.results, self = myself(), saw = {} }
     for i, x in ipairs(st.saw) do b.saw[i] = { e = x.e, ago = t - x.t, map = x.map, ch = x.ch } end   -- PC 시계가 틀려도 되게 「몇 ms 전」으로 보내요
     pcall(function() b.gm = core.gm_suspected_ago() end)
-    b.enter, b.hats = { n = hat.n, ok = hat.ok }, hat_report(t)
+    b.enter, b.hats, b.can_hi = { n = hat.n, ok = hat.ok }, hat_report(t), true
+    if hat.out then b.greet = {}; for k, v in pairs(hat.out) do b.greet[k] = v end; hat.out.sent = true end
+    if #hat.heard > 0 then b.heard = {}; for i, x in ipairs(hat.heard) do b.heard[i] = { name = x.name, text = x.text, gm = x.gm, ago = t - x.t }; x.sent = true end end
     return b
 end
 
@@ -442,6 +531,7 @@ function on_tick(stage)
     end
     if t - st.peek_at >= PEEK_MS then st.peek_at = t; peek(); local ok = pcall(quests); if not ok then st.quest_bad = (st.quest_bad or 0) + 1; if st.quest_bad >= 20 then st.quest = false end end end   -- 퀘스트를 못 읽는 게임이면 그만 봐요
     if t - hat.at >= HAT_MS then hat.at = t; pcall(hat_look, t) end
+    if hat.go then local ok, err = pcall(hi_step, t); if not ok then hi_end(false, "lua:" .. string.sub(tostring(err), 1, 100)) end end
     if st.busy or t < st.next_at then return end
     if TOKEN == "" then return warn_once("cfg", "TOKEN이 비어 있어요. VCW 화면의 「타워 루아 받기」로 받아 주세요") end
     if not core.game_profiles.list() then return end   -- Violet 목록을 기다려요
