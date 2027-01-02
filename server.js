@@ -404,7 +404,8 @@ function plan(b, me, now) {
   for (const p of pcs) for (const a of seated(p.no).sort((x, y) => x.order - y.order)) {
     delete a.ready; giveTag(a, p);   // 순번이 없던 때(0.5.0)에 앉은 계정에도 붙여요
     const host = db.check && db.check.on && p.no === db.check.pc;   // 계정 확인 중에는 그 PC에서 켜 주는 게임을 안 닫아요
-    if (!host && a.running && a.in_game && alive(a, now) && isFull(a, now) && (canLeave(a, p) || lastOne(a, p))) {
+    // 타워 루아가 안 켜진 게임(alive 아님)은 목록에서 본 레벨로 알아보고, 그 PC에 연락하는 다른 게임이 있을 때만 닫아요 (2027-01-02: 「형22」에 타워 루아가 안 켜져 있었음)
+    if (!host && a.running && a.in_game && isFull(a, now) && (alive(a, now) ? canLeave(a, p) || lastOne(a, p) : crew(p.no, now).some((x) => !x.stop))) {
       const said = restText(a), to = endOf(a); unseat(a, to, now); ev(to === 'done' ? 'done' : 'level', said + 'PC ' + p.no + ' 자리 비움)', now); continue;
     }
     if (!host && a.more && a.running && a.in_game && a.more.old && now - a.more.old >= RULE.oldWait && (canLeave(a, p) || lastOne(a, p))) {   // 이미 22인 캐릭터에 눌러앉았어요 (새 캐릭터를 안 만듦 · 튕긴 뒤 첫 캐릭터로 들어감)
@@ -937,11 +938,12 @@ function first(p, now) {
   const a = seated(p.no).sort((x, y) => !!y.ready - !!x.ready || x.order - y.order)[0];
   return a ? { id: a.id, name: a.tag, ready: !!a.ready, wait: a.wait || null } : null;
 }
-function moreView() {
+function moreView(now) {
   const L = all().filter((a) => !a.gone && !a.kept && a.state !== 'ban');
   return [2, 3].map((n) => {
     const m = (db.more && db.more[n]) || {}, run = L.filter((a) => a.more && a.more.n === n && (a.state === 'run' || a.running));
-    return { n, profile: MORE[n], found: snap ? !!slotSid[n] : null, on: slotOn(n), why: m.why || null, run: run.length, play: run.filter((a) => a.more.char).length, left: L.filter((a) => a.state === 'rest' && !a.running && canMore(a) === n).length, done: L.filter((a) => filled(a).has(n)).length, no: L.filter((a) => a.more_no && nextSlot(a) === n).length };
+    const mute = run.filter((a) => a.running && a.in_game && now - boot > 2 * MIN && a.up_at && now - a.up_at > 2 * MIN && !alive(a, now)).map((a) => a.tag || String(a.id));   // 게임 안인데 타워 루아가 연락을 안 해요
+    return { n, mute, profile: MORE[n], found: snap ? !!slotSid[n] : null, on: slotOn(n), why: m.why || null, run: run.length, play: run.filter((a) => a.more.char).length, left: L.filter((a) => a.state === 'rest' && !a.running && canMore(a) === n).length, done: L.filter((a) => filled(a).has(n)).length, no: L.filter((a) => a.more_no && nextSlot(a) === n).length };
   });
 }
 function view(now = Date.now()) {
@@ -964,7 +966,7 @@ function view(now = Date.now()) {
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
     agent: agent ? { at: iso(agent.at), v: agent.v, on: agent.on, note: agent.note, live: now - agent.at < 2 * MIN, fails: [...hands].filter(([, h]) => h.why).map(([pc, h]) => ({ pc, why: h.why })) } : null, agent_v: AGENT_V, web: { on: !!agent && now - agent.at < 2 * MIN && !!agent.look, busy: !!web.want || (!!web.lease && now - web.lease < LOOK.soon), at: web.at ? iso(web.at) : null, ok: !!web.ok, why: web.why || null, n: web.n || 0, total: web.total || null, bans: web.bans || 0, many: arr(web.many).map(([id]) => id) },
     drop: all().filter((a) => a.dup && a.del).length, swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.kept && !a.gone && !a.running).length : 0, held: swapHeld(now) },
-    more: moreView(),
+    more: moreView(now),
     stat: statView(now), prices: priceView(), probe, jobs: jobs.slice(0, 30).map(({ key, ...x }) => x), accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
 }

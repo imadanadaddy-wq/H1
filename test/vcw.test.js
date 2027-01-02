@@ -202,6 +202,13 @@ const three = (n, seats, slot3 = true) => {   // 계정 n개, PC 1대. 1번 슬�
   V.reset(); const W = world(n, 20); W.self = true; MORE22(W, slot3); for (const p of W.profiles) W.sess[p.id] = { char: 'one' + p.id, level: 1, map: FIELD }; pcSave({ no: 1, seats }); W.seat(1, 1); W.run(6);
   for (let k = 0; k < 6 && W.profiles.some((p) => !W.acc(p.id).done); k++) { for (const p of W.profiles) if (W.sess[p.id].char === 'one' + p.id) W.sess[p.id].level = 22; W.run(12); } return W;
 };
+test('세 슬롯: 형22에 타워 루아가 안 켜져 있어도 22레벨이면 닫고, 화면에 알려요. 그 PC에서 켜 줄 게임이 없을 때는 안 닫아요', () => {
+  V.reset(); const W = world(3, 20); W.self = true; MORE22(W); for (const p of W.profiles) W.sess[p.id] = { char: 'one' + p.id, level: 1, map: FIELD }; pcSave({ no: 1, seats: 2 }); W.seat(1, 1); W.run(6); assert.deepStrictEqual(W.on(1).sort(), [1, 2]);
+  W.sess[3] = { char: 'one3', level: 22, map: FIELD }; W.sess[2].level = 22; const t = W.tick; W.tick = (dt) => { for (const p of W.profiles) p.settings_profile_id === 9 ? W.dead.add(p.id) : W.dead.delete(p.id); t(dt); };
+  W.run(6); W.sess[3].level = 22; W.run(25); const on = W.on(1).filter((id) => id !== 1); assert.strictEqual(on.length, 1); const id = on[0]; assert.strictEqual(W.acc(id).more.char, 'two' + id, '연락이 없어도 목록에서 2번째 캐릭터를 알아봐요'); assert.deepStrictEqual(M(W).mute, [W.acc(id).tag]); assert.ok(W.acc(id).running);
+  W.two[id].level = 22; W.run(3); assert.strictEqual(W.acc(id).running, false); assert.strictEqual(W.acc(id).done, 2); W.run(20);
+  const two = W.on(1).filter((x) => x !== 1)[0]; assert.ok(two && two !== id); W.dead.add(1); W.tick = t; W.sess[two].level = 21; W.run(4); W.two[two].level = 22; W.run(6); assert.ok(W.acc(two).running && W.acc(1).running, '켜 줄 게임이 없으면 그대로 둬요');
+});
 test('세 슬롯: 2번을 모두 키운 다음 형3으로 3번을 키우고, 3번도 22레벨이면 바로 닫고 완료예요', () => {
   const W = three(4, 2); assert.deepStrictEqual([M(W).found, M(W, 3).found, M(W, 3).left], [true, true, 0]);
   let early = false; for (let k = 0; k < 6 && M(W).done < 4; k++) { for (const id of Object.keys(W.two)) W.two[id].level = 22; for (let i = 0; i < 90; i++) { W.tick(); if (M(W, 3).run && M(W).left) early = true; } } assert.strictEqual(M(W).done, 4); assert.ok(!early, '2번 슬롯이 남았으면 3번은 기다려요');
