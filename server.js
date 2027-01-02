@@ -20,6 +20,7 @@ const TOWER_V = (fs.readFileSync(path.join(__dirname, 'lua', 'vcw_tower.lua'), '
 // 화면 파일의 버전: 배포로 바뀌면 열려 있던 탭이 알아서 새로고침해요 (예전 화면 코드가 새 데이터를 받아 오류가 나지 않게)
 const UI_V = crypto.createHash('sha1').update(['index.html', 'app.js', 'style.css'].map((f) => fs.readFileSync(path.join(__dirname, 'public', f), 'utf8')).join('\0')).digest('hex').slice(0, 10);
 const SETTINGS = process.env.VCW_PROFILE || '형1';   // 게임을 켤 때 늘 붙이는 Violet 설정 프로필 이름
+const MORE = process.env.VCW_PROFILE2 || '형22';     // 2번째 캐릭터를 키울 때 붙이는 설정 프로필 (캐릭터를 새로 만들고 그것으로 들어가요: 2027-01-02 형이 확인)
 const MIN = 60 * 1000;
 const RULE = {
   level: 22,              // 이 레벨이 된 캐릭터를 세요
@@ -28,6 +29,10 @@ const RULE = {
   trade: 72 * 60 * MIN,   // 첫 캐릭터가 tradeLevel이 된 때부터 이만큼 지날 때까지 쉬어요
   tradeLevel: 15,         // 72시간을 세기 시작하는 레벨
   restLevel: 22,          // 닫고 재우는 레벨
+  makeWait: 10 * MIN,     // 2번째 캐릭터를 만드는 동안은 게임 밖에 이만큼 있어도 기다려요
+  oldWait: 20 * MIN,      // 형22로 켰는데 이만큼 지나도 이미 22레벨인 캐릭터로만 돌면 닫아요
+  tryout: 5,              // 2번째 캐릭터가 이만큼 잘 들어간 것을 볼 때까지는, 한꺼번에 이만큼만 켜 봐요
+  moreBad: 3,             // 2번째 캐릭터가 안 만들어지는(또는 자꾸 더 만들어지는) 계정이 이만큼이면 멈추고 형에게 알려요
   swap: true,             // 15레벨을 찍은 계정이 자리를 기다리면, 켜져 있는 15레벨 미만 게임을 내리고 그 자리에 넣어요 (한 PC에서 한 번에 하나씩)
   swapBan: 3,             // 15레벨을 찍은 계정이 30분 안에 이만큼 밴 의심이 되면 바꾸기를 멈춰요 (잘 돌던 게임만 잃지 않게)
   tries: 2,               // 켰는데 창이 그냥 꺼져 버리는 일이 이만큼 이어지면 한 번 못 들어간 것으로 봐요 (켜진 채 못 들어가면 loginWait 한 번으로 바로)
@@ -59,6 +64,7 @@ let boot = 0;                                                // 서버가 켜지
 let asked = 0, oldTower = null;                              // 목록을 마지막으로 달라고 한 때, 0.6.0까지의 타워가 연락한 때
 let jobs = [];     // 게임에 맡긴 일과 그 결과 (최근 60개, 서버가 다시 켜지면 비어요). ok가 null이면 아직 답이 없어요
 const bags = new Map();   // 마지막으로 받은 가방 통째 (프로필 번호 → { at, char, meso, crit, items }). 서버가 다시 켜지면 비고 1분 안에 다시 차요. 화면에 쓰는 것만 골라 a.bags에 남겨요
+let moreSid = null;   // Violet에 있는 「형22」 설정 프로필 번호
 let probe = null;   // 마지막으로 읽은 Violet 정지 표시 칸들 (화면 · 확인용)
 let dirty = false;
 function load() {
@@ -95,7 +101,7 @@ const label = (a) => (a.tag || (a.t ? 'T-' + a.t : a.name) || '이름 없음') +
 // Violet 프로필 이름: 그 PC에 들어온 순번 (1-001). 완료는 앞에 OK, 쉬는 중은 22, 밴 의심은 BAN?, 확정한 밴은 BAN, 확인해 보니 안 켜지는 새 계정은 NO. 자리에 앉은 적 없는 계정은 그대로 둬요
 // 자동 켜기를 멈춘 동안 이름 없이 들어온 계정(확인할 계정)은 들어온 차례로 T-1, T-2 … 자리에 앉은 뒤에도 뒤에 붙여서(1-036 T-12) 나중에 골라낼 수 있어요
 const seatName = (a) => [a.tag, a.t && 'T-' + a.t].filter(Boolean).join(' '), freshName = (a) => (a.t ? 'T-' + a.t : a.orig);
-const wantName = (a) => (a.dup ? dropName(a) : a.state === 'new' && a.check && a.check.end && a.check.ok === false ? 'NO ' + (freshName(a) || a.id) : !a.tag && (a.state === 'new' || !a.t) ? (a.t || (/^NO /.test(a.name || '') && a.check && a.check.ok) ? freshName(a) || null : null) : a.state === 'done' ? 'OK ' + seatName(a) : a.state === 'rest' ? RULE.restLevel + ' ' + seatName(a) : a.state === 'ban' ? (a.ban_ok ? 'BAN ' : 'BAN? ') + seatName(a) : seatName(a));
+const wantName = (a) => (a.dup ? dropName(a) : a.state === 'new' && a.check && a.check.end && a.check.ok === false ? 'NO ' + (freshName(a) || a.id) : !a.tag && (a.state === 'new' || !a.t) ? (a.t || (/^NO /.test(a.name || '') && a.check && a.check.ok) ? freshName(a) || null : null) : a.state === 'done' ? 'OK ' + seatName(a) : a.state === 'rest' ? RULE.restLevel + (doneChars(a) > 1 ? 'x' + doneChars(a) : '') + ' ' + seatName(a) : a.state === 'ban' ? (a.ban_ok ? 'BAN ' : 'BAN? ') + seatName(a) : seatName(a));
 function ev(kind, text, now) { db.events.unshift({ at: iso(now), kind, text }); if (db.events.length > 500) db.events.length = 500; save(); }
 
 // 게임이 본 일 (타워 루아 0.11.0부터): 거탐 창 · 맵과 채널이 바뀐 때 · GM 의심. 밴되기 직전에 무슨 일이 있었는지 보려고 남겨요
@@ -137,6 +143,15 @@ function offEnd(a, end, now) {
 const topLevel = (a) => Math.max(0, ...Object.values(a.chars || {}).map((c) => c.max));
 // 22레벨을 찍었는데 15레벨부터 센 72시간이 아직 안 지난 계정 (「바로 이어 하기」 · 「묶어서 켜기」를 누른 것은 빼고)
 const mustRest = (a, now) => !!a.first15_at && !a.early && !a.call && topLevel(a) >= RULE.restLevel && now - ms(a.first15_at) < RULE.trade;
+// 2번째 캐릭터: 첫 캐릭터가 22레벨인 쉬는 계정을 「형22」로 켜서 하나 더 키워요. 캐릭터는 이름으로 나눠서 봐요 (a.chars[이름].max).
+// 그래서 첫 캐릭터가 22인 것은 상관없고, 22레벨을 넘긴 캐릭터가 a.more.n개(2개)가 될 때 닫아요. a.more: { n, at, char: 키우는 캐릭터, old: 이미 22인 캐릭터로 들어와 있기 시작한 때 }
+const moreOn = () => !(db.more && db.more.off);
+const canMore = (a) => doneChars(a) === 1 && !a.more_no && !a.call;
+const isFull = (a, now) => (a.more ? !a.call && doneChars(a) >= a.more.n : mustRest(a, now));
+function moreFail(a, what, now) {
+  const m = db.more = db.more || {}; m.bad = (m.bad || 0) + 1; ev('level', label(a) + ' ' + what, now);
+  if (m.bad >= RULE.moreBad && !m.off) { m.off = iso(now); m.why = m.bad + '개 계정이 이어서 안 됐어요. 마지막: ' + label(a) + ' ' + what; ev('tower', '2번째 캐릭터 키우기를 멈췄어요: ' + m.why, now); }
+}
 const swapHeld = (now) => all().filter((a) => a.state === 'ban' && !a.vban && a.first15_at && now - ms(a.ban_at) < 30 * MIN).length >= RULE.swapBan;
 const doneChars = (a) => Object.values(a.chars || {}).filter((c) => c.max >= RULE.level).length;
 const all = () => Object.values(db.accounts);
@@ -227,7 +242,7 @@ function banSeen(a, why, now) {
 // 계정을 자리에서 내려요: 완료 · 밴 의심 · 되돌리기. 켜져 있으면 타워가 꺼요
 function dropStop(why, now) { const l = all().filter((a) => a.dup && a.del); for (const a of l) { delete a.del; delete a.del_at; delete a.del_n; } delete db.drop; if (l.length) ev('ban', '계정 지우기를 멈췄어요 (' + why + '). ' + l.length + '개 남음', now); }
 function unseat(a, state, now) {
-  a.state = state; a.was_pc = a.pc || a.was_pc || null; a.pc = null; a.stop = true; delete a.early; delete a.call; delete a.launch; delete a.slow; delete a.skip; delete a.nolua; delete a.noshow; delete a.afk; delete a.wait; delete a.ready; delete a.assign; delete a.stop_at; delete a.stop_since; delete a.del; delete a.del_at; delete a.del_n; delete a.del_err; delete a.stray;
+  a.state = state; a.was_pc = a.pc || a.was_pc || null; a.pc = null; a.stop = true; delete a.early; delete a.call; delete a.more; delete a.launch; delete a.slow; delete a.skip; delete a.nolua; delete a.noshow; delete a.afk; delete a.wait; delete a.ready; delete a.assign; delete a.stop_at; delete a.stop_since; delete a.del; delete a.del_at; delete a.del_n; delete a.del_err; delete a.stray;
   if (state === 'done') a.done_at = iso(now);
   if (state === 'ban') a.ban_at = iso(now); else delete a.ban_ok;
   save();
@@ -329,41 +344,52 @@ function plan(b, me, now) {
   // 빈 자리에 다음 계정: 꺼져 있는 대기 계정을 Violet 목록 순서대로. 쓸 프록시가 하나도 안 남았으면 넣지 않고 기다려요
   // 켜진 게임이 없는 PC에는 형이 켤 첫 계정 하나만 (모든 PC의 첫 계정부터), 그 게임이 연락하면 나머지 자리를 채워요
   // 이미 15레벨을 찍고 22레벨까지 덜 키운 계정 → 새 계정 → 72시간을 다 쉰 계정 (15레벨을 먼저 찍은 것부터)
-  const turn = (a) => a.call ? -1 : a.state === 'rest' ? 2 : a.first15_at ? 0 : 1;   // 형이 묶어서 켠 것이 맨 먼저
+  // → 그래도 자리가 남으면 아직 쉬는 계정의 2번째 캐릭터 (설정 프로필 「형22」)
+  const plain = (x) => str(x, 80).normalize('NFC').replace(/\s+/g, '').toLowerCase(), names = arr(b.settings).map((x) => str(x.name, 40));   // 띄어쓰기 · 대소문자만 다른 이름도 같은 것으로 봐요
+  const sidOf = (want) => (arr(b.settings).find((x) => x.name === want) || arr(b.settings).find((x) => plain(x.name) === plain(want)) || {}).id, sid = sidOf(SETTINGS), sid2 = sidOf(MORE);
+  moreSid = sid2 || null;
   const rested = (a) => a.state === 'rest' && now - ms(a.first15_at) >= RULE.trade;
+  const more = (a) => !!sid2 && moreOn() && canMore(a);
+  const turn = (a) => a.call ? -1 : a.state === 'rest' ? (rested(a) ? 2 : 3) : a.first15_at ? 0 : 1;   // 형이 묶어서 켠 것이 맨 먼저
   for (const a of all()) {
     if (a.early && topLevel(a) < RULE.restLevel) delete a.early;
     if (a.state === 'rest' && topLevel(a) < RULE.restLevel) a.state = 'new';   // 15레벨에 재우던 때(2026-12-31)에 닫은 계정: 대기로 돌려서 22레벨까지 이어 해요
     if (a.state === 'new' && !a.running && mustRest(a, now)) a.state = 'rest';   // 자리 수를 줄여서 · 되돌려서 대기로 온 것도 72시간은 쉬어요
+    if (sid2 && a.running && !a.more && !a.stop && (a.state === 'run' || a.state === 'rest') && a.settings_id === sid2 && doneChars(a) === 1 && !a.call) a.more = { n: 2, at: iso(now) };   // 형이 직접 형22로 켠 것 · 밴 의심에서 되살아난 것도 2번째 캐릭터로 봐요
+    if (a.more && !a.running) { delete a.more.old; if (a.state === 'rest') delete a.more; }
   }
-  const waiting = all().filter((a) => (a.state === 'new' || rested(a)) && !(a.check && (a.check.s || a.check.ok === false)) && !a.kept && !a.gone && !a.stop && !a.running).sort((x, y) => turn(x) - turn(y) || (x.first15_at && y.first15_at ? ms(x.first15_at) - ms(y.first15_at) : 0) || x.order - y.order);
+  const waiting = all().filter((a) => (a.state === 'new' || rested(a) || (a.state === 'rest' && more(a))) && !(a.check && (a.check.s || a.check.ok === false)) && !a.kept && !a.gone && !a.stop && !a.running).sort((x, y) => turn(x) - turn(y) || (x.first15_at && y.first15_at ? ms(x.first15_at) - ms(y.first15_at) : 0) || x.order - y.order);
   // 자리에서 내려도 그 PC에서 다음 게임을 켜 줄 게임이 남는지. 혼자 남은 게임은 넣을 계정과 프록시가 있을 때만 내려요 (PC가 통째로 꺼지지 않게)
   const canLeave = (a, p) => crew(p.no, now).some((x) => x.id !== a.id && !x.stop) || (waiting.length > 0 && !db.paused && !!pick({ id: 0 }));
   // 더 넣을 계정이 없고 그 PC에 아직 켜야 할 계정도 없으면, 혼자 남은 게임도 다 키운 뒤에는 꺼요 (새 계정이 떨어지면 멈춤)
-  const lastOne = (a, p) => !waiting.length && !seated(p.no).some((x) => x.id !== a.id);
+  const soon = (a) => all().some((x) => x.id !== a.id && x.state === 'rest' && x.stop && !x.kept && !x.gone && more(x));   // 지금 끄는 중이라 아직 안 기다리지만, 꺼지면 바로 2번째 캐릭터로 다시 켤 계정
+  const lastOne = (a, p) => !waiting.length && !soon(a) && !seated(p.no).some((x) => x.id !== a.id);
   const pcs = db.pcs.slice().sort((x, y) => x.no - y.no);
   const fill = (p, want) => {
     if (db.paused) return;   // 형이 자동 켜기를 멈춰 둠: 새로 앉히지 않아요
     if (stuck(p)) { p.wait = '못 들어가는 계정이 이어져서 천천히 하나씩 다시 해 봐요'; const s = seated(p.no); want = Math.min(want, s.length + (s.every((a) => a.in_game) ? 1 : 0)); }   // 확인해 볼 계정이 없을 때만 하나 더
     while (seated(p.no).length < want && waiting.length) {
-      const a = waiting[0], ok = good(a), px = ok ? null : pick(a);
+      const a = (turn(waiting[0]) === 3 && waiting.find((x) => (x.tag || '').startsWith(p.no + '-'))) || waiting[0], ok = good(a), px = ok ? null : pick(a), second = more(a);   // 2번째 캐릭터는 되도록 첫 캐릭터를 키운 그 PC에서 (이름 번호가 안 바뀌게)
+      if (second && ((db.more && db.more.ok) || 0) < RULE.tryout && seated(p.no).length && all().filter((x) => x.state === 'run' && x.more && !x.more.char && (x.running || crew(x.pc, now).length)).length >= RULE.tryout) { p.wait = '2번째 캐릭터는 ' + RULE.tryout + '개가 잘 들어가는지 보고 나머지를 켜요'; break; }
       if (!ok && !px) { p.wait = '남은 프록시가 없어요'; break; }
-      waiting.shift(); delete a.assign; if (px) a.assign = { proxy_id: px.id, at: 0 };   // 그 프록시를 맡아 둬요 (같은 연락에서 다음 자리가 또 고르지 않게)
+      waiting.splice(waiting.indexOf(a), 1); delete a.more; if (second) a.more = { n: 2, at: iso(now) }; delete a.assign; if (px) a.assign = { proxy_id: px.id, at: 0 };   // 그 프록시를 맡아 둬요 (같은 연락에서 다음 자리가 또 고르지 않게)
       giveTag(a, p); a.state = 'run'; a.pc = p.no; a.started_at = a.started_at || iso(now); delete a.launch; delete a.ready;
-      ev('seat', label(a) + ' → PC ' + p.no + ' 자리에 넣었어요', now);
+      ev('seat', label(a) + ' → PC ' + p.no + ' 자리에 넣었어요' + (a.more ? ' (2번째 캐릭터, 「' + MORE + '」)' : ''), now);
     }
   };
   for (const p of pcs) { delete p.wait; fill(p, Math.min(1, p.seats)); }
   for (const p of pcs) if (crew(p.no, now).length) fill(p, p.seats);
 
   // 자리에 앉은 계정: 완료인지 보고, 꺼져 있으면 켤 준비(ready)를 해요
-  const plain = (x) => str(x, 80).normalize('NFC').replace(/\s+/g, '').toLowerCase(), names = arr(b.settings).map((x) => str(x.name, 40));   // 띄어쓰기 · 대소문자만 다른 이름도 같은 것으로 봐요
-  const sid = (arr(b.settings).find((x) => x.name === SETTINGS) || arr(b.settings).find((x) => plain(x.name) === plain(SETTINGS)) || {}).id;
+  const restText = (a) => { const rest = RULE.trade - now + ms(a.first15_at), who = a.more ? '2번째 캐릭터 ' + (a.more.char || '') : a.first15_char || '첫 캐릭터'; return label(a) + ' ' + who + ' ' + RULE.restLevel + '레벨 → 닫고 ' + (rest > 0 ? Math.ceil(rest / 60 / MIN) + '시간쯤 쉬어요 (' + RULE.tradeLevel + '레벨부터 ' + RULE.trade / 60 / MIN + '시간' : '다음 차례를 기다려요 (' + RULE.trade / 60 / MIN + '시간 지남'); };
   for (const p of pcs) for (const a of seated(p.no).sort((x, y) => x.order - y.order)) {
     delete a.ready; giveTag(a, p);   // 순번이 없던 때(0.5.0)에 앉은 계정에도 붙여요
     const host = db.check && db.check.on && p.no === db.check.pc;   // 계정 확인 중에는 그 PC에서 켜 주는 게임을 안 닫아요
-    if (!host && a.running && a.in_game && alive(a, now) && mustRest(a, now) && (canLeave(a, p) || lastOne(a, p))) {
-      unseat(a, 'rest', now); ev('level', label(a) + ' ' + (a.first15_char || '첫 캐릭터') + ' ' + RULE.restLevel + '레벨 → 닫고 ' + Math.ceil((RULE.trade - now + ms(a.first15_at)) / 60 / MIN) + '시간쯤 쉬어요 (' + RULE.tradeLevel + '레벨부터 ' + RULE.trade / 60 / MIN + '시간, PC ' + p.no + ' 자리 비움)', now); continue;
+    if (!host && a.running && a.in_game && alive(a, now) && isFull(a, now) && (canLeave(a, p) || lastOne(a, p))) {
+      const said = restText(a); unseat(a, 'rest', now); ev('level', said + ', PC ' + p.no + ' 자리 비움)', now); continue;
+    }
+    if (!host && a.more && !a.more.char && a.running && a.in_game && a.more.old && now - a.more.old >= RULE.oldWait && (canLeave(a, p) || lastOne(a, p))) {   // 새 캐릭터를 안 만들고 이미 22인 캐릭터로 사냥해요
+      unseat(a, 'rest', now); a.more_no = iso(now); moreFail(a, '「' + MORE + '」로 켰는데 ' + Math.round(RULE.oldWait / MIN) + '분 동안 새 캐릭터가 안 나와서 닫았어요 (이미 ' + RULE.level + '레벨인 ' + (a.char || '캐릭터') + '로 돌고 있었어요)', now); continue;
     }
     if (!host && !a.call && doneChars(a) >= RULE.chars && a.afk && now - a.afk.since >= RULE.afk && (canLeave(a, p) || lastOne(a, p))) {
       unseat(a, 'done', now); ev('done', label(a) + ' ' + RULE.level + '레벨 ' + RULE.chars + '개 + 마을 대기 ' + Math.round(RULE.afk / MIN) + '분 → 완료 (PC ' + p.no + ' 자리 비움)', now); continue;
@@ -375,8 +401,9 @@ function plan(b, me, now) {
       if (a.name !== seatName(a) && room() && !(a.name_at && now - a.name_at < RULE.again)) { a.name_at = now; ops.push({ op: 'set', key: 'name|' + a.id + '|' + now, profile_id: a.id, pname: seatName(a), label: label(a) }); }
       if (a.in_game) { if (L.n) { delete p.bad; delete a.slow; delete a.skip; } delete a.nolua; L.n = 0; delete L.kill; if (a.proxy) db.last[a.proxy] = now; continue; }
       // 켜져 있는데 게임 안이 아님: 타워가 켠 뒤 한 번도 못 들어갔으면 miss, 들어간 적이 있으면(튕김 · 쉬는 시간) 껐다가 한 번 다시 켜 봐요. 그 PC에 다시 켜 줄 다른 게임이 없으면 안 꺼요
-      if (!db.paused && now - Math.max(L.at, a.out_at || now, db.in_since || now) >= RULE.loginWait && others && crew(p.no, now).some((x) => x.id !== a.id) && !(L.kill && now - L.kill < RULE.again)) {
-        if (L.n && !L.lua) noLua(a, p, now); else if (L.n && miss(a, p, Math.round(RULE.loginWait / MIN) + '분 동안 게임 안에 못 들어감', now)) continue;
+      const wait = a.more && !a.more.char ? RULE.makeWait : RULE.loginWait;
+      if (!db.paused && now - Math.max(L.at, a.out_at || now, db.in_since || now) >= wait && others && crew(p.no, now).some((x) => x.id !== a.id) && !(L.kill && now - L.kill < RULE.again)) {
+        if (L.n && !L.lua) noLua(a, p, now); else if (L.n && miss(a, p, Math.round(wait / MIN) + '분 동안 게임 안에 못 들어감', now)) continue;
         L.n = 0; L.kill = now; if (p.guard === a.id) delete p.guard;
         if (a.relaunch) ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) });
         ops.push({ op: 'terminate', key: 'stuck|' + a.id + '|' + now, profile_id: a.id, label: label(a) });
@@ -386,8 +413,8 @@ function plan(b, me, now) {
     delete L.kill;
     if (db.paused) { L.n = 0; a.wait = '자동 켜기를 멈춰 뒀어요'; continue; }   // 밴 의심도 안 세요. 풀면 처음부터 다시 켜 봐요
     // 켜기 전에 맞춰요: 프록시(없거나 · 격리됐거나 · 지금 다른 게임이 쓰면 쉬는 것으로), 이름(순번), 설정 프로필
-    const set = {};
-    if (!sid) { a.wait = 'Violet에 설정 프로필 「' + SETTINGS + '」이 없어요 (있는 이름: ' + (names.slice(0, 12).map((x) => '「' + x + '」').join(' ') || '없음') + ')'; continue; }
+    const set = {}, sid_ = a.more ? sid2 : sid;
+    if (!sid_) { a.wait = 'Violet에 설정 프로필 「' + (a.more ? MORE : SETTINGS) + '」이 없어요 (있는 이름: ' + (names.slice(0, 12).map((x) => '「' + x + '」').join(' ') || '없음') + ')'; continue; }
     if (!good(a)) {
       const mineId = a.assign && a.assign.proxy_id, own = mineId && pxById.get(mineId);
       const px = (own && !busy(a.id).has(mineId) && !db.holds[pxKey(own)] && own) || pick(a);
@@ -395,7 +422,7 @@ function plan(b, me, now) {
       set.proxy_id = px.id;
     }
     if (a.name !== seatName(a)) set.pname = seatName(a);
-    if (a.settings_id !== sid) set.settings_id = sid;
+    if (a.settings_id !== sid_) set.settings_id = sid_;
     if (Object.keys(set).length) {
       if (a.assign && now - a.assign.at < RULE.again) continue;
       a.wait = '프록시 · 이름 · 설정 프로필을 맞추는 중';
@@ -448,6 +475,7 @@ function plan(b, me, now) {
   if (all().some((x) => x.state === 'run' && x.in_game && alive(x, now))) for (const a of all()) {
     if (!a.running || a.pc || a.stop || a.helper) continue;
     if (isKept(a)) { a.stop = true; a.stray = true; ev('launch', label(a) + ' 보관한 계정이 켜져 있어서 꺼요', now); }
+    else if (a.state === 'rest' && a.more && a.in_game && isFull(a, now) && !db.paused) { const said = restText(a); unseat(a, 'rest', now); a.stray = true; ev('level', said + ')', now); }
     else if (a.state === 'new' && a.in_game && mustRest(a, now) && !db.paused) { unseat(a, 'rest', now); a.stray = true; ev('level', label(a) + ' 자리 밖에서 ' + RULE.restLevel + '레벨을 넘겨서 닫고 쉬어요', now); }
   }
 
@@ -458,8 +486,8 @@ function plan(b, me, now) {
     if (!a.running) { if (a.stop_at && now - a.stop_at < RULE.quiet) continue; if (a.stop_at) a.off_by = now; delete a.stop; delete a.stop_at; delete a.stop_since; delete a.stray; continue; }
     a.stop_since = a.stop_since || now;
     if (!alive(a, now) && now - boot < 1.5 * RULE.live) continue;   // 서버가 막 다시 켜짐: 누가 연락하는지 다 듣고 나서 꺼요
-    const p = a.stray ? null : pcOf(a.was_pc), last = p && alive(a, now) && !crew(p.no, now).some((x) => x.id !== a.id && (!x.stop || x.id < a.id));   // 내린 게임만 남았으면 하나만 남겨요
-    if (last && p.seats > 0 && now - a.stop_since < RULE.hand && (waiting.length || seated(p.no).length)) continue;   // 이 PC에서 켜 줄 게임이 이것뿐: 다음 게임이 켜지고 나서 꺼요
+    const p = a.stray ? null : pcOf(a.was_pc), last = p && alive(a, now) && !crew(p.no, now).some((x) => x.id !== a.id && (!x.stop || (x.id < a.id && !x.stop_at)));   // 내린 게임만 남았으면 하나만 남겨요 (방금 끄기를 보낸 게임은 아직 연락해도 남는 것으로 안 쳐요)
+    if (last && p.seats > 0 && now - a.stop_since < RULE.hand && (waiting.length || soon(a) || seated(p.no).length)) continue;   // 이 PC에서 켜 줄 게임이 이것뿐: 다음 게임이 켜지고 나서 꺼요
     if (!room() || (a.stop_at && now - a.stop_at < RULE.again)) continue;
     a.stop_at = now;
     if (a.relaunch) ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) });
@@ -618,6 +646,12 @@ function session(a, s, now) {
       c.max = lv;
       if (!a.first15_at && lv >= RULE.tradeLevel) { a.first15_at = iso(now); a.first15_char = name; ev('level', label(a) + ' 첫 캐릭터 ' + name + ' ' + RULE.tradeLevel + '레벨 (이때부터 72시간을 세요)', now); }
     }
+  }
+  if (a.more && name && lv) {
+    const c = a.chars[name];
+    if (c.max < RULE.level && !a.more.char) { a.more.char = name; delete a.more.old; const m = db.more = db.more || {}; m.ok = (m.ok || 0) + 1; if (!m.off) m.bad = 0; ev('level', label(a) + ' 2번째 캐릭터 ' + name + ' 시작 (Lv.' + lv + ')', now); }
+    else if (c.max < RULE.level && a.more.char !== name && !a.more.extra) { a.more.extra = name; moreFail(a, '덜 키운 캐릭터가 둘이에요 (' + a.more.char + ' · ' + name + '). 켤 때마다 새로 만드는지 봐 주세요', now); }
+    else if (c.max >= RULE.level && !a.more.char && !a.more.old) a.more.old = now;
   }
   hunted(a, was, map, now);
   const town = isTown(map);
@@ -852,6 +886,10 @@ function first(p, now) {
   const a = seated(p.no).sort((x, y) => !!y.ready - !!x.ready || x.order - y.order)[0];
   return a ? { id: a.id, name: a.tag, ready: !!a.ready, wait: a.wait || null } : null;
 }
+function moreView() {
+  const m = db.more || {}, L = all().filter((a) => !a.gone && !a.kept && a.state !== 'ban'), run = L.filter((a) => a.more && (a.state === 'run' || a.running));
+  return { on: moreOn(), why: m.why || null, profile: MORE, found: snap ? !!moreSid : null, run: run.length, play: run.filter((a) => a.more.char).length, left: L.filter((a) => a.state === 'rest' && !a.running && canMore(a)).length, done: L.filter((a) => doneChars(a) > 1).length, no: L.filter((a) => a.more_no).length };
+}
 function view(now = Date.now()) {
   const used = new Map();   // 프록시 번호 → 지금 그것을 쓰는 계정 (자리에 앉았거나 켜져 있는 것)
   for (const a of Object.values(db.accounts)) if ((a.state === 'run' || a.running) && a.proxy_id) used.set(a.proxy_id, [...(used.get(a.proxy_id) || []), a.id]);
@@ -861,17 +899,18 @@ function view(now = Date.now()) {
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,
     afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, noshow: a.state === 'run' && !a.running && a.launch ? (a.noshow || 0) + a.launch.n : 0, launching: !!(a.state === 'run' && !a.running && a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), launch_err: a.launch_err || null,
-    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, before: a.state === 'ban' ? before(a) : null, watch: !!a.watch, lies: a.lie_n || 0, vban: a.vban || null, web_at: a.web_at ? iso(a.web_at) : null, bags: Object.entries(a.bags || {}).map(([char, b]) => ({ char, level: (a.chars[char] || {}).max || null, at: b.at, meso: b.meso, crit: b.crit, scrolls: b.scrolls, gloves: b.gloves })), check: a.check ? { s: a.check.s || null, ok: a.check.ok ?? null, end: !!a.check.end, why: a.check.why || null, deep: !!a.check.deep } : null, kept: isKept(a), call: !!a.call, can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
+    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, before: a.state === 'ban' ? before(a) : null, watch: !!a.watch, lies: a.lie_n || 0, vban: a.vban || null, web_at: a.web_at ? iso(a.web_at) : null, bags: Object.entries(a.bags || {}).map(([char, b]) => ({ char, level: (a.chars[char] || {}).max || null, at: b.at, meso: b.meso, crit: b.crit, scrolls: b.scrolls, gloves: b.gloves })), check: a.check ? { s: a.check.s || null, ok: a.check.ok ?? null, end: !!a.check.end, why: a.check.why || null, deep: !!a.check.deep } : null, kept: isKept(a), call: !!a.call, more: a.more ? { n: a.more.n, char: a.more.char || null, extra: a.more.extra || null } : null, more_no: a.more_no || null, can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
   }));
   const proxies = ((snap && snap.proxies) || []).map((x) => { const key = pxKey(x), h = db.holds[key], ids = used.get(x.id) || []; return { id: x.id, key, managed: x.managed, hold: h || null, accounts: ids, state: h ? 'hold' : ids.length > 1 ? 'dup' : ids.length ? 'used' : x.managed ? 'managed' : 'free' }; });
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });
   return {
-    now, rule: { level: RULE.level, chars: RULE.chars, afk_min: RULE.afk / MIN, trade_h: RULE.trade / 60 / MIN, trade_level: RULE.tradeLevel, rest_level: RULE.restLevel, tries: RULE.tries, login_min: RULE.loginWait / MIN, proxies: RULE.proxies, settings: SETTINGS }, tower_v: TOWER_V, ui: UI_V, paused: db.paused || null, check: checkView(now),
+    now, rule: { level: RULE.level, chars: RULE.chars, afk_min: RULE.afk / MIN, trade_h: RULE.trade / 60 / MIN, trade_level: RULE.tradeLevel, rest_level: RULE.restLevel, tries: RULE.tries, login_min: RULE.loginWait / MIN, proxies: RULE.proxies, settings: SETTINGS, more: MORE }, tower_v: TOWER_V, ui: UI_V, paused: db.paused || null, check: checkView(now),
     pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tile: tileView(p.no, now), tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: crew(p.no, now).length > 0, games: crew(p.no, now).length, guard: p.guard || null, stuck: stuck(p), nolua: seated(p.no).filter((a) => a.running && a.launch && a.launch.n && !alive(a, now) && now - a.launch.at > 2 * MIN).map((a) => a.tag), wait: p.wait || null, first: first(p, now) })),
-    lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a) && !a.helper && !(a.check && a.check.s)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
+    lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a) && !a.helper && !(a.check && a.check.s)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null, more: !!a.more })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
     agent: agent ? { at: iso(agent.at), v: agent.v, on: agent.on, note: agent.note, live: now - agent.at < 2 * MIN, fails: [...hands].filter(([, h]) => h.why).map(([pc, h]) => ({ pc, why: h.why })) } : null, agent_v: AGENT_V, web: { on: !!agent && now - agent.at < 2 * MIN && !!agent.look, busy: !!web.want || (!!web.lease && now - web.lease < LOOK.soon), at: web.at ? iso(web.at) : null, ok: !!web.ok, why: web.why || null, n: web.n || 0, total: web.total || null, bans: web.bans || 0, many: arr(web.many).map(([id]) => id) },
     drop: all().filter((a) => a.dup && a.del).length, swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.kept && !a.gone && !a.running).length : 0, held: swapHeld(now) },
+    more: moreView(),
     stat: statView(now), prices: priceView(), probe, jobs: jobs.slice(0, 30).map(({ key, ...x }) => x), accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
 }
@@ -891,6 +930,12 @@ const ACTIONS = {
     if (!on && db.check && db.check.on) throw new Bad('계정을 확인하는 중이에요. 확인을 먼저 멈춰 주세요');
     if (on) db.paused = iso(now); else delete db.paused;
     save(); ev('tower', on ? '자동 켜기를 멈췄어요 (형)' : '자동 켜기를 다시 시작했어요 (형)', now); return { ok: true };
+  },
+  // 쉬는 계정으로 2번째 캐릭터 키우기 켜기 · 끄기. 끄면 새로 안 켜고, 이미 키우는 것은 22레벨까지 그대로 가요. 다시 켜면 안 됐던 계정도 처음부터 다시 해 봐요
+  'more/on': (b, now) => {
+    const on = b.on !== false, m = db.more = db.more || {}; if (on === !m.off) return { ok: true };
+    if (on) { delete m.off; delete m.why; m.bad = 0; m.ok = 0; for (const a of all()) delete a.more_no; } else { m.off = iso(now); m.why = '형이 껐어요'; }
+    save(); ev('tower', on ? '쉬는 계정으로 2번째 캐릭터 키우기를 켰어요 (형)' : '2번째 캐릭터 키우기를 껐어요 (형)', now); return { ok: true };
   },
   'pcs/save': (b, now) => {
     const no = int(b.no, 1, 9999, null); if (!no) throw new Bad('PC 번호는 1~9999');
@@ -971,8 +1016,8 @@ const ACTIONS = {
   'accounts/pc': (b, now) => {
     const a = need(b.id), p = pcOf(int(b.pc, 1, 9999, null)); if (!p) throw new Bad('그 PC가 없어요');
     if (!a.running) throw new Bad('켜져 있는 게임만 PC를 정할 수 있어요');
-    const nap = db.paused && (a.state === 'rest' || a.state === 'done') ? a.state : null;   // 자동 켜기를 멈춘 동안에는 쉬는 계정 · 완료한 계정도 형이 켜서 쓸 수 있어요 (계정 확인에서 나머지를 켜 줄 게임). 「닫기」를 누르면 전 상태로 돌아가요
-    if (a.state !== 'new' && a.state !== 'run' && !nap) throw new Bad('완료 · 밴 의심 · 쉬는 계정이에요. 먼저 되돌려 주세요');
+    const nap = !a.more && db.paused && (a.state === 'rest' || a.state === 'done') ? a.state : null;   // 자동 켜기를 멈춘 동안에는 쉬는 계정 · 완료한 계정도 형이 켜서 쓸 수 있어요 (계정 확인에서 나머지를 켜 줄 게임). 「닫기」를 누르면 전 상태로 돌아가요
+    if (a.state !== 'new' && a.state !== 'run' && !nap && !a.more) throw new Bad('완료 · 밴 의심 · 쉬는 계정이에요. 먼저 되돌려 주세요');
     if (a.pc === p.no) return { ok: true };
     if (!p.seats) p.seats = 1;   // 꺼 둔 PC(자리 0)에서 켰으면 그 게임 하나의 자리만
     if (a.kept) throw new Bad('보관한 계정이에요. 먼저 계정 탭에서 꺼내 주세요');

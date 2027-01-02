@@ -230,3 +230,4 @@ td.wrap { white-space: normal; min-width: 180px; }
   #offs td:nth-child(8)::before { content: '켜진 시간 '; color: var(--sub); }
 }
 .tilepc { margin: 8px 0; }
+.chars i { font-style: normal; opacity: .7; margin-right: 3px; font-size: 11px; } .seat b .nth { color: var(--blue); font-weight: 700; }
