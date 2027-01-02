@@ -98,3 +98,28 @@ test('타워 루아: 퀘스트를 시작하고 끝낸 때를 읽어서 걸린 �
   run('Q[80] = 1'); go(3); run('Q[80] = 0'); go(3); assert.deepStrictEqual([Q(80).now, Q(80).n, Q(80).u], [0, 0, 0], '그만둔 것');
   run('core.quester = nil'); go(3); run('__out = tostring(__err)'); lua.lua_getglobal(L, to_luastring('__out')); assert.strictEqual(to_jsstring(lua.lua_tostring(L, -1)), 'nil'); assert.ok(V.view(now).accounts.find((a) => a.id === 900).in_game, '퀘스트를 못 읽어도 타워는 그대로');
 });
+
+test('모자 쓴 사람: 들어오는 패킷에서 찾아 언제부터 언제까지 어디에 있었는지 적어요', () => {
+  V.reset(); let now = Date.parse('2027-01-02T05:00:00Z'), down = false, sent = null; V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, now);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lua', 'vcw_tower.lua'), 'utf8').replace(/^local TOKEN\s*=\s*""/m, 'local TOKEN = "tok"'), L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
+  lua.lua_pushjsfunction(L, (S) => { sent = JSON.parse(to_jsstring(lua.lua_tostring(S, 2))); if (down) { lua.lua_pushinteger(S, 500); lua.lua_pushstring(S, to_luastring('x')); return 2; } lua.lua_pushinteger(S, 200); lua.lua_pushstring(S, to_luastring(JSON.stringify(V.tick(sent, now)))); return 2; }); lua.lua_setglobal(L, to_luastring('__post'));
+  const run = (code) => { if (lauxlib.luaL_dostring(L, to_luastring(code)) !== lua.LUA_OK) throw new Error(to_jsstring(lua.lua_tostring(L, -1))); }, get = (x) => { run('__out = tostring(' + x + ')'); lua.lua_getglobal(L, to_luastring('__out')); const r = to_jsstring(lua.lua_tostring(L, -1)); lua.lua_pop(L, 1); return r; };
+  run(PRELUDE); run('P = {}; core.object_manager.get_current_map = function() return G_me and { get_id = function() return G_me.map end, get_players = function() return P end } end'); run(src);
+  const go = (sec) => { for (let i = 0; i < sec; i++) { now += 1000; run('__step(1000)'); } };
+  const le = (n, k) => Array.from({ length: k }, (_, i) => Math.floor(n / 256 ** i) % 256);
+  const packet = (op, a, b, name, items, cash = []) => [...le(op, 2), ...le(a, 4), ...le(b, 4), 1, 2, 3, 4, 5, 6, 7, 8, ...le(name.length, 2), ...Buffer.from(name), 0, 0, 0, 9, ...items.flatMap(([s, id]) => [s, ...le(id, 4)]), 255, ...cash.flatMap(([s, id]) => [s, ...le(id, 4)]), 255, 0, 0, 0, 0, 0, 0].map((x) => x.toString(16).padStart(2, '0')).join(' ');
+  const recv = (...x) => get('on_packet_recv({ get_opcode = function() return ' + x[0] + ' end, to_string = function() return "' + packet(...x) + '" end })'), hats = () => V.view(now).hats, body = [[5, 1040002], [6, 1060002], [11, 1302000]];
+  go(70); V.ACTIONS['accounts/pc']({ id: 900, pc: 1 }, now); assert.strictEqual(hats().eyes, 1);
+  // 모자 없는 사람 · 다른 패킷은 안 적고, 패킷은 늘 지나가요
+  run('P = { { id = 501, name = "Plain", position = { x = 1, y = 2 } }, { id = 777, name = "HatGuy", position = { x = 100.7, y = -20 } } }');
+  assert.strictEqual(recv(0x227, 9001, 501, 'Plain', [[1, 1002008], ...body]), 'true'); assert.strictEqual(recv(0x228, 9002, 777, 'HatGuy', [[1, 1002995], ...body]), 'true'); go(12); assert.deepStrictEqual([hats().n, sent.enter], [0, { n: 1, ok: 1 }]);
+  assert.strictEqual(recv(0x227, 9002, 777, 'HatGuy', body, [[1, 1002995]]), 'true'); const t0 = now; go(3); let h = hats(); assert.strictEqual(h.n, 1, '10초를 안 기다리고 바로 보내요');
+  assert.deepStrictEqual([h.list[0].name, h.list[0].item, h.list[0].ch, h.list[0].on, h.list[0].was, h.list[0].at], ['HatGuy', 1002995, 7, true, false, t0]); assert.deepStrictEqual([sent.hats[0].x, sent.hats[0].y], [100, -20]);
+  go(60); down = true; run('P = {}'); go(20); down = false; go(15); h = hats(); assert.deepStrictEqual([h.n, h.list[0].on, h.list[0].left], [1, false, true], '못 보냈으면 다시 보내요'); assert.ok(Math.abs(h.list[0].last - t0 - 63000) <= 2000, String(h.list[0].last - t0)); go(12); assert.strictEqual(sent.hats, undefined, '간 사람은 한 번만 알려요');
+  // 우리가 맵에 들어갔을 때 이미 있던 사람, 그리고 우리가 먼저 떠난 것
+  run('G_me.map = 10001000; P = { { id = 778, name = "Sitter", position = { x = 5, y = 5 } } }'); recv(0x227, 9003, 778, 'Sitter', [[1, 1002993], ...body]); go(30); run('G_me.map = 10001010; P = {}'); go(15);
+  h = hats(); assert.deepStrictEqual([h.n, h.list[0].name, h.list[0].was, h.list[0].left, h.list[0].on], [2, 'Sitter', true, false, false]); assert.strictEqual(get('__err'), 'nil');
+  // 서버가 모자 번호를 바꾸면 루아를 다시 안 넣어도 따라가요. 이상한 패킷은 조용히 지나가요
+  const ids = V.HAT.ids.slice(); V.HAT.ids.push(1002008); go(12); run('P = { { id = 501, name = "Plain", position = { x = 1, y = 2 } } }'); recv(0x227, 9001, 501, 'Plain', [[1, 1002008], ...body]); go(3); assert.strictEqual(hats().n, 3); V.HAT.ids.splice(0, 9, ...ids);
+  assert.strictEqual(get('on_packet_recv({ get_opcode = function() return 0x227 end, to_string = function() return "27 02 01" end })'), 'true'); assert.strictEqual(get('on_packet_recv({ get_opcode = function() return 0x227 end, to_string = function() error("x") end })'), 'true'); go(3); assert.strictEqual(hats().eyes, 1);
+});

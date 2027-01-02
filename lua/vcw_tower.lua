@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.13.0",
+    version = "0.14.0",
     author = "VCW",
     description = "VCW 타워 (모든 게임에 똑같은 파일 하나): VCW 서버에 연락하고 받은 일만 해요 (프록시 · 이름 · 설정 프로필 맞추기, 이 PC에서 다음 게임 켜기, 끄기). PC 번호는 서버가 알아요.",
     load = true,
@@ -24,6 +24,7 @@ local RUSH_MS  = 1000          -- 거탐 · 맵 바뀜은 EVERY_MS를 안 기다
 -- 0.11.0: 거탐 창이 뜨고 닫힌 때, 맵 · 채널이 바뀐 때, GM 의심 알림이 몇 초 전이었는지도 보내요 (밴되기 직전에 무슨 일이 있었는지 보려고). 보기만 하고 거탐을 풀거나 피하지는 않아요.
 -- 0.12.0: 지금 맵에 다른 유저가 몇 명 있는지(숫자만)도 보내요. 사냥터 혼잡도를 보려고요
 -- 0.13.0: 어느 퀘스트를 언제 시작하고 끝냈는지(퀘스트 번호 · 이름)도 보내요. 상태를 읽기만 하고 퀘스트를 받거나 끝내지 않아요
+-- 0.14.0: 정해 둔 모자를 쓴 다른 유저가 언제 어느 맵에 와서 얼마나 있었는지도 보내요 (이름 · 모자 번호 · 맵 · 채널 · 위치). 들어오는 패킷을 읽기만 하고, 막거나 바꾸거나 보내지 않아요
 -- 계정 이메일 · 비번은 읽지도 받지도 않아요.
 
 local json = {}
@@ -173,7 +174,7 @@ local function peek()
     local s = myself()
     if s.in_game and (s.map ~= st.map or (s.channel and s.channel ~= st.ch)) then
         local first = st.map == nil   -- 루아가 막 켜졌을 때는 게임들이 한꺼번에 연락하지 않게 제 차례에 보내요
-        st.map, st.ch = s.map, s.channel or st.ch; saw("map", s.map, s.channel, first)
+        st.map, st.ch, st.map_at = s.map, s.channel or st.ch, now(); saw("map", s.map, s.channel, first)
     end
 end
 
@@ -215,10 +216,98 @@ local function quest_report()
     return out
 end
 
+-- 모자 쓴 사람 (0.14.0). 다른 유저가 화면에 들어올 때 오는 패킷에서 이름과 입은 것을 읽어요 (읽는 자리는 형이 준 Seek Detect와 같아요).
+-- 패킷 번호(op)와 모자 번호는 서버가 답할 때마다 알려 줘요. 게임이 패치돼서 번호가 바뀌어도 루아를 다시 안 넣게요
+local HAT = { op = 0x0227, ids = { [1002993] = true, [1002995] = true, [1002999] = true } }
+local HAT_MS, HAT_LEFT = 1000, 5000   -- 아직 있는지 보는 간격 · 이만큼 안 보이면 간 것으로 봐요
+local hat = { n = 0, ok = 0, came = {}, list = {}, at = 0 }   -- n: 들어온 사람 패킷 수, ok: 그중 입은 것을 읽은 수 (번호나 모양이 바뀌면 서버가 알 수 있게)
+local function worn(b)
+    local n = #b
+    local function item(p)   -- 아이템 하나 = 자리 1바이트 + 번호 4바이트
+        if p < 1 or p + 4 > n or b[p] < 1 or b[p] >= 0x80 then return end
+        local id = b[p + 1] + b[p + 2] * 256 + b[p + 3] * 65536 + b[p + 4] * 16777216
+        return id >= 1000000 and id <= 1999999 and id or nil
+    end
+    local p = 3
+    while p <= n - 5 do
+        if item(p) and not item(p - 5) then
+            local q, ids = p, {}
+            while item(q) do ids[#ids + 1] = item(q); q = q + 5 end
+            if b[q] == 0xFF then
+                q = q + 1
+                while item(q) do ids[#ids + 1] = item(q); q = q + 5 end
+                return ids
+            end
+            p = q + 1
+        else p = p + 1 end
+    end
+end
+local function hat_came(packet)
+    hat.n = hat.n + 1
+    local b = {}
+    for h in string.gmatch(tostring(packet:to_string() or ""), "%x%x") do b[#b + 1] = tonumber(h, 16) end
+    if #b < 20 then return end
+    local ids = worn(b); if not ids then return end
+    hat.ok = hat.ok + 1
+    local found; for _, id in ipairs(ids) do if HAT.ids[id] then found = id; break end end
+    if not found then return end
+    local function int(p) return b[p] + b[p + 1] * 256 + b[p + 2] * 65536 + b[p + 3] * 16777216 end
+    local len, name = b[19] + b[20] * 256, nil
+    if len > 0 and len <= 16 and 20 + len <= #b then local cs = {}; for i = 1, len do local c = b[20 + i]; cs[i] = c >= 32 and c < 127 and string.char(c) or "?" end; name = table.concat(cs) end
+    if #hat.came < 60 then hat.came[#hat.came + 1] = { a = int(3), b = int(7), name = name, item = found, t = now() } end
+end
+function on_packet_recv(packet)
+    if packet:get_opcode() == HAT.op then pcall(hat_came, packet) end
+    return true   -- 늘 그대로 지나가게 둬요
+end
+-- 1초에 한 번: 방금 온 사람을 맵의 유저 목록에서 찾아 적고, 적어 둔 사람이 아직 있는지 봐요
+local function hat_look(t)
+    if #hat.came == 0 and #hat.list == 0 then return end
+    local map, me = core.object_manager.get_current_map(), core.object_manager.get_local_player()
+    if not map or not me then return end   -- 맵을 옮기는 중
+    local id, ch, here = map:get_id(), core.get_channel_id(), {}
+    if not id then return end
+    for _, p in ipairs(map:get_players() or {}) do if tonumber(p.id) then here[tonumber(p.id)] = p end; if p.name then here[tostring(p.name)] = p end end
+    local function put(r, p) r.last = t; if p.position then r.x, r.y = math.floor(p.position.x), math.floor(p.position.y) end end
+    for _, r in ipairs(hat.list) do
+        if not r.done then
+            local p = r.map == id and r.ch == ch and here[r.name]
+            if p then put(r, p)
+            elseif r.map ~= id or r.ch ~= ch then r.done = true   -- 이 캐릭터가 먼저 떠났어요
+            elseif t - r.last >= HAT_LEFT then r.done, r.left = true, true end
+        end
+    end
+    for i = #hat.came, 1, -1 do
+        local c = hat.came[i]; local p = here[c.a] or here[c.b] or (c.name and here[c.name])
+        if p then
+            table.remove(hat.came, i)
+            local who, old = tostring(p.name or c.name or "?"), nil
+            for _, r in ipairs(hat.list) do if r.name == who and not r.done then old = r end end
+            if not old and #hat.list < 60 then
+                local r = { name = who, item = c.item, map = id, ch = ch, at = c.t, was = c.t - (st.map_at or 0) < 3000 or nil }   -- was: 이 캐릭터가 맵에 들어왔을 때 이미 있던 사람
+                put(r, p); hat.list[#hat.list + 1] = r
+                st.next_at = math.min(st.next_at, math.max(t, st.sent_at + RUSH_MS))
+            end
+        elseif t - c.t > 10000 then table.remove(hat.came, i) end
+    end
+end
+local function hat_report(t)
+    local out = {}
+    for i, r in ipairs(hat.list) do out[i] = { name = r.name, item = r.item, map = r.map, ch = r.ch, x = r.x, y = r.y, ago = t - r.at, last = t - r.last, was = r.was, left = r.left, done = r.done }; r.sent = r.done end
+    return #out > 0 and out or nil
+end
+local function hat_told() for i = #hat.list, 1, -1 do if hat.list[i].sent then table.remove(hat.list, i) end end end
+local function hat_rule(x)
+    if type(x) ~= "table" then return end
+    if tonumber(x.op) then HAT.op = tonumber(x.op) end
+    if type(x.ids) == "table" and #x.ids > 0 then HAT.ids = {}; for _, id in ipairs(x.ids) do if tonumber(id) then HAT.ids[tonumber(id)] = true end end end
+end
+
 local function beat(me)
     local t, b = now(), { me = me.id, uid = tostring(core.get_user_id()), v = VERSION, results = st.results, self = myself(), saw = {} }
     for i, x in ipairs(st.saw) do b.saw[i] = { e = x.e, ago = t - x.t, map = x.map, ch = x.ch } end   -- PC 시계가 틀려도 되게 「몇 ms 전」으로 보내요
     pcall(function() b.gm = core.gm_suspected_ago() end)
+    b.enter, b.hats = { n = hat.n, ok = hat.ok }, hat_report(t)
     return b
 end
 
@@ -327,9 +416,10 @@ local function ask(me)
             warn_once("http" .. tostring(resp.status), "서버 답 " .. tostring(resp.status) .. " " .. string.sub(tostring(resp.body), 1, 100))
             return
         end
-        st.warned = {}
+        st.warned = {}; hat_told()
         local ok, data = pcall(json.decode, resp.body)
         if not ok or type(data) ~= "table" then return core.log_error("[VCW 타워] 서버 답을 못 읽었어요") end
+        hat_rule(data.hat)
         if data.full then st.full = true; st.next_at = 0 end   -- 목록을 달래요: 바로 한 번 더
         if data.note and data.note ~= st.note then st.note = data.note; log(data.note) end
         for _, op in ipairs(type(data.ops) == "table" and data.ops or {}) do
@@ -351,6 +441,7 @@ function on_tick(stage)
         if not ok then result(op, false, "lua:" .. tostring(err)) end
     end
     if t - st.peek_at >= PEEK_MS then st.peek_at = t; peek(); local ok = pcall(quests); if not ok then st.quest_bad = (st.quest_bad or 0) + 1; if st.quest_bad >= 20 then st.quest = false end end end   -- 퀘스트를 못 읽는 게임이면 그만 봐요
+    if t - hat.at >= HAT_MS then hat.at = t; pcall(hat_look, t) end
     if st.busy or t < st.next_at then return end
     if TOKEN == "" then return warn_once("cfg", "TOKEN이 비어 있어요. VCW 화면의 「타워 루아 받기」로 받아 주세요") end
     if not core.game_profiles.list() then return end   -- Violet 목록을 기다려요

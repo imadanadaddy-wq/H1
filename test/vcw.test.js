@@ -794,3 +794,13 @@ test('봇 로그 받기: 디스코드 웹훅 모양이면 글만 뽑고, 아니�
   assert.strictEqual(V.view(T0).logs.length, 4);
   const L = V.view(T0 + 2000).logs; assert.strictEqual(L[2].text, 'plain line'); assert.strictEqual(L[3].text, '[Beaver]\nhello\nLevel up\nnow 21\nChar: Mango');
 });
+
+test('모자 쓴 사람: 여러 게임이 같이 봐도 한 번으로 묶고, 패킷 번호가 바뀐 것 같으면 알려요', () => {
+  const W = world(8, 8); V.ACTIONS['pcs/save']({ no: 1, seats: 8 }, W.t); for (let i = 1; i <= 6; i++) { W.open(i, 1); } W.run(3); const t = W.t, say = (id, o, at = t) => V.tick({ me: id, v: '0.14.0', self: { in_game: true, char: 'C' + id, level: 9, map: 10001010, channel: 3, ppl: 2 }, enter: { n: 5, ok: 5 }, ...o }, at), hats = (at = t) => V.view(at).hats;
+  const x = (name, ago, last, o) => ({ name, item: 1002995, map: 10001010, ch: 3, x: 1, y: 2, ago, last, ...o });
+  assert.deepStrictEqual(say(1, { hats: [x('Hat', 60000, 0, { was: true })] }).hat.ids, V.HAT.ids); say(2, { hats: [x('Hat', 90000, 0)] }); let l = hats().list; assert.strictEqual(l.length, 1); assert.deepStrictEqual([l[0].at, l[0].was, l[0].by.length, l[0].on], [t - 90000, false, 2, true]);
+  say(1, { hats: [x('Hat', 70000, 0, { ch: 4 }), x('C2', 1000, 0)] }); assert.strictEqual(hats().n, 2, '채널이 다르면 따로, 우리 캐릭터는 안 세요');
+  say(1, { hats: [x('Hat', 0, 0)] }, t + 30 * MIN); assert.strictEqual(hats(t + 30 * MIN).n, 3, '한참 뒤에 다시 오면 새로 한 번');
+  for (const m of [0, 1, 11]) for (let i = 1; i <= 6; i++) for (const s of [0, 30, 59]) say(i, { enter: { n: 0, ok: 0 } }, t + 40 * MIN + m * MIN + s * 1000); assert.strictEqual(hats(t + 52 * MIN).broken, false, '중간에 끊겼으면 다시 재요');
+  for (let m = 0; m <= 12; m++) for (let i = 1; i <= 6; i++) say(i, { enter: { n: 0, ok: 0 } }, t + 60 * MIN + m * MIN); assert.strictEqual(hats(t + 72 * MIN).broken, true); for (let i = 1; i <= 6; i++) say(i, { enter: { n: 9, ok: 9 } }, t + 73 * MIN); assert.strictEqual(hats(t + 73 * MIN).broken, false); V.reset();
+});

@@ -10,7 +10,7 @@ const ic = (name, px) => { const i = paint(el('i'), name, px); i.setAttribute('a
 // 글 속의 {이름}을 아이콘으로: tx('{medal} 22레벨')
 const tx = (t, px) => String(t).split(/\{(\w+)\}/).map((x, i) => (i % 2 ? ic(x, px || 18) : x)).filter((x) => x !== ''), plainText = (t) => t.replace(/\{\w+\}\s*/g, '');
 const tag = (cls, text, title) => { const t = el('span', 'tag ' + cls, text); if (title) t.title = title; return t; };
-let token = localStorage.getItem('vcw-token') || '', V = null, filter = 'run', pxFilter = 'all', evFilter = 'all', lvFilter = 'count', itemFilter = 'all', band = 'all', showGone = false, showCheap = false, scKind = '', zoneNow = '', menu = null, checkPc = 1;
+let token = localStorage.getItem('vcw-token') || '', V = null, filter = 'run', pxFilter = 'all', evFilter = 'all', lvFilter = 'count', itemFilter = 'all', band = 'all', hatDay = 'd0', showGone = false, showCheap = false, scKind = '', zoneNow = '', menu = null, checkPc = 1;
 function toast(text, bad) { const t = $('toast'); t.textContent = text; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
 async function api(path, body) {
   for (let i = 0; i < 2; i++) {
@@ -43,14 +43,14 @@ function sortBtn(id, i, text, first) {   // first: 처음 눌렀을 때 오름�
 // 캐릭터마다 레벨: 만든 차례로 ①②③, 다 키운 것은 초록
 const SLOT = '①②③④⑤⑥', slots = (a, goal) => el('span', 'chars', a.chars.length ? a.chars.map((c, i) => hint(el('span', c.max >= goal ? 'ok' : '', el('i', '', SLOT[(c.slot || i + 1) - 1] || '·'), String(c.max)), c.name + ' Lv.' + c.max, c.done_at ? when(c.done_at) + '에 다 키움' : '')) : el('span', 'muted', '아직 없음'));
 const LIMIT = 30, opened = new Set();   // 긴 표는 30줄만 먼저 보여 주고, 「더 보기」를 누른 표는 다 보여요
-function table(t, heads, rows, empty) {
+function table(t, heads, rows, empty, limit = LIMIT) {
   const keys = (i) => rows.map((r) => { const td = r.children[i]; return td ? td.dataset.s ?? td.textContent.trim() : ''; }), by = sorts[t.id];
   if (by && typeof heads[by.i] === 'string' && heads[by.i]) rows = ordered(rows, keys(by.i), by.up);
-  const long = rows.length > LIMIT + 5, show = long && !opened.has(t.id) ? rows.slice(0, LIMIT) : rows;
+  const long = rows.length > limit + 5, show = long && !opened.has(t.id) ? rows.slice(0, limit) : rows;
   for (const r of show) [...r.children].forEach((td, i) => { if (typeof heads[i] === 'string' && heads[i]) td.dataset.h = plainText(heads[i]); });   // 전화기에서는 머리줄이 없어서 칸마다 이름을 붙여요
   t.replaceChildren(el('thead', '', el('tr', '', heads.map((h, i) => { const th = el('th', '', typeof h === 'string' && h && rows.length > 1 ? sortBtn(t.id, i, h, !numeric(keys(i))) : typeof h === 'string' ? tx(h) : h); if (by && by.i === i) th.setAttribute('aria-sort', by.up ? 'ascending' : 'descending'); return th; }))), el('tbody', '', rows.length ? show : el('tr', '', (() => { const td = el('td', 'empty', empty); td.colSpan = heads.length; return td; })())));
   if (!t.nextElementSibling) t.after(el('div', 'more-row'));
-  t.nextElementSibling.replaceChildren(...(long ? [btn(opened.has(t.id) ? '처음 ' + LIMIT + '개만 보기' : rows.length - LIMIT + '개 더 보기', () => { if (!opened.delete(t.id)) opened.add(t.id); draw(); })] : []));
+  t.nextElementSibling.replaceChildren(...(long ? [btn(opened.has(t.id) ? '처음 ' + limit + '개만 보기' : rows.length - limit + '개 더 보기', () => { if (!opened.delete(t.id)) opened.add(t.id); draw(); })] : []));
 }
 const name = (a) => [el('b', '', a.name || '이름 없음'), el('span', 'sub id', ' #' + a.id + (a.orig && a.orig !== a.name ? ' · ' + a.orig : ''))];
 
@@ -171,7 +171,7 @@ document.addEventListener('scroll', () => tipOn(document.body), true); document.
 
 function draw() {
   const v = V, now = v.now, A = v.accounts, by = (s) => s === 'kept' ? A.filter((a) => a.kept) : A.filter((a) => a.state === s && !a.kept);   // kept: 형이 보관한 계정
-  drawStat(v); drawMap(v); drawTime(v);
+  drawStat(v); drawHat(v); drawMap(v); drawTime(v);
   const free = v.proxies.filter((x) => x.state === 'free').length, held = v.proxies.filter((x) => x.state === 'hold').length;
   const two = v.more[0].found !== false, R = v.rule, MO = (n) => v.more.find((m) => m.n === n), has = v.more.filter((m) => m.found !== false), ro = (x) => '「' + x + '」' + (/[036]$/.test(x) ? '으로' : '로'), books = [R.settings, ...(two ? has.map((m) => m.profile) : [])].map((x) => '「' + x + '」').join(' · ');   // two: 슬롯 규칙인지 (Violet에 「형22」가 없으면 예전 규칙)
   $('rule').replaceChildren(...[...(two ? ['설정 프로필마다 들어가는 슬롯이 정해져 있어요: ' + ['「' + R.settings + '」 1번', ...v.more.map((m) => '「' + m.profile + '」 ' + m.n + '번')].join(' · ') + '. 아직 ' + R.level + '레벨이 아닌 가장 앞 슬롯의 프로필로 켜고, 그 캐릭터가 ' + R.level + '레벨이 되면 닫아요.',
@@ -410,6 +410,23 @@ function drawStat(v) {
   const sure = bans.filter((a) => a.ban_ok), lvs = sure.filter((a) => a.level);
   $('ban-tiles').replaceChildren(box('lie', bans.length - sure.length, '밴 의심', '', bans.length - sure.length ? 'bad' : ''), box('tomb', sure.length, '확정한 밴'), box('watch', day, '24시간 안', '', day ? 'bad' : ''), box('stop', v.proxies.filter((x) => x.state === 'hold').length, '격리한 프록시'));
   cols($('ban-lv'), Array.from({ length: Math.max(goal, ...lvs.map((a) => a.level)) }, (_, i) => ({ n: lvs.filter((a) => a.level === i + 1).length, x: (i + 1) % 5 && i ? '' : String(i + 1), t: 'Lv.' + (i + 1) + '에서 정지', cls: 'red' })));
+}
+// 모자 쓴 사람: 고른 날에 누가 몇 시 몇 분에 어디로 와서 얼마나 있었는지. 여러 게임이 같이 본 것은 서버가 한 번으로 묶어서 줘요
+function drawHat(v) {
+  const h = v.hats; if (!h) return;
+  const D = 86400000, H = 3600000, t0 = Math.floor((v.now + 9 * H) / D) * D - 9 * H, [from, to, word] = { d0: [t0, t0 + D, '오늘'], d1: [t0 - D, t0, '어제'], d7: [t0 - 6 * D, t0 + D, '7일 동안'] }[hatDay];
+  const L = h.list.filter((x) => x.at >= from && x.at < to), sec = (x) => Math.round((x.last - x.at) / 1000), stay = (s) => (s < 60 ? Math.max(1, s) + '초' : dur(s)), hm = (t) => (hatDay === 'd7' ? when(t) : kst(t).slice(11, 16)), ppl = (l) => new Set(l.map((x) => x.name)).size, seen = (x) => '본 계정 ' + x.by.slice(0, 6).join(', ') + (x.by.length > 6 ? ' 외 ' + (x.by.length - 6) : '');
+  const place = (x) => [logo(x.zone, 22), ' ' + x.map + (x.ch == null ? '' : ' · ' + x.ch + '채널')], who = {};
+  for (const x of L) { const w = who[x.name] = who[x.name] || { name: x.name, n: 0, sec: 0, at: {}, last: 0, on: false }; w.n++; w.sec += sec(x); w.at[x.map] = (w.at[x.map] || 0) + 1; if (x.last > w.last) { w.last = x.last; w.zone = x.zone; } w.on = w.on || x.on; }
+  seg($('hat-day'), [['d0', '오늘'], ['d1', '어제'], ['d7', '7일']], hatDay, (k) => { hatDay = k; });
+  $('hat-line').textContent = L.length ? word + ' ' + L.length + '번 · ' + ppl(L) + '명 · 모두 ' + stay(L.reduce((s, x) => s + sec(x), 0)) : h.since ? word + ' 온 사람이 없어요' : '';
+  $('hat-note').hidden = !(h.broken || !h.eyes); $('hat-note').textContent = h.broken ? '들어오는 사람을 못 읽고 있어요. 게임이 패치돼서 패킷 번호가 바뀐 것 같아요. 타워를 고쳐야 해요.' : h.eyes ? '' : '타워 루아 ' + v.tower_v + '을 넣으면 쌓이기 시작해요.';
+  $('hat-body').hidden = !h.since; if (!h.since) return;
+  const on = h.list.filter((x) => x.on); $('hat-now').replaceChildren(...on.map((x) => tag('warn', '지금 · ' + x.name + ' · ' + x.map + (x.ch == null ? '' : ' ' + x.ch + '채널') + ' · ' + stay(Math.round((v.now - x.at) / 1000)) + '째')));
+  const step = hatDay === 'd7' ? D : H; cols($('hat-cols'), Array.from({ length: (to - from) / step }, (_, i) => { const s = from + i * step, l = L.filter((x) => x.at >= s && x.at < s + step); return { n: l.length, x: step === D ? Number(kst(s).slice(8, 10)) + '일' : i % 3 ? '' : i + '시', t: (step === D ? kst(s).slice(5, 10) : i + '시부터 1시간') + (l.length ? ' · ' + ppl(l) + '명 · ' + stay(l.reduce((a, x) => a + sec(x), 0)) : '') }; }), '', '번');
+  const W = Object.values(who).sort((x, y) => y.n - x.n || y.sec - x.sec), most = Math.max(0, ...W.map((w) => w.n)), best = (w) => Object.entries(w.at).sort((x, y) => y[1] - x[1]);
+  table($('hat-who'), ['이름', '온 횟수', '있던 시간', '자주 온 곳', '마지막'], W.map((w) => el('tr', '', key(el('td', '', el('b', '', w.name)), w.name), key(el('td', '', meter(w.n, most, w.n + '번')), w.n), key(el('td', 'num', stay(w.sec)), w.sec), el('td', 'wrap', hint(el('span', '', best(w)[0][0] + (best(w).length > 1 ? ' 외 ' + (best(w).length - 1) + '곳' : '')), best(w)[0][0], best(w).slice(0, 6).map(([m, n]) => m + ' ' + n + '번').join(' · '))), key(el('td', 'nowrap', w.on ? tag('warn', '지금 있음') : hm(w.last)), w.last))), word + ' 온 사람이 없어요');
+  table($('hat-log'), ['언제', '누가', '어디에', '있던 시간'], L.map((x) => el('tr', '', key(el('td', 'nowrap', el('b', '', hm(x.at)), el('span', 'sub', x.on ? ' ~ 지금' : ' ~ ' + kst(x.last).slice(11, 16))), x.at), key(el('td', '', hint(el('span', '', x.name), x.name, '모자 번호 ' + x.item)), x.name), key(el('td', 'wrap', hint(el('span', '', place(x)), x.map, seen(x))), x.map), key(el('td', 'nowrap', hint(el('span', '', stay(sec(x)) + (x.on || (x.left && !x.was) ? '' : ' 넘게')), stay(sec(x)), x.was ? '우리 캐릭터가 갔을 때 이미 있었어요' : '', x.left || x.on ? '' : '우리 캐릭터가 먼저 떠나서 그 뒤는 몰라요')), sec(x)))), word + ' 온 사람이 없어요', 10);
 }
 // 사냥터마다, 고른 레벨(lo~hi)에서: 머문 시간 · 빠르기(같은 레벨의 전체 평균과 견준 배수: 레벨마다 걸리는 시간이 달라서) · 지금 있는 계정 · 정지
 function huntBy(v, lo, hi) {
