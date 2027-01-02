@@ -479,22 +479,21 @@ test('22레벨 3개 + 마을 20분 → 완료, 자리는 다음 계정이 이어
   assert.ok(!V.view(W.t).proxies.some((x) => x.hold), '완료는 프록시를 격리하지 않아요');
 }));
 
-test('5분 안에 못 들어가면 프록시만 격리하고, 같은 계정을 다른 프록시로 다시 켜요', () => {
-  V.reset(); const W = helped(4, 6, 2); W.run(2); W.open(1, 1); W.login = (id) => W.prof(id).proxy_id !== 52;
-  while (!W.prof(2).running) W.tick(); assert.strictEqual(W.prof(2).proxy_id, 52); W.run(4.5); assert.deepStrictEqual(held(W), [], '5분은 기다려요');
-  W.run(4); assert.strictEqual(W.acc(2).state, 'run'); assert.deepStrictEqual(held(W), [52]); assert.notStrictEqual(W.prof(2).proxy_id, 52); assert.ok(W.acc(2).in_game); assert.deepStrictEqual(W.on(1), [1, 2]);
-  W.run(20); assert.deepStrictEqual(held(W), [52]); assert.strictEqual(W.prof(2).name, '1-002'); assert.ok(!W.pc(1).stuck);
+test('5분 안에 못 들어가면 같은 프록시로 껐다 켜요. 프록시를 바꾸거나 격리하지 않아요', () => {
+  V.reset(); const W = helped(4, 6, 2); W.run(2); W.open(1, 1); W.login = (id) => id !== 2; while (!W.prof(2).running) W.tick(); const px = W.prof(2).proxy_id, n = W.launches;
+  W.run(4.5); assert.strictEqual(W.launches, n, '5분은 기다려요'); W.run(4); assert.strictEqual(W.acc(2).state, 'run'); assert.ok(W.launches === n + 1 && W.prof(2).running); assert.strictEqual(W.prof(2).proxy_id, px); assert.deepStrictEqual(held(W), []);
+  W.login = () => true; W.run(20); assert.ok(W.acc(2).in_game); assert.deepStrictEqual(held(W), []); assert.strictEqual(W.prof(2).proxy_id, px); assert.ok(!W.pc(1).stuck);
 });
 
-test('프록시 3개로 다 못 들어가면 밴 의심: 마지막 프록시만 격리, 자리는 다음 계정, 확정하거나 되돌려요', () => {
+test('같은 프록시로 3번 못 들어가면 밴 의심: 그 프록시만 격리, 자리는 다음 계정, 확정하거나 되돌려요', () => {
   V.reset(); const W = helped(4, 9, 2); W.run(2); W.open(1, 1); W.login = (id) => id !== 2; const used = new Set();
   for (let i = 0; i < 240 && W.acc(2).state !== 'ban'; i++) { W.tick(); if (W.prof(2).running) used.add(W.prof(2).proxy_id); }
-  assert.strictEqual(W.acc(2).state, 'ban'); assert.strictEqual(used.size, 3); assert.deepStrictEqual(held(W), [[...used][2]]); W.run(2); assert.deepStrictEqual(W.on(1), [1, 3]); assert.strictEqual(W.prof(2).name, 'BAN? 1-002');
+  assert.strictEqual(W.acc(2).state, 'ban'); assert.strictEqual(used.size, 1); assert.deepStrictEqual(held(W), [...used]); W.run(2); assert.deepStrictEqual(W.on(1), [1, 3]); assert.strictEqual(W.prof(2).name, 'BAN? 1-002');
   V.ACTIONS['accounts/state']({ id: 2, state: 'ban' }, W.t); W.run(2); assert.ok(W.acc(2).ban_ok); assert.strictEqual(W.prof(2).name, 'BAN 1-002'); assert.match(V.view(W.t).proxies.find((x) => x.hold).hold.why, /^밴: /); assert.deepStrictEqual(W.on(1), [1, 3]);
   V.ACTIONS['accounts/state']({ id: 2, state: 'new' }, W.t); assert.strictEqual(W.acc(2).state, 'new'); assert.ok(!W.acc(2).ban_ok); assert.deepStrictEqual(held(W), []);
 });
 
-test('창이 자꾸 꺼져도 끝없이 다시 켜지 않고, 프록시마다 두 번씩만 켜 봐요', () => {
+test('창이 자꾸 꺼져도 끝없이 다시 켜지 않고, 두 번씩 세 차례만 켜 봐요', () => {
   V.reset(); const W = helped(3, 8, 2); W.run(2); W.open(1, 1); W.login = (id) => id !== 2; let n = 0;
   for (let i = 0; i < 1500 && W.acc(2).state !== 'ban'; i++) { W.tick(3000); if (W.prof(2).running) { n++; W.beat(2); W.tick(10000); W.close(2); } }
   assert.strictEqual(W.acc(2).state, 'ban'); assert.strictEqual(n, 6); W.run(2); assert.deepStrictEqual(W.on(1), [1, 3]);
@@ -696,15 +695,15 @@ test('루아가 안 켜진 게임은 격리도 밴 의심도 없이 다시 켜�
   W.dead.clear(); W.login = () => true; W.run(8); assert.ok(W.acc(2).in_game); assert.deepStrictEqual(W.pc(1).nolua, []);
 });
 
-test('들어간 적이 있는 게임은 밖에 오래 있으면 같은 프록시로 한 번 다시 켜 보고, 그래도 안 되면 프록시를 바꿔요', () => {
-  V.reset(); const W = helped(3, 8, 2); W.run(2); W.open(1, 1); W.run(3); const n = W.launches, px = W.prof(2).proxy_id; W.login = (id) => id !== 2 || W.prof(2).proxy_id !== px;
-  W.run(7); assert.strictEqual(W.launches, n + 1); assert.deepStrictEqual(held(W), []); W.run(9); assert.deepStrictEqual(held(W), [px]); assert.ok(W.acc(2).in_game);
+test('들어간 적이 있는 게임은 밖에 오래 있으면 같은 프록시로 다시 켜요', () => {
+  V.reset(); const W = helped(3, 8, 2); W.run(2); W.open(1, 1); W.run(3); const n = W.launches, px = W.prof(2).proxy_id; W.login = (id) => id !== 2;
+  W.run(7); assert.strictEqual(W.launches, n + 1); W.run(7); assert.ok(W.launches >= n + 2); assert.deepStrictEqual(held(W), []); assert.strictEqual(W.prof(2).proxy_id, px); W.login = () => true; W.run(7); assert.ok(W.acc(2).in_game);
 });
 
-test('한 PC가 통째로 못 들어가면 격리는 3개에서 멈추고, 다른 PC는 계속하고, 나아지면 저절로 채워요', () => {
+test('한 PC가 통째로 못 들어가도 격리도 밴 의심도 안 하고, 다른 PC는 계속하고, 나아지면 저절로 채워요', () => {
   V.reset(); const W = helped(40, 45, 6); pcSave({ no: 2, seats: 6 }, W.t); W.run(3); const f1 = W.pc(1).first.id; W.open(f1, 1); W.open(W.pc(2).first.id, 2);
   W.login = (id) => W.at[id] !== 1 || id === f1; W.run(60);
-  assert.ok(V.view(W.t).accounts.every((a) => a.state !== 'ban')); assert.ok(W.pc(1).stuck && !W.pc(2).stuck); assert.strictEqual(held(W).length, 3); assert.strictEqual(W.on(2).length, 6);
+  assert.ok(V.view(W.t).accounts.every((a) => a.state !== 'ban')); assert.ok(W.pc(1).stuck && !W.pc(2).stuck); assert.deepStrictEqual(held(W), []); assert.strictEqual(W.on(2).length, 6);
   W.login = () => true; W.run(12); assert.strictEqual(W.on(1).length, 6); assert.ok(!W.pc(1).stuck);
 });
 
@@ -715,7 +714,7 @@ test('막힌 PC의 자리가 비어 있어도 하나씩 넣어 보고, 들어가
 
 test('5분 한 번으로 밴 의심이 됐던 하루 규칙의 밴 의심은 대기로 되돌려요', () => {
   V.reset(); fs.writeFileSync(path.join(process.env.DATA_DIR, 'vcw.json'), JSON.stringify({ accounts: { 5: { id: 5, state: 'ban', chars: {}, tag: '2-005', ban_why: '켜고 5분 동안 게임 안에 못 들어감' }, 6: { id: 6, state: 'ban', ban_ok: true, chars: {}, ban_why: '켜고 5분 동안 게임 안에 못 들어감' }, 7: { id: 7, state: 'ban', chars: {}, ban_why: '형이 표시' } }, holds: { '1.1.1.1:1': { at: '2026-12-31T01:00:00Z', why: '밴 의심: 2-005 (#5)', account: 5 } } }));
-  V.load(); const v = V.view(T0), st = (id) => v.accounts.find((a) => a.id === id).state; assert.deepStrictEqual([st(5), st(6), st(7)], ['new', 'ban', 'ban']); const h = v.proxies[0].hold; assert.match(h.why, /느린 듯/); assert.strictEqual(h.account, null);
+  V.load(); const v = V.view(T0), st = (id) => v.accounts.find((a) => a.id === id).state; assert.deepStrictEqual([st(5), st(6), st(7)], ['new', 'ban', 'ban']); assert.ok(!v.proxies.some((x) => x.hold), '프록시 격리도 풀어요');
   fs.unlinkSync(path.join(process.env.DATA_DIR, 'vcw.json'));
 });
 
