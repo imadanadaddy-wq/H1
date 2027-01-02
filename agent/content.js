@@ -37,7 +37,7 @@
       out.set(name, hit ? hide(hit.parentElement.innerText).slice(0, 60) : '');
     }
     const n = document.body.innerText.match(/프로필\s*([\d,]+)\s*개|([\d,]+)\s*profiles?\b/i);
-    return { list: [...out], total: n ? Number((n[1] || n[2]).replace(/,/g, '')) : null, search: !!finder() };
+    return { list: [...out], total: n ? Number((n[1] || n[2]).replace(/,/g, '')) : null, search: !!finder(), eye: (document.visibilityState === 'visible' ? '보이는' : '안 보이는') + ' 화면, 「실행」 ' + [...document.querySelectorAll('button,a,[role=button]')].filter((b) => seen(b) && LAUNCH.test(label(b))).length + '개' };
   }
   function card(name) {
     let why = null;

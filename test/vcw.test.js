@@ -479,6 +479,11 @@ test('22레벨 3개 + 마을 20분 → 완료, 자리는 다음 계정이 이어
   assert.ok(!V.view(W.t).proxies.some((x) => x.hold), '완료는 프록시를 격리하지 않아요');
 }));
 
+test('에이전트를 새로 설치하면 기다리지 않고 바로 정지 확인을 해 봐요', () => {
+  const W = world(6, 6); V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, W.t); W.open(1, 1); W.run(3); let t = W.t; const ask = (v, x) => V.ACTIONS.agent({ v, on: false, look: true, ...x }, t);
+  ask('1.1.0'); t += 31000; ask('1.1.0', { marks: { why: '계정 목록이 안 보여요' } }); t += 31000; assert.ok(!ask('1.1.0').look, '방금 실패했으면 쉬어요'); t += 31000; assert.ok(ask('1.1.1').look); t += 31000; assert.ok(!ask('1.1.1').look);
+});
+
 test('5분 안에 못 들어가면 같은 프록시로 껐다 켜요. 프록시를 바꾸거나 격리하지 않아요', () => {
   V.reset(); const W = helped(4, 6, 2); W.run(2); W.open(1, 1); W.login = (id) => id !== 2; while (!W.prof(2).running) W.tick(); const px = W.prof(2).proxy_id, n = W.launches;
   W.run(4.5); assert.strictEqual(W.launches, n, '5분은 기다려요'); W.run(4); assert.strictEqual(W.acc(2).state, 'run'); assert.ok(W.launches === n + 1 && W.prof(2).running); assert.strictEqual(W.prof(2).proxy_id, px); assert.deepStrictEqual(held(W), []);

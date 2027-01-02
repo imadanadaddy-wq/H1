@@ -65,22 +65,22 @@ async function work({ pc, name, proxy }, press) {
 
 // 정지된 계정 보기: 계정 목록은 어느 PC에서나 같아서, 배운 PC 하나만 골라 끝까지 내려 봐요. 못 다 봤으면 천천히 한 번 더
 async function read(no, quiet) {
-  const tab = await pickPc(no, quiet), all = new Map(); let total = null;
-  const look = async () => { const r = await tell(tab, { op: 'marks' }); if (!r) return 0; total = r.total || total; for (const [k, v] of r.list) all.set(k, v || all.get(k) || ''); return r.list.length; };
+  const tab = await pickPc(no, quiet), all = new Map(); let total = null, eye = '';
+  const look = async () => { const r = await tell(tab, { op: 'marks' }); if (!r) return 0; total = r.total || total; eye = r.eye || eye; for (const [k, v] of r.list) all.set(k, v || all.get(k) || ''); return r.list.length; };
   await until(tab, { op: 'marks' }, (r) => r.list.length, 12000); if (!quiet || !quiet.id) { await tell(tab, { op: 'search', text: '' }); await sleep(400); }
   for (const gap of [150, 500]) {
     for (let i = 0; i < 400; i++) { const s = await tell(tab, { op: 'scroll', first: !i }); await sleep(gap); await look(); if (!s || s.end || (total && all.size >= total)) break; }
     if (!all.size || !total || all.size >= total) break;
   }
-  return { seen: [...all.keys()], bans: [...all].filter(([, v]) => v), total };
+  return { seen: [...all.keys()], bans: [...all].filter(([, v]) => v), total, eye };
 }
 async function look() {
   const { pcs = {}, loud } = await store(['pcs', 'loud']), nos = Object.keys(pcs).map(Number).sort((a, b) => pcs[a].steps.length - pcs[b].steps.length || a - b); let m = null, why = null;
   if (!nos.length) why = 'PC 고르는 방법을 하나는 가르쳐 줘야 Violet 목록을 볼 수 있어요';
   for (const q of why ? [] : loud ? [null] : [{}, null]) {   // 안 보이는 탭에서 목록이 안 뜨면 따로 창을 열어서 봐요
-    try { m = await read(nos[0], q); why = m.seen.length ? null : 'Violet 계정 목록이 안 보여요' + (m.total ? ' (' + m.total + '개가 있다고 나와요. 찾기나 필터가 켜져 있는지 봐 주세요)' : '. 로그인이 풀렸는지 봐 주세요'); if (!why && !q && !loud) await chrome.storage.local.set({ loud: true }); }
+    try { m = await read(nos[0], q); why = m.seen.length ? null : 'Violet 계정 목록이 안 보여요' + (m.total ? ' (' + m.total + '개가 있다고 나와요 · ' + m.eye + '). 찾기나 필터가 켜져 있는지 봐 주세요' : '. 로그인이 풀렸는지 봐 주세요'); if (!why && !q && !loud) await chrome.storage.local.set({ loud: true }); }
     catch (e) { why = e instanceof Stop ? e.message : '에이전트 오류: ' + e.message; } finally { if (q && q.id) await chrome.tabs.remove(q.id).catch(() => {}); }
-    if (!why || (m && m.total)) break;
+    if (!why) break;   // 안 보이는 탭에서는 「프로필 360개」만 나오고 카드는 하나도 안 그려질 수 있어요 (2027-01-02)
   }
   await chrome.storage.local.set({ looked: { at: Date.now(), why, n: m ? m.seen.length : 0, bans: m ? m.bans.length : 0 } });
   return why ? { why } : m;
