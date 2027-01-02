@@ -26,19 +26,33 @@
     const own = [...new Set([...texts(box)].map((x) => x.parentElement))].filter(seen).flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').match(IP) || []);
     return [...new Set(own.length ? own : box.innerText.match(IP) || [])];
   }
+  // 정지된 계정은 카드에 「영구 정지 · 1월 1일」이 나와요 (영어 화면은 Banned · Permanent ban). 글자 하나하나를 보고, 정지라고 적힌 칸의 글만 가져와요
+  const BANNED = /영구 ?정지|permanent(ly)? ban|\bbanned\b/i;
+  function marks() {
+    const out = new Map();
+    for (const t of texts(document.body)) {
+      const name = norm(t.data); if (!NAME.test(name) || out.has(name) || !seen(t.parentElement)) continue;
+      const c = cardAt(t, name), row = c.box || t.parentElement.closest('tr,[role=row]'); if (!row || new Set([...texts(row)].map((y) => norm(y.data)).filter((y) => NAME.test(y))).size !== 1) continue;
+      const hit = [...texts(row)].find((y) => BANNED.test(y.data) && seen(y.parentElement)) || [...texts(row)].find((y) => seen(y.parentElement) && y.parentElement !== row && BANNED.test(norm(y.parentElement.innerText)));
+      out.set(name, hit ? hide(hit.parentElement.innerText).slice(0, 60) : '');
+    }
+    const n = document.body.innerText.match(/프로필\s*([\d,]+)\s*개|([\d,]+)\s*profiles?\b/i);
+    return { list: [...out], total: n ? Number((n[1] || n[2]).replace(/,/g, '')) : null, search: !!finder() };
+  }
   function card(name) {
     let why = null;
-    for (const t of texts(document.body)) {
-      if (norm(t.data) !== name || !seen(t.parentElement)) continue;
-      for (let e = t.parentElement, i = 0; e && e !== document.body && i < 12; e = e.parentElement, i++) {
-        const b = [...e.querySelectorAll('button,a,[role=button]')].filter(seen), go = b.filter((x) => LAUNCH.test(label(x))), on = b.filter((x) => BUSY.test(label(x))); if (!go.length && !on.length) continue;
-        const names = (x) => new Set([...texts(x)].map((y) => norm(y.data)).filter((y) => NAME.test(y))).size;
-        if (names(e) !== 1 || go.length > 1) { why = name + ' 옆의 「실행」이 어느 것인지 확실하지 않아서 안 눌렀어요'; break; }
-        let box = e; for (let u = e, k = 0; !ips(box).length && k < 4; k++) { u = u.parentElement; if (!u || u === document.body || names(u) !== 1 || [...u.querySelectorAll('button,a,[role=button]')].filter((x) => seen(x) && (LAUNCH.test(label(x)) || BUSY.test(label(x)))).length !== 1) break; if (ips(u).length) box = u; }
-        return { box, go: go[0] || null, proxies: ips(box) };
-      }
-    }
+    for (const t of texts(document.body)) { if (norm(t.data) !== name || !seen(t.parentElement)) continue; const c = cardAt(t, name); if (c.box) return c; why = c.why || why; }
     return { why };
+  }
+  function cardAt(t, name) {
+    for (let e = t.parentElement, i = 0; e && e !== document.body && i < 12; e = e.parentElement, i++) {
+      const b = [...e.querySelectorAll('button,a,[role=button]')].filter(seen), go = b.filter((x) => LAUNCH.test(label(x))), on = b.filter((x) => BUSY.test(label(x))); if (!go.length && !on.length) continue;
+      const names = (x) => new Set([...texts(x)].map((y) => norm(y.data)).filter((y) => NAME.test(y))).size;
+      if (names(e) !== 1 || go.length > 1) return { why: name + ' 옆의 「실행」이 어느 것인지 확실하지 않아서 안 눌렀어요' };
+      let box = e; for (let u = e, k = 0; !ips(box).length && k < 4; k++) { u = u.parentElement; if (!u || u === document.body || names(u) !== 1 || [...u.querySelectorAll('button,a,[role=button]')].filter((x) => seen(x) && (LAUNCH.test(label(x)) || BUSY.test(label(x)))).length !== 1) break; if (ips(u).length) box = u; }
+      return { box, go: go[0] || null, proxies: ips(box) };
+    }
+    return {};
   }
 
   /* ---------- PC 고르기를 배우고 따라 하기 ---------- */
@@ -73,6 +87,7 @@
     shown: (m) => { const e = byPath(m.step); return { text: e ? label(e) : null }; },
     card: (m) => { const c = card(m.name); return c.box ? { found: true, launch: !!c.go, proxies: c.proxies } : { found: false, why: c.why, names: [...texts(document.body)].filter((x) => NAME.test(norm(x.data))).length, search: !!finder() }; },
     mark: (m) => { const c = card(m.name); if (c.box) { c.box.scrollIntoView({ block: 'center' }); const o = c.box.style.outline; c.box.style.outline = '3px solid #a855f7'; setTimeout(() => { c.box.style.outline = o; }, 6000); } return {}; },
+    marks: () => marks(),
     press: (m) => {
       const c = card(m.name); if (!c.go) return { why: c.why || m.name + ' 카드가 없어졌어요' };
       if (!m.proxy || !c.proxies.length) return { why: '카드에 프록시가 안 보여서 안 눌렀어요 (' + m.name + ')' };
@@ -86,7 +101,7 @@
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, m.text); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return { ok: true };
     },
     scroll: (m) => {
-      if (m.first || !scroller || !scroller.isConnected) { scroller = [document.scrollingElement, ...document.querySelectorAll('main,div,section,ul')].filter((e) => e && !ours(e) && e.scrollHeight > e.clientHeight + 50 && (e === document.scrollingElement || /auto|scroll/.test(getComputedStyle(e).overflowY))).sort((a, b) => b.scrollHeight - a.scrollHeight)[0] || document.scrollingElement; scroller.scrollTop = 0; return { end: false }; }
+      if (m.first || !scroller || !scroller.isConnected) { scroller = [document.scrollingElement, ...document.querySelectorAll('main,div,section,ul')].filter((e) => e && !ours(e) && e.scrollHeight > e.clientHeight + 50 && (e === document.scrollingElement || /auto|scroll/.test(getComputedStyle(e).overflowY))).sort((a, b) => b.scrollHeight - a.scrollHeight)[0] || document.scrollingElement; scroller.scrollTop = 0; (scroller === document.scrollingElement ? document : scroller).dispatchEvent(new Event('scroll')); return { end: false }; }
       const was = scroller.scrollTop; scroller.scrollTop += scroller.clientHeight * 0.8; (scroller === document.scrollingElement ? document : scroller).dispatchEvent(new Event('scroll'));   /* 가려진 창에서는 크롬이 스크롤 신호를 안 보내요 */ return { end: scroller.scrollTop <= was };
     },
   };
@@ -112,12 +127,13 @@
   const b = (t, f, c) => { const e = h('button', c, t); e.type = 'button'; e.addEventListener('click', f); return e; };
   function note(t) { msg = t; draw(); }
   function draw() {
-    const { on, status, pcs = {}, list = [], trouble, latest } = S, nums = list.map((p) => p.no), focus = root.activeElement && root.activeElement.textContent; box.className = 'w';
-    if (!open && !teach) return box.replaceChildren(b('VCW 에이전트 · ' + (trouble ? '확인 필요' : on ? '켜짐' : '꺼짐'), () => show(true), 'pill'));
+    const { on, nolook, looked, status, pcs = {}, list = [], trouble, latest } = S, nums = list.map((p) => p.no), focus = root.activeElement && root.activeElement.textContent; box.className = 'w';
+    if (!open && !teach) return box.replaceChildren(b('VCW 에이전트 · ' + (trouble ? '확인 필요' : on ? '켜짐' : nolook ? '꺼짐' : '정지 확인만'), () => show(true), 'pill'));
     const p = h('div', 'p', h('div', 'r', h('b', '', 'VCW 에이전트'), h('span', 'sub', 'v' + chrome.runtime.getManifest().version), b('접기', () => show(false))));
     if (teach) p.append(h('div', '', 'Violet에서 ', h('b', '', 'PC ' + teach.pc), '를 골라 주세요. 그 PC의 계정 목록이 보이면 「다 골랐어요」를 눌러요. (누른 것 ' + teach.steps.length + '번)'), h('div', 'r', b('다 골랐어요', learned, 'on'), b('그만', () => { teach = null; chrome.storage.local.set({ teach: null }); note(''); })));
     else {
-      p.append(h('div', 'r', b(on ? '자동 켜기 켜짐' : '자동 켜기 꺼짐', async () => { await chrome.storage.local.set({ on: !on }); chrome.runtime.sendMessage({ cmd: 'now' }); }, on ? 'on' : '')), h('div', 'sub', status ? status.text : 'VCW에 물어보는 중'));
+      p.append(h('div', 'r', b(on ? '자동 켜기 켜짐' : '자동 켜기 꺼짐', async () => { await chrome.storage.local.set({ on: !on }); chrome.runtime.sendMessage({ cmd: 'now' }); }, on ? 'on' : ''), b(nolook ? '정지 확인 꺼짐' : '정지 확인 켜짐', async () => { await chrome.storage.local.set({ nolook: !nolook }); chrome.runtime.sendMessage({ cmd: 'now' }); }, nolook ? '' : 'on')), h('div', 'sub', status ? status.text : 'VCW에 물어보는 중'));
+      if (looked) p.append(h('div', looked.why ? 'bad' : 'sub', '정지 확인 · ' + new Date(looked.at).toTimeString().slice(0, 5) + ' · ' + (looked.why || looked.n + '개 중 정지 ' + looked.bans + '개')));
       if (trouble) p.append(h('div', 'bad', 'PC ' + trouble.pc + ' · ' + trouble.why));
       if (latest && latest !== chrome.runtime.getManifest().version) p.append(h('div', 'bad', '새 버전 ' + latest + '이 있어요. VCW에서 다시 받아 주세요'));
       p.append(h('div', '', 'PC 고르는 방법'), h('div', 'r', ...nums.map((n) => b('PC ' + n + (pcs[n] ? ' ✓' : ''), () => { pick = pick === n ? null : n; msg = ''; draw(); }, pick === n ? 'on' : pcs[n] ? 'ok' : ''))));
@@ -126,7 +142,7 @@
     }
     if (msg) p.append(h('div', 'sub', msg)); box.replaceChildren(p); if (focus) { const f = [...box.querySelectorAll('button')].find((x) => x.textContent === focus); if (f) f.focus(); }
   }
-  const KEYS = ['on', 'status', 'pcs', 'list', 'trouble', 'latest', 'teach'], read = async () => { S = await chrome.storage.local.get(KEYS); teach = S.teach || null; draw(); };
+  const KEYS = ['on', 'nolook', 'looked', 'status', 'pcs', 'list', 'trouble', 'latest', 'teach'], read = async () => { S = await chrome.storage.local.get(KEYS); teach = S.teach || null; draw(); };
   chrome.storage.onChanged.addListener((_c, area) => { if (area === 'local') read(); });
   document.documentElement.append(host); read();
 })();

@@ -493,6 +493,25 @@ test('MapleTile: 숨어서 기다리는 PC만 켜고 끌 수 있고, 한 번 받
   const z = V.tileZip('https://x.example'); assert.ok(z.includes('MapleTile/MapleTile.exe') && z.includes(fs.readFileSync(path.join(__dirname, '../mapletile/MapleTile.exe'))));
 });
 
+test('에이전트 정지 확인: Violet에 영구 정지로 나온 계정을 확정해요. 평소 30분마다, 밴 의심이 새로 생기면 바로, 안 되면 10분 뒤', () => {
+  const W = world(6, 6); V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, W.t); W.open(1, 1); W.run(3); let t = W.t; const ask = (x) => V.ACTIONS.agent({ v: '1.1.0', on: false, look: true, ...x }, t), acc = (id) => V.view(t).accounts.find((a) => a.id === id), nm = (id) => acc(id).name, all = () => V.view(t).accounts.map((a) => a.name);
+  assert.strictEqual(V.ACTIONS.agent({ v: '1.0.2', on: false }, t).look, false, '예전 에이전트에는 안 시켜요'); assert.throws(() => V.ACTIONS['agent/look']({}, t), /1\.1\.0/);
+  assert.strictEqual(ask().look, true); assert.strictEqual(ask().look, false, '보는 동안은 또 안 시켜요'); const r = ask({ marks: { seen: [...all(), 'X 9-999'], bans: [['X 9-999', '영구 정지']], total: 6 } }); assert.strictEqual(r.look, false); assert.deepStrictEqual([V.view(t).web.ok, V.view(t).web.bans, V.view(t).web.on], [true, 1, true]);
+  t += 29 * MIN; assert.strictEqual(ask().look, false); t += 2 * MIN; assert.strictEqual(ask().look, true); ask({ marks: { why: 'Violet 화면이 달라요', seen: [], bans: [] } }); assert.match(V.view(t).web.why, /달라요/); t += 9 * MIN; assert.strictEqual(ask().look, false); t += 2 * MIN; assert.strictEqual(ask().look, true); ask({ marks: { seen: all(), bans: [] } });
+  const play = V.view(t).accounts.find((a) => a.in_game), idle = V.view(t).accounts.find((a) => a.state === 'new' && !a.running); V.ACTIONS['agent/look']({}, t); assert.strictEqual(ask().look, true);
+  ask({ marks: { seen: all(), bans: [[play.name, '영구 정지 · 1월 1일'], [idle.name, '영구 정지 · 1월 1일']] } }); assert.strictEqual(acc(play.id).state, play.state, '게임 중인 계정은 그대로'); assert.deepStrictEqual([acc(idle.id).state, acc(idle.id).ban_ok], ['ban', true]); assert.match(acc(idle.id).ban_why, /영구 정지 · 1월 1일/);
+});
+
+test('에이전트 정지 확인: 밴 의심은 바로 봐서 확정하고, 루아 목록에 표시가 없어도 안 지워져요. 20개 넘게 나오면 형이 눌러야 확정돼요', () => {
+  V.reset(); let t = T0; const iso = (x) => new Date(x).toISOString(), db = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i + 1, { id: i + 1, order: i, name: (i ? '22 ' : 'BAN? ') + '1-' + String(i + 1).padStart(3, '0'), tag: '1-' + String(i + 1).padStart(3, '0'), chars: {}, state: 'rest' }]));
+  fs.writeFileSync(path.join(process.env.DATA_DIR, 'vcw.json'), JSON.stringify({ pcs: [{ no: 1, seats: 2 }], accounts: db, strays: true, offs: [], holds: { '1.1.1.1:80': { at: iso(t), why: '밴 의심: 1-001', account: 1 } }, hunt: { since: 1, m: {} } })); V.load();
+  const ask = (x) => V.ACTIONS.agent({ v: '1.1.0', on: false, look: true, ...x }, t), acc = (id) => V.view(t).accounts.find((a) => a.id === id), all = () => V.view(t).accounts.map((a) => a.name); ask(); ask({ marks: { seen: all(), bans: [] } });
+  t += 4 * MIN; Object.assign(db[1], { state: 'ban', ban_at: iso(t - MIN), ban_why: '켜기를 3번 보냈는데 게임이 안 나타남' }); fs.writeFileSync(path.join(process.env.DATA_DIR, 'vcw.json'), JSON.stringify({ accounts: db })); V.load();
+  assert.strictEqual(ask().look, true, '30분을 안 기다려요'); ask({ marks: { seen: all(), bans: [['BAN? 1-001', '영구 정지']] } }); assert.deepStrictEqual([acc(1).ban_ok, acc(1).vban], [true, '영구 정지']);
+  t += 4 * MIN; assert.strictEqual(ask().look, false); const many = all().slice(1, 25); V.ACTIONS['agent/look']({}, t); ask(); ask({ marks: { seen: all(), bans: many.map((n) => [n, '영구 정지']) } }); assert.strictEqual(acc(2).state, 'rest'); assert.strictEqual(V.view(t).web.many.length, 24);
+  assert.strictEqual(V.ACTIONS['agent/ban']({}, t).n, 24); assert.deepStrictEqual([acc(2).state, acc(2).ban_ok, V.view(t).web.many.length, acc(30).state], ['ban', true, 0, 'rest']); V.reset();
+});
+
 test('에이전트 파일: 서버 주소를 채운 압축 파일', () => {
   const z = require('../zip')({ 'a/한글.txt': '안녕', 'b.txt': '' }), f = path.join(process.env.DATA_DIR, 'z.zip'); fs.writeFileSync(f, z);
   const r = require('child_process').spawnSync('python3', ['-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.testzip(),z.namelist(),z.read("a/한글.txt").decode())', f], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf8' } }); if (!r.error) assert.strictEqual(r.stdout.trim(), "None ['a/한글.txt', 'b.txt'] 안녕", r.stderr);

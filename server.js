@@ -211,14 +211,17 @@ function readMarks(b, now) {
   probe = { at: iso(now), fields: b.fields.slice(0, 60).map((x) => str(x, 60)), n: hit.length, ok: playing.length <= 2 && fresh <= 20, ban: some((a) => a.state === 'ban'), live: some((a) => a.in_game) };
   if (!probe.ok) return;
   for (const [a, why] of marked) {
-    if (!why) { delete a.vban; continue; }
-    if (a.in_game) continue;
-    a.vban = why;
-    if (a.state === 'done') continue;   // 다 키운 계정은 완료로 두고 표시만 해요
-    const said = 'Violet에 「' + why + '」로 나와요';
-    if (a.state !== 'ban') { const p = pcOf(a.pc); ban(a, said, now, true); if (p && p.bad) p.bad = p.bad.filter((id) => id !== a.id); }
-    else if (!a.ban_ok) { a.ban_ok = true; for (const h of Object.values(db.holds)) if (h.account === a.id) h.why = '밴: ' + label(a); ev('ban', label(a) + ' 밴 확정 (' + said + ')', now); }
+    if (!why) { if (!a.web_ban) delete a.vban; continue; }
+    if (!a.in_game) banSeen(a, why, now);
   }
+}
+// Violet에 정지로 나온 계정 하나를 밴으로 확정해요
+function banSeen(a, why, now) {
+  a.vban = why;
+  if (a.state === 'done') return;   // 다 키운 계정은 완료로 두고 표시만 해요
+  const said = 'Violet에 「' + why + '」로 나와요';
+  if (a.state !== 'ban') { const p = pcOf(a.pc); ban(a, said, now, true); if (p && p.bad) p.bad = p.bad.filter((id) => id !== a.id); }
+  else if (!a.ban_ok) { a.ban_ok = true; for (const h of Object.values(db.holds)) if (h.account === a.id) h.why = '밴: ' + label(a); ev('ban', label(a) + ' 밴 확정 (' + said + ')', now); }
 }
 
 // 계정을 자리에서 내려요: 완료 · 밴 의심 · 되돌리기. 켜져 있으면 타워가 꺼요
@@ -776,6 +779,27 @@ function agentDone(d, now) {
   if (a && h.state === 'ok') { if (h.helper) { a.helper = now; for (const k of ['stop', 'stop_at', 'stop_since', 'stray', 'off_by']) delete a[k]; } else a.launch = { ...(a.launch || { n: 0 }), at: now }; ev('launch', label(a) + ' 에이전트가 PC ' + no + '에서 켰어요' + (h.helper ? ' (준비용)' : ''), now); }
   else if (h.why !== h.last) ev('launch', '에이전트: PC ' + no + '에서 ' + (a ? label(a) : '') + ' 못 켰어요 · ' + h.why, now);
 }
+// 정지 확인 (에이전트 1.1.0부터): 확장이 Violet 계정 목록을 끝까지 내려 보며 읽은 이름과 「영구 정지」 글을 받아요. 루아에는 정지 표시가 안 와서, 쉬는 계정이 정지된 것도 이걸로만 알 수 있어요.
+// 평소에는 30분마다, 밴 의심이 새로 생겼거나 켜기를 2번 보내도 안 나타난 계정이 있으면 바로 봐요
+let web = {};                // { lease, at, ok, why, n, total, bans, want, many }
+const LOOK = { every: 30 * MIN, soon: 3 * MIN, retry: 10 * MIN };
+const unseen = (a) => !a.gone && !a.running && (a.state === 'ban' ? !a.ban_ok && (web.at || 0) < ms(a.ban_at) : a.state === 'run' && !!a.launch && (a.launch.n >= 2 || !!a.noshow) && (web.at || 0) < (a.launch.at || 0));
+function lookDue(now) {
+  if (web.lease && now - web.lease < LOOK.soon) return false;
+  if (web.want) return true; if (!web.at) return true; if (!web.ok) return now - web.at >= LOOK.retry;
+  return now - web.at >= (all().some(unseen) ? LOOK.soon : LOOK.every);
+}
+function webMarks(m, now) {
+  const seen = arr(m.seen).slice(0, 3000).map((x) => str(x, 60)), bans = new Map(arr(m.bans).slice(0, 3000).filter(Array.isArray).map(([n, t]) => [str(n, 60), str(t, 60)]));
+  web = { at: now, ok: !m.why && seen.length > 0, why: str(m.why, 200) || (seen.length ? null : 'Violet 계정 목록이 비어 있어요'), n: seen.length, total: int(m.total, 0, 99999, null), bans: bans.size, many: [] }; if (!web.ok) return;
+  const byName = new Map(), byTag = new Map(); for (const a of all()) if (!a.gone) { byName.set(a.name, a); if (a.tag) byTag.set(a.tag, a); if (a.t) byTag.set('T-' + a.t, a); }
+  const find = (n) => { const t = n.match(/(\d+-\d{3})(?: T-\d+)?$|(T-\d+)$/); return byName.get(n) || (t && byTag.get(t[1] || t[2])) || null; }, hit = [];
+  for (const n of seen) { const a = find(n); if (!a) continue; a.web_at = now; const why = bans.get(n); if (why) { a.web_ban = true; hit.push([a, why]); } else if (a.web_ban) { delete a.web_ban; delete a.vban; } }
+  const fresh = hit.filter(([a]) => !a.in_game && a.state !== 'ban' && a.state !== 'done');
+  if (hit.filter(([a]) => a.in_game).length > 2 || fresh.length > 20) { web.many = fresh.map(([a, why]) => [a.id, why]); return save(); }   // 너무 많으면 잘못 읽었을 수 있어서 형이 볼 때까지 확정하지 않아요
+  for (const [a, why] of hit) if (!a.in_game) banSeen(a, why, now);
+  save();
+}
 // 확장에 줄 파일: 이 서버 주소를 채워서 한 폴더로 묶어요
 const AGENT_DIR = path.join(__dirname, 'agent'), AGENT_V = JSON.parse(fs.readFileSync(path.join(AGENT_DIR, 'manifest.json'), 'utf8')).version;
 // MapleTile (메이플 창 미리보기, 윈도우 프로그램): PC마다 하나가 5초마다 물어보고, 형이 누른 「켜기 · 끄기」만 받아 가요. 다른 명령은 없어요
@@ -837,7 +861,7 @@ function view(now = Date.now()) {
     chars: Object.entries(a.chars || {}).map(([name, c]) => ({ name, max: c.max, done_at: c.done_at || null })),
     done: doneChars(a), first15_at: a.first15_at || null, trade_at: a.first15_at ? iso(ms(a.first15_at) + RULE.trade) : null,
     afk_since: a.afk ? iso(a.afk.since) : null, tries: a.launch ? a.launch.n : 0, noshow: a.state === 'run' && !a.running && a.launch ? (a.noshow || 0) + a.launch.n : 0, launching: !!(a.state === 'run' && !a.running && a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), launch_err: a.launch_err || null,
-    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, before: a.state === 'ban' ? before(a) : null, watch: !!a.watch, lies: a.lie_n || 0, vban: a.vban || null, bags: Object.entries(a.bags || {}).map(([char, b]) => ({ char, level: (a.chars[char] || {}).max || null, at: b.at, meso: b.meso, crit: b.crit, scrolls: b.scrolls, gloves: b.gloves })), check: a.check ? { s: a.check.s || null, ok: a.check.ok ?? null, end: !!a.check.end, why: a.check.why || null, deep: !!a.check.deep } : null, kept: isKept(a), call: !!a.call, can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
+    started_at: a.started_at || null, done_at: a.done_at || null, ban_at: a.ban_at || null, ban_why: a.ban_why || null, ban_ok: !!a.ban_ok, before: a.state === 'ban' ? before(a) : null, watch: !!a.watch, lies: a.lie_n || 0, vban: a.vban || null, web_at: a.web_at ? iso(a.web_at) : null, bags: Object.entries(a.bags || {}).map(([char, b]) => ({ char, level: (a.chars[char] || {}).max || null, at: b.at, meso: b.meso, crit: b.crit, scrolls: b.scrolls, gloves: b.gloves })), check: a.check ? { s: a.check.s || null, ok: a.check.ok ?? null, end: !!a.check.end, why: a.check.why || null, deep: !!a.check.deep } : null, kept: isKept(a), call: !!a.call, can_del: canDelete(a), del: !!a.del, del_err: a.del_err || null,
   }));
   const proxies = ((snap && snap.proxies) || []).map((x) => { const key = pxKey(x), h = db.holds[key], ids = used.get(x.id) || []; return { id: x.id, key, managed: x.managed, hold: h || null, accounts: ids, state: h ? 'hold' : ids.length > 1 ? 'dup' : ids.length ? 'used' : x.managed ? 'managed' : 'free' }; });
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });
@@ -846,7 +870,7 @@ function view(now = Date.now()) {
     pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tile: tileView(p.no, now), tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: crew(p.no, now).length > 0, games: crew(p.no, now).length, guard: p.guard || null, stuck: stuck(p), nolua: seated(p.no).filter((a) => a.running && a.launch && a.launch.n && !alive(a, now) && now - a.launch.at > 2 * MIN).map((a) => a.tag), wait: p.wait || null, first: first(p, now) })),
     lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a) && !a.helper && !(a.check && a.check.s)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
-    agent: agent ? { at: iso(agent.at), v: agent.v, on: agent.on, note: agent.note, live: now - agent.at < 2 * MIN, fails: [...hands].filter(([, h]) => h.why).map(([pc, h]) => ({ pc, why: h.why })) } : null, agent_v: AGENT_V,
+    agent: agent ? { at: iso(agent.at), v: agent.v, on: agent.on, note: agent.note, live: now - agent.at < 2 * MIN, fails: [...hands].filter(([, h]) => h.why).map(([pc, h]) => ({ pc, why: h.why })) } : null, agent_v: AGENT_V, web: { on: !!agent && now - agent.at < 2 * MIN && !!agent.look, busy: !!web.want || (!!web.lease && now - web.lease < LOOK.soon), at: web.at ? iso(web.at) : null, ok: !!web.ok, why: web.why || null, n: web.n || 0, total: web.total || null, bans: web.bans || 0, many: arr(web.many).map(([id]) => id) },
     drop: all().filter((a) => a.dup && a.del).length, swap: { left: RULE.swap ? all().filter((a) => a.state === 'new' && a.first15_at && !a.kept && !a.gone && !a.running).length : 0, held: swapHeld(now) },
     stat: statView(now), prices: priceView(), probe, jobs: jobs.slice(0, 30).map(({ key, ...x }) => x), accounts, proxies, violet_at: snap ? snap.at : null, offs: (db.offs || []).slice(0, 300), events: db.events.slice(0, 200), logs: db.logs.slice(0, 300), log_path: LOG_KEY ? '/api/log/' + LOG_KEY : null,
   };
@@ -965,10 +989,14 @@ const ACTIONS = {
   // 에이전트가 30초마다 물어봐요. done: 맡은 일의 결과 { key, state, why }, on: 자동 켜기를 켜 뒀는지
   'agent': (b, now) => {
     agent = { since: agent && now - agent.at < 2 * MIN ? agent.since : now, at: now, v: str(b.v, 12), on: !!b.on, note: null };
+    agent.look = !!b.look; if (b.marks && typeof b.marks === 'object') webMarks(b.marks, now);
     if (b.done && typeof b.done === 'object') agentDone(b.done, now);
     const j = agent.on ? agentJob(now) : { note: '자동 켜기가 꺼져 있어요' }; agent.note = j.note;
-    return { ok: true, v: AGENT_V, note: j.note, todo: j.todo || null, pcs: db.pcs.slice().sort((x, y) => x.no - y.no).map((p) => ({ no: p.no, live: crew(p.no, now).length > 0, sample: sampleOf(p) })) };
+    const look = agent.look && !j.todo && !b.marks && lookDue(now); if (look) { web.lease = now; web.want = false; }
+    return { ok: true, v: AGENT_V, note: j.note, todo: j.todo || null, look, pcs: db.pcs.slice().sort((x, y) => x.no - y.no).map((p) => ({ no: p.no, live: crew(p.no, now).length > 0, sample: sampleOf(p) })) };
   },
+  'agent/look': (b, now) => { if (!agent || now - agent.at > 2 * MIN || !agent.look) throw new Bad('에이전트 1.1.0이 켜져 있어야 해요'); web.want = true; web.lease = 0; return { ok: true }; },
+  'agent/ban': (b, now) => { const l = arr(web.many).map(([id, why]) => [db.accounts[id], why]).filter(([a]) => a && !a.gone && !a.in_game && a.state !== 'ban'); for (const [a, why] of l) banSeen(a, why, now); web.many = []; save(); return { ok: true, n: l.length }; },   // 20개 넘게 한꺼번에 정지로 나온 것을 형이 확정
   'proxies/hold': (b, now) => { const key = str(b.key, 100); if (!/^[^:\s]+:\d+$/.test(key)) throw new Bad('프록시는 주소:포트'); hold(key, '형이 격리', null, now); ev('ban', '프록시 ' + key + ' 격리 (형)', now); return { ok: true }; },
   'proxies/release': (b, now) => { const key = str(b.key, 100); if (!db.holds[key]) throw new Bad('격리된 프록시가 아니에요'); delete db.holds[key]; ev('seat', '프록시 ' + key + ' 격리 풂 (형)', now); return { ok: true }; },
 };
@@ -1050,4 +1078,4 @@ if (require.main === module) {
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, readPrices, priceCheck, logIn, huntInit, statView, session, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [], hunt: { since: 0, m: {} } }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; bags.clear(); jobs = []; agent = null; hands.clear(); tiles.clear(); }, tilePoll, tileZip };
+module.exports = { load, tick, view, ACTIONS, RULE, flush, lostCheck, readPrices, priceCheck, logIn, huntInit, statView, session, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [], hunt: { since: 0, m: {} } }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; bags.clear(); jobs = []; agent = null; web = {}; hands.clear(); tiles.clear(); }, tilePoll, tileZip };

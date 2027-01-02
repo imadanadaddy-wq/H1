@@ -1,4 +1,5 @@
 // VCW 에이전트: 30초마다 VCW에 물어보고, 게임이 하나도 없는 PC가 있으면 Violet 웹에서 그 PC를 고르고 계정의 「실행」을 눌러요.
+// VCW가 봐 달라고 하면 계정 목록을 끝까지 내려 보며 「영구 정지」라고 적힌 계정도 읽어요 (읽기만 해요)
 // 화면을 읽고 누르는 일은 content.js가 하고, 순서와 기다리기는 여기서 해요 (안 보이는 탭은 타이머가 느려져서)
 const VCW = 'https://vcw.example', VIOLET = 'https://game.violet.cx/';
 const V = chrome.runtime.getManifest().version, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -11,9 +12,10 @@ async function ask(body) {
 
 /* ---------- 에이전트가 쓰는 탭 ---------- */
 class Stop extends Error {}
-async function myTab(url) {
+async function myTab(url, quiet) {   // quiet: 보기만 할 때는 형이 쓰는 창에 안 보이는 탭을 잠깐 열어요 (끝나면 닫아요)
   const { tab } = await chrome.storage.session.get('tab');
   let t = tab ? await chrome.tabs.get(tab).catch(() => null) : null;
+  if (!t && quiet) { const q = await chrome.tabs.create({ url, active: false }).catch(() => null); if (q) { quiet.id = q.id; return q.id; } }
   if (!t) { t = (await chrome.windows.create({ url, focused: false, width: 1280, height: 900 })).tabs[0]; await chrome.storage.session.set({ tab: t.id }); }
   else if (t.url !== url) await chrome.tabs.update(t.id, { url });
   return t.id;
@@ -31,9 +33,9 @@ function wayFor(pcs, no) {
   }
   return null;
 }
-async function pickPc(no) {
+async function pickPc(no, quiet) {
   const { pcs = {} } = await store('pcs'), way = wayFor(pcs, no); if (!way) throw new Stop('PC ' + no + '를 고르는 방법을 아직 안 배웠어요');
-  const tab = await myTab(way.url), at = await until(tab, { op: 'where' }, (r) => r.url === way.url && r.ready, 20000);
+  const tab = await myTab(way.url, quiet), at = await until(tab, { op: 'where' }, (r) => r.url === way.url && r.ready, 20000);
   if (!at) throw new Stop('Violet 화면이 안 열려요'); if (at.url !== way.url) throw new Stop('Violet 화면이 달라요. 로그인이 풀렸는지 봐 주세요');
   for (const [i, step] of way.steps.entries()) {
     const r = await until(tab, { op: 'step', step, last: i === way.steps.length - 1 }, (x) => x.ok, 8000); if (!r || !r.ok) throw new Stop('PC ' + no + ' 고르기에서 「' + (step.text || i + 1 + '번째') + '」를 못 찾았어요'); await sleep(400);
@@ -61,17 +63,42 @@ async function work({ pc, name, proxy }, press) {
   } catch (e) { return { state: 'fail', why: e instanceof Stop ? e.message : '에이전트 오류: ' + e.message }; }
 }
 
+// 정지된 계정 보기: 계정 목록은 어느 PC에서나 같아서, 배운 PC 하나만 골라 끝까지 내려 봐요. 못 다 봤으면 천천히 한 번 더
+async function read(no, quiet) {
+  const tab = await pickPc(no, quiet), all = new Map(); let total = null;
+  const look = async () => { const r = await tell(tab, { op: 'marks' }); if (!r) return 0; total = r.total || total; for (const [k, v] of r.list) all.set(k, v || all.get(k) || ''); return r.list.length; };
+  await until(tab, { op: 'marks' }, (r) => r.list.length, 12000); if (!quiet || !quiet.id) { await tell(tab, { op: 'search', text: '' }); await sleep(400); }
+  for (const gap of [150, 500]) {
+    for (let i = 0; i < 400; i++) { const s = await tell(tab, { op: 'scroll', first: !i }); await sleep(gap); await look(); if (!s || s.end || (total && all.size >= total)) break; }
+    if (!all.size || !total || all.size >= total) break;
+  }
+  return { seen: [...all.keys()], bans: [...all].filter(([, v]) => v), total };
+}
+async function look() {
+  const { pcs = {}, loud } = await store(['pcs', 'loud']), nos = Object.keys(pcs).map(Number).sort((a, b) => pcs[a].steps.length - pcs[b].steps.length || a - b); let m = null, why = null;
+  if (!nos.length) why = 'PC 고르는 방법을 하나는 가르쳐 줘야 Violet 목록을 볼 수 있어요';
+  for (const q of why ? [] : loud ? [null] : [{}, null]) {   // 안 보이는 탭에서 목록이 안 뜨면 따로 창을 열어서 봐요
+    try { m = await read(nos[0], q); why = m.seen.length ? null : 'Violet 계정 목록이 안 보여요' + (m.total ? ' (' + m.total + '개가 있다고 나와요. 찾기나 필터가 켜져 있는지 봐 주세요)' : '. 로그인이 풀렸는지 봐 주세요'); if (!why && !q && !loud) await chrome.storage.local.set({ loud: true }); }
+    catch (e) { why = e instanceof Stop ? e.message : '에이전트 오류: ' + e.message; } finally { if (q && q.id) await chrome.tabs.remove(q.id).catch(() => {}); }
+    if (!why || (m && m.total)) break;
+  }
+  await chrome.storage.local.set({ looked: { at: Date.now(), why, n: m ? m.seen.length : 0, bans: m ? m.bans.length : 0 } });
+  return why ? { why } : m;
+}
+
 let busy = false;
 async function cycle() {
   if (busy) return; busy = true;
   try {
-    let on = !!(await store('on')).on, j = await ask({ on });
+    const eye = async () => !(await store('nolook')).nolook;
+    let on = !!(await store('on')).on, j = await ask({ on, look: await eye() });
     for (let i = 0; i < 20 && on && j.todo; i++) {
       const t = j.todo; await say('PC ' + t.pc + '에서 ' + t.name + ' 켜는 중', { list: j.pcs });
-      const r = await work(t, true); on = !!(await store('on')).on; j = await ask({ on, done: { key: t.key, ...r } });
+      const r = await work(t, true); on = !!(await store('on')).on; j = await ask({ on, look: await eye(), done: { key: t.key, ...r } });
       await say(r.state === 'ok' ? 'PC ' + t.pc + '에서 ' + t.name + ' 켰어요' : 'PC ' + t.pc + ' · ' + r.why);
       if (r.state !== 'ok') { await chrome.storage.local.set({ trouble: { pc: t.pc, why: r.why, at: Date.now() } }); } else await chrome.storage.local.remove('trouble');
     }
+    if (j.look && await eye()) { await say('Violet에서 정지된 계정이 있는지 보는 중', { list: j.pcs }); const marks = await look(); j = await ask({ on, look: true, marks }); }
     await say(j.note, { list: j.pcs, latest: j.v });
   } catch (e) { await say('VCW에 연결이 안 돼요: ' + e.message); } finally { busy = false; }
 }
