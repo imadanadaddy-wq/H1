@@ -288,17 +288,58 @@ function hold(key, why, account, now) { if (key && !db.holds[key]) { db.holds[ke
 /* ---------- 어느 컴퓨터에서 도는지 (타워 루아 0.15.1부터) ---------- */
 // 게임이 「지금 시각 − 윈도우가 켜진 뒤 흐른 시간」(= 그 컴퓨터가 켜진 때)을 보내요. 같은 컴퓨터의 게임은 값이 같고 컴퓨터마다 달라요.
 // VCW가 아는 PC 번호는 「누가 켰는지」로 따라가는 것이라, 첫 게임이 다른 컴퓨터에 켜지면 그 PC 자리가 통째로 남의 컴퓨터에 쌓여요 (2027-01-02: PC 4 · 5에 50개 넘게 몰림)
-const mach = new Map();      // 프로필 번호 → { at, s: [[받은 때, 값]…], f: 최근 1분의 가장 작은 값, up: 컴퓨터가 켜진 지 몇 분 }
-const MACH = { near: 300, live: 40000 };
+// 그래서: ① 한 컴퓨터에 두 PC 자리의 게임이 섞여 있으면 그 컴퓨터에서는 더 안 켜요 ② 새로 뜬 게임이 남의 PC 컴퓨터에 있으면 바로 꺼요 ③ 화면에 알리고, 형이 한 번에 정리할 수 있어요
+const mach = new Map();      // 프로필 번호 → { at, first: 이번에 켜져서 처음 연락한 때, s: [[받은 때, 값]…], f: 최근 3분의 가장 작은 값, up: 컴퓨터가 켜진 지 몇 분 }
+const MACH = { near: 150, live: 40000, keep: 3 * MIN, min: 3, old: 5 * MIN, fresh: 4 * MIN, again: 30 * MIN, strikes: 2 };
+const told = new Map();      // 같은 알림을 30분에 한 번만
 function machIn(id, mt, now) {
   const f = Number(mt[0]) * 1e6 + Number(mt[1]); if (!Number.isFinite(f) || f <= 0) return;
-  const m = mach.get(id) || { s: [] }; m.s.push([now, f]); m.s = m.s.filter(([t]) => now - t < 70000); m.f = Math.min(...m.s.map((x) => x[1])); m.at = now; m.up = Number(mt[2]) || 0; mach.set(id, m);
+  let m = mach.get(id); if (!m || now - m.at > MACH.live) m = { s: [], first: now };   // 다시 켜진 게임은 처음부터 봐요 (다른 컴퓨터일 수 있어요)
+  m.s.push([now, f]); m.s = m.s.filter(([t]) => now - t < MACH.keep); m.f = Math.min(...m.s.map((x) => x[1])); m.at = now; m.up = Number(mt[2]) || 0; mach.set(id, m);
 }
-// 같은 컴퓨터끼리 묶기: 값을 줄 세워서 near(ms) 안에 붙어 있는 것끼리. by: PC 번호 → 그 컴퓨터에 떠 있는 그 PC 자리 게임 수
+// 같은 컴퓨터끼리 묶기: 값을 줄 세워서 near(ms) 안에 붙어 있는 것끼리. by: PC 번호 → 그 컴퓨터에 떠 있는 그 PC 자리 게임 수 (0: PC를 모르는 게임)
 function machines(now) {
   const l = [...mach].filter(([id, m]) => now - m.at < MACH.live && db.accounts[id] && db.accounts[id].running).map(([id, m]) => ({ id, f: m.f })).sort((x, y) => x.f - y.f), out = [];
   for (const x of l) { const g = out[out.length - 1]; if (g && x.f - g.last <= MACH.near) { g.ids.push(x.id); g.last = x.f; } else out.push({ ids: [x.id], last: x.f, f: x.f }); }
-  return out.map((g) => { const by = {}; for (const id of g.ids) { const pc = pcFor(db.accounts[id]) || 0; by[pc] = (by[pc] || 0) + 1; } return { n: g.ids.length, ids: g.ids, by, f: g.f, up: mach.get(g.ids[0]).up }; });
+  for (const g of out) { g.n = g.ids.length; g.by = {}; for (const id of g.ids) { const pc = pcFor(db.accounts[id]) || 0; g.by[pc] = (g.by[pc] || 0) + 1; } g.up = mach.get(g.ids[0]).up; }
+  return out;
+}
+const machOk = (gs) => gs.reduce((n, g) => n + g.n, 0) >= 4 && gs.some((g) => g.n >= 2);   // 값이 게임마다 다 달라서 묶이는 것이 없으면 이 방법을 못 써요
+const apartKey = (a, b) => Math.min(a, b) + '|' + Math.max(a, b), apart = (a, b) => !!(db.apart || {})[apartKey(a, b)];   // 형이 「서로 다른 컴퓨터예요」라고 한 쌍
+// 한 컴퓨터에 두 PC 자리의 게임이 섞여 있는 곳: [{ n, ids, pcs: [[PC, 게임 수]… 많은 것부터] }]
+function mixed(now, gs = machines(now)) {
+  if (!machOk(gs)) return [];
+  return gs.map((g) => ({ n: g.n, ids: g.ids, up: g.up, pcs: Object.entries(g.by).map(([pc, n]) => [Number(pc), n]).filter(([pc]) => pc).sort((x, y) => y[1] - x[1] || x[0] - y[0]) }))
+    .filter((g) => g.pcs.some(([x], i) => g.pcs.slice(i + 1).some(([y]) => !apart(x, y))));
+}
+// 이 게임(me)이 그 PC의 다음 게임을 켜도 되는지. 안 되면 이유를 돌려줘요. 예전 루아는 몰라서 그대로 켜요
+function machBlock(p, me, now) {
+  const m = mach.get(me); if (!m || now - m.at > MACH.live) return null;
+  const gs = machines(now); if (!machOk(gs)) return null;
+  if (m.s.length < MACH.min) return '어느 컴퓨터인지 확인하는 중';
+  const g = gs.find((x) => x.ids.includes(me)); if (!g) return null;
+  const other = Object.keys(g.by).map(Number).filter((pc) => pc && pc !== p.no && !apart(pc, p.no));
+  if (other.length) return '이 컴퓨터에 PC ' + other.join(' · ') + ' 자리 게임이 같이 떠 있어서 더 안 켜요';
+  const n = (g.by[p.no] || 0) + (g.by[0] || 0); if (n >= p.seats + 2) return '이 컴퓨터에 게임이 ' + n + '개나 떠 있어서 더 안 켜요';
+  return null;
+}
+const sayOnce = (key, kind, text, now) => { if (now - (told.get(key) || 0) < MACH.again) return; told.set(key, now); ev(kind, text, now); };
+// 새로 뜬 게임이 남의 PC 컴퓨터에 있으면 (그 컴퓨터에 그 PC 게임이 5분 넘게 3개 넘게 있었고, 우리 PC 게임은 원래 없었으면) 자리에서 내리고 꺼요.
+// 에이전트나 Violet이 다른 컴퓨터에 켠 것이에요. 2번 이어지면 에이전트가 그 PC는 더 안 켜요 (형이 다시 가르치거나 「다시 해 보기」를 누를 때까지)
+function machCheck(a, now) {
+  const m = mach.get(a.id), pc = a.pc; if (!m || !pc || a.state !== 'run' || a.stop || m.s.length < MACH.min || now - m.first > MACH.fresh) return;
+  const gs = machines(now); if (!machOk(gs)) return; const g = gs.find((x) => x.ids.includes(a.id)); if (!g) return;
+  const old = (id) => now - mach.get(id).first >= MACH.old, at = (no) => g.ids.filter((id) => pcFor(db.accounts[id]) === no);
+  if (at(pc).some((id) => id !== a.id && old(id))) return;   // 우리 PC 게임이 원래 여기 있었어요 (섞여 있는 것은 화면에서 형이 정리해요)
+  const host = Object.keys(g.by).map(Number).filter((no) => no && no !== pc && !apart(no, pc) && at(no).filter(old).length >= 3).sort((x, y) => g.by[y] - g.by[x])[0]; if (!host) return;
+  const p = pcOf(pc), n = (p.astray && now - p.astray.at < MACH.again ? p.astray.n : 0) + 1; p.astray = { at: now, n, to: host };
+  ev('launch', label(a) + ' PC ' + pc + ' 자리인데 PC ' + host + ' 컴퓨터에 켜졌어요 → 꺼요' + (n >= MACH.strikes ? '. ' + n + '번째라서 에이전트는 PC ' + pc + '를 더 안 켜요 (에이전트에서 PC ' + pc + ' 고르는 방법을 다시 가르쳐 주세요)' : ''), now);
+  unseat(a, 'new', now); a.stray = true; mach.delete(a.id); save();
+}
+function machView(now) {
+  const gs = machines(now), ok = machOk(gs);
+  return { games: gs.reduce((n, g) => n + g.n, 0), ok, list: gs.map((g) => ({ n: g.n, by: g.by, up: g.up })), mixed: ok ? mixed(now, gs).map((g) => ({ n: g.n, pcs: g.pcs, up: g.up })) : [],
+    astray: db.pcs.filter((p) => p.astray && p.astray.n >= MACH.strikes && now - p.astray.at < 12 * 60 * MIN).map((p) => ({ pc: p.no, to: p.astray.to, n: p.astray.n })) };
 }
 
 /* ---------- 타워 연락 ---------- */
@@ -315,8 +356,8 @@ function tick(b, now = Date.now()) {
   if (uid && db.uid && uid !== db.uid && db.pcs.length) return { ok: true, ops: [], note: '다른 Violet 계정의 게임이에요. VCW 하나는 Violet 계정 하나만 맡아요' };
   if (uid && uid !== db.uid) { db.uid = uid; save(); }
   const self = b.self && typeof b.self === 'object' ? b.self : null;   // 0.8.0부터: 자기 레벨 · 맵 · 캐릭터를 직접 알려 줘요
-  boot = boot || now; agents.set(me, { at: now, v: str(b.v, 12), self: !!self }); if (Array.isArray(b.mt)) machIn(me, b.mt, now);
-  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); sawIn(a, b, now); if (b.bag && typeof b.bag === 'object') bagIn(a, b.bag, now); if (b.quest && typeof b.quest === 'object') questIn(a, b.quest); hatIn(a, b, now); revive(a, now); }
+  boot = boot || now; agents.set(me, { at: now, v: str(b.v, 12), self: !!self }); if (Array.isArray(b.mt)) machIn(me, b.mt, now); else mach.delete(me);
+  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); sawIn(a, b, now); if (b.bag && typeof b.bag === 'object') bagIn(a, b.bag, now); if (b.quest && typeof b.quest === 'object') questIn(a, b.quest); hatIn(a, b, now); revive(a, now); machCheck(a, now); }
   for (const r of arr(b.results)) result(r, now);
   const ops = b.listed ? plan(b, me, now) : [];
   const a = db.accounts[me], p = a && pcOf(pcFor(a));
@@ -324,7 +365,7 @@ function tick(b, now = Date.now()) {
   if (p) {
     if (p.tower_lost) { ev('tower', 'PC ' + p.no + ' 다시 연락', now); delete p.tower_lost; }
     p.tower_at = iso(now); p.tower_v = str(b.v, 12); save();
-    const op = checkLaunch(p, now) || launch(p, now); if (op) ops.push(op);
+    const op = checkLaunch(p, now) || launch(p, now, me); if (op) ops.push(op);
   } else if (a) note = '이 게임이 몇 번 PC에 있는지 몰라요. VCW 화면에서 PC를 골라 주세요';
   for (const o of ops) if (!o.key.startsWith('relaunch|')) jobs.unshift(   /* 자동 다시 켜기 맞추기는 몇 초마다 있어서 안 남겨요 */{ at: iso(now), key: o.key, op: o.op, label: str(o.label, 80), by: me, ok: null, why: null }); if (jobs.length > 60) jobs.length = 60;
   const full = !b.listed && now - asked >= RULE.full; if (full || b.listed) asked = now;
@@ -541,6 +582,14 @@ function plan(b, me, now) {
     if (a.relaunch) ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) });
     ops.push({ op: 'terminate', key: 'stop|' + a.id + '|' + now, profile_id: a.id, label: label(a) });
   }
+  // 게임이 하나도 없는 PC인데 Violet은 그 계정이 아직 켜져 있다고 할 때 (에이전트가 「실행」을 못 누름): 남아 있는 게임을 꺼서 다시 켤 수 있게 해요. 끄기는 어느 PC의 게임이 해도 돼요
+  for (const a of all()) {
+    if (!a.zap) continue; const p = pcOf(a.pc);
+    if (now - a.zap > 10 * MIN || a.state !== 'run' || !p || alive(a, now) || crew(p.no, now).length) { delete a.zap; continue; }
+    if (!room() || (a.zap_at && now - a.zap_at < 10 * MIN) || (p.tower_at && now - ms(p.tower_at) < 5 * MIN)) continue;
+    a.zap_at = now; delete a.zap; if (a.relaunch) ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) });
+    ops.push({ op: 'terminate', key: 'zap|' + a.id + '|' + now, profile_id: a.id, label: label(a) + ' 남아 있는 게임 끄기' }); ev('launch', label(a) + ' Violet에 켜져 있다고 나오는데 연락이 없어서 꺼요 (PC ' + p.no + '에서 다시 켤 수 있게)', now);
+  }
   // 완료 · 쉬는 중 · 밴 의심 계정의 이름표 (OK · 22 · BAN). 대기로 돌아온 계정은 이름표를 떼요
   for (const a of all()) {
     if ((a.state === 'ban' || isKept(a)) && a.relaunch && !a.gone && !a.running && room() && !(a.re_at && now - a.re_at < RULE.again)) { a.re_at = now; ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) }); }   // 밴된 계정 · 보관한 계정을 Violet이 다시 켜지 않게
@@ -559,8 +608,9 @@ function plan(b, me, now) {
 }
 
 // 켜기: 그 PC에서 연락한 게임에게만 줘요. 한 PC에 자리 수보다 많이 켜지 않아요 (끝난 계정 하나만 살아 있을 때만 잠깐 하나 더)
-function launch(p, now) {
+function launch(p, now, me) {
   if (db.paused || !snap || now - ms(snap.at) > RULE.live || (p.launch_at && now - ms(p.launch_at) < RULE.pcGap)) return null;
+  const why = me && machBlock(p, me, now); if (why) { if (!/확인하는 중/.test(why)) sayOnce('block|' + p.no + '|' + why, 'launch', 'PC ' + p.no + ': ' + why + '. 현황 탭에서 정리해 주세요', now); return null; }
   const recent = (a) => !!(a.launch && a.launch.at && now - a.launch.at < RULE.launchGap), slow = (a) => now - a.launch.at < gapOf(a);
   const on = all().filter((a) => pcFor(a) === p.no && (a.running || recent(a))).length, team = crew(p.no, now);
   if (on >= p.seats + (team.length && team.every((a) => a.stop) ? 1 : 0)) return null;
@@ -913,15 +963,16 @@ function agentJob(now) {
   if (now - agent.since < 2 * MIN || (boot && now - boot < 2 * MIN)) return { note: '잠깐 기다려요 (어느 PC가 꺼졌는지 확인하는 중)' };
   const dead = db.pcs.filter((p) => deadPc(p, now)).sort((x, y) => x.no - y.no); if (!dead.length) return { note: '모든 PC가 켜져 있어서 할 일이 없어요' };
   // 「실행」이 안 눌리는 계정(Violet이 아직 켜져 있다고 보는 것)은 기다리지 않고 바로 그 PC의 다음 계정으로 넘어가요. 한 바퀴를 다 돌고도 안 되면 1분 쉬어요
-  const wait = (h) => h && now - h.at < (h.state === 'lease' ? 3 * MIN : h.quick ? 3000 : h.soft ? MIN : h.n >= 3 ? RULE.slowGap : RULE.launchGap);
+  const wait = (h) => h && now - h.at < (h.state === 'lease' ? 3 * MIN : h.quick ? 0 : h.soft ? MIN : h.n >= 3 ? RULE.slowGap : RULE.launchGap);
   const give = (p, a, helper) => {
     const h = hands.get(p.no) || { n: 0, tried: {} }, key = 'agent|' + p.no + '|' + a.id + '|' + now;
     hands.set(p.no, { key, at: now, id: a.id, helper, state: 'lease', why: null, last: h.why || h.last || null, n: h.n + 1, tried: { ...h.tried, [a.id]: (h.tried[a.id] || 0) + 1 }, round: [...(h.quick ? h.round || [] : []), a.id] });
     return { note: 'PC ' + p.no + '에서 ' + a.name + ' 켜는 중', todo: { key, pc: p.no, name: a.name, proxy: a.proxy } };
   };
   const stale = !snap || now - ms(snap.at) > 3 * MIN;   // 연락하는 게임이 없으면 켜져 있다는 표시도 옛날 것이에요
-  let blocked = 0;
+  let blocked = 0; const lost = [];
   for (const p of dead) {
+    if (p.astray && p.astray.n >= MACH.strikes && now - p.astray.at < 12 * 60 * MIN) { lost.push(p.no); continue; }   // 이 PC를 고르면 다른 컴퓨터에 켜져요: 형이 다시 가르칠 때까지 안 켜요
     const h = hands.get(p.no); if (wait(h)) continue;
     const tried = (a) => (h && h.tried[a.id]) || 0;
     const a = seated(p.no).filter((x) => !x.gone && !x.stop && (stale || !x.running) && NAMED.test(x.name || '') && soloProxy(x)).sort((x, y) => tried(x) - tried(y) || !!y.ready - !!x.ready || x.order - y.order)[0];
@@ -934,6 +985,7 @@ function agentJob(now) {
     if (p && a) return give(p, a, true);
     if (p) return { note: '프록시가 붙어 있는 계정이 없어서 첫 게임을 못 켜요. 게임 하나를 직접 켜 주세요' };
   }
+  if (lost.length === dead.length) return { note: 'PC ' + lost.join(' · ') + '를 고르면 다른 컴퓨터에 켜져요. 에이전트에서 그 PC 고르는 방법을 다시 가르쳐 주세요' };
   return { note: blocked ? '첫 계정을 준비하는 중이에요' : 'PC ' + dead.map((p) => p.no).join(' · ') + ' 게임이 뜨기를 기다리는 중' };
 }
 // 「시험」으로 찾아볼 계정: 켜진 계정은 Violet 카드 모양이 달라서, 꺼져 있고 프록시가 있는 것으로 (이 PC 자리 → 이 PC에서 키우고 쉬는 것 → 아무거나)
@@ -943,6 +995,7 @@ function sampleOf(p) {
 function agentDone(d, now) {
   const [no, h] = [...hands].find(([, x]) => x.key === d.key) || []; if (!h || h.state !== 'lease') return;
   const a = db.accounts[h.id]; h.at = now; h.state = ['ok', 'already'].includes(d.state) ? d.state : 'fail'; h.why = h.state === 'ok' ? null : str(d.why, 200) || (h.state === 'already' ? '이미 켜져 있는데 타워 루아가 연락하지 않아요' : '안 눌러졌어요');
+  if (a && a.state === 'run' && !h.helper && (h.state === 'already' || (h.state === 'fail' && /눌리지 않는|이미 켜져/.test(h.why)))) a.zap = now;
   h.soft = h.state === 'already' || (h.state === 'fail' && /눌리지 않는|이미 켜져/.test(h.why)); h.quick = h.soft && !h.helper && seated(no).some((x) => !x.gone && !x.stop && NAMED.test(x.name || '') && soloProxy(x) && !(h.round || []).includes(x.id));
   if (a && h.state === 'ok') { if (h.helper) { a.helper = now; for (const k of ['stop', 'stop_at', 'stop_since', 'stray', 'off_by']) delete a[k]; } else a.launch = { ...(a.launch || { n: 0 }), at: now }; ev('launch', label(a) + ' 에이전트가 PC ' + no + '에서 켰어요' + (h.helper ? ' (준비용)' : ''), now); }
   else if (h.why !== h.last) ev('launch', '에이전트: PC ' + no + '에서 ' + (a ? label(a) : '') + ' 못 켰어요 · ' + h.why, now);
@@ -1050,7 +1103,7 @@ function view(now = Date.now()) {
   for (const [key, h] of Object.entries(db.holds)) if (!proxies.some((x) => x.key === key)) proxies.push({ id: null, key, managed: false, hold: h, accounts: [], state: 'hold' });
   return {
     now, rule: { level: RULE.level, chars: RULE.chars, afk_min: RULE.afk / MIN, trade_h: RULE.trade / 60 / MIN, trade_level: RULE.tradeLevel, rest_level: RULE.restLevel, tries: RULE.tries, login_min: RULE.loginWait / MIN, old_min: RULE.oldWait / MIN, misses: RULE.misses, settings: SETTINGS }, tower_v: TOWER_V, ui: UI_V, paused: db.paused || null, check: checkView(now),
-    machines: machines(now).map((g) => ({ n: g.n, by: g.by, up: g.up })),
+    mach: machView(now),
     pcs: db.pcs.slice().sort((a, b) => a.no - b.no).map((p) => ({ no: p.no, seats: p.seats, memo: p.memo || '', tile: tileView(p.no, now), tower_at: p.tower_at || null, tower_v: p.tower_v || null, live: crew(p.no, now).length > 0, games: crew(p.no, now).length, guard: p.guard || null, stuck: stuck(p), nolua: seated(p.no).filter((a) => a.running && a.launch && a.launch.n && !alive(a, now) && now - a.launch.at > 2 * MIN).map((a) => a.tag), wait: p.wait || null, first: first(p, now) })),
     lost: all().filter((a) => alive(a, now) && a.running && !pcFor(a) && !a.helper && !(a.check && a.check.s)).map((a) => ({ id: a.id, name: a.name, state: a.state, char: a.char || null, more: a.more ? a.more.n : 0 })),   // 켜져 있는데 몇 번 PC인지 모르는 게임
     old: oldTower && now - oldTower.at < 2 * MIN ? { at: iso(oldTower.at), v: oldTower.v } : null,
@@ -1206,7 +1259,19 @@ const ACTIONS = {
     const [id] = can[0], a = db.accounts[id], key = 'hat|test|' + id + '|' + now; for (const [k, t] of todo) if (t.test) todo.delete(k); todo.set(id, { key, test: true, at: now, tag: a.tag || '#' + id, go: { key, test: true, ducks: 2, faces: 1 } }); return { ok: true, tag: a.tag };
   },
   // 다시 해 보기: 에이전트가 쉬고 있던 PC를 지금 바로 다시 해 봐요
-  'agent/retry': (b, now) => { for (const h of hands.values()) if (h.state !== 'lease') { h.at = 0; h.n = 0; h.round = []; h.quick = false; } if (agent) agent.since = Math.min(agent.since, now - 3 * MIN); ev('launch', '에이전트: 지금 바로 다시 해 봐요 (형)', now); return { ok: true }; },
+  'agent/retry': (b, now) => { for (const p of db.pcs) delete p.astray; for (const h of hands.values()) if (h.state !== 'lease') { h.at = 0; h.n = 0; h.round = []; h.quick = false; } if (agent) agent.since = Math.min(agent.since, now - 3 * MIN); ev('launch', '에이전트: 지금 바로 다시 해 봐요 (형)', now); return { ok: true }; },
+  // 한 컴퓨터에 섞여 있는 게임 정리: 그 PC 자리의 게임 중 남의 PC와 같은 컴퓨터에 떠 있는 것을 자리에서 내리고 꺼요 (다시 차례가 오면 제 컴퓨터에서 켜져요)
+  'machines/fix': (b, now) => {
+    const pc = int(b.pc, 1, 9999, null); if (!pc || !pcOf(pc)) throw new Bad('그 PC가 없어요'); let n = 0;
+    for (const g of mixed(now)) { if (!g.pcs.some(([x]) => x === pc) || !g.pcs.some(([x]) => x !== pc && !apart(x, pc))) continue; for (const id of g.ids) { const a = db.accounts[id]; if (pcFor(a) !== pc) continue; unseat(a, 'new', now); a.stray = true; mach.delete(id); n++; } }
+    if (!n) throw new Bad('PC ' + pc + ' 자리 게임 중 다른 PC 컴퓨터에 떠 있는 것이 없어요'); ev('launch', 'PC ' + pc + ' 자리 게임 ' + n + '개가 다른 PC 컴퓨터에 떠 있어서 꺼요 (형)', now); save(); return { ok: true, n };
+  },
+  // 서로 다른 컴퓨터인데 같은 컴퓨터로 보일 때 (두 컴퓨터가 거의 같은 순간에 켜졌으면 그럴 수 있어요): 그 두 PC는 따로 봐요. on: false면 되돌려요
+  'machines/apart': (b, now) => {
+    const [x, y] = arr(b.pcs).map((v) => int(v, 1, 9999, null)); if (!x || !y || x === y) throw new Bad('PC 번호 두 개가 필요해요'); db.apart = db.apart || {};
+    if (b.on === false) delete db.apart[apartKey(x, y)]; else db.apart[apartKey(x, y)] = iso(now); for (const no of [x, y]) { const p = pcOf(no); if (p) delete p.astray; }
+    ev('tower', 'PC ' + x + '와 PC ' + y + (b.on === false ? '를 다시 같은 컴퓨터인지 봐요 (형)' : '는 서로 다른 컴퓨터라고 표시했어요 (형)'), now); save(); return { ok: true };
+  },
   'agent/look': (b, now) => { if (!agent || now - agent.at > 2 * MIN || !agent.look) throw new Bad('에이전트 1.1.0이 켜져 있어야 해요'); web.want = true; web.lease = 0; return { ok: true }; },
   'agent/ban': (b, now) => { const l = arr(web.many).map(([id, why]) => [db.accounts[id], why]).filter(([a]) => a && !a.gone && !a.in_game && a.state !== 'ban'); for (const [a, why] of l) banSeen(a, why, now); web.many = []; save(); return { ok: true, n: l.length }; },   // 20개 넘게 한꺼번에 정지로 나온 것을 형이 확정
   'proxies/hold': (b, now) => { const key = str(b.key, 100); if (!/^[^:\s]+:\d+$/.test(key)) throw new Bad('프록시는 주소:포트'); hold(key, '형이 격리', null, now); ev('ban', '프록시 ' + key + ' 격리 (형)', now); return { ok: true }; },
@@ -1290,4 +1355,4 @@ if (require.main === module) {
   http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad)) console.error(e && e.stack || e); if (!res.headersSent) send(res, e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : '서버 오류' }); else res.end(); }); })
     .listen(Number(process.env.PORT) || 3000, () => console.log('VCW listening on ' + (Number(process.env.PORT) || 3000) + (OPEN_ACCESS ? ' (OPEN_ACCESS)' : '')));
 }
-module.exports = { load, tick, view, ACTIONS, RULE, HAT, flush, lostCheck, readPrices, priceCheck, logIn, huntInit, statView, session, reset: () => { db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [], hunt: { since: 0, m: {} } }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; bags.clear(); jobs = []; agent = null; web = {}; hands.clear(); tiles.clear(); eyes.clear(); met.clear(); todo.clear(); }, tilePoll, tileZip };
+module.exports = { load, tick, view, ACTIONS, RULE, HAT, flush, lostCheck, readPrices, priceCheck, logIn, huntInit, statView, session, reset: () => { mach.clear(); told.clear(); db = { pcs: [], accounts: {}, holds: {}, last: {}, events: [], logs: [], hunt: { since: 0, m: {} } }; snap = null; boot = 0; agents.clear(); asked = 0; oldTower = null; probe = null; bags.clear(); jobs = []; agent = null; web = {}; hands.clear(); tiles.clear(); eyes.clear(); met.clear(); todo.clear(); }, tilePoll, tileZip };

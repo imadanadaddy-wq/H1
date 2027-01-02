@@ -15,7 +15,8 @@ function world(n, px) {
   W.close = (id) => { prof(id).running = false; delete W.at[id]; };
   const send = (id, full) => {
     const live = W.profiles.filter((p) => p.running), shown = new Set(live.filter((p) => !W.unseen.has(p.id)).slice(0, W.blink ? 2 : V.RULE.cap).map((p) => p.id));   // Violet 목록은 cap개에서 잘려요
-    const b = { me: id, uid: '1', v: W.v || '0.7.0', results: W.results[id] || [] }; if (W.self) b.self = { in_game: W.login(id), ...(W.sess[id] || { level: 1, map: FIELD, char: 'c' + id }) }; W.results[id] = [];
+    const b = { me: id, uid: '1', v: W.v || '0.7.0', results: W.results[id] || [] }; if (W.boots) { const f = W.boots[W.at[id]] + (id % 7) * 5; b.mt = [Math.floor(f / 1e6), f % 1e6, 100]; }   // boots: 그 컴퓨터가 켜진 때 (실제로 떠 있는 PC 기준)
+    if (W.self) b.self = { in_game: W.login(id), ...(W.sess[id] || { level: 1, map: FIELD, char: 'c' + id }) }; W.results[id] = [];
     if (full) { W.fulls++; Object.assign(b, { listed: true, ...(W.marks ? { fields: ['ban_status:string'] } : {}), profiles: W.profiles.map((p) => ({ ...p, running: shown.has(p.id), ...(W.marks && W.marks[p.id] ? { marks: W.marks[p.id] } : {}) })), proxies: W.proxies, settings: W.settings, sessions: W.profiles.filter((p) => shown.has(p.id)).map((p) => ({ profile_id: p.id, in_game: W.login(p.id), ...(W.sess[p.id] || { level: 1, map: FIELD, char: 'c' + p.id }) })) }); }
     const r = V.tick(b, W.t), pc = W.at[id];
     for (const op of r.ops) {
@@ -825,9 +826,35 @@ test('일시 정지는 밴이 아니에요: 풀릴 때까지 쉬고, 프록시�
 test('에이전트: 「실행」이 안 눌리는 계정에서 멈추지 않고 바로 그 PC의 다음 계정으로 넘어가요. 다시 해 보기 버튼', () => {
   V.reset(); const W = helped(8, 14, 3), ask = (b) => V.ACTIONS.agent({ v: '1', on: true, ...b }, W.t); const go = (m) => { for (let i = 0; i < m * 2; i++) { W.run(0.5); ask({ on: false }); } }; W.run(1); W.seat(1, 1); W.run(8);
   assert.strictEqual(W.on(1).length, 3); for (const id of W.on(1)) { W.close(id); W.broken.add(id); } go(6);   // PC 1의 게임 3개가 한꺼번에 꺼졌어요
-  const a = ask().todo; assert.strictEqual(a.pc, 1); ask({ done: { key: a.key, state: 'fail', why: '「실행」이 눌리지 않는 상태예요 (' + a.name + ')' } }); W.t += 5000;
-  const b = ask().todo; assert.ok(b && b.pc === 1 && b.name !== a.name, '5초 뒤 다음 계정'); ask({ done: { key: b.key, state: 'fail', why: '「실행」이 눌리지 않는 상태예요 (' + b.name + ')' } }); W.t += 5000;
-  const c = ask().todo; assert.ok(c && ![a.name, b.name].includes(c.name)); ask({ done: { key: c.key, state: 'fail', why: '「실행」이 눌리지 않는 상태예요 (' + c.name + ')' } }); W.t += 5000;
+  const a = ask().todo; assert.strictEqual(a.pc, 1); const b = ask({ done: { key: a.key, state: 'fail', why: '「실행」이 눌리지 않는 상태예요 (' + a.name + ')' } }).todo; assert.ok(b && b.pc === 1 && b.name !== a.name, '쉬지 않고 바로 다음 계정'); 
+  const c = ask({ done: { key: b.key, state: 'fail', why: '「실행」이 눌리지 않는 상태예요 (' + b.name + ')' } }).todo; assert.ok(c && ![a.name, b.name].includes(c.name)); assert.strictEqual(ask({ done: { key: c.key, state: 'fail', why: '「실행」이 눌리지 않는 상태예요 (' + c.name + ')' } }).todo, null, '한 바퀴를 다 돌면 1분 쉬어요'); W.t += 5000;
+  W.run(1); assert.ok(W.acc(W.profiles.find((p) => p.name === a.name).id) && V.view(W.t).events.some((e) => /연락이 없어서 꺼요/.test(e.text)), 'Violet에 남아 있는 게임은 꺼요'); W.t += 10000; { const d = ask().todo; assert.ok(d && d.pc === 1, '1분 뒤 다시'); ask({ done: { key: d.key, state: 'fail', why: '못 찾음' } }); W.t += 70000; assert.strictEqual(ask().todo, null, '다른 이유면 5분'); V.ACTIONS['agent/retry']({}, W.t); assert.ok(ask().todo, '다시 해 보기를 누르면 바로'); V.reset(); return; }
   assert.strictEqual(ask().todo, null, '한 바퀴를 다 돌면 1분 쉬어요'); W.t += 70000; const d = ask().todo; assert.ok(d && d.pc === 1);
   ask({ done: { key: d.key, state: 'fail', why: '못 찾음' } }); W.t += 70000; assert.strictEqual(ask().todo, null, '다른 이유면 5분'); V.ACTIONS['agent/retry']({}, W.t); assert.ok(ask().todo, '다시 해 보기를 누르면 바로'); V.reset();
+});
+
+test('컴퓨터 확인: 남의 PC 컴퓨터에 켜진 게임은 바로 끄고, 이미 섞여 있으면 그 컴퓨터에서 더 안 켜요. 형이 한 번에 정리', () => {
+  V.reset(); const W = helped(30, 40, 3); W.boots = { 1: 1798000000000, 2: 1798000090000, 9: 1798000500000 }; pcSave({ no: 2, seats: 3 }, W.t); W.run(1);
+  W.seat(1, 1); W.seat(2, 2); W.run(12); assert.deepStrictEqual([W.on(1).length, W.on(2).length], [3, 3]); const m0 = V.view(W.t).mach; assert.ok(m0.ok); assert.deepStrictEqual(m0.mixed, []); assert.strictEqual(m0.list.filter((g) => g.n === 3).length, 2);
+  // PC 2의 게임이 다 꺼지고, 첫 게임이 PC 1 컴퓨터에 잘못 켜졌어요 (에이전트가 PC를 잘못 골랐을 때)
+  const two = W.profiles.filter((p) => W.acc(p.id).pc === 2).map((p) => p.id); for (const id of two) { W.close(id); W.broken.add(id); } W.run(3); W.open(two[0], 1); W.run(1.5);
+  assert.ok(!W.profiles.find((p) => p.id === two[0]).running, '남의 컴퓨터에 뜬 게임은 꺼요'); assert.notStrictEqual(W.acc(two[0]).pc, 2); assert.strictEqual(W.on(1).length, 3, 'PC 1에는 PC 1 게임만'); assert.ok(V.view(W.t).events.some((e) => /PC 2 자리인데 PC 1 컴퓨터에 켜졌어요/.test(e.text)));
+  // 한 번 더 그러면 에이전트가 PC 2를 더 안 켜요
+  const next = W.profiles.filter((p) => W.acc(p.id).pc === 2 && !p.running).map((p) => p.id)[0]; W.open(next, 1); W.run(1.5); assert.ok(!W.profiles.find((p) => p.id === next).running); assert.deepStrictEqual(V.view(W.t).mach.astray.map((x) => [x.pc, x.to]), [[2, 1]]);
+  for (let i = 0; i < 12; i++) { W.run(0.5); V.ACTIONS.agent({ v: '1', on: true }, W.t); } const j = V.ACTIONS.agent({ v: '1', on: true }, W.t); assert.strictEqual(j.todo, null); assert.match(j.note, /PC 2를 고르면 다른 컴퓨터에 켜져요/);
+  V.ACTIONS['agent/retry']({}, W.t); assert.deepStrictEqual(V.view(W.t).mach.astray, []); assert.strictEqual(W.max[1], 3 + 1, 'PC 1 컴퓨터에 쌓이지 않았어요'); V.reset();
+});
+test('컴퓨터 확인: 서버가 다시 켜졌을 때 이미 섞여 있으면 알리고 더 안 켜요. 정리 버튼 · 다른 컴퓨터라고 표시', () => {
+  V.reset(); const W = helped(30, 40, 4); pcSave({ no: 2, seats: 2 }, W.t); W.run(1); W.seat(1, 1); W.seat(2, 2); W.run(12); assert.deepStrictEqual([W.on(1).length, W.on(2).length], [4, 2]);
+  // PC 2 자리 게임 2개가 실제로는 PC 1 컴퓨터에 떠 있어요 (새 루아로 바꾸기 전에 이미 몰려 있던 것)
+  for (const id of W.on(2)) W.at[id] = 1; W.boots = { 1: 1798000000000, 2: 1798000090000, 9: 1798000500000 }; W.run(2);
+  let m = V.view(W.t).mach; assert.deepStrictEqual(m.mixed.map((g) => [g.n, g.pcs]), [[6, [[1, 4], [2, 2]]]]);
+  const one = W.on(1).find((id) => W.acc(id).pc === 1); W.close(one); W.broken.add(one); const l0 = W.launches; W.run(6); assert.strictEqual(W.launches, l0, '섞여 있는 컴퓨터에서는 더 안 켜요'); assert.ok(V.view(W.t).events.some((e) => /PC 2 자리 게임이 같이 떠 있어서 더 안 켜요/.test(e.text)));
+  assert.throws(() => V.ACTIONS['machines/fix']({ pc: 9 }, W.t)); assert.strictEqual(V.ACTIONS['machines/fix']({ pc: 2 }, W.t).n, 2); W.broken.clear(); W.run(8);
+  m = V.view(W.t).mach; assert.deepStrictEqual(m.mixed, []); assert.strictEqual(W.on(1).filter((id) => W.acc(id).pc === 1).length, 4, '정리하면 PC 1이 다시 채워져요'); assert.ok(W.on(1).every((id) => W.acc(id).pc === 1));
+  // 서로 다른 컴퓨터인데 값이 같을 때: 형이 표시하면 따로 봐요
+  V.reset(); const X = helped(30, 40, 3); pcSave({ no: 2, seats: 3 }, X.t); X.boots = { 1: 1798000000000, 2: 1798000000040, 9: 1798000500000 }; X.run(1); X.seat(1, 1); X.seat(2, 2); X.run(3);
+  assert.strictEqual(V.view(X.t).mach.mixed.length, 1); V.ACTIONS['machines/apart']({ pcs: [1, 2] }, X.t); X.run(12); assert.deepStrictEqual(V.view(X.t).mach.mixed, []); assert.deepStrictEqual([X.on(1).length, X.on(2).length], [3, 3]);
+  // 값이 게임마다 다 다르면 (이 방법을 못 쓰는 경우) 아무것도 막지 않아요
+  V.reset(); const Y = helped(12, 20, 3); Y.boots = new Proxy({}, { get: () => 1798000000000 + Math.floor(Math.random() * 1e9) }); Y.run(1); Y.seat(1, 1); Y.run(10); assert.strictEqual(Y.on(1).length, 3); V.reset();
 });
