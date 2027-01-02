@@ -354,7 +354,9 @@ function draw() {
   const lux = have.filter((h) => Object.keys(h.scrolls).some((k) => worth(k, 1) >= DEAR)).sort((x, y) => rich(y) - rich(x)), luxBtn = callBtn('비싼 주문서 가진 계정', lux.map((h) => h.a), '비싼 것 가진 N개 켜기'); $('scroll-call').replaceChildren(...(luxBtn ? [luxBtn] : []));
   const more = some && btn(showCheap ? '비싼 것만 보기' : '한 장에 ' + DEAR / 10000 + '만 메소 아래 ' + cheap.length + '가지 더 보기 (모두 ' + num(cheap.reduce((s, [k, x]) => s + worth(k, x.n), 0)) + ')', () => { showCheap = !showCheap; draw(); }); $('scroll-more').replaceChildren(...(more ? [more] : []));
   // 크2상노목: 몇 개를 누가 갖고 있는지
-  const crit = have.filter((h) => h.crit.length).sort(byNo); $('crit-line').textContent = '모두 ' + crits + '개 · 캐릭터 ' + crit.length + '개'; const critBtn = callBtn('크2상노목 가진 계정', crit.map((h) => h.a)); $('crit-call').replaceChildren(...(critBtn ? [critBtn] : []));
+  const crit = have.filter((h) => h.crit.length).sort(byNo); const showCrit = crit.length > 0 && opened.has('crits'), cb2 = $('crit-open');
+  $('crit-n').textContent = crits + '개'; $('crit-line').textContent = crit.length ? (showCrit ? '접기' : '누가 갖고 있는지 보기') : blind ? '크리를 모르는 것 ' + blind + '개' : ''; cb2.disabled = !crit.length; cb2.setAttribute('aria-expanded', String(showCrit)); cb2.onclick = () => { if (!opened.delete('crits')) opened.add('crits'); draw(); }; $('crits').hidden = !showCrit;
+  const critBtn = callBtn('크2상노목 가진 계정', crit.map((h) => h.a)); $('crit-call').replaceChildren(...(critBtn ? [critBtn] : []));
   $('crits').replaceChildren(...(crit.length ? crit.map((h) => { const [c, t] = h.char === h.a.char || !h.a.running ? stateOf(h.a) : ['muted', '다른 캐릭'], up = h.crit.map((g) => (g.left == null ? '?' : g.left + '번')).join(', ');
     return hint(el('div', 'inv', el('span', 'box', ic('gloves', 34), h.crit.length > 1 ? el('b', '', String(h.crit.length)) : null), el('div', '', el('b', 'num', no(h)), ' ', h.char, el('div', 'sub', el('span', 'w', '업글 '), up + ' · ', el('span', c, t)))), no(h) + ' ' + h.char + (h.level ? ' Lv.' + h.level : ''), '크2상노목 ' + h.crit.length + '개', '남은 업글 ' + up); }) : [el('p', 'empty', '아직 없어요.')]));
 
