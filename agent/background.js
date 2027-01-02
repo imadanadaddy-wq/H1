@@ -105,9 +105,14 @@ async function look(names = [], part = false) {
   return why ? { why } : { ...m, part };
 }
 
+// 폴더의 파일이 새 버전으로 바뀌었으면 스스로 다시 켜요 (1.1.5부터: 크롬 확장 화면에서 새로 고침을 안 눌러도 돼요. 파일은 형 PC의 「에이전트 자동 업데이트」가 바꿔 줘요)
+async function fresh() {
+  const m = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+  if (m && m.version && m.version !== V) { chrome.runtime.reload(); return true; } return false;
+}
 let busy = false;
 async function cycle() {
-  if (busy) return; busy = true;
+  if (busy) return; if (await fresh()) return; busy = true;
   try {
     const eye = async () => !(await store('nolook')).nolook;
     let on = !!(await store('on')).on, j = await ask({ on, look: await eye() });
@@ -127,8 +132,10 @@ async function test(pc) {
 }
 chrome.runtime.onMessage.addListener((m, _from, reply) => {
   if (m.cmd === 'now') { cycle().then(() => reply({ ok: true })); return true; }
+  if (m.cmd === 'retry') { fetch(VCW + '/api/agent/retry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => null).then(() => cycle()).then(() => reply({ ok: true })); return true; }
   if (m.cmd === 'test') { test(m.pc).then(reply, (e) => reply({ why: e.message })); return true; }
 });
 chrome.alarms.onAlarm.addListener(cycle);
 const start = async () => { await chrome.alarms.create('vcw', { periodInMinutes: 0.5 }); cycle(); };
-chrome.runtime.onInstalled.addListener(start); chrome.runtime.onStartup.addListener(start);
+// 새 버전으로 바뀌면 열려 있는 Violet 화면도 새로 읽어요 (예전 content.js가 남아 있으면 말을 못 알아들어요)
+chrome.runtime.onInstalled.addListener(async (d) => { if (d.reason === 'update') for (const t of await chrome.tabs.query({ url: VIOLET + '*' }).catch(() => [])) await chrome.tabs.reload(t.id).catch(() => {}); start(); }); chrome.runtime.onStartup.addListener(start);
