@@ -85,3 +85,16 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   V.ACTIONS['accounts/state']({ id: 900, state: 'ban' }, now); const bf = me().before;
   assert.deepStrictEqual([me().watch, bf.lies, bf.lie.tried, bf.trail.slice(0, 2).map((x) => [x.map, x.channel])], [true, 1, true, [['Henesys', 7], ['Henesys Hunting Ground I', 7]]]); assert.ok(bf.lie.len <= 4 && bf.lie.ago <= 40 && bf.trail[0].ago < bf.lie.ago && bf.gm >= 42 && bf.gm < 60, JSON.stringify(bf));
 });
+
+test('타워 루아: 퀘스트를 시작하고 끝낸 때를 읽어서 걸린 시간을 쌓아요. 시작을 못 본 것 · 맵 로딩 · 서버 오류에도 안 틀려요', () => {
+  V.reset(); let now = Date.parse('2027-01-02T00:00:00Z'), down = false; V.ACTIONS['pcs/save']({ no: 1, seats: 1 }, now); const sent = [];
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lua', 'vcw_tower.lua'), 'utf8').replace(/^local TOKEN\s*=\s*""/m, 'local TOKEN = "tok"').replace('QUEST_LAST, QUEST_STEP = 35000, 30', 'QUEST_LAST, QUEST_STEP = 300, 30'), L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
+  lua.lua_pushjsfunction(L, (S) => { const b = JSON.parse(to_jsstring(lua.lua_tostring(S, 2))); if (down) { lua.lua_pushinteger(S, 500); lua.lua_pushstring(S, to_luastring('x')); return 2; } if (b.quest) sent.push(b.quest); lua.lua_pushinteger(S, 200); lua.lua_pushstring(S, to_luastring(JSON.stringify(V.tick(b, now)))); return 2; }); lua.lua_setglobal(L, to_luastring('__post'));
+  const run = (code) => { if (lauxlib.luaL_dostring(L, to_luastring(code)) !== lua.LUA_OK) throw new Error(to_jsstring(lua.lua_tostring(L, -1))); }, go = (min) => { for (let i = 0; i < min * 30; i++) { now += 2000; run('__step(2000)'); } }, Q = (id) => V.view(now).stat.time.quests.find((q) => q.id === id);
+  run(PRELUDE); run('Q = { [50] = 1, [60] = 0, [70] = 2 }; core.quester = { get_quest_state = function(id) return Q_off and -1 or Q[id] or -1 end, get_quest_info = function(id) return { id = id, name = "퀘스트" .. id } end }'); run(src);
+  go(3); assert.deepStrictEqual([Q(50).name, Q(50).now, Q(50).n], ['퀘스트50', 1, 0]); assert.strictEqual(Q(70), undefined, '벌써 끝낸 것은 안 세요'); assert.ok(sent.at(-1).full);
+  run('Q[60] = 1'); go(5); run('Q_off = true'); go(1); run('Q_off = false'); go(4); assert.strictEqual(Q(60).now, 1, '잠깐 못 읽은 것은 그만둔 것이 아니에요');
+  down = true; run('Q[60] = 2; Q[50] = 2'); go(1); down = false; go(1); assert.deepStrictEqual([Q(60).n, Q(60).now, Q(50).n, Q(50).u], [1, 0, 0, 1], '서버가 못 받았으면 다시 보내요. 시작을 못 본 것은 시간에 안 넣어요'); assert.ok(Q(60).sec >= 9 * 60 && Q(60).sec <= 12 * 60, String(Q(60).sec));
+  run('Q[80] = 1'); go(3); run('Q[80] = 0'); go(3); assert.deepStrictEqual([Q(80).now, Q(80).n, Q(80).u], [0, 0, 0], '그만둔 것');
+  run('core.quester = nil'); go(3); run('__out = tostring(__err)'); lua.lua_getglobal(L, to_luastring('__out')); assert.strictEqual(to_jsstring(lua.lua_tostring(L, -1)), 'nil'); assert.ok(V.view(now).accounts.find((a) => a.id === 900).in_game, '퀘스트를 못 읽어도 타워는 그대로');
+});

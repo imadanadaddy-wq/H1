@@ -1,6 +1,6 @@
 plugin = {
     name = "VCW Tower",
-    version = "0.12.0",
+    version = "0.13.0",
     author = "VCW",
     description = "VCW 타워 (모든 게임에 똑같은 파일 하나): VCW 서버에 연락하고 받은 일만 해요 (프록시 · 이름 · 설정 프로필 맞추기, 이 PC에서 다음 게임 켜기, 끄기). PC 번호는 서버가 알아요.",
     load = true,
@@ -23,6 +23,7 @@ local RUSH_MS  = 1000          -- 거탐 · 맵 바뀜은 EVERY_MS를 안 기다
 -- 0.10.0: 1분에 한 번 이 캐릭터의 메소 · 크리티컬 확률 · 가방(아이템 번호 · 이름 · 개수, 장비는 남은 업그레이드 · 붙은 옵션까지)도 보내요. 읽기만 하고 아이템은 안 건드려요.
 -- 0.11.0: 거탐 창이 뜨고 닫힌 때, 맵 · 채널이 바뀐 때, GM 의심 알림이 몇 초 전이었는지도 보내요 (밴되기 직전에 무슨 일이 있었는지 보려고). 보기만 하고 거탐을 풀거나 피하지는 않아요.
 -- 0.12.0: 지금 맵에 다른 유저가 몇 명 있는지(숫자만)도 보내요. 사냥터 혼잡도를 보려고요
+-- 0.13.0: 어느 퀘스트를 언제 시작하고 끝냈는지(퀘스트 번호 · 이름)도 보내요. 상태를 읽기만 하고 퀘스트를 받거나 끝내지 않아요
 -- 계정 이메일 · 비번은 읽지도 받지도 않아요.
 
 local json = {}
@@ -176,6 +177,44 @@ local function peek()
     end
 end
 
+-- 퀘스트가 언제 시작되고 끝나는지 (0.13.0). 한꺼번에 다 보면 게임이 버벅일 수 있어서 PEEK_MS마다 조금씩만 봐요
+-- 어떤 번호의 퀘스트가 있는지 모르니 1번부터 끝까지 천천히 훑고(sweep), 한 번이라도 있던 퀘스트(ids)는 몇 초마다 다시 봐요
+local QUEST_LAST, QUEST_STEP = 35000, 30
+local function quest_look(q, id)
+    local s, old = core.quester.get_quest_state(id), q.state[id]
+    if s == old or s == nil then return end
+    if s == -1 and old ~= nil then return end   -- 맵을 옮기는 동안 잠깐 모르는 것일 수 있어요
+    if old == nil and s ~= -1 and not q.has[id] then q.has[id] = true; q.ids[#q.ids + 1] = id end
+    if s == 1 then q.on[id] = { seen = old ~= nil or q.full == true }; q.dirty = true
+    elseif old == 1 or (s == 2 and old ~= nil) then q.on[id] = nil; q.dirty = true; if s == 2 then q.fin[#q.fin + 1] = id end end
+    q.state[id] = s ~= -1 and s or nil
+end
+local function quest_name(q, id)
+    if q.names[id] == nil then local ok, x = pcall(core.quester.get_quest_info, id); q.names[id] = ok and type(x) == "table" and x.name and string.sub(tostring(x.name), 1, 120) or false end
+    return q.names[id] or nil
+end
+local function quests()
+    if st.quest == false then return end
+    local player = core.object_manager.get_local_player(); local char = player and player:get_name()
+    if not char or char == "" then return end
+    local q = st.quest
+    if not q or q.char ~= char then q = { char = char, ids = {}, has = {}, names = q and q.names or {}, state = {}, on = {}, fin = {}, i = 1, sweep = 1 }; st.quest = q end
+    for _ = 1, QUEST_STEP do
+        if q.sweep > QUEST_LAST then q.sweep = 1; if not q.full then q.full = true; q.dirty = true end end
+        if not q.has[q.sweep] then quest_look(q, q.sweep) end
+        q.sweep = q.sweep + 1
+    end
+    for _ = 1, math.min(QUEST_STEP, #q.ids) do if q.i > #q.ids then q.i = 1 end; quest_look(q, q.ids[q.i]); q.i = q.i + 1 end
+end
+local function quest_report()
+    local q = st.quest; if not q or not q.dirty then return end
+    local out = { char = q.char, full = q.full == true, on = {}, fin = {} }
+    for id, x in pairs(q.on) do if #out.on < 60 then out.on[#out.on + 1] = { id = id, name = quest_name(q, id), seen = x.seen } end end
+    for i = 1, math.min(#q.fin, 60) do out.fin[i] = { id = q.fin[i], name = quest_name(q, q.fin[i]) } end
+    q.dirty, q.fin = false, {}
+    return out
+end
+
 local function beat(me)
     local t, b = now(), { me = me.id, uid = tostring(core.get_user_id()), v = VERSION, results = st.results, self = myself(), saw = {} }
     for i, x in ipairs(st.saw) do b.saw[i] = { e = x.e, ago = t - x.t, map = x.map, ch = x.ch } end   -- PC 시계가 틀려도 되게 「몇 ms 전」으로 보내요
@@ -275,6 +314,7 @@ local function ask(me)
     local b = beat(me)
     if st.full then st.full = false; b = snapshot(b)
     elseif b.self.in_game and now() >= (st.bag_at or 0) then st.bag_at = now() + BAG_MS; b.bag = bag() end
+    if b.self.in_game and b.self.char == (st.quest and st.quest.char) then local ok, x = pcall(quest_report); if ok then b.quest = x end end
     local body = json.encode(b)   -- 지난 일의 결과를 담은 뒤에 비워요
     local sent, told = st.results, st.saw
     st.results, st.saw = {}, {}
@@ -283,6 +323,7 @@ local function ask(me)
         if resp.status ~= 200 then
             for _, r in ipairs(sent) do st.results[#st.results + 1] = r end   -- 결과는 다음에 다시 보내요
             for i, x in ipairs(told) do table.insert(st.saw, i, x) end
+            if b.quest and st.quest and st.quest.char == b.quest.char then st.quest.dirty = true; for _, x in ipairs(b.quest.fin) do table.insert(st.quest.fin, x.id) end end
             warn_once("http" .. tostring(resp.status), "서버 답 " .. tostring(resp.status) .. " " .. string.sub(tostring(resp.body), 1, 100))
             return
         end
@@ -309,7 +350,7 @@ function on_tick(stage)
         local ok, err = pcall(run, op)
         if not ok then result(op, false, "lua:" .. tostring(err)) end
     end
-    if t - st.peek_at >= PEEK_MS then st.peek_at = t; peek() end
+    if t - st.peek_at >= PEEK_MS then st.peek_at = t; peek(); local ok = pcall(quests); if not ok then st.quest_bad = (st.quest_bad or 0) + 1; if st.quest_bad >= 20 then st.quest = false end end end   -- 퀘스트를 못 읽는 게임이면 그만 봐요
     if st.busy or t < st.next_at then return end
     if TOKEN == "" then return warn_once("cfg", "TOKEN이 비어 있어요. VCW 화면의 「타워 루아 받기」로 받아 주세요") end
     if not core.game_profiles.list() then return end   -- Violet 목록을 기다려요

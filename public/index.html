@@ -13,7 +13,8 @@
   <nav class="tabs" role="tablist" aria-label="화면 고르기">
     <button type="button" role="tab" id="t-pc" aria-controls="v-pc"><i data-ic="laptop" aria-hidden="true"></i>현황</button>
     <button type="button" role="tab" id="t-stat" aria-controls="v-stat"><i data-ic="tv" aria-hidden="true"></i>통계</button>
-    <button type="button" role="tab" id="t-lv15" aria-controls="v-lv15"><i data-ic="watch" aria-hidden="true"></i>72시간<span id="n-lv15" class="n"></span></button>
+    <button type="button" role="tab" id="t-map" aria-controls="v-map"><i data-ic="map" aria-hidden="true"></i>맵</button>
+    <button type="button" role="tab" id="t-lv15" aria-controls="v-lv15"><i data-ic="watch" aria-hidden="true"></i>시간<span id="n-lv15" class="n"></span></button>
     <button type="button" role="tab" id="t-ban" aria-controls="v-ban"><i data-ic="tomb" aria-hidden="true"></i><span class="w">격리 · </span>밴<span id="n-ban" class="n"></span></button>
     <button type="button" role="tab" id="t-accounts" aria-controls="v-accounts"><i data-ic="id" aria-hidden="true"></i>계정<span id="n-accounts" class="n"></span></button>
     <button type="button" role="tab" id="t-items" aria-controls="v-items"><i data-ic="bag" aria-hidden="true"></i>아이템<span id="n-items" class="n"></span></button>
@@ -77,9 +78,17 @@
       <section class="card"><div class="head"><h2><i data-ic="medal" aria-hidden="true"></i>22레벨 찍은 수</h2><span class="sub">1시간마다 · 최근 24시간</span></div><div id="st-22"></div><h3 class="under"><i data-ic="tomb" aria-hidden="true"></i>정지</h3><div id="st-ban"></div></section>
       <section class="card"><div class="head"><h2><i data-ic="exp" aria-hidden="true"></i>지금 레벨</h2><span class="sub">게임 중인 계정</span></div><div id="st-lv"></div></section>
     </div>
+  </div>
+
+  <div id="v-map" class="view" role="tabpanel" aria-labelledby="t-map" hidden>
+    <section class="bar"><div id="st-band" class="seg"></div><div id="st-zone" class="kinds"></div></section>
+    <div class="three">
+      <section class="card"><div class="head"><h2><i data-ic="exp" aria-hidden="true"></i>빨리 크는 곳</h2><span class="sub">같은 레벨 평균의 몇 배</span></div><div id="map-fast" class="bars"></div></section>
+      <section class="card"><div class="head"><h2><i data-ic="meso" aria-hidden="true"></i>메소 버는 곳</h2><span class="sub">1시간에</span></div><div id="map-meso" class="bars"></div></section>
+      <section class="card"><div class="head"><h2><i data-ic="tomb" aria-hidden="true"></i>정지된 곳</h2><span class="sub">마지막에 있던 맵</span></div><div id="map-ban" class="bars"></div></section>
+    </div>
     <section class="card">
-      <div class="head"><div><h2><i data-ic="map" aria-hidden="true"></i>사냥터</h2><span id="st-since" class="sub"></span></div><div id="st-band" class="seg"></div></div>
-      <div id="st-zone" class="kinds"></div>
+      <div class="head"><div><h2><i data-ic="map" aria-hidden="true"></i>사냥터</h2><span id="st-since" class="sub"></span></div></div>
       <div class="scroll"><table id="hunt" class="fold"></table></div>
     </section>
     <section class="card">
@@ -89,6 +98,16 @@
   </div>
 
   <div id="v-lv15" class="view" role="tabpanel" aria-labelledby="t-lv15" hidden>
+    <section id="tm-tiles" class="tiles"></section>
+    <section class="card">
+      <div class="head"><h2><i data-ic="watch" aria-hidden="true"></i>1레벨에서 22레벨까지</h2><span class="sub">게임 안에 있던 시간만</span></div>
+      <div id="tm-bar" class="stack" role="img" aria-label="구간마다 걸리는 시간"></div>
+      <div class="scroll"><table id="tm-seg" class="fold"></table></div>
+    </section>
+    <div class="two">
+      <section class="card"><div class="head"><h2><i data-ic="exp" aria-hidden="true"></i>레벨마다 걸리는 시간</h2><span class="sub">분</span></div><div id="tm-lv"></div></section>
+      <section class="card"><div class="head"><h2><i data-ic="paper" aria-hidden="true"></i>퀘스트</h2><span class="sub">받고 나서 끝낼 때까지</span></div><div class="scroll"><table id="tm-quest" class="fold"></table></div></section>
+    </div>
     <section id="lv15-tiles" class="tiles four"></section>
     <section class="card"><div class="head"><h2><i data-ic="alarm" aria-hidden="true"></i>72시간이 풀리는 때</h2><span class="sub">3시간마다 · 앞으로 72시간</span></div><div id="wake"></div></section>
     <section class="card">
@@ -133,10 +152,7 @@
 
   <div id="v-ban" class="view" role="tabpanel" aria-labelledby="t-ban" hidden>
     <section id="ban-tiles" class="tiles four"></section>
-    <div class="two">
-      <section class="card"><div class="head"><h2><i data-ic="tomb" aria-hidden="true"></i>정지된 레벨</h2><span class="sub">확정한 것 모두</span></div><div id="ban-lv"></div></section>
-      <section class="card"><div class="head"><h2><i data-ic="map" aria-hidden="true"></i>마지막 사냥터</h2><span class="sub">많은 것부터</span></div><div id="ban-map" class="bars"></div></section>
-    </div>
+    <section class="card"><div class="head"><h2><i data-ic="tomb" aria-hidden="true"></i>정지된 레벨</h2><span class="sub">확정한 것 모두</span></div><div id="ban-lv"></div></section>
     <section class="card">
       <div class="head"><h2><i data-ic="lie" aria-hidden="true"></i>밴 의심</h2><div id="sus-all"></div></div>
       <div id="web-line" class="row"></div>

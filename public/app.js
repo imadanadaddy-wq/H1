@@ -54,6 +54,12 @@ function table(t, heads, rows, empty) {
 }
 const name = (a) => [el('b', '', a.name || '이름 없음'), el('span', 'sub id', ' #' + a.id + (a.orig && a.orig !== a.name ? ' · ' + a.orig : ''))];
 
+// 갖고 있는 계정: 처음 셋만 보여 주고, 나머지는 누르면 펼쳐요 (한둘 남을 때는 그냥 다 보여 줘요)
+function whoList(id, who) {
+  const long = who.length > 4, all = opened.has(id), show = long && !all ? who.slice(0, 3) : who, out = show.flatMap(([t, n], i) => [i ? ', ' : '', el('span', 'nb', t + (n > 1 ? ' ×' + n : ''))]);
+  if (long) { const b = btn(all ? '접기' : '+' + (who.length - 3), () => { if (!opened.delete(id)) opened.add(id); draw(); }, 'mini'); b.setAttribute('aria-expanded', String(all)); if (!all) b.setAttribute('aria-label', who.length - 3 + '개 계정 더 보기'); out.push(' ', b); }
+  return out;
+}
 // 묻는 창: 할 일을 버튼으로 골라요. choices는 [글, 누르면 할 일]
 function ask(title, lines, choices) {
   const d = $('ask'), h = el('h2', '', title); h.id = 'ask-t';
@@ -99,9 +105,9 @@ function seg(box, items, now, pick) { box.replaceChildren(...items.map(([k, t]) 
 // 그림들. 손을 올리면 (전화기에서는 누르면) data-t의 글이 떠요: 첫 줄은 크게, 나머지는 작게
 const hint = (e, ...lines) => { e.dataset.t = lines.filter(Boolean).join('\n'); return e; };
 // 세로 막대. data = [{ n, x: 축 글, t: 손 올리면 뜨는 글 }]. 값은 적으면 다, 많으면 가장 큰 것만 적어요
-function cols(box, data, cls = '') {
+function cols(box, data, cls = '', unit = '개') {
   const max = Math.max(1, ...data.map((d) => d.n)), big = data.findIndex((d) => d.n === max), few = data.length <= 12; box.className = 'cols ' + cls; box.setAttribute('role', 'img'); box.setAttribute('aria-label', data.filter((d) => d.n).map((d) => d.t + ' ' + d.n).join(', ') || '없음');
-  box.replaceChildren(...data.map((d, i) => { const bar = el('i', d.cls || ''), c = hint(el('div', 'col', el('div', 'up', d.n && (few || i === big) ? el('b', '', num(d.n)) : null, bar), el('span', '', d.x || '')), num(d.n) + '개', d.t); bar.style.height = d.n ? Math.max(3, d.n / max * 100) + '%' : '0'; return c; }));
+  box.replaceChildren(...data.map((d, i) => { const bar = el('i', d.cls || ''), c = hint(el('div', 'col', el('div', 'up', d.n && (few || i === big) ? el('b', '', num(d.n)) : null, bar), el('span', '', d.x || '')), num(d.n) + unit, d.t); bar.style.height = d.n ? Math.max(3, d.n / max * 100) + '%' : '0'; return c; }));
 }
 // 가로 막대 하나와 숫자
 const meter = (n, max, text, cls) => { const i = el('i'), e = el('div', 'meter ' + (cls || ''), el('div', 'track', i), el('b', '', text)); i.style.width = (n && max ? Math.max(3, Math.min(100, n / max * 100)) : 0) + '%'; return e; };
@@ -114,7 +120,7 @@ function stack(box, legend, parts) {
 const ZONE = { henesys: '헤네시스', ellinia: '엘리니아', perion: '페리온', kerning: '커닝시티', lith: '리스항구', sleepy: '슬리피우드', isle: '메이플 아일랜드', south: '사우스페리' };   // 서버가 맵 번호로 알려 주는 마을
 const logo = (z, px) => (ZONE[z] ? hint(ic('z_' + z, px || 24), ZONE[z]) : null);
 
-const TABS = ['pc', 'stat', 'lv15', 'ban', 'accounts', 'items', 'proxy', 'log'];
+const TABS = ['pc', 'stat', 'map', 'lv15', 'ban', 'accounts', 'items', 'proxy', 'log'];
 function showTab() {
   const now = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'pc';
   for (const t of TABS) { const b = $('t-' + t), on = t === now; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $('v-' + t).hidden = !on; if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
@@ -165,7 +171,7 @@ document.addEventListener('scroll', () => tipOn(document.body), true); document.
 
 function draw() {
   const v = V, now = v.now, A = v.accounts, by = (s) => s === 'kept' ? A.filter((a) => a.kept) : A.filter((a) => a.state === s && !a.kept);   // kept: 형이 보관한 계정
-  drawStat(v);
+  drawStat(v); drawMap(v); drawTime(v);
   const free = v.proxies.filter((x) => x.state === 'free').length, held = v.proxies.filter((x) => x.state === 'hold').length;
   const two = v.more[0].found !== false, R = v.rule, MO = (n) => v.more.find((m) => m.n === n), has = v.more.filter((m) => m.found !== false), ro = (x) => '「' + x + '」' + (/[036]$/.test(x) ? '으로' : '로'), books = [R.settings, ...(two ? has.map((m) => m.profile) : [])].map((x) => '「' + x + '」').join(' · ');   // two: 슬롯 규칙인지 (Violet에 「형22」가 없으면 예전 규칙)
   $('rule').replaceChildren(...[...(two ? ['설정 프로필마다 들어가는 슬롯이 정해져 있어요: ' + ['「' + R.settings + '」 1번', ...v.more.map((m) => '「' + m.profile + '」 ' + m.n + '번')].join(' · ') + '. 아직 ' + R.level + '레벨이 아닌 가장 앞 슬롯의 프로필로 켜고, 그 캐릭터가 ' + R.level + '레벨이 되면 닫아요.',
@@ -344,7 +350,7 @@ function draw() {
   $('scroll-kind').replaceChildren(...[['무기', names.slice(0, SC_ARMS)], ['방어구 · 기타', names.slice(SC_ARMS)]].map(([t, l]) => [t, l.filter((x) => byOn.has(x))]).filter(([, l]) => l.length).map(([t, l]) => el('div', 'kinds', el('span', 'sub', t), l.map(chip))));
   const cheap = [...kinds].filter(([k]) => price(k) && price(k).p < DEAR), some = !scKind && cheap.length > 0 && cheap.length < kinds.size, hide = some && !showCheap;   // 시세를 모르는 것은 안 숨겨요
   const dearest = Math.max(0, ...[...kinds].map(([k, x]) => worth(k, x.n)));
-  table($('scrolls'), ['주문서', '모두', '한 장 시세', '합계', '갖고 있는 계정', ''], [...kinds].filter(([k]) => !scKind || onOf(k) === scKind).filter(([k]) => !hide || !price(k) || price(k).p >= DEAR).sort(dear).map(([k, x]) => el('tr', '', key(el('td', 'wrap', tip(el('span', 'scname', el('span', 'box', scrollPic(k, 34)), scrollKo(k)), k, x.n)), scrollKo(k)), key(el('td', 'num', num(x.n), phone('장')), x.n), key(el('td', 'num', phone('한 장 '), price(k) ? num(price(k).p) : '—'), price(k) && price(k).p), key(el('td', 'num', phone('합계 '), price(k) ? meter(worth(k, x.n), dearest, num(worth(k, x.n)), 'gold') : '—'), price(k) && worth(k, x.n)), el('td', 'wrap', x.who.sort((p, q) => q[1] - p[1]).flatMap(([t, n], i) => [i ? ', ' : '', el('span', 'nb', t + (n > 1 ? ' ×' + n : ''))])), el('td', '', callBtn(scrollKo(k) + ' 가진 계정', x.who.map((w) => w[2]), 'N개 켜기', 'small')))), '아직 없어요.');
+  table($('scrolls'), ['주문서', '모두', '한 장 시세', '합계', '갖고 있는 계정', ''], [...kinds].filter(([k]) => !scKind || onOf(k) === scKind).filter(([k]) => !hide || !price(k) || price(k).p >= DEAR).sort(dear).map(([k, x]) => el('tr', '', key(el('td', 'wrap', tip(el('span', 'scname', el('span', 'box', scrollPic(k, 34)), scrollKo(k)), k, x.n)), scrollKo(k)), key(el('td', 'num', num(x.n), phone('장')), x.n), key(el('td', 'num', phone('한 장 '), price(k) ? num(price(k).p) : '—'), price(k) && price(k).p), key(el('td', 'num', phone('합계 '), price(k) ? meter(worth(k, x.n), dearest, num(worth(k, x.n)), 'gold') : '—'), price(k) && worth(k, x.n)), key(el('td', 'wrap who', whoList('who:' + k, x.who.sort((p, q) => q[1] - p[1]))), x.who.length), el('td', '', callBtn(scrollKo(k) + ' 가진 계정', x.who.map((w) => w[2]), 'N개 켜기', 'small')))), '아직 없어요.');
   const lux = have.filter((h) => Object.keys(h.scrolls).some((k) => worth(k, 1) >= DEAR)).sort((x, y) => rich(y) - rich(x)), luxBtn = callBtn('비싼 주문서 가진 계정', lux.map((h) => h.a), '비싼 것 가진 N개 켜기'); $('scroll-call').replaceChildren(...(luxBtn ? [luxBtn] : []));
   const more = some && btn(showCheap ? '비싼 것만 보기' : '한 장에 ' + DEAR / 10000 + '만 메소 아래 ' + cheap.length + '가지 더 보기 (모두 ' + num(cheap.reduce((s, [k, x]) => s + worth(k, x.n), 0)) + ')', () => { showCheap = !showCheap; draw(); }); $('scroll-more').replaceChildren(...(more ? [more] : []));
   // 크2상노목: 몇 개를 누가 갖고 있는지
@@ -384,7 +390,7 @@ function draw() {
   $('logs').replaceChildren(...(v.logs.length ? v.logs.map((l) => el('div', '', el('time', '', when(l.at) + kst(l.at).slice(16, 19)), el('span', '', l.text))) : [el('p', 'empty', '아직 받은 로그가 없어요. 주소를 넣고 「시험 전송」을 눌러 보세요.')]));
 }
 // 통계 탭: 진행도 · 정지 · 남은 계정 · 사냥터를 한곳에
-const BAND = { all: ['전체', 1, 999], a: ['1~9', 1, 9], b: ['10~14', 10, 14], c: ['15~17', 15, 17], d: ['18~21', 18, 21] };
+const BAND = { all: ['전체', 1, 999], a: ['1→10', 1, 9], b: ['10→15', 10, 14], c: ['15→22', 15, 21] };
 function drawStat(v) {
   const now = v.now, A = v.accounts, H = 3600000, goal = v.rule.rest_level, mid = v.rule.trade_level, top = (a) => Math.max(0, ...a.chars.map((c) => c.max)), pace = v.stat.pace;
   const on = A.filter((a) => !a.gone && !a.kept && a.state !== 'ban'), did = on.filter((a) => top(a) >= goal), mids = on.filter((a) => top(a) >= mid && top(a) < goal), lows = on.filter((a) => top(a) < mid && (a.state === 'run' || a.chars.length)), fresh = on.length - did.length - mids.length - lows.length;
@@ -397,21 +403,34 @@ function drawStat(v) {
   cols($('st-22'), per(A.flatMap((a) => a.chars.filter((c) => c.done_at).map((c) => time(c.done_at))))); cols($('st-ban'), per(bans.map((a) => time(a.ban_at)), 'red'), 'low');
   const live = A.filter((a) => a.in_game && a.level); cols($('st-lv'), Array.from({ length: Math.max(goal, ...live.map((a) => a.level)) }, (_, i) => ({ n: live.filter((a) => a.level === i + 1).length, x: (i + 1) % 5 && i ? '' : String(i + 1), t: 'Lv.' + (i + 1) })), 'tall');
 
-  // 사냥터 표. 빠르기: 같은 레벨의 전체 평균과 견준 배수 (레벨마다 걸리는 시간이 달라서)
-  seg($('st-band'), Object.entries(BAND).map(([k, [t]]) => [k, t]), band, (k) => { band = k; });
-  const [, lo, hi] = BAND[band], inside = (l) => l >= lo && l <= hi, fields = v.stat.maps.filter((m) => !m.town), rate = {};
+  // 밴 탭 위쪽 그림
+  const sure = bans.filter((a) => a.ban_ok), lvs = sure.filter((a) => a.level);
+  $('ban-tiles').replaceChildren(box('lie', bans.length - sure.length, '밴 의심', '', bans.length - sure.length ? 'bad' : ''), box('tomb', sure.length, '확정한 밴'), box('watch', day, '24시간 안', '', day ? 'bad' : ''), box('stop', v.proxies.filter((x) => x.state === 'hold').length, '격리한 프록시'));
+  cols($('ban-lv'), Array.from({ length: Math.max(goal, ...lvs.map((a) => a.level)) }, (_, i) => ({ n: lvs.filter((a) => a.level === i + 1).length, x: (i + 1) % 5 && i ? '' : String(i + 1), t: 'Lv.' + (i + 1) + '에서 정지', cls: 'red' })));
+}
+// 사냥터마다, 고른 레벨(lo~hi)에서: 머문 시간 · 빠르기(같은 레벨의 전체 평균과 견준 배수: 레벨마다 걸리는 시간이 달라서) · 지금 있는 계정 · 정지
+function huntBy(v, lo, hi) {
+  const goal = v.rule.rest_level, inside = (l) => l >= lo && l <= hi, fields = v.stat.maps.filter((m) => !m.town), rate = {};
   for (const m of fields) for (const [l, [s, up]] of Object.entries(m.lv)) { const r = rate[l] = rate[l] || [0, 0]; r[0] += s; r[1] += up; }
-  const every = fields.map((m) => {
+  return fields.map((m) => {
     const lv = Object.entries(m.lv).filter(([l]) => inside(Number(l))), sec = lv.reduce((s, [, x]) => s + x[0], 0), up = lv.reduce((s, [, x]) => s + x[1], 0), want = lv.reduce((s, [l, [t]]) => s + (rate[l][0] ? t * rate[l][1] / rate[l][0] : 0), 0);
     const here = m.now.filter(inside), worth = Object.entries(m.drop).reduce((s, [k, n]) => s + n * (price(k) ? price(k).p : 0), 0), all = Object.values(m.lv).reduce((s, x) => s + x[0], 0), heat = {}; for (const [l, [t]] of lv) heat[l] = t; if (!sec) for (const l of here) heat[l] = (heat[l] || 0) + 1;
     return { m, sec, up, fast: up >= 5 && want ? up / want : null, here: here.length, ban: m.ban.filter(inside).length, top: hi >= goal - 1 ? m.top : 0, worth: all >= 3600 ? worth / all * 3600 : null, heat };
   }).filter((x) => x.sec || x.here || x.ban || x.top).sort((x, y) => y.sec - x.sec || y.here - x.here || y.top - x.top || y.ban - x.ban);
+}
+// 맵 탭: 어디서 빨리 크고, 메소를 벌고, 정지되는지
+function drawMap(v) {
+  seg($('st-band'), Object.entries(BAND).map(([k, [t]]) => [k, t]), band, (k) => { band = k; });
+  const every = huntBy(v, BAND[band][1], BAND[band][2]), goal = v.rule.rest_level;
   // 마을 칩: 누르면 그 마을 쪽 사냥터만. 숫자는 사냥터 수
   const zones = new Map(); for (const x of every) if (ZONE[x.m.zone]) { const z = zones.get(x.m.zone) || { n: 0, here: 0, sec: 0, top: 0, ban: 0 }; z.n++; for (const k of ['here', 'sec', 'top', 'ban']) z[k] += x[k]; zones.set(x.m.zone, z); }
   if (!zones.has(zoneNow)) zoneNow = '';
   $('st-zone').replaceChildren(...[...zones].sort((x, y) => y[1].sec - x[1].sec).map(([k, z]) => { const b = hint(el('button', 'kind', ic('z_' + k, 28), el('span', '', ZONE[k]), el('b', '', String(z.n))), ZONE[k], '사냥터 ' + z.n + '곳 · 지금 ' + z.here + '개 계정', '머문 시간 ' + num(Math.round(z.sec / 3600)) + '시간', '22레벨 ' + z.top + ' · 정지 ' + z.ban); b.type = 'button'; b.setAttribute('aria-pressed', String(zoneNow === k)); b.addEventListener('click', () => { zoneNow = zoneNow === k ? '' : k; draw(); }); return b; }));
   const L = every.filter((x) => !zoneNow || x.m.zone === zoneNow);
   const most = (f) => Math.max(0, ...L.map(f)), M = { here: most((x) => x.here), sec: most((x) => x.sec), meso: most((x) => x.m.meso || 0), ppl: most((x) => x.m.ppl || 0) }, dash = () => el('span', 'muted', '—');
+  // 고른 레벨 · 마을에서 가장 나은 곳들. 잰 시간이 짧은 곳은 우연일 수 있어서 뺐어요
+  const best = (id, list, val, text, cls) => { const l = list.filter((x) => val(x)).sort((x, y) => val(y) - val(x)).slice(0, 5); $(id).replaceChildren(...(l.length ? l.flatMap((x) => [el('span', 'nmap', logo(x.m.zone), hint(el('span', '', x.m.n), x.m.n)), meter(val(x), val(l[0]), text(x), cls)]) : [el('p', 'empty', '아직 없어요.')])); };
+  best('map-fast', L.filter((x) => x.sec >= 3600), (x) => x.fast, (x) => '×' + x.fast.toFixed(1)); best('map-meso', L.filter((x) => x.sec >= 3600), (x) => x.m.meso, (x) => num(x.m.meso), 'gold'); best('map-ban', L, (x) => x.ban, (x) => x.ban, 'red');
   const strip = (h) => { const big = Math.max(...Object.values(h)), ls = Object.keys(h).map(Number), e = el('div', 'strip', Array.from({ length: goal }, (_, i) => { const c = el('i'); if (h[i + 1]) c.style.opacity = .25 + .75 * h[i + 1] / big; else c.className = 'off'; return c; })); return ls.length ? hint(e, 'Lv.' + Math.min(...ls) + (ls.length > 1 ? ' ~ ' + Math.max(...ls) : ''), '진할수록 오래 있었어요') : dash(); };
   const spent = (s) => (s < 3600 ? Math.round(s / 60) + '분' : num(Math.round(s / 3600)) + '시간'), avg = (h) => { const e = Object.entries(h), s = e.reduce((x, [, n]) => x + n, 0); return s ? e.reduce((x, [l, n]) => x + l * n, 0) / s : null; };
   const crowdTip = (m) => Object.entries(m.crowd).map(([k, x]) => crowdName(Number(k)) + ' ' + num(x)).join(' · ');
@@ -424,12 +443,26 @@ function drawStat(v) {
   $('st-since').replaceChildren(...(v.stat.since ? tx(when(v.stat.since) + '부터 쌓는 중 · {medal}22레벨 찍은 곳 · {tomb}정지 전 마지막 곳') : []));
   const C = v.stat.crowd, has = C.some((c) => c.rate != null); $('st-crowd').hidden = !has; if (has) cols($('st-crowd'), C.map((c) => ({ n: c.rate == null ? 0 : Math.round(c.rate * 100), x: crowdName(c.n), t: '같은 맵 평균을 100으로 · ' + c.hours + '시간 잼' })), 'pct');
   $('st-crowd-no').textContent = has ? '' : v.pcs.some((p) => p.live && p.tower_v === v.tower_v) ? '쌓는 중이에요. 묶음마다 30분은 재야 나와요.' : '타워 루아 ' + v.tower_v + '을 넣으면 쌓이기 시작해요.';
-
-  // 밴 탭 위쪽 그림
-  const sure = bans.filter((a) => a.ban_ok), lvs = sure.filter((a) => a.level), at = new Map(), zoneOf = new Map(); for (const a of sure) if (a.map_name) { at.set(a.map_name, (at.get(a.map_name) || 0) + 1); if (a.zone) zoneOf.set(a.map_name, a.zone); }
-  $('ban-tiles').replaceChildren(box('lie', bans.length - sure.length, '밴 의심', '', bans.length - sure.length ? 'bad' : ''), box('tomb', sure.length, '확정한 밴'), box('watch', day, '24시간 안', '', day ? 'bad' : ''), box('stop', v.proxies.filter((x) => x.state === 'hold').length, '격리한 프록시'));
-  cols($('ban-lv'), Array.from({ length: Math.max(goal, ...lvs.map((a) => a.level)) }, (_, i) => ({ n: lvs.filter((a) => a.level === i + 1).length, x: (i + 1) % 5 && i ? '' : String(i + 1), t: 'Lv.' + (i + 1) + '에서 정지', cls: 'red' })));
-  const spots = [...at].sort((x, y) => y[1] - x[1]).slice(0, 7); $('ban-map').replaceChildren(...(spots.length ? spots.flatMap(([m, n]) => [el('span', 'nmap', logo(zoneOf.get(m)), m), meter(n, spots[0][1], n, 'red')]) : [el('p', 'empty', '없어요.')]));
+}
+// 시간 탭 위쪽: 1→10 · 10→15 · 15→22레벨에 걸리는 시간과 퀘스트. 시간은 게임 안에 있던 것만 세요
+const dur = (sec) => (sec == null ? '—' : sec < 5400 ? Math.max(1, Math.round(sec / 60)) + '분' : sec < 36 * 3600 ? (Math.round(sec / 360) / 10) + '시간' : (Math.round(sec / 8640) / 10) + '일');
+function drawTime(v) {
+  const T = v.stat.time, now = v.now, A = v.accounts.filter((a) => !a.gone && !a.kept && a.state !== 'ban'), total = T.seg.every((s) => s.sec) ? T.seg.reduce((n, s) => n + s.sec, 0) : null, seats = v.pcs.reduce((n, p) => n + p.seats, 0), dash = () => el('span', 'muted', '—');
+  const box = (pic, n, t, of, cls) => el('div', 'tile', el('i', 'pic', ic(pic, 44)), el('b', cls || '', String(n), of ? el('small', '', of) : null), el('span', '', t));
+  const made = v.accounts.flatMap((a) => a.chars).filter((c) => c.done_at && now - time(c.done_at) < 24 * 3600000).length, can = total ? Math.round(seats * 86400 / total) : null;
+  const todo = [[1, v.rule.settings, A.filter((a) => !a.done).length], ...v.more.map((m) => [m.n, m.profile, A.length - m.done])].filter(([, , n]) => n), q = T.quests.filter((x) => x.n), qn = q.reduce((n, x) => n + x.n, 0);
+  $('tm-tiles').replaceChildren(...[box('watch', dur(total), '한 캐릭터를 22레벨까지'), box('medal', made, '24시간 동안 찍은 22레벨', can ? ' / ' + can : '', can && made < can / 2 ? 'warn' : ''), ...todo.map(([n, p, k]) => box('slot', total && seats ? dur(k * total / seats) : '—', n + '번 슬롯 ' + k + '개 남음 (어림) · 「' + p + '」')), box('paper', qn ? dur(q.reduce((n, x) => n + x.sec * x.n, 0) / qn) : '—', qn ? '퀘스트 하나에 · 끝낸 ' + num(qn) + '개' : '퀘스트 하나에 걸리는 시간')].filter(Boolean));
+  hint($('tm-tiles').children[1], can ? '자리 ' + seats + '개가 쉬지 않으면 하루에 ' + can + '개를 찍을 수 있어요' : '');
+  const name = (s) => s.from + '→' + s.to + '레벨';
+  $('tm-bar').replaceChildren(...T.seg.map((s, i) => { const e = el('i', 'p' + (i + 1), total ? el('b', '', dur(s.sec)) : null); e.style.flexGrow = s.sec || 1; return hint(e, name(s) + ' ' + dur(s.sec), total ? '전체의 ' + Math.round(s.sec / total * 100) + '%' : ''); }));
+  const inSeg = (s) => A.filter((a) => a.in_game && a.level >= s.from && a.level < s.to).length, most = Math.max(...T.seg.map((s) => s.sec || 0));
+  table($('tm-seg'), ['구간', '걸리는 시간', '빠른 ~ 느린 캐릭터', '마을에 있는 시간', '지금', '제일 빨리 크는 곳'], T.seg.map((s, i) => { const f = huntBy(v, s.from, s.to - 1).filter((x) => x.fast && x.sec >= 3600).sort((x, y) => y.fast - x.fast)[0], g = s.got; return el('tr', '',
+    key(el('td', '', el('span', 'key p' + (i + 1)), el('b', '', name(s))), i), key(el('td', '', s.sec ? meter(s.sec, most, dur(s.sec)) : dash()), s.sec), key(el('td', 'num', g ? hint(el('span', '', dur(g.lo) + ' ~ ' + dur(g.hi)), '가운데 ' + dur(g.mid), '캐릭터 ' + g.n + '개로 잼') : dash()), g ? g.mid : null),
+    key(el('td', 'num', s.sec ? hint(el('span', '', dur(s.town), el('span', 'sub', ' ' + Math.round(s.town / s.sec * 100) + '%')), '상점 · 퀘스트 · 이동') : dash()), s.town), key(el('td', 'num', inSeg(s) ? inSeg(s) + '개' : dash()), inSeg(s)), key(el('td', '', f ? [el('span', 'spot', logo(f.m.zone, 26)), f.m.n, el('b', 'good', ' ×' + f.fast.toFixed(1))] : dash()), f ? f.fast : null)); }));
+  cols($('tm-lv'), Array.from({ length: v.rule.rest_level - 1 }, (_, i) => { const x = T.lv[i + 1], ok = x && x[1], sec = ok ? x[0] / x[1] : 0; return { n: Math.round(sec / 60), x: (i + 1) % 5 && i ? '' : String(i + 1), t: 'Lv.' + (i + 1) + '→' + (i + 2) + (ok ? ' · 마을 ' + Math.round(x[2] / x[0] * 100) + '%' : ''), cls: i < 9 ? 'p1' : i < 14 ? 'p2' : 'p3' }; }), 'tall', '분');
+  const QL = T.quests.slice().sort((x, y) => y.now - x.now || (y.sec || 0) * y.n - (x.sec || 0) * x.n), slow = Math.max(0, ...q.map((x) => x.sec)), ready = v.pcs.some((p) => p.live && p.tower_v === v.tower_v);
+  table($('tm-quest'), ['퀘스트', '걸리는 시간', '끝냄', '레벨', '지금'], QL.map((x) => el('tr', '', key(el('td', '', hint(el('b', '', x.name || '퀘스트 #' + x.id), x.name || '', '퀘스트 번호 ' + x.id)), x.name || String(x.id)), key(el('td', '', x.sec != null ? meter(x.sec, slow, dur(x.sec)) : dash()), x.sec), key(el('td', 'num', x.n + x.u ? hint(el('span', '', num(x.n + x.u)), x.u ? '시작을 못 봐서 시간을 못 잰 것 ' + x.u + '번' : '') : dash()), x.n + x.u), key(el('td', 'num', x.lv ? 'Lv.' + x.lv : dash()), x.lv), key(el('td', 'num', x.now ? x.now + '개' : dash()), x.now))),
+    ready ? '쌓는 중이에요. 게임을 켜고 5분쯤 지나면 나오기 시작해요.' : '타워 루아 ' + v.tower_v + '을 넣으면 퀘스트마다 걸린 시간이 쌓여요.');
 }
 const crowdName = (n) => (n === 0 ? '혼자' : n === 4 ? '4~5명' : n === 6 ? '6명+' : n + '명');
 // 배포로 화면이 바뀌었으면 새로고침해요. 글자를 넣는 중이면 기다리고, 같은 버전으로는 한 번만 해요

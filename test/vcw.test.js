@@ -190,6 +190,13 @@ test('2번째 캐릭터: 처음에는 5개만 켜 보고, 새 캐릭터가 안 �
   W.run(25); const m = M(W); assert.strictEqual(m.on, false); assert.match(m.why, /새 캐릭터가 안 나와서/); W.run(15); assert.strictEqual(W.on(1).length, 2, '잘못 켠 것은 모두 닫고 더 안 켜요: ' + W.on(1)); assert.ok(W.acc(11).running && W.acc(12).running, '첫 캐릭터를 키우는 것은 그대로');
   W.stay = false; V.ACTIONS['more/on']({ on: true }, W.t); W.run(40); assert.strictEqual(W.on(1).length, 10, '다시 켜면 안 됐던 것도 다시 해 보고, 5개가 잘되면 모두 켜요'); assert.strictEqual(M(W).play, 8);
 });
+test('시간: 1→10 · 10→15 · 15→22레벨에 게임 안에서 보낸 시간을 캐릭터마다 재고, 마을에 있던 시간도 나눠 봐요', () => {
+  V.reset(); let t = T0; V.ACTIONS['pcs/save']({ no: 1, seats: 9 }, t); const W = world(6, 9); W.seat(1, 1); W.run(8); t = W.t; const S = () => V.view(t).stat.time;
+  const go = (id, level, min, map = FIELD) => { for (let i = 0; i < min * 3; i++) { t += 20000; V.tick({ me: id, uid: '1', v: '0.13.0', self: { in_game: true, char: 'fast' + id, level, map, channel: 1 } }, t); } };
+  for (const id of [1, 2, 3, 4, 5]) { for (let l = 1; l < 10; l++) go(id, l, 2); for (let l = 10; l < 15; l++) { go(id, l, 6); go(id, l, 3, TOWN); } for (let l = 15; l < 22; l++) go(id, l, 10 * id); go(id, 22, 1); }
+  const [a, b, c] = S().seg; assert.deepStrictEqual([a.from, a.to, b.to, c.to], [1, 10, 15, 22]); const near = (x, m) => assert.ok(Math.abs(x - m * 60) <= 90, x / 60 + ' ≠ ' + m);
+  near(a.got.mid, 18); near(b.got.mid, 45); near(c.got.mid, 210); near(c.got.lo, 140); near(c.got.hi, 280); near(b.sec, 45); near(b.town, 15); near(c.sec, 210); assert.strictEqual(a.got.n, 5); assert.strictEqual(c.town, 0);
+});
 const shut = (W, id, min) => { for (let i = 0; i < min * 6; i++) { W.tick(); if (!W.acc(id).running) return true; } return false; };   // 그 사이에 한 번이라도 꺼지는지
 const three = (n, seats, slot3 = true) => {   // 계정 n개, PC 1대. 1번 슬롯을 모두 22로 만들어요
   V.reset(); const W = world(n, 20); W.self = true; MORE22(W, slot3); for (const p of W.profiles) W.sess[p.id] = { char: 'one' + p.id, level: 1, map: FIELD }; pcSave({ no: 1, seats }); W.seat(1, 1); W.run(6);

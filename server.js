@@ -291,7 +291,7 @@ function tick(b, now = Date.now()) {
   if (uid && uid !== db.uid) { db.uid = uid; save(); }
   const self = b.self && typeof b.self === 'object' ? b.self : null;   // 0.8.0부터: 자기 레벨 · 맵 · 캐릭터를 직접 알려 줘요
   boot = boot || now; agents.set(me, { at: now, v: str(b.v, 12), self: !!self });
-  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); sawIn(a, b, now); if (b.bag && typeof b.bag === 'object') bagIn(a, b.bag, now); revive(a, now); }
+  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); sawIn(a, b, now); if (b.bag && typeof b.bag === 'object') bagIn(a, b.bag, now); if (b.quest && typeof b.quest === 'object') questIn(a, b.quest); revive(a, now); }
   for (const r of arr(b.results)) result(r, now);
   const ops = b.listed ? plan(b, me, now) : [];
   const a = db.accounts[me], p = a && pcOf(pcFor(a));
@@ -661,8 +661,9 @@ function session(a, s, now) {
   a.ppl = int(s.ppl, 0, 500, null); if (a.map !== map || a.char !== name || !a.map_at || !was.on) a.map_at = now;
   a.char = name || a.char || null; a.level = lv; a.map = map; a.map_name = map == null ? null : (MAPS[map] || {}).n || str(s.map_name, 60) || '맵 ' + map;
   if (name && lv) {
-    const c = a.chars[name] || (a.chars[name] = { max: 0, at: iso(now) });
+    const c = a.chars[name] || (a.chars[name] = { max: 0, at: iso(now), ...(lv <= 2 ? { mark: { 1: 0 } } : {}) });
     if (lv > c.max) {
+      for (const [, n] of SEG) if (c.max && c.max < n && lv >= n) { c.mark = c.mark || {}; c.mark[n] = Math.round((c.play || 0) / 1000); }   // 그 레벨까지 게임 안에서 보낸 시간(초)
       if (c.max < RULE.level && lv >= RULE.level) { c.done_at = iso(now); const at = was.map != null && !isTown(was.map) ? was.map : map; if (at != null) huntAt(at).top = (huntAt(at).top || 0) + 1; ev('level', label(a) + ' ' + name + ' ' + RULE.level + '레벨 (' + (doneChars(a) + 1) + '/' + RULE.chars + ')', now); }
       if (c.max < RULE.level && lv >= RULE.level) delete a.more_back;
       c.max = lv;
@@ -691,6 +692,7 @@ const isTown = (map) => map != null && !!(MAPS[map] || {}).t;
 function huntAt(map) { return db.hunt.m[map] || (db.hunt.m[map] = { lv: {} }); }
 function hunted(a, was, map, now) {
   const dt = now - was.at; if (!was.on || was.map == null || !was.lv || was.char !== a.char || dt <= 0 || dt > 2 * MIN || checkOnly(a)) return;
+  if (a.chars[a.char]) a.chars[a.char].play = (a.chars[a.char].play || 0) + dt;
   if (was.ppl != null) { const h = huntAt(was.map), p = h.ppl = h.ppl || [0, 0]; p[0] += was.ppl * dt; p[1] += dt; const c = a.crowd = a.crowd || [0, 0]; c[0] += was.ppl * dt; c[1] += dt; }   // a.crowd: 지난 가방부터 지금까지
   const add = (m, t, up) => { const l = huntAt(m).lv, x = l[was.lv] = l[was.lv] || [0, 0]; x[0] += t; x[1] += up; };
   add(was.map, dt, 0); const up = (a.level || 0) - was.lv; if (up > 0 && up < 5) add(isTown(was.map) && map != null ? map : was.map, 0, up);   // 마을에서 오른 것으로 보이면 막 옮겨 온 것이라 지금 맵에
@@ -706,6 +708,29 @@ function looted(a, old, bag, now) {
 }
 // 처음 한 번: 이미 22레벨을 찍고 쉬는 계정이 마지막으로 있던 맵을 「22레벨 찍은 곳」으로 넣어 둬요
 function huntInit(now) { if (db.hunt) return; db.hunt = { since: now, m: {} }; for (const a of Object.values(db.accounts)) if (a.state === 'rest' && a.map != null && !isTown(a.map)) { const h = huntAt(a.map); h.top = (h.top || 0) + 1; } save(); }
+// 퀘스트 (타워 루아 0.13.0부터): 지금 하는 것(on)과 막 끝낸 것(fin). 시간은 게임 안에 있던 시간(play)으로 재요. 시작을 못 본 것(c.q = null)은 끝나도 시간에 안 넣어요
+function questIn(a, q) {
+  const c = a.chars[str(q.char, 30)]; if (!c || checkOnly(a)) return; const t = c.play || 0, D = db.quest = db.quest || {}, mine = c.q = c.q || {};
+  const rec_ = (x) => { const id = int(x && x.id, 1, 9999999, null); if (!id || (!D[id] && Object.keys(D).length >= 600)) return null; const r = D[id] = D[id] || { n: 0, ms: 0, lv: 0, u: 0 }; if (x.name) r.name = str(x.name, 60); return [id, r]; };
+  const on = arr(q.on).slice(0, 60).map((x) => { const r = rec_(x); if (!r) return null; if (!(r[0] in mine)) mine[r[0]] = x.seen ? t : null; return r[0]; });
+  for (const x of arr(q.fin).slice(0, 60)) { const r = rec_(x); if (!r) continue; const s = mine[r[0]]; if (s != null && t > s) { r[1].n++; r[1].ms += t - s; r[1].lv += c.max; } else r[1].u++; delete mine[r[0]]; }
+  if (q.full) for (const id of Object.keys(mine)) if (!on.includes(Number(id))) delete mine[id];   // 그만둔 것
+  save();
+}
+// 1레벨부터 22레벨까지 어디에 시간을 쓰는지. 레벨마다: [게임 안에 있던 초, 오른 횟수, 그중 마을에 있던 초]
+const SEG = [[1, 10], [10, 15], [15, 22]];
+const spread = (l) => { const s = l.slice().sort((x, y) => x - y), at = (q) => Math.round(s[Math.floor((s.length - 1) * q)]); return s.length >= 5 ? { n: s.length, lo: at(.25), mid: at(.5), hi: at(.75) } : null; };
+function timeView() {
+  const lv = {}, L = all().filter((a) => !checkOnly(a)), chars = L.flatMap((a) => Object.values(a.chars || {})), by = {};
+  for (const [map, h] of Object.entries(db.hunt ? db.hunt.m : {})) for (const [l, [t, up]] of Object.entries(h.lv)) { const x = lv[l] = lv[l] || [0, 0, 0]; x[0] += t / 1000; x[1] += up; if (isTown(Number(map))) x[2] += t / 1000; }
+  for (const x of Object.values(lv)) { x[0] = Math.round(x[0]); x[2] = Math.round(x[2]); }
+  for (const a of L) if (a.in_game && a.running) for (const id of Object.keys((a.chars[a.char] || {}).q || {})) by[id] = (by[id] || 0) + 1;
+  return {
+    lv, seg: SEG.map(([from, to]) => { let sec = 0, town = 0; for (let l = from; l < to; l++) { const x = lv[l]; if (!x || !x[1]) return { from, to, sec: null }; sec += x[0] / x[1]; town += x[2] / x[1]; }
+      return { from, to, sec: Math.round(sec), town: Math.round(town), got: spread(chars.filter((c) => c.mark && c.mark[to] != null && c.mark[from] != null).map((c) => c.mark[to] - c.mark[from])) }; }),
+    quests: Object.entries(db.quest || {}).map(([id, r]) => ({ id: Number(id), name: r.name || null, n: r.n, u: r.u, sec: r.n ? Math.round(r.ms / r.n / 1000) : null, lv: r.n ? Math.round(r.lv / r.n) : null, now: by[id] || 0 })),
+  };
+}
 const median = (l) => { const s = l.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
 // 걸리는 시간은 최근에 22레벨을 찍은 100개의 가운데 값. 남은 계정을 먼저 비는 자리부터 차례로 넣어 보고 마지막이 끝나는 때를 어림해요
 function pace(now) {
@@ -736,7 +761,7 @@ function statView(now) {
     x.crowd = Object.fromEntries(Object.entries(x.crowd).filter(([, c]) => c[1] >= 10 * MIN).map(([k, c]) => [k, Math.round(c[0] / c[1] * 60 * MIN)]));
     x.meso = x.meso[1] >= 10 * MIN ? Math.round(x.meso[0] / x.meso[1] * 60 * MIN) : null; x.ppl = x.ppl[1] >= MIN ? Math.round(x.ppl[0] / x.ppl[1] * 10) / 10 : null;
   }
-  return { since: db.hunt ? iso(db.hunt.since) : null, maps: Object.values(by), crowd: crowdView(), pace: pace(now) };
+  return { since: db.hunt ? iso(db.hunt.since) : null, maps: Object.values(by), crowd: crowdView(), pace: pace(now), time: timeView() };
 }
 
 // 계정 확인에서 밴으로 나온 것은 원래 죽어 있던 계정이라 프록시 탓이 아니에요: 격리하지 않아요 (확인하는 동안 나머지를 켜 주는 게임도)
