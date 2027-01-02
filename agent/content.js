@@ -94,7 +94,10 @@
       const c = card(m.name); if (!c.go) return { why: c.why || m.name + ' 카드가 없어졌어요' };
       if (!m.proxy || !c.proxies.length) return { why: '카드에 프록시가 안 보여서 안 눌렀어요 (' + m.name + ')' };
       if (c.proxies.length !== 1 || c.proxies[0] !== m.proxy) return { why: '프록시가 달라서 안 눌렀어요 (Violet ' + c.proxies.join(', ') + ' · VCW ' + m.proxy + ')' };
-      if (c.go.disabled || c.go.getAttribute('aria-disabled') === 'true') return { why: '「실행」이 눌리지 않는 상태예요 (' + m.name + ')' };
+      if (c.go.disabled || c.go.getAttribute('aria-disabled') === 'true') {   // 왜 안 눌리는지 알 수 있게: 이 화면의 「실행」 중 몇 개가 꺼져 있는지와 버튼에 적힌 설명 (1.1.4)
+        const off = (b) => b.disabled || b.getAttribute('aria-disabled') === 'true', all = [...document.querySelectorAll('button,a,[role=button]')].filter((b) => seen(b) && LAUNCH.test(label(b))), tip = hide(c.go.title || (c.go.closest('[title]') || {}).title || c.go.getAttribute('data-tooltip') || '').slice(0, 60);
+        return { why: '「실행」이 눌리지 않는 상태예요 (' + m.name + ') · 이 화면의 「실행」 ' + all.length + '개 중 ' + all.filter(off).length + '개가 안 눌려요' + (tip ? ' · ' + tip : '') };
+      }
       press(c.go); return { ok: true };
     },
     dialog: () => { const d = [...document.querySelectorAll('[role=dialog],[role=alertdialog],dialog[open]')].find(seen); return { text: d ? hide(d.innerText).slice(0, 120) : null }; },
