@@ -804,3 +804,9 @@ test('모자 쓴 사람: 여러 게임이 같이 봐도 한 번으로 묶고, �
   for (const m of [0, 1, 11]) for (let i = 1; i <= 6; i++) for (const s of [0, 30, 59]) say(i, { enter: { n: 0, ok: 0 } }, t + 40 * MIN + m * MIN + s * 1000); assert.strictEqual(hats(t + 52 * MIN).broken, false, '중간에 끊겼으면 다시 재요');
   for (let m = 0; m <= 12; m++) for (let i = 1; i <= 6; i++) say(i, { enter: { n: 0, ok: 0 } }, t + 60 * MIN + m * MIN); assert.strictEqual(hats(t + 72 * MIN).broken, true); for (let i = 1; i <= 6; i++) say(i, { enter: { n: 9, ok: 9 } }, t + 73 * MIN); assert.strictEqual(hats(t + 73 * MIN).broken, false); V.reset();
 });
+
+test('에이전트: 정지 확인을 3분 하고 와도 다시 기다리지 않고 꺼진 PC를 바로 켜요', () => {
+  const W = world(2, 2); V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, W.t); W.run(6); const t = W.t, ask = (at, o) => V.ACTIONS.agent({ v: '1.1.2', on: true, look: true, ...o }, at);
+  const wait = /잠깐/; ask(t); for (let s = 30; s <= 150; s += 30) ask(t + s * 1000); const a = t + 150000, b = a + 3 * MIN;
+  assert.ok(!wait.test(ask(b, { marks: { seen: ['1-001'], bans: [], total: 2 } }).note), '확인하고 온 것'); assert.ok(wait.test(ask(b + 3 * MIN).note), '그냥 끊겼다 온 것은 2분 기다려요'); V.reset();
+});

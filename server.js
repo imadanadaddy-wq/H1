@@ -1124,7 +1124,8 @@ const ACTIONS = {
   // 에이전트가 30초마다 물어봐요. done: 맡은 일의 결과 { key, state, why }, on: 자동 켜기를 켜 뒀는지
   'agent': (b, now) => {
     if (agent && agent.v !== str(b.v, 12) && !b.marks) { web.want = true; web.lease = 0; }   // 에이전트를 새로 설치함: 정지 확인을 바로 해 봐요
-    agent = { since: agent && now - agent.at < 2 * MIN ? agent.since : now, at: now, v: str(b.v, 12), on: !!b.on, note: null };
+    agent = { since: agent && now - agent.at < (web.lease && b.marks ? 10 : 2) * MIN ? agent.since : now, at: now,   // 정지 확인(3분쯤)을 하고 온 것은 끊긴 것이 아니에요
+      v: str(b.v, 12), on: !!b.on, note: null };
     agent.look = !!b.look; if (b.marks && typeof b.marks === 'object') webMarks(b.marks, now);
     if (b.done && typeof b.done === 'object') agentDone(b.done, now);
     const j = agent.on ? agentJob(now) : { note: '자동 켜기가 꺼져 있어요' }; agent.note = j.note;
