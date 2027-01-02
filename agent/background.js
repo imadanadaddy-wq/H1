@@ -63,27 +63,46 @@ async function work({ pc, name, proxy }, press) {
   } catch (e) { return { state: 'fail', why: e instanceof Stop ? e.message : '에이전트 오류: ' + e.message }; }
 }
 
-// 정지된 계정 보기: 계정 목록은 어느 PC에서나 같아서, 배운 PC 하나만 골라 끝까지 내려 봐요. 못 다 봤으면 천천히 한 번 더
-async function read(no, quiet) {
+// 정지된 계정 보기: 계정 목록은 어느 PC에서나 같아서, 배운 PC 하나만 골라 끝까지 내려 봐요.
+// 안 보이는 화면에서는 목록이 안 그려져요 (2027-01-02 형 컴퓨터: 「프로필 360개」만 나오고 카드가 0개). 그때는 VCW가 알려 준 이름(names)을 찾기 칸에 넣어서 읽어요. part: 그 이름들만 봐요
+const keyOf = (n) => (n.match(/\d+-\d{3}/) || n.match(/T-\d+/) || [n])[0];
+async function read(no, quiet, names, part) {
   const tab = await pickPc(no, quiet), all = new Map(); let total = null, eye = '';
-  const look = async () => { const r = await tell(tab, { op: 'marks' }); if (!r) return 0; total = r.total || total; eye = r.eye || eye; for (const [k, v] of r.list) all.set(k, v || all.get(k) || ''); return r.list.length; };
-  await until(tab, { op: 'marks' }, (r) => r.list.length, 12000); if (!quiet || !quiet.id) { await tell(tab, { op: 'search', text: '' }); await sleep(400); }
-  for (const gap of [150, 500]) {
-    for (let i = 0; i < 400; i++) { const s = await tell(tab, { op: 'scroll', first: !i }); await sleep(gap); await look(); if (!s || s.end || (total && all.size >= total)) break; }
-    if (!all.size || !total || all.size >= total) break;
+  const take = (r) => { if (!r) return 0; total = r.total || total; eye = (r.eye || eye) + (r.eye && !r.search ? ', 찾기 칸 없음' : ''); for (const [k, v] of r.list) all.set(k, v || all.get(k) || ''); return r.list.length; };
+  await until(tab, { op: 'marks' }, (r) => r.list.length || r.total, 12000); if (!quiet || !quiet.id) { await tell(tab, { op: 'search', text: '' }); await sleep(400); }
+  if (!part && take(await until(tab, { op: 'marks' }, (r) => r.list.length, 4000))) for (const gap of [150, 500]) {
+    for (let i = 0; i < 400; i++) { const s = await tell(tab, { op: 'scroll', first: !i }); await sleep(gap); take(await tell(tab, { op: 'marks' })); if (!s || s.end || (total && all.size >= total)) break; }
+    if (!total || all.size >= total) break;
   }
-  return { seen: [...all.keys()], bans: [...all].filter(([, v]) => v), total, eye };
+  let asked = 0, dry = 0; await tell(tab, { op: 'scroll', first: true });
+  for (const cut of part ? [0] : [1, 0]) {   // 끝자리를 뺀 글자로 열 개씩 먼저 찾고, 그래도 안 나온 것만 하나씩
+    const key = (n) => (cut ? keyOf(n).slice(0, -1) : keyOf(n)), left = names.filter((n) => !all.has(n) && (!total || all.size < total));
+    for (const k of [...new Set(left.map(key))].slice(0, cut ? 150 : 12)) {
+      if (!left.some((n) => key(n) === k && !all.has(n))) continue; if (!all.size && dry >= 3) break;
+      if (!(await tell(tab, { op: 'search', text: k }) || {}).ok) break; asked++;
+      dry = take(await until(tab, { op: 'marks' }, (r) => r.list.length && r.list.every(([n]) => n.includes(k)), 3500)) ? 0 : dry + 1;
+    }
+  }
+  if (asked) await tell(tab, { op: 'search', text: '' });
+  return { seen: [...all.keys()], bans: [...all].filter(([, v]) => v), total, eye: eye + (asked ? ', 찾기 ' + asked + '번' : '') };
 }
-async function look() {
+// 가려진 창에서는 크롬이 화면을 안 그려요. 다른 방법으로 못 읽었을 때만 에이전트 창을 잠깐 앞으로 꺼냈다가, 보던 크롬 창을 도로 앞에 둬요
+async function front(job) {
+  const { tab } = await chrome.storage.session.get('tab'), t = tab && await chrome.tabs.get(tab).catch(() => null); if (!t) return;
+  const was = await chrome.windows.getLastFocused().catch(() => null); await chrome.tabs.update(t.id, { active: true }); await chrome.windows.update(t.windowId, { focused: true }); await sleep(1000);
+  try { await job(); } finally { if (was && was.focused && was.id !== t.windowId) await chrome.windows.update(was.id, { focused: true }).catch(() => {}); }
+}
+async function look(names = [], part = false) {
   const { pcs = {}, loud } = await store(['pcs', 'loud']), nos = Object.keys(pcs).map(Number).sort((a, b) => pcs[a].steps.length - pcs[b].steps.length || a - b); let m = null, why = null;
   if (!nos.length) why = 'PC 고르는 방법을 하나는 가르쳐 줘야 Violet 목록을 볼 수 있어요';
-  for (const q of why ? [] : loud ? [null] : [{}, null]) {   // 안 보이는 탭에서 목록이 안 뜨면 따로 창을 열어서 봐요
-    try { m = await read(nos[0], q); why = m.seen.length ? null : 'Violet 계정 목록이 안 보여요' + (m.total ? ' (' + m.total + '개가 있다고 나와요 · ' + m.eye + '). 찾기나 필터가 켜져 있는지 봐 주세요' : '. 로그인이 풀렸는지 봐 주세요'); if (!why && !q && !loud) await chrome.storage.local.set({ loud: true }); }
+  for (const q of why ? [] : loud ? [null] : [{}, null]) {   // 안 보이는 탭에서 못 읽으면 따로 창을 열어서 봐요
+    try { m = await read(nos[0], q, names, part); why = m.seen.length ? null : 'Violet 계정 목록이 안 보여요' + (m.total ? ' (' + m.total + '개가 있다고 나와요 · ' + m.eye + '). 찾기나 필터가 켜져 있는지 봐 주세요' : '. 로그인이 풀렸는지 봐 주세요'); if (!why && !q && !loud) await chrome.storage.local.set({ loud: true }); }
     catch (e) { why = e instanceof Stop ? e.message : '에이전트 오류: ' + e.message; } finally { if (q && q.id) await chrome.tabs.remove(q.id).catch(() => {}); }
-    if (!why) break;   // 안 보이는 탭에서는 「프로필 360개」만 나오고 카드는 하나도 안 그려질 수 있어요 (2027-01-02)
+    if (!why) break;
   }
-  await chrome.storage.local.set({ looked: { at: Date.now(), why, n: m ? m.seen.length : 0, bans: m ? m.bans.length : 0 } });
-  return why ? { why } : m;
+  if (why && m && m.total) try { await front(async () => { m = await read(nos[0], null, names, part); }); if (m.seen.length) why = null; } catch (e) { /* 앞에서 읽은 이유를 그대로 알려 줘요 */ }
+  if (!part || why) await chrome.storage.local.set({ looked: { at: Date.now(), why, n: m ? m.seen.length : 0, bans: m ? m.bans.length : 0 } });
+  return why ? { why } : { ...m, part };
 }
 
 let busy = false;
@@ -98,7 +117,7 @@ async function cycle() {
       await say(r.state === 'ok' ? 'PC ' + t.pc + '에서 ' + t.name + ' 켰어요' : 'PC ' + t.pc + ' · ' + r.why);
       if (r.state !== 'ok') { await chrome.storage.local.set({ trouble: { pc: t.pc, why: r.why, at: Date.now() } }); } else await chrome.storage.local.remove('trouble');
     }
-    if (j.look && await eye()) { await say('Violet에서 정지된 계정이 있는지 보는 중', { list: j.pcs }); const marks = await look(); j = await ask({ on, look: true, marks }); }
+    if (j.look && await eye()) { await say('Violet에서 정지된 계정이 있는지 보는 중', { list: j.pcs }); const marks = await look(j.names || [], !!j.part); j = await ask({ on, look: true, marks }); }
     await say(j.note, { list: j.pcs, latest: j.v });
   } catch (e) { await say('VCW에 연결이 안 돼요: ' + e.message); } finally { busy = false; }
 }

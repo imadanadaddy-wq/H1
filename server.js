@@ -863,18 +863,25 @@ function agentDone(d, now) {
   else if (h.why !== h.last) ev('launch', '에이전트: PC ' + no + '에서 ' + (a ? label(a) : '') + ' 못 켰어요 · ' + h.why, now);
 }
 // 정지 확인 (에이전트 1.1.0부터): 확장이 Violet 계정 목록을 끝까지 내려 보며 읽은 이름과 「영구 정지」 글을 받아요. 루아에는 정지 표시가 안 와서, 쉬는 계정이 정지된 것도 이걸로만 알 수 있어요.
-// 평소에는 30분마다, 밴 의심이 새로 생겼거나 켜기를 2번 보내도 안 나타난 계정이 있으면 바로 봐요
-let web = {};                // { lease, at, ok, why, n, total, bans, want, many }
+// 평소에는 30분마다 다 보고, 밴 의심이 새로 생겼거나 켜기를 2번 보내도 안 나타난 계정이 있으면 그 계정만 바로 봐요 (part).
+// 안 보이는 화면에서는 목록이 안 그려져서, 볼 이름을 같이 알려 줘요 → 확장이 찾기 칸에 넣어서 읽어요 (에이전트 1.1.2부터)
+let web = {};                // { lease, at, full, ok, why, n, total, bans, want, many }
 const LOOK = { every: 30 * MIN, soon: 3 * MIN, retry: 10 * MIN };
 const unseen = (a) => !a.gone && !a.running && (a.state === 'ban' ? !a.ban_ok && (web.at || 0) < ms(a.ban_at) : a.state === 'run' && !!a.launch && (a.launch.n >= 2 || !!a.noshow) && (web.at || 0) < (a.launch.at || 0));
 function lookDue(now) {
   if (web.lease && now - web.lease < LOOK.soon) return false;
   if (web.want) return true; if (!web.at) return true; if (!web.ok) return now - web.at >= LOOK.retry;
-  return now - web.at >= (all().some(unseen) ? LOOK.soon : LOOK.every);
+  return now - (web.full || web.at) >= LOOK.every || (now - web.at >= LOOK.soon && all().some(unseen));
+}
+function lookJob(now) {
+  const named = (l) => l.filter((a) => /\d+-\d{3}|T-\d+/.test(a.name || '')).map((a) => a.name), part = !web.want && !!web.ok && now - (web.full || 0) < LOOK.every;
+  web.lease = now; web.want = false; if (part) return { look: true, part, names: named(all().filter(unseen)).slice(0, 30) };
+  return { look: true, part, names: named(all().filter((a) => !a.gone && !a.in_game && !a.ban_ok).sort((x, y) => unseen(y) - unseen(x) || x.order - y.order)) };
 }
 function webMarks(m, now) {
   const seen = arr(m.seen).slice(0, 3000).map((x) => str(x, 60)), bans = new Map(arr(m.bans).slice(0, 3000).filter(Array.isArray).map(([n, t]) => [str(n, 60), str(t, 60)]));
-  web = { at: now, ok: !m.why && seen.length > 0, why: str(m.why, 200) || (seen.length ? null : 'Violet 계정 목록이 비어 있어요'), n: seen.length, total: int(m.total, 0, 99999, null), bans: bans.size, many: [] }; if (!web.ok) return;
+  const got = { at: now, ok: !m.why && seen.length > 0, why: str(m.why, 200) || (seen.length ? null : 'Violet 계정 목록이 비어 있어요') };
+  web = m.part && web.full ? { ...web, ...got } : { ...got, full: now, n: seen.length, total: int(m.total, 0, 99999, null), bans: bans.size, many: [] }; if (!web.ok) return;
   const byName = new Map(), byTag = new Map(); for (const a of all()) if (!a.gone) { byName.set(a.name, a); if (a.tag) byTag.set(a.tag, a); if (a.t) byTag.set('T-' + a.t, a); }
   const find = (n) => { const t = n.match(/(\d+-\d{3})(?: T-\d+)?$|(T-\d+)$/); return byName.get(n) || (t && byTag.get(t[1] || t[2])) || null; }, hit = [];
   for (const n of seen) { const a = find(n); if (!a) continue; a.web_at = now; const why = bans.get(n); if (why) { a.web_ban = true; hit.push([a, why]); } else if (a.web_ban) { delete a.web_ban; delete a.vban; } }
@@ -1096,8 +1103,8 @@ const ACTIONS = {
     agent.look = !!b.look; if (b.marks && typeof b.marks === 'object') webMarks(b.marks, now);
     if (b.done && typeof b.done === 'object') agentDone(b.done, now);
     const j = agent.on ? agentJob(now) : { note: '자동 켜기가 꺼져 있어요' }; agent.note = j.note;
-    const look = agent.look && !j.todo && !b.marks && lookDue(now); if (look) { web.lease = now; web.want = false; }
-    return { ok: true, v: AGENT_V, note: j.note, todo: j.todo || null, look, pcs: db.pcs.slice().sort((x, y) => x.no - y.no).map((p) => ({ no: p.no, live: crew(p.no, now).length > 0, sample: sampleOf(p) })) };
+    const look = agent.look && !j.todo && !b.marks && lookDue(now) ? lookJob(now) : { look: false };
+    return { ok: true, v: AGENT_V, note: j.note, todo: j.todo || null, ...look, pcs: db.pcs.slice().sort((x, y) => x.no - y.no).map((p) => ({ no: p.no, live: crew(p.no, now).length > 0, sample: sampleOf(p) })) };
   },
   'agent/look': (b, now) => { if (!agent || now - agent.at > 2 * MIN || !agent.look) throw new Bad('에이전트 1.1.0이 켜져 있어야 해요'); web.want = true; web.lease = 0; return { ok: true }; },
   'agent/ban': (b, now) => { const l = arr(web.many).map(([id, why]) => [db.accounts[id], why]).filter(([a]) => a && !a.gone && !a.in_game && a.state !== 'ban'); for (const [a, why] of l) banSeen(a, why, now); web.many = []; save(); return { ok: true, n: l.length }; },   // 20개 넘게 한꺼번에 정지로 나온 것을 형이 확정

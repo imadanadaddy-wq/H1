@@ -479,6 +479,15 @@ test('22레벨 3개 + 마을 20분 → 완료, 자리는 다음 계정이 이어
   assert.ok(!V.view(W.t).proxies.some((x) => x.hold), '완료는 프록시를 격리하지 않아요');
 }));
 
+test('정지 확인: 볼 이름을 같이 알려 주고, 밴 의심이 생기면 그 계정만 봐요', () => {
+  V.reset(); let t = T0; const tag = (i) => '1-' + String(i).padStart(3, '0'), db = Object.fromEntries([1, 2, 3, 4].map((i) => [i, { id: i, order: i, name: '22 ' + tag(i), tag: tag(i), chars: {}, state: 'rest' }])), f = path.join(process.env.DATA_DIR, 'vcw.json'), put = (o) => { fs.writeFileSync(f, JSON.stringify({ pcs: [{ no: 1, seats: 2 }], accounts: db, strays: true, offs: [], hunt: { since: 1, m: {} }, ...o })); V.load(); };
+  db[4].state = 'ban'; db[4].ban_ok = true; put({}); const ask = (x) => V.ACTIONS.agent({ v: '1.1.2', on: false, look: true, ...x }, t), web = () => V.view(t).web;
+  let j = ask(); assert.deepStrictEqual([j.look, !!j.part, j.names], [true, false, ['22 1-001', '22 1-002', '22 1-003']], '확정한 밴은 안 물어봐요'); ask({ marks: { seen: ['22 1-001', '22 1-002', '22 1-003'], bans: [], total: 4 } });
+  t += 4 * MIN; assert.strictEqual(ask().look, false); Object.assign(db[2], { state: 'ban', name: 'BAN? 1-002', ban_at: new Date(t - 1000).toISOString(), ban_why: '켜기를 3번 보냈는데 게임이 안 나타남' }); put({});
+  j = ask(); assert.deepStrictEqual([j.look, j.part, j.names], [true, true, ['BAN? 1-002']]); ask({ marks: { part: true, seen: ['BAN? 1-002'], bans: [['BAN? 1-002', '영구 정지 · 1월 2일']], total: 4 } });
+  assert.ok(V.view(t).accounts.find((a) => a.id === 2).ban_ok); assert.deepStrictEqual([web().n, web().total], [3, 4], '다 본 숫자는 그대로'); t += 4 * MIN; assert.strictEqual(ask().look, false); t += 23 * MIN; j = ask(); assert.deepStrictEqual([j.look, j.part], [true, false], '다 보는 것은 그대로 30분마다'); V.reset();
+});
+
 test('에이전트를 새로 설치하면 기다리지 않고 바로 정지 확인을 해 봐요', () => {
   const W = world(6, 6); V.ACTIONS['pcs/save']({ no: 1, seats: 2 }, W.t); W.open(1, 1); W.run(3); let t = W.t; const ask = (v, x) => V.ACTIONS.agent({ v, on: false, look: true, ...x }, t);
   ask('1.1.0'); t += 31000; ask('1.1.0', { marks: { why: '계정 목록이 안 보여요' } }); t += 31000; assert.ok(!ask('1.1.0').look, '방금 실패했으면 쉬어요'); t += 31000; assert.ok(ask('1.1.1').look); t += 31000; assert.ok(!ask('1.1.1').look);

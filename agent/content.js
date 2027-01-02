@@ -80,7 +80,8 @@
 
   /* ---------- background.js가 시키는 일 ---------- */
   let scroller = null;
-  const finder = () => [...document.querySelectorAll('input')].find((e) => seen(e) && (e.type === 'search' || /검색|찾기|search|find|filter/i.test(e.placeholder + ' ' + (e.getAttribute('aria-label') || ''))));   // Violet의 계정 찾기 칸
+  // Violet의 계정 찾기 칸. 안내 글이 「이름, 이메일, 캐릭터」뿐이에요 (2027-01-02 형 화면). 로그인 화면의 이메일 칸은 아니어야 해요
+  const finder = () => { const l = [...document.querySelectorAll('input')].filter((e) => seen(e) && !/^(email|password|checkbox|radio)$/.test(e.type)), says = (e) => e.placeholder + ' ' + (e.getAttribute('aria-label') || ''); return l.find((e) => e.type === 'search' || /검색|찾기|search|find|filter/i.test(says(e))) || l.find((e) => /이름.*(이메일|캐릭터)|name.*(e-?mail|character)/i.test(says(e))); };
   const OPS = {
     where: () => ({ url: location.href, ready: document.readyState === 'complete' }),
     step: (m) => { const e = findStep(m.step, m.last); if (!e) return { ok: false }; press(e); return { ok: true }; },
