@@ -174,7 +174,7 @@ const all = () => Object.values(db.accounts);
 const seated = (pc) => all().filter((a) => a.pc === pc && a.state === 'run');
 const alive = (a, now) => agents.has(a.id) && now - agents.get(a.id).at < RULE.live;
 const pcFor = (a) => a.pc || (a.stop && !a.stray ? a.was_pc : null) || null;   // 그 게임이 켜져 있는 PC (자리에서 내렸어도 꺼지기 전까지는 그 PC)
-const crew = (pc, now) => all().filter((a) => a.running && pcFor(a) === pc && alive(a, now));   // 그 PC에서 다음 게임을 켜 줄 수 있는 게임들
+const crew = (pc, now) => all().filter((a) => a.running && !a.wild && pcFor(a) === pc && alive(a, now));   // 그 PC에서 다음 게임을 켜 줄 수 있는 게임들
 function giveTag(a, p) { if (a.tag && a.tag.startsWith(p.no + '-')) return; p.seq = (p.seq || 0) + 1; a.tag = p.no + '-' + String(p.seq).padStart(3, '0'); }
 
 // 이 PC에서 새로 들어간 게임 없이 여러 계정이 못 들어갔는지 (p.bad: 그동안 못 들어간 계정들)
@@ -283,6 +283,13 @@ function revive(a, now) {
   if (p && (!full || out)) { a.state = 'run'; a.pc = p.no; a.launch = { n: 0, at: now }; delete a.stop; delete a.off_by; }
   ev('seat', label(a) + ' 게임이 떠서 밴 의심을 풀었어요' + (a.pc ? ' (PC ' + a.pc + ')' : ', 빈 자리가 없어서 대기로'), now); save();
 }
+// Violet이 스스로 다시 켠 게임: 자동 다시 켜기가 켜진 프로필이, 타워나 에이전트가 켜지 않았는데 나타났어요. Violet은 「아무 컴퓨터」에서 다시 켜서 어느 컴퓨터에 떴는지 몰라요.
+// 이 게임에게는 다른 게임을 켜라고 시키지 않고, 자동 다시 켜기를 끄고 게임도 꺼요 (tick). 서버가 다시 켜진 직후에는 모든 게임이 「방금 나타난」 것으로 보이지만, 자동 다시 켜기가 켜진 것만 해당돼요
+function wildCheck(a, now) {
+  const by = Math.max((a.launch && a.launch.at) || 0, a.helper || 0);
+  if (a.relaunch && !(by && now - by < 20 * MIN)) { if (!a.wild) ev('launch', label(a) + ' Violet이 스스로 다시 켠 게임이에요 (자동 다시 켜기). 어느 컴퓨터에 떴는지 몰라서 자동 다시 켜기를 끄고 게임도 꺼요', now); a.wild = now; delete a.wild_at; save(); }
+  else if (a.wild) { delete a.wild; delete a.wild_at; }
+}
 function hold(key, why, account, now) { if (key && !db.holds[key]) { db.holds[key] = { at: iso(now), why, account: account || null }; save(); } }
 
 /* ---------- 어느 컴퓨터에서 도는지 (타워 루아 0.15.1부터) ---------- */
@@ -359,13 +366,16 @@ function tick(b, now = Date.now()) {
   if (uid && db.uid && uid !== db.uid && db.pcs.length) return { ok: true, ops: [], note: '다른 Violet 계정의 게임이에요. VCW 하나는 Violet 계정 하나만 맡아요' };
   if (uid && uid !== db.uid) { db.uid = uid; save(); }
   const self = b.self && typeof b.self === 'object' ? b.self : null;   // 0.8.0부터: 자기 레벨 · 맵 · 캐릭터를 직접 알려 줘요
+  const met = agents.get(me), newly = !!db.accounts[me] && !(met && now - met.at < 2 * MIN);   // 이 게임이 (서버가 보기에) 방금 나타났어요
   boot = boot || now; agents.set(me, { at: now, v: str(b.v, 12), self: !!self }); if (Array.isArray(b.mt)) machIn(me, b.mt, now); else mach.delete(me);
-  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); sawIn(a, b, now); if (b.bag && typeof b.bag === 'object') bagIn(a, b.bag, now); if (b.quest && typeof b.quest === 'object') questIn(a, b.quest); hatIn(a, b, now); revive(a, now); machCheck(a, now); }
+  if (db.accounts[me]) { const a = db.accounts[me]; a.running = true; delete a.off_at; delete a.ghost; if (self) session(a, self, now); sawIn(a, b, now); if (b.bag && typeof b.bag === 'object') bagIn(a, b.bag, now); if (b.quest && typeof b.quest === 'object') questIn(a, b.quest); hatIn(a, b, now); if (newly) wildCheck(a, now); revive(a, now); machCheck(a, now); }
   for (const r of arr(b.results)) result(r, now);
   const ops = b.listed ? plan(b, me, now) : [];
   const a = db.accounts[me], p = a && pcOf(pcFor(a));
   let note = null;
-  if (p) {
+  if (a && a.wild) {   // 어느 컴퓨터에 떴는지 모르는 게임: 다른 게임을 켜게 두지 않고 꺼요. 자리는 그대로라서 제 컴퓨터에서 다시 켜져요
+    if (!(a.wild_at && now - a.wild_at < RULE.again)) { a.wild_at = now; ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) + ' 자동 다시 켜기 끔' }, { op: 'terminate', key: 'wild|' + a.id + '|' + now, profile_id: a.id, label: label(a) + ' (Violet이 스스로 켠 게임)' }); }
+  } else if (p) {
     if (p.tower_lost) { ev('tower', 'PC ' + p.no + ' 다시 연락', now); delete p.tower_lost; }
     p.tower_at = iso(now); p.tower_v = str(b.v, 12); save();
     const op = checkLaunch(p, now) || launch(p, now, me); if (op) ops.push(op);
@@ -392,9 +402,9 @@ function plan(b, me, now) {
     seen.add(String(x.id)); if (!db.accounts[x.id] && (String(x.name || '').startsWith(DUP) || String(x.name || '').startsWith(OLD))) return;   // 지운 것이 늦게 온 목록에 아직 있음
     const a = db.accounts[x.id] || (db.accounts[x.id] = { id: x.id, state: 'new', chars: {}, added_at: iso(now) });
     a.name = str(x.name, 80); if (!a.orig) a.orig = a.name; a.settings_id = x.settings_profile_id || 0; a.order = i; const was = a.running; a.running = !!x.running || hidden(a);
-    if (was && !a.running && a.up_at && a.state === 'run' && !a.stop && !(a.launch && a.launch.kill)) offRec(a); a.relaunch = !!x.relaunch; a.proxy_id = x.proxy_id || 0; delete a.gone;
+    if (was && !a.running && a.up_at && a.state === 'run' && !a.stop && !a.wild && !(a.launch && a.launch.kill)) offRec(a); a.relaunch = !!x.relaunch; a.proxy_id = x.proxy_id || 0; delete a.gone;
     const px = pxById.get(a.proxy_id); a.proxy = px ? pxKey(px) : null;
-    if (!a.running) { a.in_game = false; delete a.afk; delete a.up_at; a.off_at = a.off_at || now; } else delete a.off_at;
+    if (!a.running) { a.in_game = false; delete a.afk; delete a.up_at; delete a.wild; delete a.wild_at; a.off_at = a.off_at || now; } else delete a.off_at;
   });
   for (const a of all()) if (!seen.has(String(a.id))) {   // Violet에서 없어진 계정: 완료 · 밴 의심 기록만 남겨요
     // 놀다가 꺼져서 켜기를 보내도 안 나타나던 계정을 형이 지웠으면 밴이에요: 밴 의심을 기다리지 않고 프록시를 격리해요
@@ -417,6 +427,9 @@ function plan(b, me, now) {
   if (!all().some((a) => a.in_game)) delete db.in_since; else db.in_since = db.in_since || now;   // 누구든 게임에 들어가 있기 시작한 때 (점검이 끝난 직후에 한꺼번에 끄지 않게)
 
   const ops = [], room = () => ops.length < RULE.ops;
+  // Violet 자동 다시 켜기는 모두 꺼요 (2027-01-02). Violet은 그 컴퓨터가 꺼져 있으면 「아무 컴퓨터」에서 다시 켜요. PC마다 하나씩 켜 둔 지킴이가 남의 컴퓨터에 뜨면,
+  // 타워는 그 게임이 제 PC에 있는 줄 알고 그 PC 자리를 통째로 거기에 채웠어요 (PC 10에 30개, PC 4 · 5에 50개 넘게). 게임이 모두 꺼진 PC의 첫 게임은 에이전트가 Violet 웹에서 그 컴퓨터를 골라 켜요. 다른 일보다 먼저 해요
+  for (const a of all()) if (a.relaunch && !a.gone && room() && !(a.re_at && now - a.re_at < RULE.again)) { a.re_at = now; ops.push({ op: 'norelaunch', key: 'norelaunch|' + a.id + '|' + now, profile_id: a.id, label: label(a) + ' 자동 다시 켜기 끔' }); }
   // 지금 쓰이는 프록시: 켜져 있는 프로필과 자리에 앉은 계정의 것. 그 밖의 프로필에 붙어 있는 것은 쉬는 프록시라 돌려 써요
   const target = (a) => (a.assign && a.assign.proxy_id) || a.proxy_id || 0;
   const busy = (but) => { const out = new Set(); for (const x of arr(b.profiles)) if (x.running && x.proxy_id && x.id !== but) out.add(x.proxy_id); for (const a of all()) if ((a.state === 'run' || a.running || a.stop) && a.id !== but && target(a)) out.add(target(a)); if (db.check && db.check.on) for (const id of db.check.px) out.add(id); return out; };
@@ -548,16 +561,7 @@ function plan(b, me, now) {
     }
   }
 
-  // PC마다 하나는 Violet 자동 다시 켜기를 켜 둬요 (모두 꺼져도 그 하나가 살아나 나머지를 켜게). 나머지는 꺼 둬요 (타워가 켜요)
-  for (const p of pcs) {
-    const on = seated(p.no), up = crew(p.no, now).filter((a) => a.state === 'run' && a.in_game);
-    if (!on.some((a) => a.id === p.guard)) { delete p.guard; const g = up.sort((x, y) => doneChars(x) - doneChars(y) || y.order - x.order)[0]; if (g) p.guard = g.id; }
-    for (const a of on) {
-      const want = a.id === p.guard;
-      if (a.relaunch === want || !room() || (a.re_at && now - a.re_at < RULE.again)) continue;
-      a.re_at = now; ops.push({ op: 'set', key: 'relaunch|' + a.id + '|' + now, profile_id: a.id, relaunch: want, label: label(a) + ' 자동 다시 켜기 ' + (want ? '켬' : '끔') });
-    }
-  }
+  for (const p of pcs) delete p.guard;   // 예전에는 PC마다 하나씩 Violet 자동 다시 켜기를 켜 뒀어요 (지킴이). 이제는 아무도 안 켜요 (위의 「자동 다시 켜기는 모두 꺼요」)
 
   // 에이전트가 준비용으로 켠 완료 계정: PC마다 첫 게임이 들어가면(늦어도 20분 뒤) 꺼요
   for (const a of all()) if (a.helper && (now - a.helper > 20 * MIN || (a.running && db.pcs.every((p) => !p.seats || crew(p.no, now).some((x) => x.id !== a.id))))) { delete a.helper; if (a.running) a.stop = true; }

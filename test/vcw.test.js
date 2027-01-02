@@ -61,12 +61,12 @@ test('PC 10대 × 10개: 첫 게임만 켜면 각 PC에서 10개씩, 프록시�
   const f0 = W.fulls, t0 = W.t; W.run(15);
   for (let i = 1; i <= 10; i++) { assert.strictEqual(W.on(i).length, 10, 'PC ' + i); assert.ok(W.max[i] <= 10); assert.ok(W.on(i).every((id) => W.prof(id).name.startsWith(i + '-') && W.prof(id).settings_profile_id === (id === 1 ? 8 : 7))); }
   assert.ok(W.fulls - f0 <= (W.t - t0) / 10000 + 1, '게임이 100개여도 목록 전체는 10초에 한 번');
-  for (let i = 1; i <= 10; i++) assert.strictEqual(W.on(i).filter((id) => W.prof(id).relaunch).length, 1, 'PC마다 하나만 자동 다시 켜기');
+  assert.ok(!W.profiles.some((x) => x.relaunch), 'Violet 자동 다시 켜기는 아무도 안 켜요 (아무 컴퓨터에서나 다시 켜져서)');
 });
 
 test('한 PC가 모두 꺼지면 다른 PC가 대신 켜지 않고, 첫 게임이 살아나면 나머지를 다시 켜요', () => {
   V.reset(); const W = world(20, 20); pcSave({ no: 1, seats: 3 }); pcSave({ no: 2, seats: 3 }); W.seat(1, 1); W.run(4); W.open(W.pc(2).first.id, 2); W.run(4);
-  assert.strictEqual(W.on(2).length, 3); const ids = W.on(2), guard = W.pc(2).guard; for (const id of ids) W.close(id);
+  assert.strictEqual(W.on(2).length, 3); const ids = W.on(2), guard = ids[1]; for (const id of ids) W.close(id);
   W.run(20); assert.deepStrictEqual([W.on(1).length, W.on(2).length], [3, 0]); assert.ok(!W.pc(2).live && W.pc(2).first); V.lostCheck(W.t); assert.ok(V.view(W.t).events.some((e) => /PC 2 연락 끊김/.test(e.text)));
   W.open(guard, 2); W.run(5); assert.deepStrictEqual(W.on(2).sort(), ids.sort());
 });
@@ -860,4 +860,13 @@ test('컴퓨터 확인: 서버가 다시 켜졌을 때 이미 섞여 있으면 �
   // 모든 PC가 한 덩어리로 묶여도 (값이 컴퓨터와 상관없을 때) 아무것도 막지 않아요
   V.reset(); const Z = helped(30, 40, 3); Z.boots = new Proxy({}, { get: () => 1798000000000 }); V.ACTIONS['machines/auto']({}, Z.t); pcSave({ no: 2, seats: 3 }, Z.t); pcSave({ no: 3, seats: 3 }, Z.t); pcSave({ no: 4, seats: 3 }, Z.t); pcSave({ no: 5, seats: 3 }, Z.t); Z.run(1); for (const i of [1, 2, 3, 4, 5]) Z.seat(i, i); Z.run(12);
   assert.deepStrictEqual([1, 2, 3, 4, 5].map((i) => Z.on(i).length), [3, 3, 3, 3, 3]); assert.strictEqual(V.view(Z.t).mach.ok, false); assert.deepStrictEqual(V.view(Z.t).mach.mixed, []); V.reset();
+});
+test('Violet이 스스로 다시 켠 게임 (자동 다시 켜기): 다른 컴퓨터에 떠도 그 PC 자리를 거기에 채우지 않고, 자동 다시 켜기를 끄고 게임도 꺼요', () => {
+  V.reset(); const W = world(8, 10); pcSave({ no: 1, seats: 3 }, W.t); pcSave({ no: 2, seats: 3 }, W.t); W.seat(1, 1); W.seat(2, 2); W.run(8); const one = W.on(1).sort(), two = W.on(2), g = two[1]; assert.deepStrictEqual([one.length, two.length], [3, 3]);
+  Object.defineProperty(W.prof(g), 'relaunch', { get: () => true, set() {}, configurable: true, enumerable: true }); W.run(1);   // 예전에 켜 둔 지킴이: Violet에는 아직 켜져 있어요
+  assert.ok(V.view(W.t).jobs.some((j) => j.op === 'norelaunch' && j.label.startsWith(W.acc(g).tag)), '끄라고 먼저 보내요');
+  for (const id of two) W.close(id); W.run(25); assert.strictEqual(W.on(2).length, 0);   // PC 2가 꺼졌어요
+  W.open(g, 1); W.run(2);   // Violet이 PC 1(아무 컴퓨터)에서 다시 켰어요. 예전에는 타워가 PC 2 자리 3개를 PC 1에 채웠어요
+  assert.ok(!W.prof(g).running, '꺼요'); assert.deepStrictEqual(W.on(1).sort(), one, 'PC 1에는 PC 1 게임만'); assert.ok(V.view(W.t).events.some((e) => /Violet이 스스로 다시 켠 게임/.test(e.text))); assert.strictEqual(W.acc(g).pc, 2, '자리는 그대로');
+  Object.defineProperty(W.prof(g), 'relaunch', { value: false, writable: true, configurable: true, enumerable: true }); W.open(two[0], 2); W.run(6); assert.deepStrictEqual(W.on(2).sort(), two.slice().sort(), '제 컴퓨터에서 첫 게임이 켜지면 나머지도 돌아와요'); assert.deepStrictEqual(W.on(1).sort(), one); V.reset();
 });

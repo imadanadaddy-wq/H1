@@ -66,7 +66,7 @@ test('타워 루아: 프록시를 붙이고, 자리 계정을 켜고, 22×3 + �
   run('G_map = 10001000'); go(22);
   assert.strictEqual(V.view(now).accounts.find((a) => a.id === 1).state, 'done');
   go(3);
-  assert.strictEqual(get('__get(1, "running")'), 'false', '완료 계정을 껐어요'); assert.strictEqual(get('__get(900, "auto_relaunch")'), 'true', 'PC마다 하나는 자동 다시 켜기를 켜 둬요');
+  assert.strictEqual(get('__get(1, "running")'), 'false', '완료 계정을 껐어요'); assert.notStrictEqual(get('__get(900, "auto_relaunch")'), 'true', 'Violet 자동 다시 켜기는 아무도 안 켜요');
   // 정지 표시: 모르는 칸은 이름만, 정지 · 상태 칸은 값까지, 메일 · 로그인은 이름도 안 보내요
   run('for _, p in ipairs(G.profiles) do if p.id == 1 then p.ban = { type = "permanent", at = 1767139200, by = {} }; p.status = "ok" end end'); go(1);
   const pr = V.view(now).probe; assert.deepStrictEqual(pr.fields.slice().sort(), ['ban.at:number', 'ban.by:table', 'ban.type:string', 'ban:table', 'color:string', 'status:string']); assert.ok(!JSON.stringify(full).match(/x@y|email|last_login/));
