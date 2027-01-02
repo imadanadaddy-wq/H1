@@ -728,7 +728,7 @@ function timeView() {
   return {
     lv, seg: SEG.map(([from, to]) => { let sec = 0, town = 0; for (let l = from; l < to; l++) { const x = lv[l]; if (!x || !x[1]) return { from, to, sec: null }; sec += x[0] / x[1]; town += x[2] / x[1]; }
       return { from, to, sec: Math.round(sec), town: Math.round(town), got: spread(chars.filter((c) => c.mark && c.mark[to] != null && c.mark[from] != null).map((c) => c.mark[to] - c.mark[from])) }; }),
-    quests: Object.entries(db.quest || {}).map(([id, r]) => ({ id: Number(id), name: r.name || null, n: r.n, u: r.u, sec: r.n ? Math.round(r.ms / r.n / 1000) : null, lv: r.n ? Math.round(r.lv / r.n) : null, now: by[id] || 0 })),
+    quests: Object.entries(db.quest || {}).filter(([, r]) => r.name).map(   /* 이름 없는 것은 게임이 안에서만 쓰는 번호예요 (2027-01-02: 26개 계정이 다 7290을 하는 중) */([id, r]) => ({ id: Number(id), name: r.name || null, n: r.n, u: r.u, sec: r.n ? Math.round(r.ms / r.n / 1000) : null, lv: r.n ? Math.round(r.lv / r.n) : null, now: by[id] || 0 })),
   };
 }
 const median = (l) => { const s = l.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
