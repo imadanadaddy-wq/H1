@@ -304,7 +304,10 @@ function machines(now) {
   for (const g of out) { g.n = g.ids.length; g.by = {}; for (const id of g.ids) { const pc = pcFor(db.accounts[id]) || 0; g.by[pc] = (g.by[pc] || 0) + 1; } g.up = mach.get(g.ids[0]).up; }
   return out;
 }
-const machOk = (gs) => gs.reduce((n, g) => n + g.n, 0) >= 4 && gs.some((g) => g.n >= 2);   // 값이 게임마다 다 달라서 묶이는 것이 없으면 이 방법을 못 써요
+// 이 방법을 쓸 수 있는지: 값이 게임마다 다 달라서 묶이는 것이 없거나, 거꾸로 모든 PC가 한 덩어리로 묶이면(값이 컴퓨터와 상관없다는 뜻) 못 써요
+const machOk = (gs) => { const pcs = (g) => Object.keys(g.by).filter((pc) => pc !== '0'), all = new Set(gs.flatMap(pcs)); return gs.reduce((n, g) => n + g.n, 0) >= 4 && gs.some((g) => g.n >= 2) && !gs.some((g) => pcs(g).length >= 5) && !(all.size >= 3 && gs.length === 1); };
+// 스스로 막기(더 안 켜기 · 잘못 뜬 게임 끄기)는 형이 켜야 해요. 꺼져 있으면 알리기만 해요 (처음에는 값이 제대로 오는지 보고 켜요)
+const machAuto = () => db.mach_auto === true;
 const apartKey = (a, b) => Math.min(a, b) + '|' + Math.max(a, b), apart = (a, b) => !!(db.apart || {})[apartKey(a, b)];   // 형이 「서로 다른 컴퓨터예요」라고 한 쌍
 // 한 컴퓨터에 두 PC 자리의 게임이 섞여 있는 곳: [{ n, ids, pcs: [[PC, 게임 수]… 많은 것부터] }]
 function mixed(now, gs = machines(now)) {
@@ -314,7 +317,7 @@ function mixed(now, gs = machines(now)) {
 }
 // 이 게임(me)이 그 PC의 다음 게임을 켜도 되는지. 안 되면 이유를 돌려줘요. 예전 루아는 몰라서 그대로 켜요
 function machBlock(p, me, now) {
-  const m = mach.get(me); if (!m || now - m.at > MACH.live) return null;
+  const m = mach.get(me); if (!machAuto() || !m || now - m.at > MACH.live) return null;
   const gs = machines(now); if (!machOk(gs)) return null;
   if (m.s.length < MACH.min) return '어느 컴퓨터인지 확인하는 중';
   const g = gs.find((x) => x.ids.includes(me)); if (!g) return null;
@@ -327,7 +330,7 @@ const sayOnce = (key, kind, text, now) => { if (now - (told.get(key) || 0) < MAC
 // 새로 뜬 게임이 남의 PC 컴퓨터에 있으면 (그 컴퓨터에 그 PC 게임이 5분 넘게 3개 넘게 있었고, 우리 PC 게임은 원래 없었으면) 자리에서 내리고 꺼요.
 // 에이전트나 Violet이 다른 컴퓨터에 켠 것이에요. 2번 이어지면 에이전트가 그 PC는 더 안 켜요 (형이 다시 가르치거나 「다시 해 보기」를 누를 때까지)
 function machCheck(a, now) {
-  const m = mach.get(a.id), pc = a.pc; if (!m || !pc || a.state !== 'run' || a.stop || m.s.length < MACH.min || now - m.first > MACH.fresh) return;
+  const m = mach.get(a.id), pc = a.pc; if (!machAuto() || !m || !pc || a.state !== 'run' || a.stop || m.s.length < MACH.min || now - m.first > MACH.fresh) return;
   const gs = machines(now); if (!machOk(gs)) return; const g = gs.find((x) => x.ids.includes(a.id)); if (!g) return;
   const old = (id) => now - mach.get(id).first >= MACH.old, at = (no) => g.ids.filter((id) => pcFor(db.accounts[id]) === no);
   if (at(pc).some((id) => id !== a.id && old(id))) return;   // 우리 PC 게임이 원래 여기 있었어요 (섞여 있는 것은 화면에서 형이 정리해요)
@@ -338,7 +341,7 @@ function machCheck(a, now) {
 }
 function machView(now) {
   const gs = machines(now), ok = machOk(gs);
-  return { games: gs.reduce((n, g) => n + g.n, 0), ok, list: gs.map((g) => ({ n: g.n, by: g.by, up: g.up })), mixed: ok ? mixed(now, gs).map((g) => ({ n: g.n, pcs: g.pcs, up: g.up })) : [],
+  return { games: gs.reduce((n, g) => n + g.n, 0), ok, auto: machAuto(), list: gs.map((g) => ({ n: g.n, by: g.by, up: g.up })), mixed: ok ? mixed(now, gs).map((g) => ({ n: g.n, pcs: g.pcs, up: g.up })) : [],
     astray: db.pcs.filter((p) => p.astray && p.astray.n >= MACH.strikes && now - p.astray.at < 12 * 60 * MIN).map((p) => ({ pc: p.no, to: p.astray.to, n: p.astray.n })) };
 }
 
@@ -1266,6 +1269,8 @@ const ACTIONS = {
     for (const g of mixed(now)) { if (!g.pcs.some(([x]) => x === pc) || !g.pcs.some(([x]) => x !== pc && !apart(x, pc))) continue; for (const id of g.ids) { const a = db.accounts[id]; if (pcFor(a) !== pc) continue; unseat(a, 'new', now); a.stray = true; mach.delete(id); n++; } }
     if (!n) throw new Bad('PC ' + pc + ' 자리 게임 중 다른 PC 컴퓨터에 떠 있는 것이 없어요'); ev('launch', 'PC ' + pc + ' 자리 게임 ' + n + '개가 다른 PC 컴퓨터에 떠 있어서 꺼요 (형)', now); save(); return { ok: true, n };
   },
+  // 스스로 막기 켜기 · 끄기
+  'machines/auto': (b, now) => { db.mach_auto = b.on !== false; ev('tower', '한 컴퓨터에 게임이 몰리면 스스로 막기: ' + (db.mach_auto ? '켬' : '끔 (알리기만)') + ' (형)', now); save(); return { ok: true }; },
   // 서로 다른 컴퓨터인데 같은 컴퓨터로 보일 때 (두 컴퓨터가 거의 같은 순간에 켜졌으면 그럴 수 있어요): 그 두 PC는 따로 봐요. on: false면 되돌려요
   'machines/apart': (b, now) => {
     const [x, y] = arr(b.pcs).map((v) => int(v, 1, 9999, null)); if (!x || !y || x === y) throw new Bad('PC 번호 두 개가 필요해요'); db.apart = db.apart || {};

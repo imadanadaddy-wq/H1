@@ -834,7 +834,7 @@ test('에이전트: 「실행」이 안 눌리는 계정에서 멈추지 않고 
 });
 
 test('컴퓨터 확인: 남의 PC 컴퓨터에 켜진 게임은 바로 끄고, 이미 섞여 있으면 그 컴퓨터에서 더 안 켜요. 형이 한 번에 정리', () => {
-  V.reset(); const W = helped(30, 40, 3); W.boots = { 1: 1798000000000, 2: 1798000090000, 9: 1798000500000 }; pcSave({ no: 2, seats: 3 }, W.t); W.run(1);
+  V.reset(); const W = helped(30, 40, 3); W.boots = { 1: 1798000000000, 2: 1798000090000, 9: 1798000500000 }; pcSave({ no: 2, seats: 3 }, W.t); W.run(1); V.ACTIONS['machines/auto']({}, W.t);
   W.seat(1, 1); W.seat(2, 2); W.run(12); assert.deepStrictEqual([W.on(1).length, W.on(2).length], [3, 3]); const m0 = V.view(W.t).mach; assert.ok(m0.ok); assert.deepStrictEqual(m0.mixed, []); assert.strictEqual(m0.list.filter((g) => g.n === 3).length, 2);
   // PC 2의 게임이 다 꺼지고, 첫 게임이 PC 1 컴퓨터에 잘못 켜졌어요 (에이전트가 PC를 잘못 골랐을 때)
   const two = W.profiles.filter((p) => W.acc(p.id).pc === 2).map((p) => p.id); for (const id of two) { W.close(id); W.broken.add(id); } W.run(3); W.open(two[0], 1); W.run(1.5);
@@ -848,13 +848,16 @@ test('컴퓨터 확인: 서버가 다시 켜졌을 때 이미 섞여 있으면 �
   V.reset(); const W = helped(30, 40, 4); pcSave({ no: 2, seats: 2 }, W.t); W.run(1); W.seat(1, 1); W.seat(2, 2); W.run(12); assert.deepStrictEqual([W.on(1).length, W.on(2).length], [4, 2]);
   // PC 2 자리 게임 2개가 실제로는 PC 1 컴퓨터에 떠 있어요 (새 루아로 바꾸기 전에 이미 몰려 있던 것)
   for (const id of W.on(2)) W.at[id] = 1; W.boots = { 1: 1798000000000, 2: 1798000090000, 9: 1798000500000 }; W.run(2);
-  let m = V.view(W.t).mach; assert.deepStrictEqual(m.mixed.map((g) => [g.n, g.pcs]), [[6, [[1, 4], [2, 2]]]]);
+  let m = V.view(W.t).mach; assert.deepStrictEqual(m.mixed.map((g) => [g.n, g.pcs]), [[6, [[1, 4], [2, 2]]]]); assert.strictEqual(m.auto, false, '처음에는 알리기만'); V.ACTIONS['machines/auto']({}, W.t);
   const one = W.on(1).find((id) => W.acc(id).pc === 1); W.close(one); W.broken.add(one); const l0 = W.launches; W.run(6); assert.strictEqual(W.launches, l0, '섞여 있는 컴퓨터에서는 더 안 켜요'); assert.ok(V.view(W.t).events.some((e) => /PC 2 자리 게임이 같이 떠 있어서 더 안 켜요/.test(e.text)));
   assert.throws(() => V.ACTIONS['machines/fix']({ pc: 9 }, W.t)); assert.strictEqual(V.ACTIONS['machines/fix']({ pc: 2 }, W.t).n, 2); W.broken.clear(); W.run(8);
   m = V.view(W.t).mach; assert.deepStrictEqual(m.mixed, []); assert.strictEqual(W.on(1).filter((id) => W.acc(id).pc === 1).length, 4, '정리하면 PC 1이 다시 채워져요'); assert.ok(W.on(1).every((id) => W.acc(id).pc === 1));
   // 서로 다른 컴퓨터인데 값이 같을 때: 형이 표시하면 따로 봐요
-  V.reset(); const X = helped(30, 40, 3); pcSave({ no: 2, seats: 3 }, X.t); X.boots = { 1: 1798000000000, 2: 1798000000040, 9: 1798000500000 }; X.run(1); X.seat(1, 1); X.seat(2, 2); X.run(3);
+  V.reset(); const X = helped(30, 40, 3); pcSave({ no: 2, seats: 3 }, X.t); X.boots = { 1: 1798000000000, 2: 1798000000040, 9: 1798000500000 }; V.ACTIONS['machines/auto']({}, X.t); X.run(1); X.seat(1, 1); X.seat(2, 2); X.run(3);
   assert.strictEqual(V.view(X.t).mach.mixed.length, 1); V.ACTIONS['machines/apart']({ pcs: [1, 2] }, X.t); X.run(12); assert.deepStrictEqual(V.view(X.t).mach.mixed, []); assert.deepStrictEqual([X.on(1).length, X.on(2).length], [3, 3]);
   // 값이 게임마다 다 다르면 (이 방법을 못 쓰는 경우) 아무것도 막지 않아요
-  V.reset(); const Y = helped(12, 20, 3); Y.boots = new Proxy({}, { get: () => 1798000000000 + Math.floor(Math.random() * 1e9) }); Y.run(1); Y.seat(1, 1); Y.run(10); assert.strictEqual(Y.on(1).length, 3); V.reset();
+  V.reset(); const Y = helped(12, 20, 3); Y.boots = new Proxy({}, { get: () => 1798000000000 + Math.floor(Math.random() * 1e9) }); V.ACTIONS['machines/auto']({}, Y.t); Y.run(1); Y.seat(1, 1); Y.run(10); assert.strictEqual(Y.on(1).length, 3);
+  // 모든 PC가 한 덩어리로 묶여도 (값이 컴퓨터와 상관없을 때) 아무것도 막지 않아요
+  V.reset(); const Z = helped(30, 40, 3); Z.boots = new Proxy({}, { get: () => 1798000000000 }); V.ACTIONS['machines/auto']({}, Z.t); pcSave({ no: 2, seats: 3 }, Z.t); pcSave({ no: 3, seats: 3 }, Z.t); pcSave({ no: 4, seats: 3 }, Z.t); pcSave({ no: 5, seats: 3 }, Z.t); Z.run(1); for (const i of [1, 2, 3, 4, 5]) Z.seat(i, i); Z.run(12);
+  assert.deepStrictEqual([1, 2, 3, 4, 5].map((i) => Z.on(i).length), [3, 3, 3, 3, 3]); assert.strictEqual(V.view(Z.t).mach.ok, false); assert.deepStrictEqual(V.view(Z.t).mach.mixed, []); V.reset();
 });

@@ -270,7 +270,7 @@ function draw() {
   const M = v.mach || { mixed: [], astray: [] };
   $('mach-box').replaceChildren(...(M.mixed || []).map((g) => {
     const [home, ...rest] = g.pcs, names = g.pcs.map(([pc, n]) => 'PC ' + pc + ' 자리 ' + n + '개').join(' + '), up = g.up ? ' 이 컴퓨터는 켜진 지 ' + (g.up >= 1440 ? Math.floor(g.up / 1440) + '일 ' : '') + Math.floor(g.up % 1440 / 60) + '시간 ' + g.up % 60 + '분 됐어요.' : '';
-    return el('div', 'alert', el('span', '', el('b', '', '한 컴퓨터에 게임 ' + g.n + '개가 같이 떠 있어요: '), names + '. 이 컴퓨터에서는 더 안 켜요.' + up + ' 잘못 떠 있는 쪽을 꺼 주세요.'),
+    return el('div', 'alert', el('span', '', el('b', '', '한 컴퓨터에 게임 ' + g.n + '개가 같이 떠 있어요: '), names + '.' + (M.auto ? ' 이 컴퓨터에서는 더 안 켜요.' : '') + up + ' 잘못 떠 있는 쪽을 꺼 주세요.'),
       el('span', 'row tools', ...g.pcs.map(([pc, n]) => btn('PC ' + pc + ' 자리 ' + n + '개 끄기', () => { if (confirm('PC ' + pc + ' 자리 게임 ' + n + '개를 끌까요? 끈 계정은 다시 차례를 기다렸다가 제 컴퓨터에서 켜져요')) act('machines/fix', { pc }, 'PC ' + pc + ' 자리 게임을 꺼요'); })),
         ...rest.map(([pc]) => btn('PC ' + home[0] + ' · ' + pc + '는 다른 컴퓨터예요', () => { if (confirm('PC ' + home[0] + '와 PC ' + pc + '가 정말 서로 다른 컴퓨터에서 잘 돌고 있나요? 그러면 이 알림을 끄고 따로 봐요')) act('machines/apart', { pcs: [home[0], pc] }, '따로 볼게요'); }))));
   }), ...(M.astray || []).map((x) => el('div', 'alert', el('span', '', el('b', '', 'PC ' + x.pc + '를 켜면 PC ' + x.to + ' 컴퓨터에 켜져요. '), '에이전트에서 PC ' + x.pc + ' 고르는 방법을 다시 가르친 뒤 눌러 주세요.'), el('span', 'row tools', btn('다시 해 보기', () => act('agent/retry', {}, '다시 해 볼게요'))))));
