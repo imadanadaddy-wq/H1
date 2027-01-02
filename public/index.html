@@ -11,14 +11,14 @@
 <header>
   <div class="brand"><img src="/img/logo.png" alt=""><b>VCW</b></div>
   <nav class="tabs" role="tablist" aria-label="화면 고르기">
-    <button type="button" role="tab" id="t-pc" aria-controls="v-pc">현황</button>
-    <button type="button" role="tab" id="t-stat" aria-controls="v-stat">통계</button>
-    <button type="button" role="tab" id="t-lv15" aria-controls="v-lv15">72시간<span id="n-lv15" class="n"></span></button>
-    <button type="button" role="tab" id="t-ban" aria-controls="v-ban"><span class="w">격리 · </span>밴<span id="n-ban" class="n"></span></button>
-    <button type="button" role="tab" id="t-accounts" aria-controls="v-accounts">계정<span id="n-accounts" class="n"></span></button>
-    <button type="button" role="tab" id="t-items" aria-controls="v-items">아이템<span id="n-items" class="n"></span></button>
-    <button type="button" role="tab" id="t-proxy" aria-controls="v-proxy">프록시<span id="n-proxy" class="n"></span></button>
-    <button type="button" role="tab" id="t-log" aria-controls="v-log">기록</button>
+    <button type="button" role="tab" id="t-pc" aria-controls="v-pc"><i data-ic="laptop" aria-hidden="true"></i>현황</button>
+    <button type="button" role="tab" id="t-stat" aria-controls="v-stat"><i data-ic="tv" aria-hidden="true"></i>통계</button>
+    <button type="button" role="tab" id="t-lv15" aria-controls="v-lv15"><i data-ic="watch" aria-hidden="true"></i>72시간<span id="n-lv15" class="n"></span></button>
+    <button type="button" role="tab" id="t-ban" aria-controls="v-ban"><i data-ic="tomb" aria-hidden="true"></i><span class="w">격리 · </span>밴<span id="n-ban" class="n"></span></button>
+    <button type="button" role="tab" id="t-accounts" aria-controls="v-accounts"><i data-ic="id" aria-hidden="true"></i>계정<span id="n-accounts" class="n"></span></button>
+    <button type="button" role="tab" id="t-items" aria-controls="v-items"><i data-ic="bag" aria-hidden="true"></i>아이템<span id="n-items" class="n"></span></button>
+    <button type="button" role="tab" id="t-proxy" aria-controls="v-proxy"><i data-ic="rock" aria-hidden="true"></i>프록시<span id="n-proxy" class="n"></span></button>
+    <button type="button" role="tab" id="t-log" aria-controls="v-log"><i data-ic="diary" aria-hidden="true"></i>기록</button>
   </nav>
   <span id="clock" class="sub num"></span>
 </header>
@@ -32,15 +32,15 @@
       <div id="mix" class="mix"></div>
       <div id="tiles" class="tiles"></div>
     </section>
-    <div id="more" class="alert info" hidden></div>
+    <div id="more" class="card slots3" hidden></div>
     <div id="old-line" class="alert info" hidden><span></span><a class="btn lua" href="/api/tower" download>새 타워 루아 받기</a></div>
     <div id="knocks"></div>
-    <section class="head bar"><h2>PC</h2><span id="pc-line" class="sub"></span><span id="pc-sort" class="sorts"></span><span id="pause-op"></span></section>
+    <section class="head bar"><h2><i data-ic="laptop" aria-hidden="true"></i>PC</h2><span id="pc-line" class="sub"></span><span id="pc-sort" class="sorts"></span><span id="pause-op"></span></section>
     <section id="pcs" class="pcs"></section>
-    <details class="card"><summary>PC 넣기 · 타워 루아 받기</summary>
+    <details class="card"><summary><i data-ic="laptop" aria-hidden="true"></i>PC 넣기 · 타워 루아 받기</summary>
       <form id="pc-add" class="row"><input id="pc-no" inputmode="numeric" placeholder="PC 번호" aria-label="PC 번호" size="6"><input id="pc-seats" inputmode="numeric" placeholder="자리 수 (10)" aria-label="자리 수" size="8"><button class="btn">PC 넣기</button><a class="btn lua" href="/api/tower" download>타워 루아 받기</a></form>
     </details>
-    <details class="card" id="agent"><summary>에이전트 <span id="agent-tag"></span></summary>
+    <details class="card" id="agent"><summary><i data-ic="robot" aria-hidden="true"></i>에이전트 <span id="agent-tag"></span></summary>
       <p id="agent-line" class="sub"></p>
       <p><a class="btn" id="agent-zip" href="/api/agent.zip" download>에이전트 받기</a></p>
       <p><b>설치하는 방법 (크롬 하나에만)</b></p><ol class="sub">
@@ -51,7 +51,7 @@
         <li>「시험」으로 계정 카드를 잘 찾는지 보고, 잘 되면 「자동 켜기」를 켜요. 그 크롬은 켜 두세요.</li>
       </ol>
     </details>
-    <details class="card" id="tile"><summary>MapleTile (메이플 창 미리보기) <span id="tile-tag"></span></summary>
+    <details class="card" id="tile"><summary><i data-ic="binocular" aria-hidden="true"></i>MapleTile (메이플 창 미리보기) <span id="tile-tag"></span></summary>
       <div id="tile-ops" class="row"></div>
       <div id="tile-pcs"></div>
       <p id="tile-no" class="sub"></p>
@@ -64,32 +64,33 @@
         <li>윈도우를 켤 때 자동으로 뜨지 않아요. 그래서 PC를 껐다 켜면 한 번은 직접 켜 줘야 여기 버튼이 돼요.</li>
       </ol>
     </details>
-    <details class="card"><summary>지금 규칙</summary><ul id="rule" class="sub rule"></ul></details>
+    <details class="card"><summary><i data-ic="paper" aria-hidden="true"></i>지금 규칙</summary><ul id="rule" class="sub rule"></ul></details>
   </div>
 
   <div id="v-stat" class="view" role="tabpanel" aria-labelledby="t-stat" hidden>
     <section id="st-tiles" class="tiles"></section>
     <section class="card">
-      <div class="head"><h2>22레벨까지</h2><span id="st-pace" class="sub"></span></div>
+      <div class="head"><h2><i data-ic="exp" aria-hidden="true"></i>22레벨까지</h2><span id="st-pace" class="sub"></span></div>
       <div id="st-bar" class="stack"></div><div id="st-key" class="legend"></div>
     </section>
     <div class="two">
-      <section class="card"><div class="head"><h2>22레벨 찍은 수</h2><span class="sub">1시간마다 · 최근 24시간</span></div><div id="st-22"></div><h3 class="under">정지</h3><div id="st-ban"></div></section>
-      <section class="card"><div class="head"><h2>지금 레벨</h2><span class="sub">게임 중인 계정</span></div><div id="st-lv"></div></section>
+      <section class="card"><div class="head"><h2><i data-ic="medal" aria-hidden="true"></i>22레벨 찍은 수</h2><span class="sub">1시간마다 · 최근 24시간</span></div><div id="st-22"></div><h3 class="under"><i data-ic="tomb" aria-hidden="true"></i>정지</h3><div id="st-ban"></div></section>
+      <section class="card"><div class="head"><h2><i data-ic="exp" aria-hidden="true"></i>지금 레벨</h2><span class="sub">게임 중인 계정</span></div><div id="st-lv"></div></section>
     </div>
     <section class="card">
-      <div class="head"><div><h2>사냥터</h2><span id="st-since" class="sub"></span></div><div id="st-band" class="seg"></div></div>
+      <div class="head"><div><h2><i data-ic="map" aria-hidden="true"></i>사냥터</h2><span id="st-since" class="sub"></span></div><div id="st-band" class="seg"></div></div>
+      <div id="st-zone" class="kinds"></div>
       <div class="scroll"><table id="hunt" class="fold"></table></div>
     </section>
     <section class="card">
-      <div class="head"><h2>다른 유저 수와 메소</h2><span class="sub">같은 맵의 평균을 100으로 봤을 때</span></div>
+      <div class="head"><h2><i data-ic="coin" aria-hidden="true"></i>다른 유저 수와 메소</h2><span class="sub">같은 맵의 평균을 100으로 봤을 때</span></div>
       <div id="st-crowd"></div><p id="st-crowd-no" class="sub"></p>
     </section>
   </div>
 
   <div id="v-lv15" class="view" role="tabpanel" aria-labelledby="t-lv15" hidden>
     <section id="lv15-tiles" class="tiles four"></section>
-    <section class="card"><div class="head"><h2>깨어나는 때</h2><span class="sub">3시간마다 · 앞으로 72시간</span></div><div id="wake"></div></section>
+    <section class="card"><div class="head"><h2><i data-ic="alarm" aria-hidden="true"></i>72시간이 풀리는 때</h2><span class="sub">3시간마다 · 앞으로 72시간</span></div><div id="wake"></div></section>
     <section class="card">
       <div class="head"><div id="lv15-filter" class="seg"></div><span id="lv15-line" class="sub"></span></div>
       <div class="scroll"><table id="lv15" class="fold"></table></div>
@@ -98,7 +99,7 @@
 
   <div id="v-accounts" class="view" role="tabpanel" aria-labelledby="t-accounts" hidden>
     <section class="card" id="check">
-      <div class="head"><div><h2>새 계정 확인</h2><span id="check-line" class="sub"></span></div><div id="check-ops" class="row"></div></div>
+      <div class="head"><div><h2><i data-ic="scope" aria-hidden="true"></i>새 계정 확인</h2><span id="check-line" class="sub"></span></div><div id="check-ops" class="row"></div></div>
       <div id="check-bar" class="mix" role="img" hidden></div>
       <p id="check-note" class="sub"></p>
     </section>
@@ -113,17 +114,18 @@
     <p id="item-note" class="alert info" hidden></p>
     <div id="call-bar" class="alert info" hidden></div>
     <section class="card">
-      <div class="head"><div><h2>크2상노목 모아 보기</h2><span class="sub" id="crit-line"></span></div><div id="crit-call"></div></div>
-      <div class="scroll"><table id="crits"></table></div>
+      <div class="head"><div><h2><i data-ic="gloves" aria-hidden="true"></i>크2상노목 모아 보기</h2><span class="sub" id="crit-line"></span></div><div id="crit-call"></div></div>
+      <div id="crits" class="invs"></div>
     </section>
     <section class="card">
-      <div class="head"><div><h2>주문서 모아 보기</h2><span class="sub" id="scroll-line"></span></div><div id="scroll-call"></div></div>
+      <div class="head"><div><h2><i data-ic="s_hi" aria-hidden="true"></i>주문서 모아 보기</h2><span class="sub" id="scroll-line"></span></div><div id="scroll-call"></div></div>
+      <div id="scroll-kind"></div>
       <div class="scroll"><table id="scrolls"></table></div>
       <div id="scroll-more" class="row"></div>
       <p id="price-line" class="sub" hidden></p>
     </section>
     <section class="card">
-      <div class="head"><h2>캐릭터마다 보기</h2><div id="item-call"></div></div>
+      <div class="head"><h2><i data-ic="slot" aria-hidden="true"></i>캐릭터마다 보기</h2><div id="item-call"></div></div>
       <div class="head"><div id="item-filter" class="seg"></div><input id="iq" type="search" placeholder="계정 · 캐릭터 · 주문서 찾기" aria-label="아이템 찾기"></div>
       <div class="scroll"><table id="items"></table></div>
     </section>
@@ -132,20 +134,20 @@
   <div id="v-ban" class="view" role="tabpanel" aria-labelledby="t-ban" hidden>
     <section id="ban-tiles" class="tiles four"></section>
     <div class="two">
-      <section class="card"><div class="head"><h2>정지된 레벨</h2><span class="sub">확정한 것 모두</span></div><div id="ban-lv"></div></section>
-      <section class="card"><div class="head"><h2>마지막 사냥터</h2><span class="sub">많은 것부터</span></div><div id="ban-map" class="bars"></div></section>
+      <section class="card"><div class="head"><h2><i data-ic="tomb" aria-hidden="true"></i>정지된 레벨</h2><span class="sub">확정한 것 모두</span></div><div id="ban-lv"></div></section>
+      <section class="card"><div class="head"><h2><i data-ic="map" aria-hidden="true"></i>마지막 사냥터</h2><span class="sub">많은 것부터</span></div><div id="ban-map" class="bars"></div></section>
     </div>
     <section class="card">
-      <div class="head"><h2>밴 의심</h2><div id="sus-all"></div></div>
+      <div class="head"><h2><i data-ic="lie" aria-hidden="true"></i>밴 의심</h2><div id="sus-all"></div></div>
       <div id="web-line" class="row"></div>
       <div class="scroll"><table id="sus"></table></div>
     </section>
     <section class="card">
-      <div class="head"><h2>격리한 프록시</h2><span id="held-line" class="sub"></span></div>
+      <div class="head"><h2><i data-ic="stop" aria-hidden="true"></i>격리한 프록시</h2><span id="held-line" class="sub"></span></div>
       <div class="scroll"><table id="held" class="fold"></table></div>
     </section>
     <section class="card">
-      <div class="head"><h2>확정한 밴 <span id="banned-line" class="sub"></span></h2><div id="ban-del"></div></div>
+      <div class="head"><h2><i data-ic="tomb" aria-hidden="true"></i>확정한 밴 <span id="banned-line" class="sub"></span></h2><div id="ban-del"></div></div>
       <div class="scroll"><table id="banned"></table></div>
     </section>
   </div>
@@ -160,16 +162,16 @@
 
   <div id="v-log" class="view" role="tabpanel" aria-labelledby="t-log" hidden>
     <section class="card">
-      <div class="head"><h2>몰려서 꺼진 때</h2><span class="sub">10분 안에 이어서 꺼진 것끼리 묶었어요.</span></div>
+      <div class="head"><h2><i data-ic="plug" aria-hidden="true"></i>몰려서 꺼진 때</h2><span class="sub">10분 안에 이어서 꺼진 것끼리 묶었어요.</span></div>
       <div class="scroll"><table id="waves" class="fold"></table></div>
     </section>
     <section class="card">
-      <div class="head"><h2>꺼진 기록</h2><span class="sub">타워가 끈 것이 아닌데 꺼진 게임의 꺼지기 직전 모습이에요.</span></div>
+      <div class="head"><h2><i data-ic="plug" aria-hidden="true"></i>꺼진 기록</h2><span class="sub">타워가 끈 것이 아닌데 꺼진 게임의 꺼지기 직전 모습이에요.</span></div>
       <p id="lie-line" class="sub"></p>
       <div class="scroll"><table id="offs"></table></div>
     </section>
     <section class="card">
-      <div class="head"><h2>최근 일</h2><div id="ev-filter" class="seg"></div></div>
+      <div class="head"><h2><i data-ic="diary" aria-hidden="true"></i>최근 일</h2><div id="ev-filter" class="seg"></div></div>
       <div id="events" class="events"></div>
     </section>
     <section class="card">

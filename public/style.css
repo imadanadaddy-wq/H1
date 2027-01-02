@@ -54,7 +54,7 @@ button.tile { cursor: pointer; } button.tile:hover { border-color: var(--blue); 
 .tile b { display: block; font-size: 28px; line-height: 1.3; font-weight: 650; white-space: nowrap; }
 .tile small { font-size: 15px; font-weight: 400; color: var(--sub); }
 .tile span { color: var(--sub); font-size: 13px; }
-.pic { font-style: normal; } .tile .pic { position: absolute; top: 12px; right: 14px; font-size: 22px; line-height: 1.3; }
+.pic { font-style: normal; } .tile .pic { position: absolute; top: 8px; right: 9px; line-height: 0; }
 
 /* 그림들: 가로 막대 · 세로 막대 · 이어 붙인 막대. 크기를 나타내는 막대는 파랑 하나, 정지는 빨강 */
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; } .two > * { min-width: 0; }
@@ -79,7 +79,7 @@ button.tile { cursor: pointer; } button.tile:hover { border-color: var(--blue); 
 .spot { font-style: normal; margin-right: 8px; font-size: 16px; } #hunt td b { font-weight: 600; }
 .crowd { padding: 2px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; background: rgba(57, 135, 229, .12); } .crowd.c1 { background: rgba(57, 135, 229, .28); } .crowd.c2 { background: rgba(57, 135, 229, .5); } .crowd.c3 { background: #2f76cc; color: #fff; }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-.sc { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid #36414f; border-radius: 8px; background: var(--raise); font-size: 12px; white-space: nowrap; } .sc i, .scname i { font-style: normal; font-size: 15px; }
+.sc { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid #36414f; border-radius: 8px; background: var(--raise); font-size: 12px; white-space: nowrap; } 
 .sc.blue { border-color: var(--blue); } .sc.gold { border-color: var(--amber); background: rgba(232, 172, 72, .14); }
 .dots { display: grid; grid-template-columns: repeat(auto-fill, minmax(16px, 1fr)); gap: 4px; margin: 4px 0 16px; } .dots i { aspect-ratio: 1; max-width: 22px; border-radius: 4px; background: var(--m-new); cursor: default; } .dots i:hover { outline: 2px solid var(--text); }
 .dots .good { background: var(--m-run); } .dots .bad { background: #e0575b; } .dots .info { background: var(--m-rest); } .dots .warn { background: var(--m-done); } .dots .muted { background: var(--m-new); }
@@ -136,7 +136,7 @@ td.wrap { white-space: normal; min-width: 180px; }
 .bar15 i { display: block; height: 100%; background: var(--m-rest); }
 .bar15.full i { background: var(--m-run); }
 .events { max-height: 360px; overflow-y: auto; display: grid; gap: 6px; }
-.events div { display: grid; grid-template-columns: 110px 56px 1fr; gap: 10px; }
+.events div { display: grid; align-items: center; grid-template-columns: 96px 64px 1fr; gap: 10px; }
 .events time { color: var(--sub); font-variant-numeric: tabular-nums; }
 .events.logs { margin-top: 12px; } .logs div { grid-template-columns: 110px 1fr; }
 .logs span { white-space: pre-wrap; word-break: break-word; }
@@ -179,7 +179,7 @@ td.wrap { white-space: normal; min-width: 180px; }
   .fold thead, #sus thead, #banned thead, #offs thead, #scrolls thead { display: block; } .fold thead tr, #sus thead tr, #banned thead tr, #offs thead tr, #scrolls thead tr { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 0 8px; }
   .fold th, #sus th, #banned th, #offs th, #scrolls th { display: none; } .fold th:has(.sort), #sus th:has(.sort), #banned th:has(.sort), #offs th:has(.sort), #scrolls th:has(.sort) { display: block; padding: 0; border: 0; }
   #st-tiles .tile:last-child { grid-column: span 2; } #scrolls .track { display: none; } #scrolls .meter { display: inline; } #accounts td:nth-child(5):has(> .muted:only-child) { display: none; }
-  #hunt .chips { flex-wrap: wrap; } #hunt .extra { display: inline-flex; } #hunt .plus { display: none; } .tile .pic { top: 8px; right: 9px; font-size: 16px; } .cols.tall { height: 170px; }
+  #hunt .chips { flex-wrap: wrap; } #hunt .extra { display: inline-flex; } #hunt .plus { display: none; } .tile .pic { top: 6px; right: 6px; } .tile .ic { --px: 30px !important; } .cols.tall { height: 170px; }
   #hunt tr { grid-template-columns: 1fr 1fr; gap: 7px 12px; } #hunt td:first-child, #hunt td:nth-child(6) { grid-column: 1 / -1; } #hunt td:not(:first-child):has(> .muted:only-child) { display: none; } #hunt td:nth-child(n+7)::before, #hunt td:nth-child(2)::before { content: attr(data-h) ' '; color: var(--sub); font-size: 12px; } #hunt td:nth-child(2) { display: flex; gap: 6px; align-items: center; }
   .fold tr, #sus tr, #banned tr, #offs tr, #scrolls tr { padding: 11px 0; border-bottom: 1px solid var(--line); }
   .fold tbody tr:last-child, #sus tr:last-child, #banned tr:last-child, #offs tr:last-child, #scrolls tr:last-child { border-bottom: 0; }
@@ -231,3 +231,24 @@ td.wrap { white-space: normal; min-width: 180px; }
 }
 .tilepc { margin: 8px 0; }
 .chars i { font-style: normal; opacity: .7; margin-right: 3px; font-size: 11px; } .seat b .nth { color: var(--blue); font-weight: 700; }
+
+/* 메이플 아이콘: img/icons.png는 68px 칸이 한 줄에 10개 (34px로 보면 게임 속 크기). --c 칸, --r 줄, --px 화면에 보일 크기 */
+.ic { --px: 22px; display: inline-block; flex: none; width: var(--px); height: var(--px); vertical-align: middle; background: url(/img/icons.png) calc(var(--c) * var(--px) * -1) calc(var(--r) * var(--px) * -1) / calc(var(--px) * 10) auto no-repeat; font-style: normal; }
+h2 .ic, h3 .ic, summary .ic { --px: 30px; margin: -4px 7px -4px -3px; vertical-align: -9px; } .tabs .ic { --px: 24px; margin: -4px 5px -4px 0; vertical-align: -6px; opacity: .7; } .tabs button:hover .ic, .tabs [aria-selected="true"] .ic { opacity: 1; }
+th .ic { margin-right: 3px; } .spot { display: inline-block; vertical-align: middle; } .spot:empty { width: 26px; } .ic.none { background: none; } .events .k { white-space: nowrap; } .events .k .ic { --px: 20px; } #st-zone { margin-top: 4px; } .nmap { display: flex; align-items: center; gap: 7px; min-width: 0; }
+/* 장비 + 주문서 겹친 그림, 인벤토리 칸 */
+.duo { position: relative; display: inline-block; flex: none; line-height: 0; margin-right: 3px; } .duo .ic:last-child { position: absolute; right: -5px; bottom: -4px; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+.box { position: relative; display: inline-grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 8px; background: linear-gradient(160deg, #2a3442, #1a212b); border: 1px solid #3a4656; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .5); } .box > b { position: absolute; left: 4px; bottom: 1px; font-size: 12px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.scname { display: inline-flex; align-items: center; gap: 12px; cursor: default; }
+.invs { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 8px; } .inv { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px; border: 1px solid var(--line); border-radius: 10px; } .inv:hover { border-color: var(--blue); } .inv > div { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; } .kinds > .sub { flex: 0 0 100%; }
+.kind { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 7px; border: 1px solid #36414f; border-radius: 11px; background: var(--raise); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; } .kind b { color: var(--sub); } .kind:hover { border-color: var(--blue); } .kind[aria-pressed="true"] { border-color: var(--blue); background: rgba(91, 155, 255, .18); }
+.glove { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+@media (max-width: 1100px) { .tabs .ic { display: none; } }
+@media (max-width: 760px) { .invs { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
+
+/* 슬롯 1 · 2 · 3이 얼마나 찼는지 */
+.slots3 { display: grid; gap: 10px; padding: 14px 18px; } .slots3[hidden] { display: none; }
+.slot { display: grid; grid-template-columns: 24px 52px 76px minmax(80px, 1fr) minmax(0, 300px) 52px; align-items: center; gap: 12px; min-height: 30px; } .slot .no { color: var(--blue, #5b9bff); font-size: 20px; line-height: 1; } .slot .prof { font-weight: 600; } .slot .num b { font-size: 16px; }
+.gauge { height: 10px; border-radius: 5px; background: rgba(255, 255, 255, .07); overflow: hidden; } .gauge i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--m-run); } .gauge i.off { background: var(--m-new, #7d8794); }
+@media (max-width: 720px) { .slot { grid-template-columns: 24px 44px auto minmax(40px, 1fr) auto; gap: 4px 10px; } .slot .sub { grid-column: 2 / -1; grid-row: 2; } .slot > :last-child { grid-column: 5; grid-row: 1; } }

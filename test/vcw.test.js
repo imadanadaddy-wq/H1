@@ -106,7 +106,7 @@ test('켤 계정에만 쉬는 프록시 · 순번 이름 · 설정 프로필 「
 });
 
 test('설정 프로필 「형1」이 Violet에 없으면 켜지 않고 알려요', () => {
-  V.reset(); const W = helped(1, 1, 1); W.settings = [{ id: 8, name: '다른 것' }]; W.run(2); assert.ok(!W.pc(1).first.ready); assert.match(W.acc(1).wait, /「형1」이 없어요 \(있는 이름: 「다른 것」\)/);
+  V.reset(); const W = helped(1, 1, 1); W.settings = [{ id: 8, name: '다른 것' }]; W.run(2); assert.ok(!W.pc(1).first.ready); assert.match(W.acc(1).wait, /「형1」 설정 프로필이 없어요 \(있는 이름: 「다른 것」\)/);
   W.settings = [{ id: 7, name: ' 형 1'.normalize('NFD') }]; W.run(2); assert.ok(W.pc(1).first.ready, '띄어쓰기만 달라도 찾아요');
 });
 
@@ -141,27 +141,31 @@ test('첫 캐릭터 22레벨 → 닫고 15레벨부터 72시간이 될 때까지
 });
 
 // 형22로 켜면 첫 캐릭터로 잠깐 들어갔다가 새 캐릭터를 만들어 그것으로 놀아요
-const MORE22 = (W) => { W.settings.push({ id: 9, name: '형 22' }); W.two = {}; W.born = {}; const run = W.tick; W.tick = (dt) => { for (const p of W.profiles) if (p.running && p.settings_profile_id === 9 && !W.stay) { const b = W.born[p.id] = W.born[p.id] || W.t; if (W.t - b > 60000) W.sess[p.id] = W.two[p.id] = W.two[p.id] || { char: 'two' + p.id, level: 1, map: FIELD }; } run(dt); }; };
+const M = (W, n = 2) => V.view(W.t).more.find((m) => m.n === n);
+const MORE22 = (W, three) => {   // 형22는 늘 2슬롯(two…), 형3은 늘 3슬롯(tri…)으로 들어가요
+  W.settings.push({ id: 9, name: '형 22' }); if (three) W.settings.push({ id: 10, name: '형3' }); W.two = {}; W.tri = {}; W.born = {}; const run = W.tick;
+  W.tick = (dt) => { for (const p of W.profiles) { const k = { 9: 'two', 10: 'tri' }[p.settings_profile_id]; if (!p.running || !k || W.stay === true || W.stay === k) continue; const b = W.born[k + p.id] = W.born[k + p.id] || W.t; if (W.t - b > 60000) W.sess[p.id] = W[k][p.id] = W[k][p.id] || { char: k + p.id, level: 1, map: FIELD }; } run(dt); };
+};
 
 test('2번째 캐릭터: 새 계정이 다 떨어지고 자리가 비면 쉬는 계정을 형22로 켜고, 첫 캐릭터가 22여도 안 끄고, 2번째도 22가 되면 꺼요', () => {
   V.reset(); const W = world(6, 20); W.self = true; MORE22(W); for (const p of W.profiles) W.sess[p.id] = { char: 'one' + p.id, level: 1, map: FIELD }; pcSave({ no: 1, seats: 3 }); W.seat(1, 1); W.run(6); assert.deepStrictEqual(W.on(1).sort(), [1, 2, 3]);
   for (const id of [1, 2, 3, 4, 5, 6]) W.sess[id] = { char: 'one' + id, level: 15, map: FIELD }; W.run(1);
   for (const id of [1, 2, 3]) W.sess[id].level = 22; W.run(12);
   assert.ok([4, 5, 6].every((id) => W.acc(id).running), '새 계정이 먼저예요'); assert.ok(W.prof(4).settings_profile_id === 7);
-  assert.ok([1, 2, 3].every((id) => W.acc(id).state === 'rest' && !W.acc(id).more)); assert.deepStrictEqual([V.view(W.t).more.left, V.view(W.t).more.run, V.view(W.t).more.found], [3, 0, true]);
+  assert.ok([1, 2, 3].every((id) => W.acc(id).state === 'rest' && !W.acc(id).more)); assert.deepStrictEqual([M(W).left, M(W).run, M(W).found], [3, 0, true]);
   for (const id of [4, 5, 6]) W.sess[id].level = 22; W.run(15);
   const on = W.on(1); assert.strictEqual(on.length, 3); assert.ok(on.every((id) => W.prof(id).settings_profile_id === 9 && W.acc(id).state === 'run' && W.acc(id).more.char === 'two' + id), '형22로 켜고 새 캐릭터를 알아봐요');
   const a = W.acc(on[0]); assert.deepStrictEqual(a.chars.map((c) => [c.name, c.max]), [['one' + a.id, 22], ['two' + a.id, 1]], '캐릭터마다 레벨을 따로 기억해요'); assert.match(a.name, /^1-00\d$/, '그 PC에서 켜서 번호가 그대로예요');
   W.run(60); assert.deepStrictEqual(W.on(1).sort(), on.slice().sort(), '첫 캐릭터가 22여도 안 꺼요');
   W.two[a.id].level = 21; W.run(3); assert.ok(W.acc(a.id).running); W.two[a.id].level = 22; W.run(3);
-  assert.strictEqual(W.acc(a.id).running, false); assert.strictEqual(W.acc(a.id).state, 'rest'); assert.strictEqual(W.acc(a.id).done, 2); assert.strictEqual(W.prof(a.id).name, '22x2 ' + a.name); assert.ok(V.view(W.t).events.some((e) => e.text.includes('2번째 캐릭터 two' + a.id + ' 22레벨 → 닫고')));
+  assert.strictEqual(W.acc(a.id).running, false); assert.strictEqual(W.acc(a.id).state, 'rest'); assert.strictEqual(W.acc(a.id).done, 2); assert.strictEqual(W.prof(a.id).name, '22x2 ' + a.name); assert.ok(V.view(W.t).events.some((e) => e.text.includes('2번째 캐릭터 two' + a.id + ' 22레벨 → 닫았어요. Violet에 「형3」을 만들면')));
   W.run(20); assert.strictEqual(W.on(1).length, 3, '빈자리에는 다음 쉬는 계정'); assert.ok(!W.on(1).includes(a.id), '2개를 키운 계정은 72시간까지 쉬어요');
   // 다 키우면 멈춰요
   for (let i = 0; i < 8; i++) { for (const id of Object.keys(W.two)) W.two[id].level = 22; W.run(15); }
-  assert.deepStrictEqual([1, 2, 3, 4, 5, 6].map((id) => W.acc(id).done), Array(6).fill(2)); assert.deepStrictEqual(W.on(1), []); assert.deepStrictEqual([V.view(W.t).more.done, V.view(W.t).more.left], [6, 0]);
-  // 72시간이 지나면 예전처럼 형1로 나머지를 이어서, 22레벨이어도 안 꺼요
-  W.born = {}; W.t += 73 * 60 * MIN; W.open(1, 1); W.prof(1).settings_profile_id = 7; for (let i = 1; i <= 6; i++) W.sess[i] = { char: 'two' + i, level: 22, map: FIELD }; W.tick(); V.ACTIONS['accounts/state']({ id: 1, state: 'new' }, W.t); V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t); W.run(40);
-  assert.strictEqual(W.on(1).length, 3); assert.ok(W.on(1).every((id) => W.prof(id).settings_profile_id === 7 && !W.acc(id).more));
+  assert.deepStrictEqual([1, 2, 3, 4, 5, 6].map((id) => W.acc(id).done), Array(6).fill(2)); assert.deepStrictEqual(W.on(1), []); assert.deepStrictEqual([M(W).done, M(W).left], [6, 0]);
+  // 둘 다 키운 계정은 72시간이 지나도 다시 안 켜요 (형1은 늘 이미 22인 1슬롯으로 들어가요)
+  W.t += 73 * 60 * MIN; W.run(3); assert.throws(() => V.ACTIONS['accounts/state']({ id: 1, state: 'new' }, W.t), /「형3」 설정 프로필이 없어요/); W.profiles.push({ id: 7, name: 'new7', running: false, relaunch: false, proxy_id: 0, settings_profile_id: 0, game: 'classic' }); W.sess[7] = { char: 'one7', level: 1, map: FIELD };
+  W.open(7, 1); W.run(5); V.ACTIONS['accounts/pc']({ id: 7, pc: 1 }, W.t); W.run(30); assert.deepStrictEqual(W.on(1), [7], '새 계정만 돌아요: ' + W.on(1));
 });
 test('2번째 캐릭터: 새 계정이 들어오면 다음 빈자리는 새 계정이 먼저, 쓰던 프록시가 다른 게임에 있으면 바꿔서 켜요', () => {
   V.reset(); const W = world(3, 20); W.self = true; MORE22(W); for (const p of W.profiles) W.sess[p.id] = { char: 'one' + p.id, level: 1, map: FIELD }; pcSave({ no: 1, seats: 2 }); W.seat(1, 1); W.run(5); for (const id of [1, 2, 3]) W.sess[id] = { char: 'one' + id, level: 15, map: FIELD }; W.run(1);
@@ -174,22 +178,61 @@ test('2번째 캐릭터: 형이 직접 형22로 켠 쉬는 계정도 알아보�
     V.reset(); const W = helped(3, 20, 1); W.self = true; MORE22(W); for (const p of W.profiles) W.sess[p.id] = { char: 'one' + p.id, level: 1, map: FIELD }; V.ACTIONS['more/on']({ on: false }, W.t); W.open(1, 1); W.run(1); V.ACTIONS['accounts/pc']({ id: 1, pc: 1 }, W.t);
     W.sess[1] = { char: 'one1', level: 15, map: FIELD }; W.run(1); W.sess[1].level = 22; W.run(15); assert.strictEqual(W.acc(1).state, 'rest'); assert.ok(W.acc(2).running);
     pcSave({ no: 2, seats: 2 }, W.t); W.prof(1).settings_profile_id = 9; W.open(1, 2); W.run(5); assert.ok(W.acc(1).running && W.acc(1).more && W.acc(1).more.char === 'two1', '형이 켠 것');
-    assert.strictEqual(V.view(W.t).lost.find((g) => g.id === 1).more, true); if (pick) { V.ACTIONS['accounts/pc']({ id: 1, pc: 2 }, W.t); assert.deepStrictEqual([W.acc(1).state, W.acc(1).pc, W.acc(1).call], ['run', 2, false]); }
+    assert.strictEqual(V.view(W.t).lost.find((g) => g.id === 1).more, 2); if (pick) { V.ACTIONS['accounts/pc']({ id: 1, pc: 2 }, W.t); assert.deepStrictEqual([W.acc(1).state, W.acc(1).pc, W.acc(1).call], ['run', 2, false]); }
     W.run(60); assert.ok(W.acc(1).running); W.two[1].level = 22; W.run(pick ? 20 : 4); assert.strictEqual(W.acc(1).running, false, '2번째가 22면 꺼요 ' + pick); assert.strictEqual(W.acc(1).state, 'rest');
     W.born[1] = 0; W.prof(1).settings_profile_id = 7; W.sess[1] = { char: 'one1', level: 22, map: FIELD }; W.open(1, 2); W.run(30); assert.ok(W.acc(1).running, '형1로 직접 켠 쉬는 계정은 그대로 둬요');
   }
 });
-test('2번째 캐릭터: 처음에는 5개만 켜 보고, 새 캐릭터가 안 나오면 20분 뒤 닫고, 3개가 그러면 멈추고 알려요', () => {
+test('2번째 캐릭터: 처음에는 5개만 켜 보고, 새 캐릭터가 안 나오면 5분 뒤 닫고, 3개가 그러면 멈추고 알려요', () => {
   V.reset(); const W = world(12, 30); W.self = true; MORE22(W); for (const p of W.profiles) W.sess[p.id] = { char: 'one' + p.id, level: 1, map: FIELD }; pcSave({ no: 1, seats: 10 }); V.ACTIONS['more/on']({ on: false }, W.t); W.seat(1, 1); W.run(8); for (let i = 1; i <= 12; i++) W.sess[i] = { char: 'one' + i, level: 15, map: FIELD }; W.run(1);
   for (let i = 1; i <= 10; i++) W.sess[i].level = 22; W.run(15); assert.ok(W.acc(11).running && W.acc(12).running && W.on(1).length === 2, '꺼 두면 쉬는 계정은 안 켜요');
-  W.stay = true; V.ACTIONS['more/on']({ on: true }, W.t); W.run(12); assert.strictEqual(W.on(1).length, 7, '5개만 먼저'); assert.match(W.pc(1).wait, /5개가 잘 들어가는지/);
-  W.run(25); const m = V.view(W.t).more; assert.strictEqual(m.on, false); assert.match(m.why, /새 캐릭터가 안 나와서/); W.run(15); assert.strictEqual(W.on(1).length, 2, '잘못 켠 것은 모두 닫고 더 안 켜요: ' + W.on(1)); assert.ok(W.acc(11).running && W.acc(12).running, '첫 캐릭터를 키우는 것은 그대로');
-  W.stay = false; V.ACTIONS['more/on']({ on: true }, W.t); W.run(40); assert.strictEqual(W.on(1).length, 10, '다시 켜면 안 됐던 것도 다시 해 보고, 5개가 잘되면 모두 켜요'); assert.strictEqual(V.view(W.t).more.play, 8);
+  W.stay = true; V.ACTIONS['more/on']({ on: true }, W.t); let peak = 0; for (let i = 0; i < 24; i++) { W.tick(); peak = Math.max(peak, W.on(1).length); } assert.strictEqual(peak, 7, '5개만 먼저'); assert.match(W.pc(1).wait, /5개가 잘 들어가는지/);
+  W.run(25); const m = M(W); assert.strictEqual(m.on, false); assert.match(m.why, /새 캐릭터가 안 나와서/); W.run(15); assert.strictEqual(W.on(1).length, 2, '잘못 켠 것은 모두 닫고 더 안 켜요: ' + W.on(1)); assert.ok(W.acc(11).running && W.acc(12).running, '첫 캐릭터를 키우는 것은 그대로');
+  W.stay = false; V.ACTIONS['more/on']({ on: true }, W.t); W.run(40); assert.strictEqual(W.on(1).length, 10, '다시 켜면 안 됐던 것도 다시 해 보고, 5개가 잘되면 모두 켜요'); assert.strictEqual(M(W).play, 8);
+});
+const shut = (W, id, min) => { for (let i = 0; i < min * 6; i++) { W.tick(); if (!W.acc(id).running) return true; } return false; };   // 그 사이에 한 번이라도 꺼지는지
+const three = (n, seats, slot3 = true) => {   // 계정 n개, PC 1대. 1번 슬롯을 모두 22로 만들어요
+  V.reset(); const W = world(n, 20); W.self = true; MORE22(W, slot3); for (const p of W.profiles) W.sess[p.id] = { char: 'one' + p.id, level: 1, map: FIELD }; pcSave({ no: 1, seats }); W.seat(1, 1); W.run(6);
+  for (let k = 0; k < 6 && W.profiles.some((p) => !W.acc(p.id).done); k++) { for (const p of W.profiles) if (W.sess[p.id].char === 'one' + p.id) W.sess[p.id].level = 22; W.run(12); } return W;
+};
+test('세 슬롯: 2번을 모두 키운 다음 형3으로 3번을 키우고, 3번도 22레벨이면 바로 닫고 완료예요', () => {
+  const W = three(4, 2); assert.deepStrictEqual([M(W).found, M(W, 3).found, M(W, 3).left], [true, true, 0]);
+  let early = false; for (let k = 0; k < 6 && M(W).done < 4; k++) { for (const id of Object.keys(W.two)) W.two[id].level = 22; for (let i = 0; i < 90; i++) { W.tick(); if (M(W, 3).run && M(W).left) early = true; } } assert.strictEqual(M(W).done, 4); assert.ok(!early, '2번 슬롯이 남았으면 3번은 기다려요');
+  W.run(12); const on = W.on(1); assert.strictEqual(on.length, 2); assert.ok(on.every((id) => W.prof(id).settings_profile_id === 10 && W.acc(id).more.n === 3 && W.acc(id).more.char === 'tri' + id), '형3으로 켜요');
+  const a = W.acc(on[0]); assert.deepStrictEqual(a.chars.map((c) => [c.name, c.max, c.slot]), [['one' + a.id, 22, null], ['two' + a.id, 22, 2], ['tri' + a.id, 1, 3]]); W.run(60); assert.ok(W.acc(a.id).running, '앞의 둘이 22여도 안 꺼요');
+  W.tri[a.id].level = 22; assert.ok(shut(W, a.id, 2)); assert.deepStrictEqual([W.acc(a.id).state, W.acc(a.id).next, W.acc(a.id).done], ['done', 0, 3]); assert.ok(V.view(W.t).events.some((e) => e.kind === 'done' && e.text.includes('3번째 캐릭터 tri' + a.id + ' 22레벨 → 캐릭터 3개를 다 키워서 완료')));
+  W.run(3); assert.match(W.prof(a.id).name, /^OK /); assert.throws(() => V.ACTIONS['accounts/state']({ id: a.id, state: 'new' }, W.t), /모두 22레벨/);
+  for (let k = 0; k < 6; k++) { for (const id of Object.keys(W.tri)) W.tri[id].level = 22; W.run(15); } assert.deepStrictEqual([1, 2, 3, 4].map((id) => W.acc(id).state), Array(4).fill('done')); assert.deepStrictEqual(W.on(1), []); assert.strictEqual(M(W, 3).done, 4);
+});
+test('세 슬롯: 형3이 아직 없으면 2번까지 하고 기다리다가, Violet에 만들면 저절로 이어서 3번을 키워요', () => {
+  const W = three(3, 2, false); W.run(5); W.two[W.on(1)[0]].level = 22; W.run(20); const a = [1, 2, 3].map((id) => W.acc(id)).find((x) => x.done === 2); assert.deepStrictEqual([a.state, a.next, a.running], ['rest', 3, false]); assert.deepStrictEqual([M(W, 3).found, M(W, 3).left], [false, 1]);
+  W.settings.push({ id: 10, name: '형3' }); const b = W.on(1)[0]; W.two[b].level = 22; W.run(25); assert.deepStrictEqual(W.on(1).map((id) => [W.acc(id).more.n, W.prof(id).settings_profile_id]).sort(), [[2, 9], [3, 10]]);
+});
+test('세 슬롯: 형3만 잘못돼 있으면 3번만 멈추고 2번은 그대로 키워요. 따로 끄고 켤 수 있어요', () => {
+  const W = three(8, 4); W.stay = 'tri'; for (let k = 0; k < 3; k++) { for (const id of Object.keys(W.two)) W.two[id].level = 22; W.run(15); } for (let k = 0; k < 4 && M(W, 3).on; k++) { for (const id of Object.keys(W.two)) W.two[id].level = 22; W.run(20); }
+  assert.deepStrictEqual([M(W).on, M(W, 3).on], [true, false]); assert.match(M(W, 3).why, /「형3」으로 켰는데/); assert.throws(() => V.ACTIONS['more/on']({ n: 4, on: true }, W.t), /2 · 3/);
+  V.ACTIONS['more/on']({ n: 2, on: false }, W.t); V.ACTIONS['more/on']({ n: 3, on: true }, W.t); assert.deepStrictEqual([M(W).on, M(W, 3).on, M(W, 3).no], [false, true, 0]);
+});
+test('세 슬롯: 형이 형3을 먼저 켜서 3번부터 키웠으면 다음은 2번이에요', () => {
+  const W = three(3, 2); V.ACTIONS['more/on']({ on: false }, W.t); W.run(3); const a = [1, 2, 3].map((id) => W.acc(id)).find((x) => !x.running); pcSave({ no: 2, seats: 1 }, W.t); W.prof(a.id).settings_profile_id = 10; W.open(a.id, 2); W.run(4); assert.strictEqual(W.acc(a.id).more.n, 3);
+  W.tri[a.id].level = 22; assert.ok(shut(W, a.id, 4)); assert.deepStrictEqual([W.acc(a.id).state, W.acc(a.id).done, W.acc(a.id).next], ['rest', 2, 2]); assert.deepStrictEqual([M(W, 2).done, M(W, 3).done], [0, 1]);
+});
+test('2번째 캐릭터: 첫 캐릭터가 22가 되면 72시간이 벌써 지났어도 형1에서는 꼭 닫고, 형22로 다시 켜요', () => {
+  V.reset(); const W = world(3, 20); W.self = true; MORE22(W); for (const p of W.profiles) W.sess[p.id] = { char: 'one' + p.id, level: 1, map: FIELD }; pcSave({ no: 1, seats: 3 }); W.seat(1, 1); W.run(6); for (const id of [1, 2, 3]) W.sess[id].level = 15; W.run(1);
+  W.t += 73 * 60 * MIN; W.run(6); assert.ok(W.acc(1).running && !W.acc(1).more, '22 전에는 그대로'); W.sess[1].level = 22; assert.ok(shut(W, 1, 2), '72시간이 지났어도 닫아요');
+  W.run(12); assert.ok(W.acc(1).running && W.acc(1).more.char === 'two1'); assert.strictEqual(W.prof(1).settings_profile_id, 9); assert.strictEqual(W.acc(1).level, 1);
+});
+test('2번째 캐릭터: 튕겨서 이미 22인 첫 캐릭터로 돌아가 눌러앉으면 5분 뒤 닫고 다시 켜요. 잠깐 들른 것은 안 닫고, 3번째면 그 계정은 그만둬요', () => {
+  V.reset(); const W = world(3, 20); W.self = true; MORE22(W); for (const p of W.profiles) W.sess[p.id] = { char: 'one' + p.id, level: 1, map: FIELD }; pcSave({ no: 1, seats: 3 }); W.seat(1, 1); W.run(6); for (const id of [1, 2, 3]) W.sess[id].level = 15; W.run(1); W.sess[1].level = 22; W.run(15);
+  assert.strictEqual(W.acc(1).more.char, 'two1'); W.two[1].level = 9; W.run(1); const two = W.two[1], one = { char: 'one1', level: 22, map: FIELD };
+  W.two[1] = one; W.run(4); W.two[1] = two; W.run(15); assert.ok(W.acc(1).running && !W.acc(1).more.old, '잠깐이면 그대로');
+  for (const n of [1, 2]) { W.two[1] = one; assert.ok(!shut(W, 1, 4)); assert.ok(shut(W, 1, 3) && !W.acc(1).more_no, n + '번째는 다시 해 봐요'); W.two[1] = two; W.run(12); assert.ok(W.acc(1).running && W.acc(1).char === 'two1', '다시 켜서 이어 해요'); assert.strictEqual(W.acc(1).chars.find((c) => c.name === 'two1').max, 9); }
+  W.two[1] = one; W.run(40); assert.ok(!W.acc(1).running && W.acc(1).more_no); assert.ok(W.acc(2).running && W.acc(3).running); assert.strictEqual(M(W).on, true);
 });
 test('2번째 캐릭터: 켤 때마다 새로 만들어서 덜 키운 캐릭터가 늘면 알려 주고, 3개가 그러면 더 안 켜요', () => {
   V.reset(); const W = world(3, 20); W.self = true; MORE22(W); for (const p of W.profiles) W.sess[p.id] = { char: 'one' + p.id, level: 1, map: FIELD }; pcSave({ no: 1, seats: 3 }); W.seat(1, 1); W.run(6); for (const id of [1, 2, 3]) W.sess[id] = { char: 'one' + id, level: 15, map: FIELD }; W.run(1); for (const id of [1, 2, 3]) W.sess[id].level = 22; W.run(25);
-  assert.strictEqual(V.view(W.t).more.play, 3); for (const id of [1, 2, 3]) { W.two[id] = { char: 'again' + id, level: 1, map: FIELD }; } W.run(2);
-  const m = V.view(W.t).more; assert.strictEqual(m.on, false); assert.match(m.why, /덜 키운 캐릭터가 둘/); assert.strictEqual(W.on(1).length, 3, '키우던 것은 그대로');
+  assert.strictEqual(M(W).play, 3); for (const id of [1, 2, 3]) { W.two[id] = { char: 'again' + id, level: 1, map: FIELD }; } W.run(2);
+  const m = M(W); assert.strictEqual(m.on, false); assert.match(m.why, /덜 키운 캐릭터가 둘/); assert.strictEqual(W.on(1).length, 3, '키우던 것은 그대로');
 });
 
 test('새 계정이 떨어지면 다 키운 PC부터 모두 꺼지고, 아직 켜야 할 계정이 있는 PC의 마지막 게임은 남아요', () => {
